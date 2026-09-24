@@ -85,8 +85,17 @@ Le bot fonctionne en polling et stocke son historique dans SQLite : il lui faut 
 
 Aucun port entrant n'est nécessaire : seul l'accès SSH doit être ouvert.
 
-1. Créer la VM Ubuntu et s'y connecter en SSH.
-2. Cloner le dépôt puis lancer le script de déploiement :
+1. Créer la VM Ubuntu en y ajoutant la clé SSH publique de ce PC (`~/.ssh/id_ed25519.pub`).
+2. Depuis ce PC (Git Bash), dans le dossier du projet :
+
+```bash
+./remote_deploy.sh <ip-de-la-vm>            # utilisateur "ubuntu" par défaut
+./remote_deploy.sh <ip-de-la-vm> mon_user   # sur Google Cloud
+```
+
+Le script copie le projet sur la VM par SSH (pas besoin d'accès GitHub côté VM) puis lance `deploy.sh`. Relancer la même commande pour mettre le bot à jour.
+
+Alternative, directement sur la VM (dépôt public ou token GitHub) :
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
