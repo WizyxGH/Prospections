@@ -78,14 +78,31 @@ La commande `/jobs` accepte une ville, un type optionnel (`cdi`, `freelance` ou 
 
 ### Hébergement gratuit
 
-Le bot peut être déployé comme worker Docker sur un hébergeur proposant un service gratuit toujours actif, par exemple Koyeb selon les limites de son offre au moment du déploiement.
+Le bot fonctionne en polling et stocke son historique dans SQLite : il lui faut une machine allumée en permanence avec un disque persistant. Une VM gratuite convient parfaitement :
 
-1. Pousser le projet dans un dépôt GitHub privé ou public.
-2. Créer un service Docker depuis ce dépôt.
-3. Définir la variable secrète `TELEGRAM_BOT_TOKEN` dans l'hébergeur.
-4. Déployer avec le `Dockerfile` présent à la racine.
+- **Oracle Cloud Always Free** (forme `VM.Standard.A1.Flex` ou `VM.Standard.E2.1.Micro`, image Ubuntu)
+- **Google Cloud e2-micro** (gratuit dans les régions `us-west1`, `us-central1`, `us-east1`)
 
-Ne mets jamais le token dans le dépôt ou dans le `Dockerfile`. Le bot utilise SQLite pour son historique ; sans volume persistant, cet historique peut être perdu lors d'un redéploiement.
+Aucun port entrant n'est nécessaire : seul l'accès SSH doit être ouvert.
+
+1. Créer la VM Ubuntu et s'y connecter en SSH.
+2. Cloner le dépôt puis lancer le script de déploiement :
+
+```bash
+sudo apt-get update && sudo apt-get install -y git
+git clone https://github.com/WizyxGH/MissionFreelance-CDI.git
+cd MissionFreelance-CDI
+chmod +x deploy.sh
+./deploy.sh
+```
+
+Au premier lancement, le script installe Docker, demande le token Telegram et l'enregistre dans `.env` (non versionné), puis démarre le conteneur avec redémarrage automatique. L'historique SQLite est conservé dans le volume Docker `jobbot-data`.
+
+- Mettre à jour le bot : `./deploy.sh` (fait un `git pull` puis reconstruit)
+- Voir les logs : `sudo docker logs -f jobbot`
+- Arrêter le bot : `sudo docker stop jobbot`
+
+Ne mets jamais le token dans le dépôt ou dans le `Dockerfile`. Si le dépôt GitHub est privé, il faudra un token d'accès GitHub pour le `git clone`.
 
 Le script va :
 
