@@ -76,9 +76,20 @@ Commandes disponibles :
 
 La commande `/jobs` accepte une ville, un type optionnel (`cdi`, `freelance` ou `both`) et une limite optionnelle. Par défaut, elle recherche les CDI et les missions freelance avec le nombre de résultats défini par `DEFAULT_LIMIT`.
 
-### Hébergement gratuit
+### Hébergement gratuit (Render + Neon, sans carte bancaire)
 
-Le bot fonctionne en polling et stocke son historique dans SQLite : il lui faut une machine allumée en permanence avec un disque persistant. Une VM gratuite convient parfaitement :
+Sur Render, le bot passe automatiquement en mode **webhook** (variable `RENDER_EXTERNAL_URL` fournie par Render) et stocke son historique dans **Postgres** si `DATABASE_URL` est défini. En local, sans ces variables, il reste en polling avec SQLite.
+
+1. **Neon** (https://neon.tech, connexion avec GitHub) : créer un projet, région Europe (Frankfurt), puis copier la *connection string* (`postgresql://...?sslmode=require`).
+2. **Render** (https://render.com, connexion avec GitHub) : **New → Blueprint**, choisir le dépôt `MissionFreelance-CDI`. Le fichier `render.yaml` configure un service web Docker gratuit.
+3. Renseigner les deux secrets demandés :
+   - `TELEGRAM_BOT_TOKEN` : le token BotFather
+   - `DATABASE_URL` : la connection string Neon
+4. Valider. Au démarrage, le bot enregistre lui-même son webhook auprès de Telegram.
+
+Le service gratuit se met en veille après ~15 min sans message : la première réponse suivante prend 30 à 60 s, le temps du réveil. Chaque `git push` sur `master` redéploie automatiquement.
+
+### Alternative : VM toujours allumée (Oracle Cloud / Google Cloud, carte requise)
 
 - **Oracle Cloud Always Free** (forme `VM.Standard.A1.Flex` ou `VM.Standard.E2.1.Micro`, image Ubuntu)
 - **Google Cloud e2-micro** (gratuit dans les régions `us-west1`, `us-central1`, `us-east1`)

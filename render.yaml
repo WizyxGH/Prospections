@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: missionfreelance-cdi-bot
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DEFAULT_LIMIT
+        value: "5"

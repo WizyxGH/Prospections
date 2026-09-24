@@ -1,7 +1,9 @@
+import hashlib
 import html
 import json
 import os
 import sqlite3
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import telebot
@@ -14,22 +16,49 @@ load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 DB_PATH = Path(os.getenv("JOB_DB_PATH", "jobs.db"))
 DEFAULT_LIMIT = int(os.getenv("DEFAULT_LIMIT", "5"))
+# Postgres (ex. Neon) si défini, sinon SQLite local
+DATABASE_URL = os.getenv("DATABASE_URL")
+# URL publique du service : active le mode webhook (Render la fournit automatiquement)
+WEBHOOK_URL = os.getenv("WEBHOOK_URL") or os.getenv("RENDER_EXTERNAL_URL")
+PORT = int(os.getenv("PORT", "8080"))
 
 bot = telebot.TeleBot(TOKEN) if TOKEN else None
 
 
+class _PgConnection:
+    """Enveloppe psycopg pour garder l'API sqlite3 (placeholders ?, execute direct)."""
+
+    def __init__(self, url):
+        import psycopg
+        from psycopg.rows import dict_row
+
+        self._conn = psycopg.connect(url, row_factory=dict_row)
+
+    def execute(self, sql, params=()):
+        return self._conn.execute(sql.replace("?", "%s"), params)
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
+
+
 def get_db_connection():
+    if DATABASE_URL:
+        return _PgConnection(DATABASE_URL)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_db():
+    id_column = "SERIAL PRIMARY KEY" if DATABASE_URL else "INTEGER PRIMARY KEY AUTOINCREMENT"
     conn = get_db_connection()
     conn.execute(
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS offers (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id {id_column},
             title TEXT,
             url TEXT,
             source TEXT,
@@ -241,13 +270,55 @@ if bot:
             bot.reply_to(message, "Essaie /help pour voir les commandes.")
 
 
+class WebhookHandler(BaseHTTPRequestHandler):
+    secret = ""
+
+    def do_GET(self):
+        # Health check de l'hébergeur
+        self._reply(200, b"ok")
+
+    def do_HEAD(self):
+        self._reply(200, b"")
+
+    def do_POST(self):
+        if self.headers.get("X-Telegram-Bot-Api-Secret-Token") != self.secret:
+            self._reply(403, b"forbidden")
+            return
+        length = int(self.headers.get("Content-Length", 0))
+        update = telebot.types.Update.de_json(self.rfile.read(length).decode("utf-8"))
+        # Le bot est threadé : les handlers tournent en arrière-plan, on répond tout de suite à Telegram
+        bot.process_new_updates([update])
+        self._reply(200, b"ok")
+
+    def _reply(self, status, body):
+        self.send_response(status)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format, *args):
+        pass
+
+
+def run_webhook():
+    WebhookHandler.secret = hashlib.sha256(TOKEN.encode()).hexdigest()[:32]
+    bot.remove_webhook()
+    bot.set_webhook(url=f"{WEBHOOK_URL.rstrip('/')}/webhook", secret_token=WebhookHandler.secret)
+    print(f"Bot Telegram démarré en webhook sur le port {PORT}...")
+    ThreadingHTTPServer(("0.0.0.0", PORT), WebhookHandler).serve_forever()
+
+
 def main():
     if not TOKEN:
         raise SystemExit("Variable d'environnement TELEGRAM_BOT_TOKEN manquante. Exemple: set TELEGRAM_BOT_TOKEN=your_token")
 
     init_db()
-    print("Bot Telegram démarré...")
-    bot.infinity_polling()
+    if WEBHOOK_URL:
+        run_webhook()
+    else:
+        bot.remove_webhook()
+        print("Bot Telegram démarré...")
+        bot.infinity_polling()
 
 
 if __name__ == "__main__":
