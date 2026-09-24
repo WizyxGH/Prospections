@@ -1,3 +1,4 @@
+import html
 import json
 import os
 import sqlite3
@@ -79,19 +80,34 @@ def save_offers(offers, kind: str, city: str):
 
 def format_results(results, city: str, kind: str) -> str:
     if not results:
-        return f"Aucune offre {kind} détectée pour {city}. Essaie une autre ville ou un autre mot-clé."
+        return (
+            f"<b>Aucune offre {html.escape(kind.upper())}</b> détectée pour "
+            f"<b>{html.escape(city)}</b>.\n\n"
+            "Essaie une autre ville ou un autre mot-clé."
+        )
 
-    lines = [f"Résultats {kind.upper()} pour {city} :"]
+    header = f"<b>Résultats {html.escape(kind.upper())}</b> · {html.escape(city)}"
+    blocks = [header]
     for index, offer in enumerate(results, start=1):
-        summary = offer.summary or "Pas de résumé disponible."
-        lines.append(
-            f"{index}. {offer.title}\n"
-            f"{offer.url}\n"
-            f"Source: {offer.source} | score {offer.score}\n"
+        title = html.escape(offer.title)
+        url = html.escape(offer.url, quote=True)
+        source = html.escape(offer.source)
+        summary = html.escape(offer.summary or "Pas de résumé disponible.")
+        blocks.append(
+            f"<b>{index}. {title}</b>\n"
+            f"<a href=\"{url}\">Voir l'offre</a>\n"
+            f"<i>{source} · score {offer.score}</i>\n"
             f"{summary}"
         )
 
-    return "\n\n".join(lines)[:4000]
+    message = blocks[0]
+    for block in blocks[1:]:
+        candidate = f"{message}\n\n{block}"
+        if len(candidate) > 3900:
+            message += "\n\n<i>Résultats supplémentaires non affichés.</i>"
+            break
+        message = candidate
+    return message
 
 
 def run_search(kind: str, city: str, limit: int, save: bool = True):
@@ -136,7 +152,7 @@ if bot:
         city = args[0] if len(args) > 0 else "Nice"
         limit = int(args[1]) if len(args) > 1 and args[1].isdigit() else DEFAULT_LIMIT
         results = run_search(command, city, limit)
-        bot.reply_to(message, format_results(results, city, command))
+        bot.reply_to(message, format_results(results, city, command), parse_mode="HTML", disable_web_page_preview=True)
 
 
     @bot.message_handler(commands=["jobs"])
@@ -155,7 +171,7 @@ if bot:
             return
 
         results = run_search(kind, city, limit)
-        bot.reply_to(message, format_results(results, city, kind))
+        bot.reply_to(message, format_results(results, city, kind), parse_mode="HTML", disable_web_page_preview=True)
 
 
     @bot.message_handler(commands=["history"])
@@ -215,12 +231,12 @@ if bot:
             city = text.split()[0] if text.split() else "Nice"
             offers = search_for_type("cdi", city, DEFAULT_LIMIT, demo=False)
             save_offers(offers, "cdi", city)
-            bot.reply_to(message, format_results(offers, city, "cdi"))
+            bot.reply_to(message, format_results(offers, city, "cdi"), parse_mode="HTML", disable_web_page_preview=True)
         elif "freelance" in text or "mission" in text:
             city = text.split()[0] if text.split() else "Nice"
             offers = search_for_type("freelance", city, DEFAULT_LIMIT, demo=False)
             save_offers(offers, "freelance", city)
-            bot.reply_to(message, format_results(offers, city, "freelance"))
+            bot.reply_to(message, format_results(offers, city, "freelance"), parse_mode="HTML", disable_web_page_preview=True)
         else:
             bot.reply_to(message, "Essaie /help pour voir les commandes.")
 
