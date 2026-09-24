@@ -3,6 +3,7 @@ import html
 import json
 import os
 import sqlite3
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -370,6 +371,17 @@ def run_webhook():
     ThreadingHTTPServer(("0.0.0.0", PORT), WebhookHandler).serve_forever()
 
 
+def wait_for_telegram(delay: int = 15):
+    """Attend que Telegram soit joignable (ex. réseau pas encore prêt à l'ouverture de session)."""
+    while True:
+        try:
+            bot.remove_webhook()
+            return
+        except requests.exceptions.ConnectionError:
+            print(f"Telegram injoignable, nouvel essai dans {delay} s...", flush=True)
+            time.sleep(delay)
+
+
 def main():
     if not TOKEN:
         raise SystemExit("Variable d'environnement TELEGRAM_BOT_TOKEN manquante. Exemple: set TELEGRAM_BOT_TOKEN=your_token")
@@ -378,7 +390,7 @@ def main():
     if WEBHOOK_URL:
         run_webhook()
     else:
-        bot.remove_webhook()
+        wait_for_telegram()
         print("Bot Telegram démarré...")
         bot.infinity_polling()
 
