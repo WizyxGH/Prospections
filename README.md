@@ -66,15 +66,15 @@ Commandes disponibles :
 
 ```text
 /help
-/jobs Nice
+/jobs                  missions freelance UI/UX (full remote ou autour de Nice)
 /jobs Nice cdi
-/jobs Nice freelance
 /jobs Nice both
-/history Nice cdi
-/last Nice cdi
+/posts                 liens vers les posts LinkedIn récents de gens qui cherchent un designer
+/history Nice freelance
+/last Nice freelance
 ```
 
-La commande `/jobs` accepte une ville, un type optionnel (`cdi`, `freelance` ou `both`) et une limite optionnelle. Par défaut, elle recherche les CDI et les missions freelance avec le nombre de résultats défini par `DEFAULT_LIMIT`.
+Sources : Free-Work, LinkedIn (offres publiques), HelloWork, Codeur.com, We Work Remotely, Remotive, France Travail (CDI). Ne sont gardées que les offres en full remote, autour de la ville, ou en remote partiel. Pour LinkedIn, le bot lit le détail de chaque offre (type de contrat, télétravail, nombre de candidats) et remonte celles qui ont **25 candidats ou moins**. Une recherche prend environ 30 à 60 secondes.
 
 ### Hébergement gratuit (Render + base hébergée, sans carte bancaire)
 

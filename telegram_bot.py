@@ -6,6 +6,7 @@ import sqlite3
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import quote
 
 import requests
 import telebot
@@ -220,7 +221,42 @@ def run_search(kind: str, city: str, limit: int, save: bool = True):
     return results
 
 
+# Recherches de posts LinkedIn : personnes qui cherchent un designer (connexion LinkedIn requise pour les voir)
+POST_SEARCHES = [
+    ("Cherche UX/UI freelance", '"UX" "freelance" (recherche OR cherche OR besoin)'),
+    ("Cherche product designer", '"product designer" freelance (recherche OR cherche OR mission)'),
+    ("Mission design à pourvoir", '"mission" ("UI designer" OR "UX designer" OR "designer UI/UX")'),
+    ("Looking for a designer", '"looking for" ("product designer" OR "UX designer") freelance'),
+]
+
+
+def linkedin_posts_links() -> str:
+    lines = ["<b>Posts LinkedIn récents</b> (triés par date, ouvre-les connecté à LinkedIn)"]
+    for label, query in POST_SEARCHES:
+        for period, period_label in (("past-24h", "24 h"), ("past-week", "7 jours")):
+            url = (
+                "https://www.linkedin.com/search/results/content/?keywords=" + quote(query)
+                + f"&datePosted=%22{period}%22&sortBy=%22date_posted%22"
+            )
+            lines.append(f"• <a href=\"{html.escape(url, quote=True)}\">{html.escape(label)} · {period_label}</a>")
+    lines.append(
+        "\nAstuce : les posts avec peu de commentaires sont ceux où tu as le plus de chances d'être vu. "
+        "Réponds en commentaire et en message privé."
+    )
+    return "\n".join(lines)
+
+
+def notify_searching(message):
+    bot.send_chat_action(message.chat.id, "typing")
+    bot.reply_to(message, "🔎 Recherche en cours (environ 1 minute)...")
+
+
 if bot:
+    @bot.message_handler(commands=["posts"])
+    def handle_posts(message):
+        bot.reply_to(message, linkedin_posts_links(), parse_mode="HTML", disable_web_page_preview=True)
+
+
     @bot.message_handler(commands=["start", "help"])
     def handle_help(message):
         help_text = (
@@ -243,6 +279,7 @@ if bot:
 
         city = args[0] if len(args) > 0 else "Nice"
         limit = int(args[1]) if len(args) > 1 and args[1].isdigit() else DEFAULT_LIMIT
+        notify_searching(message)
         results = run_search(command, city, limit)
         bot.reply_to(message, format_results(results, city, command), parse_mode="HTML", disable_web_page_preview=True)
 
@@ -250,18 +287,15 @@ if bot:
     @bot.message_handler(commands=["jobs"])
     def handle_jobs(message):
         args = message.text.split()
-        if len(args) < 2:
-            bot.reply_to(message, "Usage: /jobs Nice [cdi|freelance|both] [limite]")
-            return
-
-        city = args[1]
-        kind = args[2].lower() if len(args) > 2 else "both"
+        city = args[1] if len(args) > 1 else "Nice"
+        kind = args[2].lower() if len(args) > 2 else "freelance"
         limit = int(args[3]) if len(args) > 3 and args[3].isdigit() else DEFAULT_LIMIT
 
         if kind not in {"cdi", "freelance", "both"}:
             bot.reply_to(message, "Type invalide. Utilise: cdi, freelance ou both.")
             return
 
+        notify_searching(message)
         results = run_search(kind, city, limit)
         bot.reply_to(message, format_results(results, city, kind), parse_mode="HTML", disable_web_page_preview=True)
 
@@ -321,11 +355,13 @@ if bot:
         text = message.text.strip().lower()
         if "cdi" in text or "emploi" in text:
             city = text.split()[0] if text.split() else "Nice"
+            notify_searching(message)
             offers = search_for_type("cdi", city, DEFAULT_LIMIT, demo=False)
             save_offers(offers, "cdi", city)
             bot.reply_to(message, format_results(offers, city, "cdi"), parse_mode="HTML", disable_web_page_preview=True)
         elif "freelance" in text or "mission" in text:
             city = text.split()[0] if text.split() else "Nice"
+            notify_searching(message)
             offers = search_for_type("freelance", city, DEFAULT_LIMIT, demo=False)
             save_offers(offers, "freelance", city)
             bot.reply_to(message, format_results(offers, city, "freelance"), parse_mode="HTML", disable_web_page_preview=True)

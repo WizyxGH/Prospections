@@ -8,10 +8,7 @@ from dataclasses import dataclass, asdict
 from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
-from urllib.parse import quote_plus, urlparse
 
-import requests
-from bs4 import BeautifulSoup
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -33,46 +30,6 @@ class Offer:
 
     def to_row(self):
         return asdict(self)
-
-
-def build_queries(city: str, offer_type: str) -> List[str]:
-    city_terms = [city, "Nice", "Alpes-Maritimes", "Cannes", "Monaco"]
-    extra = []
-
-    if offer_type in ("cdi", "both"):
-        extra.extend([
-            "UI UX Designer Nice CDI",
-            "Product Designer Nice CDI",
-            "Product Design Nice CDI",
-            "UX Designer Nice emploi",
-            "Designer interface Nice poste",
-            "UI Designer Nice H/F",
-        ])
-
-    if offer_type in ("freelance", "both"):
-        extra.extend([
-            "UI UX Designer Nice freelance",
-            "Product Designer Nice freelance mission",
-            "Product Design Nice freelance mission",
-            "UX Designer Nice indépendante",
-            "UI Designer Nice mission courte",
-            "Designer interface Nice consultante",
-        ])
-
-    unique = []
-    seen = set()
-    for query in extra:
-        normalized = " ".join(query.split())
-        if normalized.lower() not in seen:
-            unique.append(query)
-            seen.add(normalized.lower())
-
-    query_variants = []
-    for base in unique:
-        for city_term in city_terms:
-            query_variants.append(f"{base} {city_term}")
-
-    return query_variants[:60]
 
 
 def get_demo_offers(city: str, offer_type: str) -> List[dict]:
@@ -111,181 +68,6 @@ def get_demo_offers(city: str, offer_type: str) -> List[dict]:
         filtered = examples
 
     return filtered[:5]
-
-
-def normalize_url(url: str) -> str:
-    if not url:
-        return ""
-    parsed = urlparse(url)
-    if parsed.scheme and parsed.netloc:
-        return url
-    if url.startswith("//"):
-        return f"https:{url}"
-    return url
-
-
-def safe_text(element):
-    if element is None:
-        return ""
-    return " ".join(element.stripped_strings)
-
-
-def fetch_duckduckgo(query: str) -> List[dict]:
-    url = "https://duckduckgo.com/html/?q=" + quote_plus(query)
-    try:
-        response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=15)
-        response.raise_for_status()
-    except requests.RequestException:
-        return []
-
-    soup = BeautifulSoup(response.text, "html.parser")
-    results = []
-
-    for item in soup.select(".result"):
-        link_tag = item.select_one("a.result-link, a.result__a")
-        if not link_tag:
-            continue
-        title = safe_text(link_tag)
-        href = link_tag.get("href")
-        summary_tag = item.select_one(".result__snippet, .result-snippet")
-        summary = safe_text(summary_tag)
-        if title and href:
-            results.append({
-                "title": title,
-                "url": normalize_url(href),
-                "summary": summary,
-                "source": "DuckDuckGo",
-            })
-
-    return results
-
-
-def fetch_welcome_to_the_jungle(query: str) -> List[dict]:
-    url = "https://www.welcometothejungle.com/fr/jobs?query=" + quote_plus(query)
-    try:
-        response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=15)
-        response.raise_for_status()
-    except requests.RequestException:
-        return []
-
-    soup = BeautifulSoup(response.text, "html.parser")
-    results = []
-    seen = set()
-
-    for anchor in soup.select("a[href*='/fr/jobs/']"):
-        href = anchor.get("href")
-        title = safe_text(anchor)
-        if not href or not title:
-            continue
-        clean_href = normalize_url(href)
-        if clean_href in seen:
-            continue
-        seen.add(clean_href)
-        results.append({
-            "title": title,
-            "url": clean_href,
-            "summary": "",
-            "source": "Welcome to the Jungle",
-        })
-
-    return results[:10]
-
-
-def fetch_malt(query: str) -> List[dict]:
-    url = "https://www.malt.fr/search?query=" + quote_plus(query)
-    try:
-        response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=15)
-        response.raise_for_status()
-    except requests.RequestException:
-        return []
-
-    soup = BeautifulSoup(response.text, "html.parser")
-    results = []
-    seen = set()
-
-    for anchor in soup.select("a[href*='/fr/']"):
-        href = anchor.get("href")
-        title = safe_text(anchor)
-        if not href or not title:
-            continue
-        clean_href = normalize_url(href)
-        if "malt.fr" not in clean_href:
-            continue
-        if clean_href in seen:
-            continue
-        seen.add(clean_href)
-        results.append({
-            "title": title,
-            "url": clean_href,
-            "summary": "",
-            "source": "Malt",
-        })
-
-    return results[:10]
-
-
-def fetch_indeed(query: str) -> List[dict]:
-    url = "https://fr.indeed.com/jobs?q=" + quote_plus(query) + "&l=Nice"
-    try:
-        response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=15)
-        response.raise_for_status()
-    except requests.RequestException:
-        return []
-
-    soup = BeautifulSoup(response.text, "html.parser")
-    results = []
-    seen = set()
-
-    for anchor in soup.select("a.jcs-JobTitle, a.tapItem"): 
-        href = anchor.get("href")
-        title = safe_text(anchor)
-        if not href or not title:
-            continue
-        clean_href = normalize_url(href)
-        if not clean_href.startswith("http"):
-            clean_href = "https://fr.indeed.com" + clean_href if clean_href.startswith("/") else clean_href
-        if clean_href in seen:
-            continue
-        seen.add(clean_href)
-        results.append({
-            "title": title,
-            "url": clean_href,
-            "summary": "",
-            "source": "Indeed",
-        })
-
-    return results[:10]
-
-
-def fetch_france_travail(query: str) -> List[dict]:
-    url = "https://candidat.francetravail.fr/offres/recherche?motsCles=" + quote_plus(query) + "&lieu=Nice"
-    try:
-        response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=15)
-        response.raise_for_status()
-    except requests.RequestException:
-        return []
-
-    soup = BeautifulSoup(response.text, "html.parser")
-    results = []
-    seen = set()
-
-    for anchor in soup.select("a[href*='offre']"):
-        href = anchor.get("href")
-        title = safe_text(anchor)
-        if not href or not title:
-            continue
-        clean_href = normalize_url(href)
-        if clean_href in seen:
-            continue
-        seen.add(clean_href)
-        results.append({
-            "title": title,
-            "url": clean_href,
-            "summary": "",
-            "source": "France Travail",
-        })
-
-    return results[:8]
 
 
 def score_offer(title: str, summary: str, city: str, offer_type: str) -> int:
@@ -347,15 +129,9 @@ def search_for_type(offer_type: str, city: str, limit: int = 15, demo: bool = Fa
     if demo:
         all_results = get_demo_offers(city, offer_type)
     else:
-        queries = build_queries(city, offer_type)
-        for query in queries:
-            all_results.extend(fetch_duckduckgo(query))
-            all_results.extend(fetch_indeed(query))
-            if offer_type == "freelance":
-                all_results.extend(fetch_malt(query))
-            else:
-                all_results.extend(fetch_welcome_to_the_jungle(query))
-                all_results.extend(fetch_france_travail(query))
+        from missions import search_missions
+
+        return search_missions(offer_type, city, limit)
 
     offers = dedupe_offers(all_results, city, offer_type)
     return offers[:limit]
