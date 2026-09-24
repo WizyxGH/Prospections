@@ -1,0 +1,238 @@
+import json
+import os
+import sqlite3
+from pathlib import Path
+
+import telebot
+from dotenv import load_dotenv
+
+from app import search_for_type
+
+load_dotenv()
+
+TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+DB_PATH = Path(os.getenv("JOB_DB_PATH", "jobs.db"))
+DEFAULT_LIMIT = int(os.getenv("DEFAULT_LIMIT", "5"))
+
+bot = telebot.TeleBot(TOKEN) if TOKEN else None
+
+
+def get_db_connection():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    conn = get_db_connection()
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS offers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT,
+            url TEXT,
+            source TEXT,
+            summary TEXT,
+            kind TEXT,
+            city TEXT,
+            score INTEGER,
+            searched_at TEXT,
+            payload TEXT
+        )
+        """
+    )
+    conn.commit()
+    conn.close()
+
+
+def save_offers(offers, kind: str, city: str):
+    conn = get_db_connection()
+    for offer in offers:
+        conn.execute(
+            """
+            INSERT INTO offers (title, url, source, summary, kind, city, score, searched_at, payload)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                offer.title,
+                offer.url,
+                offer.source,
+                offer.summary,
+                kind,
+                city,
+                offer.score,
+                offer.searched_at,
+                json.dumps({
+                    "title": offer.title,
+                    "url": offer.url,
+                    "source": offer.source,
+                    "summary": offer.summary,
+                    "kind": kind,
+                    "city": city,
+                    "score": offer.score,
+                }, ensure_ascii=False),
+            ),
+        )
+    conn.commit()
+    conn.close()
+
+
+def format_results(results, city: str, kind: str) -> str:
+    if not results:
+        return f"Aucune offre {kind} détectée pour {city}. Essaie une autre ville ou un autre mot-clé."
+
+    lines = [f"Résultats {kind.upper()} pour {city} :"]
+    for index, offer in enumerate(results, start=1):
+        summary = offer.summary or "Pas de résumé disponible."
+        lines.append(
+            f"{index}. {offer.title}\n"
+            f"{offer.url}\n"
+            f"Source: {offer.source} | score {offer.score}\n"
+            f"{summary}"
+        )
+
+    return "\n\n".join(lines)[:4000]
+
+
+def run_search(kind: str, city: str, limit: int, save: bool = True):
+    if kind not in {"cdi", "freelance", "both"}:
+        raise ValueError("Type invalide. Utilise cdi, freelance ou both.")
+
+    results = []
+    if kind in {"cdi", "both"}:
+        cdi_results = search_for_type("cdi", city, limit, demo=False)
+        if save:
+            save_offers(cdi_results, "cdi", city)
+        results.extend(cdi_results)
+    if kind in {"freelance", "both"}:
+        freelance_results = search_for_type("freelance", city, limit, demo=False)
+        if save:
+            save_offers(freelance_results, "freelance", city)
+        results.extend(freelance_results)
+    return results
+
+
+if bot:
+    @bot.message_handler(commands=["start", "help"])
+    def handle_help(message):
+        help_text = (
+            "Bienvenue. Commandes disponibles :\n"
+            "- /jobs Nice\n"
+            "- /jobs Nice cdi\n"
+            "- /jobs Nice freelance\n"
+            "- /jobs Nice both\n"
+            "- /history Nice cdi\n"
+            "- /last Nice cdi\n"
+            "- /help"
+        )
+        bot.reply_to(message, help_text)
+
+
+    @bot.message_handler(commands=["cdi", "freelance"])
+    def handle_legacy_kind(message):
+        command = message.text.split()[0][1:].lower()
+        args = message.text.split()[1:]
+
+        city = args[0] if len(args) > 0 else "Nice"
+        limit = int(args[1]) if len(args) > 1 and args[1].isdigit() else DEFAULT_LIMIT
+        results = run_search(command, city, limit)
+        bot.reply_to(message, format_results(results, city, command))
+
+
+    @bot.message_handler(commands=["jobs"])
+    def handle_jobs(message):
+        args = message.text.split()
+        if len(args) < 2:
+            bot.reply_to(message, "Usage: /jobs Nice [cdi|freelance|both] [limite]")
+            return
+
+        city = args[1]
+        kind = args[2].lower() if len(args) > 2 else "both"
+        limit = int(args[3]) if len(args) > 3 and args[3].isdigit() else DEFAULT_LIMIT
+
+        if kind not in {"cdi", "freelance", "both"}:
+            bot.reply_to(message, "Type invalide. Utilise: cdi, freelance ou both.")
+            return
+
+        results = run_search(kind, city, limit)
+        bot.reply_to(message, format_results(results, city, kind))
+
+
+    @bot.message_handler(commands=["history"])
+    def handle_history(message):
+        args = message.text.split()
+        if len(args) < 2:
+            bot.reply_to(message, "Usage: /history Nice cdi")
+            return
+
+        city = args[1]
+        kind = args[2] if len(args) > 2 else "both"
+
+        conn = get_db_connection()
+        rows = conn.execute(
+            "SELECT title, url, source, summary, score FROM offers WHERE city = ? AND kind = ? ORDER BY id DESC LIMIT 5",
+            (city, kind),
+        ).fetchall()
+        conn.close()
+
+        if not rows:
+            bot.reply_to(message, f"Aucun historique pour {city} / {kind}.")
+            return
+
+        lines = [f"Historique {kind.upper()} - {city} :"]
+        for row in rows:
+            lines.append(f"- {row['title']}\n  {row['url']}\n  score {row['score']}")
+        bot.reply_to(message, "\n\n".join(lines)[:4000])
+
+
+    @bot.message_handler(commands=["last"])
+    def handle_last(message):
+        args = message.text.split()
+        city = args[1] if len(args) > 1 else "Nice"
+        kind = args[2] if len(args) > 2 else "both"
+
+        conn = get_db_connection()
+        rows = conn.execute(
+            "SELECT title, url, source, summary, score FROM offers WHERE city = ? AND kind IN (?, 'both') ORDER BY id DESC LIMIT 5",
+            (city, kind),
+        ).fetchall()
+        conn.close()
+
+        if not rows:
+            bot.reply_to(message, f"Aucun résultat récent pour {city} / {kind}.")
+            return
+
+        text = [f"Derniers résultats pour {city} :"]
+        for row in rows:
+            text.append(f"- {row['title']}\n  {row['url']}\n  score {row['score']}")
+        bot.reply_to(message, "\n\n".join(text)[:4000])
+
+
+    @bot.message_handler(func=lambda message: True)
+    def handle_default(message):
+        text = message.text.strip().lower()
+        if "cdi" in text or "emploi" in text:
+            city = text.split()[0] if text.split() else "Nice"
+            offers = search_for_type("cdi", city, DEFAULT_LIMIT, demo=False)
+            save_offers(offers, "cdi", city)
+            bot.reply_to(message, format_results(offers, city, "cdi"))
+        elif "freelance" in text or "mission" in text:
+            city = text.split()[0] if text.split() else "Nice"
+            offers = search_for_type("freelance", city, DEFAULT_LIMIT, demo=False)
+            save_offers(offers, "freelance", city)
+            bot.reply_to(message, format_results(offers, city, "freelance"))
+        else:
+            bot.reply_to(message, "Essaie /help pour voir les commandes.")
+
+
+def main():
+    if not TOKEN:
+        raise SystemExit("Variable d'environnement TELEGRAM_BOT_TOKEN manquante. Exemple: set TELEGRAM_BOT_TOKEN=your_token")
+
+    init_db()
+    print("Bot Telegram démarré...")
+    bot.infinity_polling()
+
+
+if __name__ == "__main__":
+    main()
