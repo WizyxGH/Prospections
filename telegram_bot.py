@@ -17,7 +17,8 @@ load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 DB_PATH = Path(os.getenv("JOB_DB_PATH", "jobs.db"))
 DEFAULT_LIMIT = int(os.getenv("DEFAULT_LIMIT", "5"))
-# Base Turso (SQLite hébergée) si définie, sinon SQLite local
+# Base hébergée : Postgres (ex. Neon) ou Turso si défini, sinon SQLite local
+DATABASE_URL = os.getenv("DATABASE_URL")
 TURSO_DATABASE_URL = os.getenv("TURSO_DATABASE_URL")
 TURSO_AUTH_TOKEN = os.getenv("TURSO_AUTH_TOKEN")
 # URL publique du service : active le mode webhook (Render la fournit automatiquement)
@@ -25,6 +26,25 @@ WEBHOOK_URL = os.getenv("WEBHOOK_URL") or os.getenv("RENDER_EXTERNAL_URL")
 PORT = int(os.getenv("PORT", "8080"))
 
 bot = telebot.TeleBot(TOKEN) if TOKEN else None
+
+
+class _PgConnection:
+    """Enveloppe psycopg pour garder l'API sqlite3 (placeholders ?, execute direct)."""
+
+    def __init__(self, url):
+        import psycopg
+        from psycopg.rows import dict_row
+
+        self._conn = psycopg.connect(url, row_factory=dict_row)
+
+    def execute(self, sql, params=()):
+        return self._conn.execute(sql.replace("?", "%s"), params)
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
 
 
 class _TursoResult:
@@ -85,6 +105,8 @@ class _TursoConnection:
 
 
 def get_db_connection():
+    if DATABASE_URL:
+        return _PgConnection(DATABASE_URL)
     if TURSO_DATABASE_URL:
         return _TursoConnection(TURSO_DATABASE_URL, TURSO_AUTH_TOKEN)
     conn = sqlite3.connect(DB_PATH)
@@ -93,11 +115,12 @@ def get_db_connection():
 
 
 def init_db():
+    id_column = "SERIAL PRIMARY KEY" if DATABASE_URL else "INTEGER PRIMARY KEY AUTOINCREMENT"
     conn = get_db_connection()
     conn.execute(
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS offers (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id {id_column},
             title TEXT,
             url TEXT,
             source TEXT,

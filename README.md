@@ -76,18 +76,20 @@ Commandes disponibles :
 
 La commande `/jobs` accepte une ville, un type optionnel (`cdi`, `freelance` ou `both`) et une limite optionnelle. Par défaut, elle recherche les CDI et les missions freelance avec le nombre de résultats défini par `DEFAULT_LIMIT`.
 
-### Hébergement gratuit (Render + Turso, sans carte bancaire)
+### Hébergement gratuit (Render + base hébergée, sans carte bancaire)
 
-Render fait tourner le bot, Turso stocke son historique (SQLite hébergée). Sur Render, le bot passe automatiquement en mode **webhook** (variable `RENDER_EXTERNAL_URL` fournie par Render) et utilise **Turso** si `TURSO_DATABASE_URL` est défini. En local, sans ces variables, il reste en polling avec le fichier SQLite `jobs.db`.
+Render fait tourner le bot ; l'historique est stocké dans une base hébergée gratuite, au choix :
 
-1. **Turso** (https://turso.tech, connexion avec GitHub) : créer une base (région Europe), puis récupérer :
-   - l'URL de la base (`libsql://<nom>-<compte>.turso.io`)
-   - un token d'accès (**Create Token** sur la page de la base)
+- **Neon** (Postgres) : variable `DATABASE_URL`
+- **Turso** (SQLite hébergée) : variables `TURSO_DATABASE_URL` et `TURSO_AUTH_TOKEN`
+
+Sur Render, le bot passe automatiquement en mode **webhook** (variable `RENDER_EXTERNAL_URL` fournie par Render). Sans base configurée, il utilise le fichier SQLite `jobs.db` (perdu à chaque mise en veille sur Render). En local, sans ces variables, il reste en polling avec SQLite.
+
+1. Créer la base :
+   - **Neon** (https://neon.tech, connexion avec GitHub) : créer un projet, région Europe (Frankfurt), copier la *connection string* (`postgresql://...?sslmode=require`).
+   - ou **Turso** (https://turso.tech) : créer une base, récupérer son URL (`libsql://...turso.io`) et un token (**Create Token**).
 2. **Render** (https://render.com, connexion avec GitHub) : **New → Blueprint**, choisir le dépôt `MissionFreelance-CDI`. Le fichier `render.yaml` configure un service web Docker gratuit.
-3. Renseigner les secrets demandés :
-   - `TELEGRAM_BOT_TOKEN` : le token BotFather
-   - `TURSO_DATABASE_URL` : l'URL de la base Turso
-   - `TURSO_AUTH_TOKEN` : le token Turso
+3. Renseigner `TELEGRAM_BOT_TOKEN` et les variables de la base choisie ; laisser les autres vides.
 4. Valider. Au démarrage, le bot crée la table et enregistre lui-même son webhook auprès de Telegram.
 
 Le service gratuit se met en veille après ~15 min sans message : la première réponse suivante prend 30 à 60 s, le temps du réveil. Chaque `git push` sur `master` redéploie automatiquement.
