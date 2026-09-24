@@ -6,6 +6,7 @@ import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import requests
 import telebot
 from dotenv import load_dotenv
 
@@ -16,8 +17,9 @@ load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 DB_PATH = Path(os.getenv("JOB_DB_PATH", "jobs.db"))
 DEFAULT_LIMIT = int(os.getenv("DEFAULT_LIMIT", "5"))
-# Postgres (ex. Neon) si défini, sinon SQLite local
-DATABASE_URL = os.getenv("DATABASE_URL")
+# Base Turso (SQLite hébergée) si définie, sinon SQLite local
+TURSO_DATABASE_URL = os.getenv("TURSO_DATABASE_URL")
+TURSO_AUTH_TOKEN = os.getenv("TURSO_AUTH_TOKEN")
 # URL publique du service : active le mode webhook (Render la fournit automatiquement)
 WEBHOOK_URL = os.getenv("WEBHOOK_URL") or os.getenv("RENDER_EXTERNAL_URL")
 PORT = int(os.getenv("PORT", "8080"))
@@ -25,40 +27,77 @@ PORT = int(os.getenv("PORT", "8080"))
 bot = telebot.TeleBot(TOKEN) if TOKEN else None
 
 
-class _PgConnection:
-    """Enveloppe psycopg pour garder l'API sqlite3 (placeholders ?, execute direct)."""
+class _TursoResult:
+    def __init__(self, rows):
+        self._rows = rows
 
-    def __init__(self, url):
-        import psycopg
-        from psycopg.rows import dict_row
+    def fetchall(self):
+        return self._rows
 
-        self._conn = psycopg.connect(url, row_factory=dict_row)
+
+class _TursoConnection:
+    """Accès à Turso via son API HTTP, avec la même interface que sqlite3."""
+
+    def __init__(self, url, auth_token):
+        self._endpoint = url.replace("libsql://", "https://", 1).rstrip("/") + "/v2/pipeline"
+        self._headers = {"Authorization": f"Bearer {auth_token}"}
+
+    @staticmethod
+    def _encode(value):
+        if value is None:
+            return {"type": "null"}
+        if isinstance(value, bool) or isinstance(value, int):
+            return {"type": "integer", "value": str(int(value))}
+        if isinstance(value, float):
+            return {"type": "float", "value": value}
+        return {"type": "text", "value": str(value)}
+
+    @staticmethod
+    def _decode(cell):
+        if cell["type"] == "null":
+            return None
+        if cell["type"] == "integer":
+            return int(cell["value"])
+        return cell["value"]
 
     def execute(self, sql, params=()):
-        return self._conn.execute(sql.replace("?", "%s"), params)
+        body = {
+            "requests": [
+                {"type": "execute", "stmt": {"sql": sql, "args": [self._encode(v) for v in params]}},
+                {"type": "close"},
+            ]
+        }
+        response = requests.post(self._endpoint, json=body, headers=self._headers, timeout=15)
+        response.raise_for_status()
+        outcome = response.json()["results"][0]
+        if outcome["type"] != "ok":
+            raise RuntimeError(f"Erreur Turso : {outcome.get('error')}")
+        result = outcome["response"]["result"]
+        names = [col["name"] for col in result["cols"]]
+        rows = [{name: self._decode(cell) for name, cell in zip(names, row)} for row in result["rows"]]
+        return _TursoResult(rows)
 
     def commit(self):
-        self._conn.commit()
+        pass
 
     def close(self):
-        self._conn.close()
+        pass
 
 
 def get_db_connection():
-    if DATABASE_URL:
-        return _PgConnection(DATABASE_URL)
+    if TURSO_DATABASE_URL:
+        return _TursoConnection(TURSO_DATABASE_URL, TURSO_AUTH_TOKEN)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_db():
-    id_column = "SERIAL PRIMARY KEY" if DATABASE_URL else "INTEGER PRIMARY KEY AUTOINCREMENT"
     conn = get_db_connection()
     conn.execute(
-        f"""
+        """
         CREATE TABLE IF NOT EXISTS offers (
-            id {id_column},
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT,
             url TEXT,
             source TEXT,
