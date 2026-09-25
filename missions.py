@@ -21,8 +21,20 @@ QUERIES = ["UX UI designer", "product designer"]
 
 # Profil : ce qui rend une offre pertinente
 STRONG_TITLES = ("product designer", "ux/ui", "ui/ux", "ux ui", "ui ux", "ux designer", "ui designer", "designer produit")
-DESIGN_WORDS = ("ux", "ui", "product design", "designer", "webdesign", "web design", "interface", "figma", "design system")
+DESIGN_RE = re.compile(
+    r"\b(?:ux|ui|product design|designer|webdesign|web design|interface|figma|design system|maquette|wireframe)",
+    re.I,
+)
 EXCLUDED_WORDS = ("développeur", "developer", "engineer", "ingénieur", "motion", "3d", "graphiste print", "sales")
+
+# Expérience du profil : ~3 ans. On écarte les postes qui en demandent davantage que MAX_YEARS.
+MAX_YEARS = 5
+TOO_SENIOR_TITLES = ("lead", "head of", "principal", "staff", "director", "directeur", "directrice", "manager", "vp ")
+YEARS_RE = re.compile(
+    r"(\d{1,2})\s*(?:[-–à]\s*\d{1,2}\s*)?\+?\s*(?:ans|années|an|years?|yrs)\b"
+    r"(?=[^.]{0,40}(?:expérience|experience|minimum|en design|in design|as a))",
+    re.I,
+)
 
 # Communes voisines prises en compte quand la ville est Nice
 NICE_AREA = (
@@ -57,7 +69,14 @@ def _mission(title, url, source, company="", location="", remote="", rate="", pu
         "published": published,
         "contract": contract,
         "applicants": None,  # nombre de candidats, quand la source le donne
+        "required_years": None,  # années d'expérience demandées, si trouvées dans l'annonce
     }
+
+
+def _required_years(text: str) -> Optional[int]:
+    """Plus petite exigence d'expérience trouvée dans l'annonce ('5+ years', 'au moins 7 ans d'expérience')."""
+    years = [int(y) for y in YEARS_RE.findall(text or "") if 1 <= int(y) <= 20]
+    return min(years) if years else None
 
 
 # --- Sources -------------------------------------------------------------------------------
@@ -94,6 +113,12 @@ def free_work(kind: str, city: str) -> List[dict]:
                 published=item.get("publishedAt"),
                 contract=kind,
             ))
+            profile_text = BeautifulSoup(
+                f"{item.get('candidateProfile') or ''} {item.get('description') or ''}", "html.parser"
+            ).get_text(" ")
+            results[-1]["required_years"] = _required_years(profile_text)
+            if item.get("experienceLevel") == "expert" and results[-1]["required_years"] is None:
+                results[-1]["required_years"] = 10
     return results
 
 
@@ -162,6 +187,7 @@ def linkedin(kind: str, city: str) -> List[dict]:
         if (kind == "freelance") != is_freelance:
             continue
         description = _text(detail.select_one(".show-more-less-html__markup")).lower()
+        mission["required_years"] = _required_years(description)
         # Une offre localisée au niveau du pays entier est en pratique une offre en remote
         country_wide = mission["location"].lower() in ("france", "europe", "union européenne", "emea")
         if country_wide or any(word in description for word in FULL_REMOTE_WORDS):
@@ -318,9 +344,13 @@ def is_local(mission: dict, city: str) -> bool:
 
 def is_relevant(mission: dict) -> bool:
     title = mission["title"].lower()
-    if not any(word in title for word in DESIGN_WORDS):
+    if not DESIGN_RE.search(title):
         return False
     if any(word in title for word in EXCLUDED_WORDS) and "designer" not in title:
+        return False
+    if any(word in f" {title} " for word in TOO_SENIOR_TITLES):
+        return False
+    if mission.get("required_years") and mission["required_years"] > MAX_YEARS:
         return False
     return True
 
@@ -345,6 +375,10 @@ def score_mission(mission: dict, city: str) -> int:
         score += 5
     elif "designer" in title:
         score += 3
+    if "senior" in title or "sénior" in title:
+        score -= 2  # accessible avec 3-5 ans selon les boîtes, mais moins probable
+    if any(word in title for word in ("confirmé", "confirmée", "mid", "intermédiaire")):
+        score += 1
     if is_local(mission, city):
         score += 4
     if mission["remote"] == "full":
@@ -377,6 +411,8 @@ def describe(mission: dict, city: str) -> str:
     if mission["remote"] == "partial":
         where = f"{mission['location']} · remote partiel"
     parts = [mission["company"], where, mission["rate"]]
+    if mission["required_years"]:
+        parts.append(f"{mission['required_years']} ans d'exp. demandés")
     if mission["applicants"] is not None:
         parts.append("≤ 25 candidats" if mission["applicants"] <= 25 else f"{mission['applicants']} candidats")
     if mission["published"]:
