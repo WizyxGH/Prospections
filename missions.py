@@ -1,7 +1,7 @@
 """Agrégation d'offres UI/UX (missions freelance ou CDI) depuis des sources qui répondent encore.
 
-On ne garde que les offres accessibles au profil : en full remote, ou autour de la ville choisie.
-Les missions en remote partiel ailleurs sont gardées avec un score plus bas.
+Marché français uniquement. On ne garde que les offres en français accessibles au profil :
+full remote, autour de la ville choisie, ou avec une présence sur site très légère.
 """
 import html
 import json
@@ -50,7 +50,6 @@ NICE_AREA = (
     "nice", "alpes-maritimes", "(06)", "06 -", "sophia", "antibes", "cannes", "monaco", "grasse",
     "menton", "valbonne", "biot", "cagnes", "saint-laurent-du-var", "mougins", "villeneuve-loubet",
 )
-REMOTE_REGIONS = ("anywhere", "worldwide", "europe", "emea", "france", "cet", "cest")
 
 
 def _get(url: str, **kwargs) -> Optional[requests.Response]:
@@ -71,8 +70,8 @@ def _mission(title, url, source, company="", location="", remote="", rate="", pu
         "title": re.sub(r"\s+", " ", html.unescape(title or "")).strip(),
         "url": url,
         "source": source,
-        "company": (company or "").strip(),
-        "location": (location or "").strip(),
+        "company": re.sub(r"\s+", " ", company or "").strip(),
+        "location": re.sub(r"\s+", " ", location or "").strip(),
         "remote": remote,  # "full", "partial" ou ""
         "rate": rate,
         "published": published,
@@ -267,7 +266,7 @@ def codeur(kind: str, city: str) -> List[dict]:
         if not title or not link or "confidentiel" in title.group(1).lower():
             continue
         results.append(_mission(
-            title.group(1),  # la catégorie ne compte pas : un projet de dev peut être classé "webdesign"
+            html.unescape(title.group(1)),  # le flux est encodé deux fois ; la catégorie ne compte pas
             link.group(1).strip(),
             "Codeur.com",
             remote="full",
@@ -276,54 +275,6 @@ def codeur(kind: str, city: str) -> List[dict]:
             contract=kind,
         ))
     return results
-
-
-def we_work_remotely(kind: str, city: str) -> List[dict]:
-    response = _get("https://weworkremotely.com/categories/remote-design-jobs.rss")
-    if not response:
-        return []
-    results = []
-    for item in re.findall(r"<item>(.*?)</item>", response.text, re.S):
-        title = re.search(r"<title>(.*?)</title>", item, re.S)
-        link = re.search(r"<link>(.*?)</link>", item, re.S)
-        region = re.search(r"<region>(.*?)</region>", item, re.S)
-        job_type = re.search(r"<type>(.*?)</type>", item, re.S)
-        date = re.search(r"<pubDate>(.*?)</pubDate>", item, re.S)
-        is_contract = job_type and "contract" in job_type.group(1).lower()
-        if not title or not link or (kind == "freelance") != bool(is_contract):
-            continue
-        company, _, position = html.unescape(title.group(1)).partition(": ")
-        results.append(_mission(
-            position or company,
-            link.group(1).strip(),
-            "We Work Remotely",
-            company=company if position else "",
-            location=region.group(1) if region else "",
-            remote="full",
-            published=parsedate_to_datetime(date.group(1)).isoformat() if date else None,
-            contract=kind,
-        ))
-    return results
-
-
-def remotive(kind: str, city: str) -> List[dict]:
-    response = _get("https://remotive.com/api/remote-jobs", params={"category": "design"})
-    if not response:
-        return []
-    wanted = ("contract", "freelance") if kind == "freelance" else ("full_time",)
-    return [
-        _mission(
-            job["title"], job["url"], "Remotive",
-            company=job.get("company_name", ""),
-            location=job.get("candidate_required_location", ""),
-            remote="full",
-            rate=job.get("salary", ""),
-            published=job.get("publication_date"),
-            contract=kind,
-        )
-        for job in response.json().get("jobs", [])
-        if job.get("job_type") in wanted
-    ]
 
 
 def france_travail(kind: str, city: str) -> List[dict]:
@@ -576,102 +527,58 @@ def works_404(kind: str, city: str) -> List[dict]:
     return results
 
 
-def himalayas(kind: str, city: str) -> List[dict]:
-    results = []
-    for query in ("product designer", "ux designer"):
-        params = {"q": query, "country": "FR", "sort": "recent"}
-        if kind == "freelance":
-            params["employment_type"] = "Contractor"
-        response = _get("https://himalayas.app/jobs/api/search", params=params)
-        if not response:
-            continue
-        for job in response.json().get("jobs", []):
-            is_contract = job.get("employmentType") == "Contractor"
-            if (kind == "freelance") != is_contract:
-                continue
-            rate = ""
-            if job.get("minSalary"):
-                rate = f"{job['minSalary']}–{job.get('maxSalary') or job['minSalary']} {job.get('currency') or ''}".strip()
-            published = datetime.fromtimestamp(job["pubDate"], timezone.utc).isoformat() if job.get("pubDate") else None
-            results.append(_mission(
-                job.get("title"),
-                job.get("applicationLink") or job.get("guid"),
-                "Himalayas",
-                company=job.get("companyName", ""),
-                location=", ".join(job.get("locationRestrictions") or []) or "Worldwide",
-                remote="full",
-                rate=rate,
-                published=published,
-                contract=kind,
-            ))
-    return results
-
-
-def eu_remote_jobs(kind: str, city: str) -> List[dict]:
-    response = _get("https://euremotejobs.com/", params={"feed": "job_feed", "job_categories": "design"})
-    if not response:
-        return []
-    results = []
-    for item in re.findall(r"<item>(.*?)</item>", response.text, re.S):
-        def field(tag):
-            found = re.search(rf"<{tag}>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</{tag}>", item, re.S)
-            return html.unescape(found.group(1).strip()) if found else ""
-
-        job_type = field("job_listing:job_type").lower()
-        if (kind == "freelance") != any(word in job_type for word in ("freelance", "contract")):
-            continue
-        date = field("pubDate")
-        results.append(_mission(
-            field("title"),
-            field("link"),
-            "EU Remote Jobs",
-            company=field("job_listing:company"),
-            location=field("job_listing:location") or "Europe",
-            remote="full",
-            published=parsedate_to_datetime(date).isoformat() if date else None,
-            contract=kind,
-        ))
-    return results
-
-
-def jobicy(kind: str, city: str) -> List[dict]:
-    results = []
-    for geo in ("france", "europe"):
-        response = _get("https://jobicy.com/api/v2/remote-jobs", params={"count": 50, "industry": "design-multimedia", "geo": geo})
-        if not response:
-            continue
-        for job in response.json().get("jobs", []):
-            job_types = " ".join(job.get("jobType") or []).lower()
-            if (kind == "freelance") != any(word in job_types for word in ("contract", "freelance")):
-                continue
-            rate = ""
-            if job.get("salaryMin"):
-                rate = f"{job['salaryMin']}–{job.get('salaryMax') or job['salaryMin']} {job.get('salaryCurrency') or ''}".strip()
-            results.append(_mission(
-                job.get("jobTitle"),
-                job.get("url"),
-                "Jobicy",
-                company=job.get("companyName", ""),
-                location=job.get("jobGeo", ""),
-                remote="full",
-                rate=rate,
-                published=job.get("pubDate"),
-                contract=kind,
-            ))
-    return results
-
-
+# Marché français uniquement : moins de concurrence que les plateformes de remote international
 SOURCES: List[Callable[[str, str], List[dict]]] = [
-    # Sources françaises en premier
     free_work, collective, welcome_to_the_jungle, lehibou, works_404, codeur, meteojob, apec,
     hellowork, france_travail, linkedin,
-    # Remote international, filtré sur la France / l'Europe
-    himalayas, eu_remote_jobs, jobicy, we_work_remotely, remotive,
 ]
-FRENCH_SOURCES = {
-    "Free-Work", "Collective", "Welcome to the Jungle", "LeHibou", "404works", "Codeur.com",
-    "Meteojob", "APEC", "HelloWork", "France Travail",
-}
+
+FRENCH_WORDS = re.compile(
+    r"\b(?:le|la|les|des|du|une|et|vous|nous|pour|avec|sur|dans|notre|votre|mission|poste|expérience|équipe|h/f|f/h)\b",
+    re.I,
+)
+ENGLISH_WORDS = re.compile(
+    r"\b(?:the|and|you|our|with|for|your|we|team|role|experience|looking|join|about|will|m/f/d|at|remote)\b|\$",
+    re.I,
+)
+
+# Projets clients (Codeur, 404works) : pas d'intitulé "UX/UI", mais des besoins de design
+GIG_SOURCES = ("Codeur.com", "404works")
+GIG_DESIGN_RE = re.compile(
+    r"\b(?:maquette|ergonomi|parcours utilisateur|expérience utilisateur|refonte graphique|design d.(?:application|interface|appli)"
+    r"|landing page|prototype)",
+    re.I,
+)
+GIG_EXCLUDED_RE = re.compile(r"\b(?:développement|développeur|dev|intégration|next\.js|wordpress|flyer|logo|print)\b", re.I)
+
+
+FOREIGN_LOCATIONS = (
+    "royaume-uni", "united kingdom", "londres", "london", "allemagne", "germany", "espagne", "spain",
+    "belgique", "belgium", "suisse", "switzerland", "luxembourg", "pays-bas", "netherlands", "irlande",
+    "ireland", "italie", "italy", "portugal", "pologne", "poland", "usa", "united states", "canada",
+)
+INTERMEDIARIES = (
+    "consulting", "partner", "recrut", "recruit", "talent", "hays", "page", "randstad", "adecco", "manpower",
+    "expectra", "groupe", "group", "portage", "esn", "services", "conseil",
+)
+
+
+def is_abroad(mission: dict) -> bool:
+    return any(place in mission["location"].lower() for place in FOREIGN_LOCATIONS)
+
+
+def is_intermediary(mission: dict) -> bool:
+    """Cabinet de recrutement, ESN ou société de portage (d'après le nom de l'entreprise)."""
+    return any(word in mission["company"].lower() for word in INTERMEDIARIES)
+
+
+def is_french(mission: dict) -> bool:
+    """Annonce rédigée en français ? (texte de l'annonce si disponible, sinon titre)."""
+    text = mission["details"][:3000] or mission["title"]
+    french, english = len(FRENCH_WORDS.findall(text)), len(ENGLISH_WORDS.findall(text))
+    if not mission["details"]:
+        return english == 0 or french > 0  # titre seul : on écarte seulement les titres clairement anglais
+    return french >= english
 
 
 # --- Filtrage et score --------------------------------------------------------------------
@@ -684,7 +591,11 @@ def is_local(mission: dict, city: str) -> bool:
 
 def is_relevant(mission: dict) -> bool:
     title = mission["title"].lower()
-    if not DESIGN_RE.search(title):
+    if mission["source"] in GIG_SOURCES:
+        # Projet client : besoin de design explicite, sans développement ni print
+        if GIG_EXCLUDED_RE.search(title) or not (GIG_DESIGN_RE.search(title) or CORE_DESIGN_RE.search(title)):
+            return False
+    elif not DESIGN_RE.search(title):
         return False
     if any(word in title for word in EXCLUDED_WORDS) and "designer" not in title:
         return False
@@ -707,10 +618,6 @@ def is_reachable(mission: dict, city: str) -> bool:
     if is_local(mission, city):
         return True
     if mission["remote"] == "full":
-        location = mission["location"].lower()
-        # Offres internationales sans filtre pays : seulement si ouvertes à l'Europe / au monde entier
-        if mission["source"] in ("We Work Remotely", "Remotive"):
-            return any(region in location for region in REMOTE_REGIONS)
         return True
     return is_light_onsite(mission)
 
@@ -775,10 +682,10 @@ def score_mission(mission: dict, city: str) -> int:
     # Bonus (15)
     if mission["rate"]:
         score += 5
-    if mission["contract"] == "freelance" and ("freelance" in title or "mission" in title or mission["source"] in FRENCH_SOURCES):
+    if mission["contract"] == "freelance" and ("freelance" in title or "mission" in title or mission["source"] != "LinkedIn"):
         score += 5
-    if mission["source"] in FRENCH_SOURCES:
-        score += 5  # priorité au marché français
+    if not is_intermediary(mission):
+        score += 5  # client direct : offre moins relayée qu'une annonce de cabinet / ESN
     return max(0, min(score, 100))
 
 
@@ -804,6 +711,8 @@ def search_missions(kind: str, city: str = "Nice", limit: int = 10) -> List[Offe
     unique = {}
     for mission in missions:
         if not mission["title"] or not is_relevant(mission) or not is_reachable(mission, city):
+            continue
+        if is_abroad(mission) or not is_french(mission):
             continue
         # Même mission publiée sur plusieurs sites : "KatchMe Consulting" et "Katchme" -> "katchm"
         key = (re.sub(r"\W+", "", mission["title"].lower())[:40], re.sub(r"\W+", "", mission["company"].lower())[:6])

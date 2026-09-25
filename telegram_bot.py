@@ -228,7 +228,7 @@ POST_SEARCHES = [
     ("Cherche UX/UI freelance", '"UX" "freelance" (recherche OR cherche OR besoin)'),
     ("Cherche product designer", '"product designer" freelance (recherche OR cherche OR mission)'),
     ("Mission design à pourvoir", '"mission" ("UI designer" OR "UX designer" OR "designer UI/UX")'),
-    ("Looking for a designer", '"looking for" ("product designer" OR "UX designer") freelance'),
+    ("Besoin d'un designer", '("besoin d\'un" OR "cherchons un" OR "recrutons un") ("UX" OR "UI" OR "product designer") freelance'),
 ]
 
 

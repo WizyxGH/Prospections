@@ -34,9 +34,9 @@ python app.py --type both --export results.csv
 python app.py --watch --interval 1800        # relance toutes les 30 min
 ```
 
-Sources françaises : Free-Work, Collective.work, Welcome to the Jungle, LeHibou, 404works, Codeur.com, Meteojob, APEC et France Travail (CDI), HelloWork, LinkedIn. Remote international filtré sur la France / l'Europe : Himalayas, EU Remote Jobs, Jobicy, We Work Remotely, Remotive.
+Marché français uniquement (moins de concurrence que les plateformes de remote international) : Free-Work, Collective.work, Welcome to the Jungle, LeHibou, 404works, Codeur.com, Meteojob, APEC et France Travail (CDI), HelloWork, LinkedIn (France). Les annonces rédigées en anglais et les postes basés à l'étranger sont écartés.
 
-Filtres du profil : UI/UX / product designer, 5 ans d'expérience demandés au maximum (pas de lead / head of), full remote ou autour de la ville. Le remote partiel hors région n'est gardé que si la présence sur site est très légère (quelques jours par mois). Chaque offre a un score sur 100 : poste (30), lieu / remote (30), concurrence (15, LinkedIn : 25 candidats ou moins en tête), fraîcheur (15), bonus TJM / freelance / source française (15).
+Filtres du profil : UI/UX / product designer, 5 ans d'expérience demandés au maximum (pas de lead / head of), full remote ou autour de la ville. Le remote partiel hors région n'est gardé que si la présence sur site est très légère (quelques jours par mois). Sur Codeur.com et 404works, les projets clients sont gardés s'ils expriment un besoin de design (maquette, ergonomie, parcours utilisateur…) sans développement ni print. Chaque offre a un score sur 100 : poste (30), lieu / remote (30), concurrence (15, LinkedIn : 25 candidats ou moins en tête), fraîcheur (15), bonus TJM / freelance / client direct plutôt que cabinet ou ESN (15).
 
 ## Prospection à froid
 
