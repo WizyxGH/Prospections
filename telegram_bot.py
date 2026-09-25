@@ -1,5 +1,6 @@
 import hashlib
 import html
+import io
 import json
 import os
 import sqlite3
@@ -12,6 +13,7 @@ import requests
 import telebot
 from dotenv import load_dotenv
 
+import prospect
 from app import search_for_type
 
 load_dotenv()
@@ -246,6 +248,31 @@ def linkedin_posts_links() -> str:
     return "\n".join(lines)
 
 
+def format_prospects(prospects, zone: str) -> str:
+    if not prospects:
+        return f"Aucun prospect trouvé pour {html.escape(zone)}."
+    blocks = [f"<b>Meilleurs prospects</b> · {html.escape(zone)}"]
+    for index, p in enumerate(prospects, start=1):
+        contact = p["emails"] or p["phones"] or p["website"] or "pas de contact trouvé"
+        lines = [
+            f"<b>{index}. {html.escape(p['name'])}</b> · score {p['score']}/100",
+            f"<i>{html.escape(p['sector'])} · {html.escape(p['size'])} · {html.escape(p['city'])}</i>",
+        ]
+        if p["decision_makers"]:
+            lines.append(html.escape(p["decision_makers"]))
+        lines.append(html.escape(contact))
+        if p["website"] and p["website"] not in contact:
+            lines.append(html.escape(p["website"]))
+        lines.append(f"« {html.escape(p['icebreaker'], quote=False)} »")
+        blocks.append("\n".join(lines))
+    message = blocks[0]
+    for block in blocks[1:]:
+        if len(message) + len(block) > 3900:
+            break
+        message += "\n\n" + block
+    return message
+
+
 def notify_searching(message):
     bot.send_chat_action(message.chat.id, "typing")
     bot.reply_to(message, "🔎 Recherche en cours (environ 1 minute)...")
@@ -257,16 +284,41 @@ if bot:
         bot.reply_to(message, linkedin_posts_links(), parse_mode="HTML", disable_web_page_preview=True)
 
 
+    @bot.message_handler(commands=["prospects"])
+    def handle_prospects(message):
+        args = message.text.split()[1:]
+        zone = args[0].lower() if args else "06"
+        count = int(args[1]) if len(args) > 1 and args[1].isdigit() else 5
+        departements = [] if zone == "france" else [d.strip() for d in zone.split(",") if d.strip()]
+
+        bot.send_chat_action(message.chat.id, "typing")
+        bot.reply_to(message, "🔎 Prospection en cours : entreprises, sites et contacts (environ 1 minute)...")
+        found = prospect.run(departements, list(prospect.SECTORS), max(30, count), workers=24)
+        bot.reply_to(message, format_prospects(found[:count], zone), parse_mode="HTML", disable_web_page_preview=True)
+
+        csv_file = io.BytesIO(prospect.csv_text(found).encode("utf-8-sig"))
+        csv_file.name = f"prospects_{zone.replace(',', '-')}.csv"
+        bot.send_document(
+            message.chat.id, csv_file,
+            caption=f"{len(found)} prospects avec contacts, accroche, email, relances J+4 / J+10 et message LinkedIn.",
+        )
+        if prospect.nocodb_enabled():
+            try:
+                bot.send_message(message.chat.id, f"NocoDB : {prospect.sync_nocodb(found)} nouveaux prospects ajoutés.")
+            except requests.RequestException as error:
+                bot.send_message(message.chat.id, f"NocoDB indisponible : {error}")
+
+
     @bot.message_handler(commands=["start", "help"])
     def handle_help(message):
         help_text = (
             "Bienvenue. Commandes disponibles :\n"
-            "- /jobs Nice\n"
-            "- /jobs Nice cdi\n"
-            "- /jobs Nice freelance\n"
-            "- /jobs Nice both\n"
-            "- /history Nice cdi\n"
-            "- /last Nice cdi\n"
+            "- /jobs : missions freelance UI/UX (full remote ou autour de Nice)\n"
+            "- /jobs Nice cdi · /jobs Nice both\n"
+            "- /prospects : entreprises à démarcher dans le 06, avec contacts et messages\n"
+            "- /prospects 06,83 10 · /prospects france\n"
+            "- /posts : posts LinkedIn récents de gens qui cherchent un designer\n"
+            "- /history Nice freelance · /last Nice freelance\n"
             "- /help"
         )
         bot.reply_to(message, help_text)

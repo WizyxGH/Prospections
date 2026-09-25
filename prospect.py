@@ -11,6 +11,8 @@ Exemples :
 """
 import argparse
 import csv
+import io
+import os
 import re
 import socket
 import sqlite3
@@ -23,8 +25,11 @@ from typing import List, Optional, Tuple
 
 import requests
 from bs4 import BeautifulSoup
+from dotenv import load_dotenv
 
 from app import USER_AGENT
+
+load_dotenv()
 
 API_URL = "https://recherche-entreprises.api.gouv.fr/search"
 DB_PATH = Path("prospects.db")
@@ -352,6 +357,60 @@ def icebreaker(prospect: dict) -> str:
     return f"{hello} {hook} Seriez-vous ouvert à un échange de 15 minutes ?"
 
 
+PROFILE_NAME = os.getenv("PROFILE_NAME", "[Ton prénom]")
+PORTFOLIO_URL = os.getenv("PORTFOLIO_URL", "[lien vers ton portfolio]")
+
+# Proposition de valeur selon le secteur
+VALUE_BY_SECTOR = {
+    "product": "Concrètement, j'interviens sur des missions courtes : audit UX de l'existant, refonte d'un parcours clé "
+               "(onboarding, tableau de bord…), design system Figma et maquettes prêtes à développer.",
+    "agency": "Je peux prendre en charge la partie UX/UI d'un projet client de bout en bout (ateliers, wireframes, "
+              "maquettes Figma, prototype) ou renforcer votre équipe sur un pic de charge, en marque blanche si besoin.",
+    "ecommerce": "Je peux commencer par un audit du parcours d'achat (fiche produit, panier, paiement sur mobile) "
+                 "avec des recommandations priorisées, puis maquetter les améliorations les plus rentables.",
+    "default": "J'interviens sur des missions ciblées : audit UX, refonte d'interface web ou mobile, maquettes Figma "
+               "et prototype testable.",
+}
+SECTOR_FAMILY = {
+    "58.29C": "product", "62.01Z": "product", "63.12Z": "product", "63.11Z": "product", "72.19Z": "product",
+    "62.02A": "product", "62.09Z": "product",
+    "73.11Z": "agency", "74.10Z": "agency", "70.21Z": "agency",
+    "47.91A": "ecommerce", "47.91B": "ecommerce",
+}
+
+
+def message_sequence(prospect: dict) -> dict:
+    """Séquence de prospection à froid : email, 2 relances, message LinkedIn. À relire avant envoi."""
+    name = prospect["name"].title()
+    first_name = prospect["decision_makers"].split(" ")[0] if prospect["decision_makers"] else ""
+    hello = f"Bonjour {first_name}," if first_name else "Bonjour,"
+    value = VALUE_BY_SECTOR[SECTOR_FAMILY.get(prospect["naf"], "default")]
+    signature = f"{PROFILE_NAME}\nUI/UX designer freelance\n{PORTFOLIO_URL}"
+    opening = prospect["icebreaker"].removesuffix(" Seriez-vous ouvert à un échange de 15 minutes ?")
+    return {
+        "email_subject": f"{name} × design UX/UI",
+        "email_1": (
+            f"{opening}\n\n{value}\n\n"
+            f"Quelques projets sont visibles ici : {PORTFOLIO_URL}\n\n"
+            f"Seriez-vous ouvert à un échange de 15 minutes la semaine prochaine ?\n\n{signature}"
+        ),
+        "relance_1": (
+            f"{hello}\n\nJe me permets de remonter mon message de la semaine dernière. "
+            f"Si le sujet n'est pas prioritaire aujourd'hui, je peux vous envoyer 3 pistes d'amélioration concrètes "
+            f"repérées sur votre interface, sans engagement.\n\n{signature}"
+        ),
+        "relance_2": (
+            f"{hello}\n\nDernier message de ma part : je ne veux pas encombrer votre boîte. "
+            f"Si un besoin en UX/UI se présente chez {name} dans les prochains mois, n'hésitez pas à revenir vers moi.\n\n"
+            f"Belle continuation,\n{signature}"
+        ),
+        "linkedin_message": (
+            f"{hello} je suis UI/UX designer freelance et je suis de près ce que fait {name}. "
+            f"J'aide les équipes à rendre leurs interfaces plus simples à utiliser. Au plaisir d'échanger !"
+        )[:300],
+    }
+
+
 def clean_name(company: dict) -> str:
     """'MY KEEPER (MY KEEPER)' -> 'MY KEEPER' ; garde le nom commercial entre parenthèses s'il diffère."""
     name = re.sub(r"(\([^)]*\))(\s*\1)+", r"\1", company.get("nom_complet") or "")
@@ -389,6 +448,7 @@ def build_prospect(company: dict) -> dict:
         prospect.update(analyze_website(*found))
     prospect["score"] = score_prospect(prospect)
     prospect["icebreaker"] = icebreaker(prospect)
+    prospect.update(message_sequence(prospect))
     prospect["updated_at"] = datetime.now().isoformat(timespec="seconds")
     return prospect
 
@@ -396,7 +456,8 @@ def build_prospect(company: dict) -> dict:
 COLUMNS = [
     "siren", "name", "score", "sector", "naf", "size", "size_code", "city", "departement", "address",
     "created", "age_years", "decision_makers", "website", "emails", "phones", "linkedin",
-    "https", "mobile_ready", "copyright_year", "cms", "site_title", "icebreaker", "updated_at",
+    "https", "mobile_ready", "copyright_year", "cms", "site_title", "icebreaker",
+    "email_subject", "email_1", "relance_1", "relance_2", "linkedin_message", "updated_at",
 ]
 
 
@@ -406,6 +467,11 @@ def save_prospects(prospects: List[dict]):
         f"CREATE TABLE IF NOT EXISTS prospects ({', '.join(COLUMNS)}, status TEXT DEFAULT 'à contacter', "
         "notes TEXT DEFAULT '', PRIMARY KEY (siren))"
     )
+    # Base créée par une version précédente : ajoute les colonnes manquantes
+    existing = {row[1] for row in conn.execute("PRAGMA table_info(prospects)")}
+    for column in COLUMNS:
+        if column not in existing:
+            conn.execute(f"ALTER TABLE prospects ADD COLUMN {column}")
     placeholders = ", ".join("?" for _ in COLUMNS)
     updates = ", ".join(f"{c} = excluded.{c}" for c in COLUMNS if c != "siren")
     conn.executemany(
@@ -417,14 +483,57 @@ def save_prospects(prospects: List[dict]):
     conn.close()
 
 
+def csv_text(prospects: List[dict]) -> str:
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=COLUMNS + ["status"], delimiter=";")
+    writer.writeheader()
+    writer.writerows({**{c: p[c] for c in COLUMNS}, "status": "à contacter"} for p in prospects)
+    return buffer.getvalue()
+
+
 def export_csv(prospects: List[dict], file_path: str):
     path = Path(file_path)
     # utf-8-sig : accents lisibles à l'ouverture dans Excel
-    with path.open("w", encoding="utf-8-sig", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=COLUMNS, delimiter=";")
-        writer.writeheader()
-        writer.writerows({c: p[c] for c in COLUMNS} for p in prospects)
+    path.write_text(csv_text(prospects), encoding="utf-8-sig")
     print(f"Export CSV : {path.resolve()}")
+
+
+# --- NocoDB (tableau de suivi, facultatif) -------------------------------------------------
+NOCODB_URL = os.getenv("NOCODB_URL", "https://app.nocodb.com").rstrip("/")
+NOCODB_TOKEN = os.getenv("NOCODB_TOKEN")
+NOCODB_TABLE_ID = os.getenv("NOCODB_TABLE_ID")
+
+
+def nocodb_enabled() -> bool:
+    return bool(NOCODB_TOKEN and NOCODB_TABLE_ID)
+
+
+def sync_nocodb(prospects: List[dict]) -> int:
+    """Ajoute les nouveaux prospects (par SIREN) dans la table NocoDB. Les lignes existantes ne sont
+    pas modifiées : le statut et les notes saisis à la main sont conservés. Renvoie le nombre ajouté."""
+    endpoint = f"{NOCODB_URL}/api/v2/tables/{NOCODB_TABLE_ID}/records"
+    headers = {"xc-token": NOCODB_TOKEN}
+    known, offset = set(), 0
+    while True:
+        response = requests.get(
+            endpoint, headers=headers, params={"fields": "siren", "limit": 1000, "offset": offset}, timeout=20
+        )
+        response.raise_for_status()
+        page = response.json()
+        known.update(str(row.get("siren")) for row in page.get("list", []))
+        if page.get("pageInfo", {}).get("isLastPage", True):
+            break
+        offset += 1000
+
+    new_rows = [
+        {**{c: (None if p[c] is None else str(p[c])) for c in COLUMNS}, "status": "à contacter"}
+        for p in prospects
+        if str(p["siren"]) not in known
+    ]
+    for start in range(0, len(new_rows), 100):
+        response = requests.post(endpoint, headers=headers, json=new_rows[start:start + 100], timeout=30)
+        response.raise_for_status()
+    return len(new_rows)
 
 
 def run(departements: List[str], sectors: List[str], max_prospects: int, workers: int) -> List[dict]:
@@ -483,6 +592,8 @@ def main():
     print_top(prospects)
     if args.export:
         export_csv(prospects, args.export)
+    if nocodb_enabled():
+        print(f"NocoDB : {sync_nocodb(prospects)} nouveaux prospects ajoutés")
 
 
 if __name__ == "__main__":

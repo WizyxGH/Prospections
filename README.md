@@ -153,7 +153,31 @@ python prospect.py --secteurs 58.29C,47.91B --max 30
 2. **Enrichissement** : le site est deviné à partir du nom, puis validé par les mentions légales (SIREN, code postal ou ville). Extraction de l'email de contact, du téléphone, du LinkedIn, et des signaux d'un site vieillissant (pas adapté au mobile, copyright ancien, pas de HTTPS).
 3. **Score sur 100** : secteur (30), taille (15), jeune entreprise (10), joignabilité (25), opportunité visible sur le site (25).
 4. **Suivi** : base `prospects.db` (colonnes `status` et `notes` pour le suivi), export CSV lisible dans Excel, Google Sheets ou NocoDB.
-5. **Accroche** : une première phrase personnalisée selon le secteur et ce qui a été observé sur le site. À relire avant chaque envoi.
+5. **Accroche et séquence de messages** : accroche personnalisée selon le secteur et ce qui a été observé sur le site, puis email complet, relance à J+4, relance de clôture à J+10 et message LinkedIn (300 caractères max). À relire avant chaque envoi.
+
+Dans Telegram : `/prospects` (Alpes-Maritimes), `/prospects 06,83 10` ou `/prospects france`. Le bot affiche les meilleurs prospects et envoie le CSV complet avec toutes les séquences.
+
+Variables à ajouter dans `.env` (et dans Render) :
+
+```text
+PROFILE_NAME=Ton prénom et nom           # signature des messages
+PORTFOLIO_URL=https://ton-portfolio.fr   # lien inséré dans les messages
+```
+
+### Tableau de suivi NocoDB (facultatif)
+
+1. Créer un compte gratuit sur https://app.nocodb.com.
+2. Lancer une première prospection avec `--export prospects.csv`, puis importer ce CSV dans NocoDB (**Import → CSV**, séparateur `;`) : la table et ses colonnes sont créées automatiquement.
+3. Récupérer l'identifiant de la table (dans l'URL ou **Details → API snippets**) et créer un jeton d'API (**Team & Settings → Tokens**).
+4. Ajouter dans `.env` (et dans Render) :
+
+```text
+NOCODB_TOKEN=ton_jeton
+NOCODB_TABLE_ID=identifiant_de_la_table
+NOCODB_URL=https://app.nocodb.com   # seulement si NocoDB est auto-hébergé ailleurs
+```
+
+Ensuite, chaque prospection (script ou `/prospects`) ajoute les nouveaux prospects dans la table. Les lignes déjà présentes ne sont jamais modifiées : le statut et les notes saisis à la main sont conservés.
 
 Prospection B2B par email en France : autorisée si le message concerne l'activité professionnelle du destinataire, avec un moyen simple de refuser les messages suivants.
 

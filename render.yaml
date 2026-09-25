@@ -14,5 +14,13 @@ services:
         sync: false
       - key: TURSO_AUTH_TOKEN
         sync: false
+      - key: PROFILE_NAME
+        sync: false
+      - key: PORTFOLIO_URL
+        sync: false
+      - key: NOCODB_TOKEN
+        sync: false
+      - key: NOCODB_TABLE_ID
+        sync: false
       - key: DEFAULT_LIMIT
         value: "5"
