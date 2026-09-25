@@ -7,6 +7,7 @@ import html
 import json
 import re
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -31,8 +32,10 @@ EXCLUDED_WORDS = ("développeur", "developer", "engineer", "ingénieur", "motion
 
 # Autres métiers du design, hors profil sauf si le titre parle aussi d'UX / UI / produit
 OTHER_DESIGN_JOBS = (
-    "graphic", "graphiste", "motion", "3d", "video", "vidéo", "interior", "intérieur", "packaging",
+    "graphic", "graphique", "graphiste", "motion", "3d", "video", "vidéo", "interior", "intérieur", "packaging",
     "industrial", "industriel", "fashion", "textile", "illustrat", "game artist", "sound", "print",
+    # électronique : "designer" au sens conception de circuits
+    "fpga", "rtl", "asic", "hardware", "électronique", "analog",
 )
 CORE_DESIGN_RE = re.compile(r"\b(?:ux|ui|product design|designer produit|interface)", re.I)
 
@@ -729,21 +732,48 @@ def search_missions(kind: str, city: str = "Nice", limit: int = 10) -> List[Offe
         if key not in unique:
             unique[key] = mission
 
+    scored = [(m, score_mission(m, city), describe(m, city)) for m in unique.values()]
+    return to_offers(scored, kind, city, limit)
+
+
+# Mots ignorés pour reconnaître une même entreprise derrière ses filiales et agences
+COMPANY_NOISE = {
+    "sas", "sasu", "sarl", "sa", "eurl", "group", "groupe", "holding", "france", "europe", "azur", "paris",
+    "nice", "sophia", "lyon", "sud", "est", "ouest", "nord", "cote", "d", "de", "la", "le", "les", "l", "the",
+}
+
+
+def company_group(company: str) -> str:
+    """'EXALT AZUR', 'eXalt', '@eXalt Azur' -> 'exalt' ; '' si l'entreprise est inconnue."""
+    words = [w for w in re.findall(r"[a-z0-9]+", normalize_text(company)) if w not in COMPANY_NOISE]
+    return words[0] if words else ""
+
+
+def normalize_text(text: str) -> str:
+    return unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower()
+
+
+def to_offers(scored: List[tuple], kind: str, city: str, limit: int) -> List[Offer]:
+    """(mission, score, résumé) -> offres triées, une seule par entreprise (filiales et agences regroupées)."""
+    best, others = {}, {}
+    for mission, score, summary in sorted(scored, key=lambda item: item[1], reverse=True):
+        group = company_group(mission["company"]) or f"__{id(mission)}"  # entreprise inconnue : pas de regroupement
+        if group in best:
+            others[group] += 1
+        else:
+            best[group], others[group] = (mission, score, summary), 0
+
     now = datetime.now().isoformat(timespec="seconds")
-    offers = [
-        Offer(
-            title=m["title"],
-            url=m["url"],
-            source=m["source"],
-            summary=describe(m, city),
-            offer_type=kind,
-            city=city,
-            score=score_mission(m, city),
-            searched_at=now,
-        )
-        for m in unique.values()
-    ]
-    return sorted(offers, key=lambda o: o.score, reverse=True)[:limit]
+    offers = []
+    for group, (mission, score, summary) in best.items():
+        if others[group]:
+            plural = "s" if others[group] > 1 else ""
+            summary += f" · + {others[group]} autre{plural} offre{plural} chez {mission['company']}"
+        offers.append(Offer(
+            title=mission["title"], url=mission["url"], source=mission["source"], summary=summary,
+            offer_type=kind, city=city, score=score, searched_at=now,
+        ))
+    return offers[:limit]
 
 
 # --- Postes locaux hors design (CDI autour de la ville, sur site accepté) -------------------
@@ -889,8 +919,7 @@ def search_local_jobs(city: str = "Nice", limit: int = 10) -> List[Offer]:
             job["family"] = family
             unique[key] = job
 
-    now = datetime.now().isoformat(timespec="seconds")
-    offers = []
+    scored = []
     for job in unique.values():
         score = LOCAL_FAMILIES[job["family"]]["points"] + 30  # poste + lieu (toujours local)
         age = _age_days(job["published"])
@@ -900,14 +929,6 @@ def search_local_jobs(city: str = "Nice", limit: int = 10) -> List[Offer]:
             score += 5
         if not is_intermediary(job):
             score += 5
-        offers.append(Offer(
-            title=job["title"],
-            url=job["url"],
-            source=job["source"],
-            summary=f"{LOCAL_FAMILIES[job['family']]['label']} · " + describe(job, city),
-            offer_type="local",
-            city=city,
-            score=min(score, 100),
-            searched_at=now,
-        ))
-    return sorted(offers, key=lambda o: o.score, reverse=True)[:limit]
+        summary = f"{LOCAL_FAMILIES[job['family']]['label']} · " + describe(job, city)
+        scored.append((job, min(score, 100), summary))
+    return to_offers(scored, "local", city, limit)

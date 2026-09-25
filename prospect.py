@@ -28,6 +28,7 @@ from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 
 from app import USER_AGENT
+from missions import company_group
 
 load_dotenv()
 
@@ -597,6 +598,19 @@ def refresh_messages() -> List[dict]:
     return prospects
 
 
+def one_per_group(prospects: List[dict]) -> List[dict]:
+    """Garde un seul prospect par groupe (filiales, agences) : même site web, sinon même nom racine.
+    La liste doit être triée par score décroissant : on garde la mieux notée."""
+    kept, seen = [], set()
+    for p in prospects:
+        host = (requests.utils.urlparse(p["website"]).hostname or "").removeprefix("www.") if p["website"] else ""
+        key = host or company_group(p["name"]) or p["siren"]
+        if key not in seen:
+            seen.add(key)
+            kept.append(p)
+    return kept
+
+
 def run(departements: List[str], sectors: List[str], max_prospects: int, workers: int) -> List[dict]:
     zone = ", ".join(departements) if departements else "toute la France"
     print(f"1/3 Recherche des entreprises ({zone}, {len(sectors)} secteurs)...")
@@ -619,7 +633,7 @@ def run(departements: List[str], sectors: List[str], max_prospects: int, workers
     pool.shutdown(wait=False, cancel_futures=True)
 
     prospects.sort(key=lambda p: p["score"], reverse=True)
-    prospects = prospects[:max_prospects]
+    prospects = one_per_group(prospects)[:max_prospects]
     with_site = sum(1 for p in prospects if p["website"])
     with_email = sum(1 for p in prospects if p["emails"])
     print(f"3/3 {len(prospects)} prospects retenus : {with_site} avec site, {with_email} avec email")
