@@ -4,12 +4,14 @@ On ne garde que les offres accessibles au profil : en full remote, ou autour de 
 Les missions en remote partiel ailleurs sont gardées avec un score plus bas.
 """
 import html
+import json
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import Callable, List, Optional
+from urllib.parse import quote
 
 import requests
 from bs4 import BeautifulSoup
@@ -26,6 +28,13 @@ DESIGN_RE = re.compile(
     re.I,
 )
 EXCLUDED_WORDS = ("développeur", "developer", "engineer", "ingénieur", "motion", "3d", "graphiste print", "sales")
+
+# Autres métiers du design, hors profil sauf si le titre parle aussi d'UX / UI / produit
+OTHER_DESIGN_JOBS = (
+    "graphic", "graphiste", "motion", "3d", "video", "vidéo", "interior", "intérieur", "packaging",
+    "industrial", "industriel", "fashion", "textile", "illustrat", "game artist", "sound", "print",
+)
+CORE_DESIGN_RE = re.compile(r"\b(?:ux|ui|product design|designer produit|interface)", re.I)
 
 # Expérience du profil : ~3 ans. On écarte les postes qui en demandent davantage que MAX_YEARS.
 MAX_YEARS = 5
@@ -70,7 +79,18 @@ def _mission(title, url, source, company="", location="", remote="", rate="", pu
         "contract": contract,
         "applicants": None,  # nombre de candidats, quand la source le donne
         "required_years": None,  # années d'expérience demandées, si trouvées dans l'annonce
+        "details": "",  # texte de l'annonce (minuscules), quand la source le fournit
     }
+
+
+# Remote partiel hors région : accepté seulement si la présence sur site est très légère
+LIGHT_ONSITE_RE = re.compile(
+    r"\d\s*(?:jours?|j)\s*(?:de présence\s*|sur site\s*|en présentiel\s*)?(?:par|/)\s*mois"
+    r"|présence ponctuelle|présentiel ponctuel|déplacements? ponctuels?|venues? ponctuelles?"
+    r"|ponctuellement sur site|occasionnellement sur site"
+    r"|4\s*(?:jours?|j)\s*(?:de\s*)?(?:télétravail|remote)|(?:80|90)\s*%\s*(?:de\s*)?(?:télétravail|remote)",
+    re.I,
+)
 
 
 def _required_years(text: str) -> Optional[int]:
@@ -117,6 +137,7 @@ def free_work(kind: str, city: str) -> List[dict]:
                 f"{item.get('candidateProfile') or ''} {item.get('description') or ''}", "html.parser"
             ).get_text(" ")
             results[-1]["required_years"] = _required_years(profile_text)
+            results[-1]["details"] = profile_text.lower()
             if item.get("experienceLevel") == "expert" and results[-1]["required_years"] is None:
                 results[-1]["required_years"] = 10
     return results
@@ -188,6 +209,7 @@ def linkedin(kind: str, city: str) -> List[dict]:
             continue
         description = _text(detail.select_one(".show-more-less-html__markup")).lower()
         mission["required_years"] = _required_years(description)
+        mission["details"] = description
         # Une offre localisée au niveau du pays entier est en pratique une offre en remote
         country_wide = mission["location"].lower() in ("france", "europe", "union européenne", "emea")
         if country_wide or any(word in description for word in FULL_REMOTE_WORDS):
@@ -245,11 +267,11 @@ def codeur(kind: str, city: str) -> List[dict]:
         if not title or not link or "confidentiel" in title.group(1).lower():
             continue
         results.append(_mission(
-            f"{title.group(1)} ({categories.group(1).strip() if categories else ''})",
+            title.group(1),  # la catégorie ne compte pas : un projet de dev peut être classé "webdesign"
             link.group(1).strip(),
             "Codeur.com",
             remote="full",
-            rate=budget.group(1).strip() if budget else "",
+            rate=" · ".join(p.group(1).strip() for p in (budget, categories) if p),
             published=parsedate_to_datetime(date.group(1)).isoformat() if date else None,
             contract=kind,
         ))
@@ -329,9 +351,327 @@ def france_travail(kind: str, city: str) -> List[dict]:
     return results
 
 
+def _post_json(url: str, payload, headers: Optional[dict] = None) -> Optional[requests.Response]:
+    try:
+        response = requests.post(url, json=payload, headers={**HEADERS, **(headers or {})}, timeout=15)
+        response.raise_for_status()
+        return response
+    except requests.RequestException:
+        return None
+
+
+def _next_data(response: requests.Response) -> dict:
+    tag = BeautifulSoup(response.text, "html.parser").find("script", id="__NEXT_DATA__")
+    return json.loads(tag.string) if tag and tag.string else {}
+
+
+def collective(kind: str, city: str) -> List[dict]:
+    if kind != "freelance":
+        return []
+    remote_modes = {"REMOTE": "full", "HYBRID": "partial"}
+    results = []
+    for query in QUERIES:
+        response = _get("https://www.collective.work/jobs/fr", params={"search": query, "contractType": "Freelance"})
+        if not response:
+            continue
+        queries = _next_data(response).get("props", {}).get("pageProps", {}).get("dehydratedState", {}).get("queries", [])
+        for entry in queries:
+            if entry.get("queryKey", [None])[0] != "PublicPages_SearchJobs":
+                continue
+            for job in (entry.get("state", {}).get("data", {}).get("results", {}).get("projects") or []):
+                modes = job.get("workPreferences") or []
+                remote = next((remote_modes[m] for m in ("REMOTE", "HYBRID") if m in modes), "")
+                mission = _mission(
+                    job.get("name"),
+                    f"https://www.collective.work/jobs/fr/{job.get('slug')}",
+                    "Collective",
+                    company=(job.get("company") or {}).get("name", ""),
+                    location=(job.get("location") or {}).get("fullNameFrench", ""),
+                    remote=remote,
+                    rate=f"TJM {job['budgetBrief']}" if job.get("budgetBrief") else "",
+                    published=job.get("publishedAt"),
+                    contract=kind,
+                )
+                mission["details"] = BeautifulSoup(job.get("description") or "", "html.parser").get_text(" ").lower()
+                results.append(mission)
+    return results
+
+
+WTTJ_APP_ID = "CSEKHVMS53"
+WTTJ_PUBLIC_KEY = "4bd8f6215d0cc52b26430765769e65a0"
+
+
+def welcome_to_the_jungle(kind: str, city: str) -> List[dict]:
+    app_id, api_key = WTTJ_APP_ID, WTTJ_PUBLIC_KEY
+    env = _get("https://www.welcometothejungle.com/api/env")
+    if env and "{" in env.text:
+        try:
+            values = json.loads(env.text[env.text.index("{"):env.text.rindex("}") + 1])
+            app_id = values.get("PUBLIC_ALGOLIA_APPLICATION_ID", app_id)
+            api_key = values.get("PUBLIC_ALGOLIA_API_KEY_CLIENT", api_key)
+        except ValueError:
+            pass
+    contract = "freelance" if kind == "freelance" else "full_time"
+    filters = (
+        "offices.country_code:FR AND new_profession.sub_category_reference:user-experience-ux-and-design-xYjM3"
+        f" AND contract_type:{contract}"
+    )
+    response = _post_json(
+        f"https://{app_id}-dsn.algolia.net/1/indexes/*/queries",
+        {"requests": [{
+            "indexName": "wttj_jobs_production_fr_published_at_desc",
+            "params": "hitsPerPage=100&page=0&filters=" + quote(filters),
+        }]},
+        headers={
+            "x-algolia-application-id": app_id,
+            "x-algolia-api-key": api_key,
+            "Referer": "https://www.welcometothejungle.com/",
+            "Origin": "https://www.welcometothejungle.com",
+        },
+    )
+    if not response:
+        return []
+    remote_modes = {"fulltime": "full", "partial": "partial"}
+    results = []
+    for hit in response.json().get("results", [{}])[0].get("hits", []):
+        organization = hit.get("organization") or {}
+        rate = ""
+        if hit.get("salary_minimum"):
+            low, high = hit["salary_minimum"], hit.get("salary_maximum") or hit["salary_minimum"]
+            if hit.get("salary_period") == "yearly" or low >= 10000:
+                rate = f"{round(low / 1000)}–{round(high / 1000)} k€/an"
+            else:
+                rate = f"{round(low)}–{round(high)} {hit.get('salary_currency') or 'EUR'}"
+        results.append(_mission(
+            hit.get("name"),
+            f"https://www.welcometothejungle.com/fr/companies/{organization.get('slug')}/jobs/{hit.get('slug')}",
+            "Welcome to the Jungle",
+            company=organization.get("name", ""),
+            location=", ".join(o.get("city") or "" for o in hit.get("offices") or []),
+            remote=remote_modes.get(hit.get("remote"), ""),
+            rate=rate,
+            published=hit.get("published_at"),
+            contract=kind,
+        ))
+    return results
+
+
+APEC_FULL_REMOTE = 20767
+
+
+def apec(kind: str, city: str) -> List[dict]:
+    if kind != "cdi":
+        return []
+    results = []
+    for query in ("ux designer", "product designer", "ui designer"):
+        for remote_filter in ([], [APEC_FULL_REMOTE]):
+            response = _post_json("https://www.apec.fr/cms/webservices/rechercheOffre", {
+                "lieux": [], "fonctions": [], "statutPoste": [], "typesContrat": [], "typesConvention": [],
+                "niveauxExperience": [], "idsEtablissement": [], "secteursActivite": [],
+                "typesTeletravail": remote_filter, "idNomZonesDeplacement": [], "positionNumbersExcluded": [],
+                "typeClient": "CADRE", "sorts": [{"type": "SCORE", "direction": "DESCENDING"}],
+                "pagination": {"range": 50, "startIndex": 0}, "activeFiltre": True,
+                "pointGeolocDeReference": {"distance": 0}, "motsCles": query,
+            })
+            if not response:
+                continue
+            for offer in response.json().get("resultats", []):
+                results.append(_mission(
+                    offer.get("intitule"),
+                    f"https://www.apec.fr/candidat/recherche-emploi.html/emploi/detail-offre/{offer.get('numeroOffre')}",
+                    "APEC",
+                    company=offer.get("nomCommercial", ""),
+                    location=offer.get("lieuTexte", ""),
+                    remote="full" if remote_filter else "",
+                    rate=offer.get("salaireTexte", ""),
+                    published=offer.get("datePublication"),
+                    contract=kind,
+                ))
+    return results
+
+
+def meteojob(kind: str, city: str) -> List[dict]:
+    results = []
+    for query in ("ux designer", "product designer"):
+        response = _get("https://www.meteojob.com/jobs", params={"what": query})
+        if not response:
+            continue
+        tag = BeautifulSoup(response.text, "html.parser").find("script", id="candidate-front-state")
+        try:
+            offers = json.loads(tag.string)["app:search:offers"]["content"]
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+        for offer in offers:
+            contracts = offer.get("contractTypes") or []
+            is_freelance = any(c.startswith("INDEP") for c in contracts)
+            if (kind == "freelance") != is_freelance:
+                continue
+            salary = offer.get("salary") or {}
+            results.append(_mission(
+                offer.get("title"),
+                "https://www.meteojob.com" + ((offer.get("url") or {}).get("jobOffer") or ""),
+                "Meteojob",
+                company=(offer.get("company") or {}).get("name", ""),
+                location=", ".join(l.get("name", "") for l in offer.get("locations") or []),
+                rate=salary.get("displaySalary") or "",
+                published=offer.get("publicationDate"),
+                contract=kind,
+            ))
+    return results
+
+
+def lehibou(kind: str, city: str) -> List[dict]:
+    if kind != "freelance":
+        return []
+    remote_modes = {"full": "full", "1d": "partial", "2d": "partial", "other": "partial"}
+    results = []
+    for title in ("UX", "UI", "designer"):
+        response = _post_json(
+            "https://api.lehibou.com/api/search/mission/list?limit=50&page=1",
+            {"titles": [title]},
+            headers={"Origin": "https://www.lehibou.com"},
+        )
+        if not response:
+            continue
+        for mission in response.json().get("missions", []):
+            duration = f"{mission.get('duration')} {mission.get('durationUnit') or ''}".strip() if mission.get("duration") else ""
+            rate = " · ".join(p for p in (f"TJM {mission['tjm']} €" if mission.get("tjm") else "", duration) if p)
+            results.append(_mission(
+                mission.get("title"),
+                f"https://www.lehibou.com/annonce/{mission.get('id')}",
+                "LeHibou",
+                location=(mission.get("city") or {}).get("title", ""),
+                remote=remote_modes.get(mission.get("remoteWork"), ""),
+                rate=rate,
+                published=mission.get("createdAt"),
+                contract=kind,
+            ))
+    return results
+
+
+def works_404(kind: str, city: str) -> List[dict]:
+    if kind != "freelance":
+        return []
+    results = []
+    for page in (1, 2):
+        response = _get(f"https://www.404works.com/fr/projects/page:{page}")
+        if not response:
+            continue
+        for card in BeautifulSoup(response.text, "html.parser").select("div.row.bloc"):
+            link = card.select_one("h5 a")
+            if not link:
+                continue
+            categories = _text(card.select_one("p.grey"))
+            where = _text(card.select_one("li.pin"))
+            remote = "full" if any(w in where.lower() for w in ("télétravail", "distance", "remote")) else ""
+            results.append(_mission(
+                _text(link),
+                "https://www.404works.com" + link["href"],
+                "404works",
+                location=where,
+                remote=remote,
+                rate=" · ".join(p for p in (_text(card.select_one("li.cash")), categories) if p),
+                contract=kind,
+            ))
+    return results
+
+
+def himalayas(kind: str, city: str) -> List[dict]:
+    results = []
+    for query in ("product designer", "ux designer"):
+        params = {"q": query, "country": "FR", "sort": "recent"}
+        if kind == "freelance":
+            params["employment_type"] = "Contractor"
+        response = _get("https://himalayas.app/jobs/api/search", params=params)
+        if not response:
+            continue
+        for job in response.json().get("jobs", []):
+            is_contract = job.get("employmentType") == "Contractor"
+            if (kind == "freelance") != is_contract:
+                continue
+            rate = ""
+            if job.get("minSalary"):
+                rate = f"{job['minSalary']}–{job.get('maxSalary') or job['minSalary']} {job.get('currency') or ''}".strip()
+            published = datetime.fromtimestamp(job["pubDate"], timezone.utc).isoformat() if job.get("pubDate") else None
+            results.append(_mission(
+                job.get("title"),
+                job.get("applicationLink") or job.get("guid"),
+                "Himalayas",
+                company=job.get("companyName", ""),
+                location=", ".join(job.get("locationRestrictions") or []) or "Worldwide",
+                remote="full",
+                rate=rate,
+                published=published,
+                contract=kind,
+            ))
+    return results
+
+
+def eu_remote_jobs(kind: str, city: str) -> List[dict]:
+    response = _get("https://euremotejobs.com/", params={"feed": "job_feed", "job_categories": "design"})
+    if not response:
+        return []
+    results = []
+    for item in re.findall(r"<item>(.*?)</item>", response.text, re.S):
+        def field(tag):
+            found = re.search(rf"<{tag}>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</{tag}>", item, re.S)
+            return html.unescape(found.group(1).strip()) if found else ""
+
+        job_type = field("job_listing:job_type").lower()
+        if (kind == "freelance") != any(word in job_type for word in ("freelance", "contract")):
+            continue
+        date = field("pubDate")
+        results.append(_mission(
+            field("title"),
+            field("link"),
+            "EU Remote Jobs",
+            company=field("job_listing:company"),
+            location=field("job_listing:location") or "Europe",
+            remote="full",
+            published=parsedate_to_datetime(date).isoformat() if date else None,
+            contract=kind,
+        ))
+    return results
+
+
+def jobicy(kind: str, city: str) -> List[dict]:
+    results = []
+    for geo in ("france", "europe"):
+        response = _get("https://jobicy.com/api/v2/remote-jobs", params={"count": 50, "industry": "design-multimedia", "geo": geo})
+        if not response:
+            continue
+        for job in response.json().get("jobs", []):
+            job_types = " ".join(job.get("jobType") or []).lower()
+            if (kind == "freelance") != any(word in job_types for word in ("contract", "freelance")):
+                continue
+            rate = ""
+            if job.get("salaryMin"):
+                rate = f"{job['salaryMin']}–{job.get('salaryMax') or job['salaryMin']} {job.get('salaryCurrency') or ''}".strip()
+            results.append(_mission(
+                job.get("jobTitle"),
+                job.get("url"),
+                "Jobicy",
+                company=job.get("companyName", ""),
+                location=job.get("jobGeo", ""),
+                remote="full",
+                rate=rate,
+                published=job.get("pubDate"),
+                contract=kind,
+            ))
+    return results
+
+
 SOURCES: List[Callable[[str, str], List[dict]]] = [
-    free_work, linkedin, hellowork, codeur, we_work_remotely, remotive, france_travail,
+    # Sources françaises en premier
+    free_work, collective, welcome_to_the_jungle, lehibou, works_404, codeur, meteojob, apec,
+    hellowork, france_travail, linkedin,
+    # Remote international, filtré sur la France / l'Europe
+    himalayas, eu_remote_jobs, jobicy, we_work_remotely, remotive,
 ]
+FRENCH_SOURCES = {
+    "Free-Work", "Collective", "Welcome to the Jungle", "LeHibou", "404works", "Codeur.com",
+    "Meteojob", "APEC", "HelloWork", "France Travail",
+}
 
 
 # --- Filtrage et score --------------------------------------------------------------------
@@ -348,6 +688,8 @@ def is_relevant(mission: dict) -> bool:
         return False
     if any(word in title for word in EXCLUDED_WORDS) and "designer" not in title:
         return False
+    if any(word in title for word in OTHER_DESIGN_JOBS) and not CORE_DESIGN_RE.search(title):
+        return False
     if any(word in f" {title} " for word in TOO_SENIOR_TITLES):
         return False
     if mission.get("required_years") and mission["required_years"] > MAX_YEARS:
@@ -355,61 +697,95 @@ def is_relevant(mission: dict) -> bool:
     return True
 
 
+def is_light_onsite(mission: dict) -> bool:
+    return mission["remote"] == "partial" and bool(LIGHT_ONSITE_RE.search(mission["details"]))
+
+
 def is_reachable(mission: dict, city: str) -> bool:
-    """Le profil peut-il être retenu ? Remote accessible depuis la France, ou mission locale."""
+    """Le profil peut-il être retenu ? Mission locale, full remote ouvert à la France,
+    ou remote partiel avec une présence très légère (quelques jours par mois)."""
     if is_local(mission, city):
         return True
     if mission["remote"] == "full":
         location = mission["location"].lower()
-        # Offres internationales : seulement si ouvertes à l'Europe / au monde entier
+        # Offres internationales sans filtre pays : seulement si ouvertes à l'Europe / au monde entier
         if mission["source"] in ("We Work Remotely", "Remotive"):
             return any(region in location for region in REMOTE_REGIONS)
         return True
-    return mission["remote"] == "partial"
+    return is_light_onsite(mission)
+
+
+def _age_days(published: Optional[str]) -> Optional[float]:
+    if not published:
+        return None
+    try:
+        date = datetime.fromisoformat(str(published).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if date.tzinfo is None:
+        date = date.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - date) / timedelta(days=1)
 
 
 def score_mission(mission: dict, city: str) -> int:
+    """Score sur 100 : poste (30) + lieu/remote (30) + concurrence (15) + fraîcheur (15) + bonus (15)."""
     title = mission["title"].lower()
-    score = 0
+
+    # Correspondance avec le profil (30)
     if any(word in title for word in STRONG_TITLES):
-        score += 5
+        score = 30
     elif "designer" in title:
-        score += 3
+        score = 20
+    else:
+        score = 10
     if "senior" in title or "sénior" in title:
-        score -= 2  # accessible avec 3-5 ans selon les boîtes, mais moins probable
-    if any(word in title for word in ("confirmé", "confirmée", "mid", "intermédiaire")):
-        score += 1
-    if is_local(mission, city):
-        score += 4
+        score -= 10  # accessible avec 3-5 ans selon les boîtes, mais moins probable
+    if any(word in title for word in ("confirmé", "confirmée", "intermédiaire")):
+        score += 5
+
+    # Lieu / télétravail (30)
+    local = is_local(mission, city)
     if mission["remote"] == "full":
-        score += 4
-    elif mission["remote"] == "partial":
-        score += 1
+        score += 30 if local else 25
+    elif local:
+        score += 25
+    elif is_light_onsite(mission):
+        score += 10
+
+    # Concurrence (15) : les offres peu vues d'abord
+    applicants = mission["applicants"]
+    if applicants is None:
+        score += 5
+    elif applicants <= 25:
+        score += 15
+    elif applicants <= 50:
+        score += 8
+
+    # Fraîcheur (15)
+    age = _age_days(mission["published"])
+    if age is None:
+        score += 3
+    elif age <= 3:
+        score += 15
+    elif age <= 7:
+        score += 10
+    elif age <= 30:
+        score += 5
+
+    # Bonus (15)
     if mission["rate"]:
-        score += 1
-    if mission["applicants"] is not None:
-        if mission["applicants"] <= 25:
-            score += 3  # peu de concurrence : offre peu vue
-        elif mission["applicants"] <= 50:
-            score += 1
-    if "freelance" in title or "mission" in title:
-        score += 1
-    if mission["published"]:
-        try:
-            published = datetime.fromisoformat(mission["published"].replace("Z", "+00:00"))
-            if published.tzinfo is None:
-                published = published.replace(tzinfo=timezone.utc)
-            if datetime.now(timezone.utc) - published <= timedelta(days=7):
-                score += 2
-        except ValueError:
-            pass
-    return score
+        score += 5
+    if mission["contract"] == "freelance" and ("freelance" in title or "mission" in title or mission["source"] in FRENCH_SOURCES):
+        score += 5
+    if mission["source"] in FRENCH_SOURCES:
+        score += 5  # priorité au marché français
+    return max(0, min(score, 100))
 
 
 def describe(mission: dict, city: str) -> str:
     where = "Full remote" if mission["remote"] == "full" else mission["location"] or "Lieu non précisé"
     if mission["remote"] == "partial":
-        where = f"{mission['location']} · remote partiel"
+        where = f"{mission['location']} · " + ("présence très ponctuelle" if is_light_onsite(mission) else "remote partiel")
     parts = [mission["company"], where, mission["rate"]]
     if mission["required_years"]:
         parts.append(f"{mission['required_years']} ans d'exp. demandés")
@@ -429,7 +805,8 @@ def search_missions(kind: str, city: str = "Nice", limit: int = 10) -> List[Offe
     for mission in missions:
         if not mission["title"] or not is_relevant(mission) or not is_reachable(mission, city):
             continue
-        key = (mission["title"].lower(), mission["company"].lower())
+        # Même mission publiée sur plusieurs sites : "KatchMe Consulting" et "Katchme" -> "katchm"
+        key = (re.sub(r"\W+", "", mission["title"].lower())[:40], re.sub(r"\W+", "", mission["company"].lower())[:6])
         if key not in unique:
             unique[key] = mission
 

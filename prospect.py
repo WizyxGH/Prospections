@@ -1,0 +1,489 @@
+"""Prospection de clients pour des missions freelance UI/UX.
+
+1. Liste des entreprises ciblées (API publique Recherche d'entreprises, sans clé)
+2. Recherche de leur site web et extraction des contacts (email, téléphone, LinkedIn)
+3. Score de pertinence pour une mission freelance UI/UX
+4. Sauvegarde SQLite + export CSV
+
+Exemples :
+    python prospect.py --max 100 --export prospects.csv
+    python prospect.py --departements 06,83,13 --max 200
+"""
+import argparse
+import csv
+import re
+import socket
+import sqlite3
+import time
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
+from datetime import date, datetime
+from pathlib import Path
+from typing import List, Optional, Tuple
+
+import requests
+from bs4 import BeautifulSoup
+
+from app import USER_AGENT
+
+API_URL = "https://recherche-entreprises.api.gouv.fr/search"
+DB_PATH = Path("prospects.db")
+
+# Code NAF -> (libellé, poids). Poids élevé = besoin UI/UX probable et récurrent.
+SECTORS = {
+    "58.29C": ("Éditeur de logiciels", 5),
+    "62.01Z": ("Programmation informatique", 5),
+    "63.12Z": ("Portail internet", 5),
+    "63.11Z": ("Traitement de données / hébergement", 3),
+    "73.11Z": ("Agence de publicité", 4),
+    "74.10Z": ("Agence de design", 4),
+    "70.21Z": ("Conseil en communication", 3),
+    "62.02A": ("Conseil en systèmes informatiques", 3),
+    "62.09Z": ("Autres services informatiques", 2),
+    "47.91A": ("Vente à distance (catalogue)", 3),
+    "47.91B": ("E-commerce", 3),
+    "72.19Z": ("R&D (startups tech)", 2),
+}
+
+# Tranches d'effectif INSEE -> (libellé, points). Les structures de 1 à 99 salariés
+# ont rarement un designer en interne mais ont le budget pour une mission.
+SIZES = {
+    "01": ("1-2 salariés", 1),
+    "02": ("3-5 salariés", 2),
+    "03": ("6-9 salariés", 2),
+    "11": ("10-19 salariés", 3),
+    "12": ("20-49 salariés", 3),
+    "21": ("50-99 salariés", 2),
+}
+
+LEGAL_FORMS = {
+    "sas", "sasu", "sarl", "eurl", "sa", "sci", "snc", "selarl", "scop", "sc",
+    "societe", "ste", "et", "cie", "groupe", "france", "the", "le", "la", "les", "de", "des", "du",
+}
+DECISION_MAKERS = ("président", "gérant", "directeur général", "directeur", "fondateur")
+PARKING_MARKERS = (
+    "domain is for sale", "domaine est à vendre", "ce domaine", "buy this domain",
+    "parked", "sedo", "godaddy", "domain name", "nom de domaine", "coming soon",
+)
+EMAIL_BLACKLIST = ("example", "sentry", "wixpress", "domain.com", "email.com", ".png", ".jpg", ".webp", ".svg")
+
+# Quantificateurs bornés : sans borne, une longue suite de caractères (image en base64) bloque le regex
+EMAIL_RE = re.compile(
+    r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,3}"
+    r"\.(?:fr|com|net|org|io|eu|co|biz|info|pro|agency|studio|tech|app|mc)\b",
+    re.I,
+)
+PHONE_RE = re.compile(r"(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}")
+YEAR_RE = re.compile(r"(?:©|&copy;|copyright)\s*(?:\d{4}\s*[-–]\s*)?(\d{4})", re.I)
+
+
+def normalize(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9 ]+", " ", text.lower()).strip()
+
+
+def name_variants(company: dict) -> List[str]:
+    """Noms utilisables pour deviner le domaine (nom commercial, enseigne, sigle, raison sociale)."""
+    siege = company.get("siege") or {}
+    raw = [
+        siege.get("nom_commercial"),
+        *(siege.get("liste_enseignes") or []),
+        company.get("sigle"),
+        re.sub(r"\(.*?\)", "", company.get("nom_raison_sociale") or company.get("nom_complet") or ""),
+    ]
+    variants = []
+    for name in raw:
+        if not name:
+            continue
+        words = [w for w in normalize(name).split() if w not in LEGAL_FORMS]
+        if words and words not in variants:
+            variants.append(words)
+    return [" ".join(w) for w in variants]
+
+
+def domain_candidates(company: dict) -> List[str]:
+    candidates = []
+    for name in name_variants(company)[:2]:
+        words = name.split()
+        slugs = ["".join(words)] + (["-".join(words)] if len(words) > 1 else [])
+        for slug in slugs:
+            if len(slug) < 3 or len(slug) > 30:
+                continue
+            for tld in ("fr", "com"):
+                url = f"https://www.{slug}.{tld}"
+                if url not in candidates:
+                    candidates.append(url)
+    return candidates
+
+
+MAX_PAGE_BYTES = 1_500_000
+PAGE_DEADLINE = 10  # secondes au total par page, même si le serveur envoie au compte-gouttes
+
+
+_dns_pool = ThreadPoolExecutor(max_workers=16)
+
+
+def domain_exists(url: str) -> bool:
+    """Résolution DNS limitée à 3 s (le timeout de requests ne couvre pas le DNS)."""
+    host = requests.utils.urlparse(url).hostname
+    try:
+        _dns_pool.submit(socket.getaddrinfo, host, 443).result(timeout=3)
+        return True
+    except (TimeoutError, OSError):
+        return False
+
+
+def fetch_page(url: str) -> Optional[requests.Response]:
+    if not domain_exists(url):
+        return None
+    try:
+        response = requests.get(
+            url, headers={"User-Agent": USER_AGENT}, timeout=(3, 6), allow_redirects=True, stream=True
+        )
+        if response.status_code != 200 or "text/html" not in response.headers.get("Content-Type", ""):
+            response.close()
+            return None
+        started, chunks, size = time.monotonic(), [], 0
+        for chunk in response.iter_content(65536):
+            chunks.append(chunk)
+            size += len(chunk)
+            if size > MAX_PAGE_BYTES or time.monotonic() - started > PAGE_DEADLINE:
+                break
+        response.close()
+        response._content = b"".join(chunks)
+        return response
+    except requests.RequestException:
+        return None
+
+
+def belongs_to(company: dict, full_text: str) -> bool:
+    """Le site est-il bien celui de l'entreprise ? Les mentions légales doivent citer SIREN ou adresse."""
+    siege = company.get("siege") or {}
+    digits = re.sub(r"\D", "", full_text)
+    if company.get("siren") and company["siren"] in digits:
+        return True
+    text = normalize(full_text)
+    postal_code = siege.get("code_postal") or ""
+    city = normalize(siege.get("libelle_commune") or "")
+    return bool(postal_code and postal_code in full_text) or bool(city and len(city) > 3 and city in text)
+
+
+def find_website(company: dict) -> Optional[Tuple[requests.Response, str]]:
+    """Renvoie la page d'accueil et le HTML accueil + mentions légales / contact."""
+    names = [n.replace(" ", "") for n in name_variants(company)]
+    for url in domain_candidates(company):
+        response = fetch_page(url)
+        if not response:
+            continue
+        text = normalize(response.text[:200000])
+        if any(marker in text for marker in map(normalize, PARKING_MARKERS)) and len(text) < 20000:
+            continue
+        if not any(name in text.replace(" ", "") for name in names):
+            continue
+        soup = BeautifulSoup(response.text, "html.parser")
+        full_html = response.text + " " + contact_pages_html(response, soup)
+        if belongs_to(company, BeautifulSoup(full_html, "html.parser").get_text(" ")):
+            return response, full_html
+    return None
+
+
+CONTACT_PAGES = ("mentions-legales", "contact", "nous-contacter", "legal")
+
+
+def contact_pages_html(response: requests.Response, soup: BeautifulSoup) -> str:
+    """Récupère les pages mentions légales / contact liées depuis l'accueil (2 au maximum)."""
+    links = []
+    for anchor in soup.select("a[href]"):
+        href = anchor["href"]
+        if any(page in href.lower() for page in CONTACT_PAGES):
+            url = requests.compat.urljoin(response.url, href)
+            if url.startswith("http") and url not in links:
+                links.append(url)
+    pages = [fetch_page(url) for url in links[:2]]
+    return " ".join(page.text for page in pages if page)
+
+
+EMAIL_SKIP = ("dpo", "rgpd", "gdpr", "legal", "juridique", "privacy", "billing", "factur", "compta",
+              "noreply", "no-reply", "mediateur", "abuse", "webmaster", "cnil")
+EMAIL_PREFERRED = ("contact", "hello", "bonjour", "info", "commercial", "business", "partenariat")
+
+
+def rank_emails(emails: List[str], site_url: str) -> List[str]:
+    host = (requests.utils.urlparse(site_url).hostname or "").removeprefix("www.")
+    site_root = ".".join(host.split(".")[-2:])
+    kept = []
+    for email in emails:
+        local, _, domain = email.partition("@")
+        if not domain.endswith(site_root):
+            continue  # adresse d'un autre site (médiateur, prestataire...)
+        if any(word in local for word in EMAIL_SKIP) or re.fullmatch(r"[0-9a-f]{16,}", local):
+            continue
+        kept.append(email)
+    return sorted(kept, key=lambda e: (not e.startswith(EMAIL_PREFERRED), e))
+
+
+def analyze_website(response: requests.Response, html: str) -> dict:
+    soup = BeautifulSoup(response.text, "html.parser")
+    emails = sorted({
+        re.sub(r"^(?:%20|u003e|x3e)+", "", e.lower()) for e in EMAIL_RE.findall(html)
+        if not any(bad in e.lower() for bad in EMAIL_BLACKLIST)
+    })
+    phones = sorted({re.sub(r"[\s.-]", "", p) for p in PHONE_RE.findall(BeautifulSoup(html, "html.parser").get_text(" "))})
+    linkedin = next(
+        (a["href"] for a in soup.select("a[href*='linkedin.com/company'], a[href*='linkedin.com/in/']")),
+        "",
+    )
+    years = [int(y) for y in YEAR_RE.findall(html) if 1995 <= int(y) <= date.today().year]
+    lowered = html.lower()
+    cms = next(
+        (name for marker, name in (
+            ("wp-content", "WordPress"), ("wix.com", "Wix"), ("shopify", "Shopify"),
+            ("webflow", "Webflow"), ("framer", "Framer"), ("squarespace", "Squarespace"),
+            ("prestashop", "PrestaShop"), ("jimdo", "Jimdo"),
+        ) if marker in lowered),
+        "",
+    )
+    return {
+        "website": response.url,
+        "emails": ", ".join(rank_emails(emails, response.url)[:3]),
+        "phones": ", ".join(phones[:2]),
+        "linkedin": linkedin,
+        "https": response.url.startswith("https://"),
+        "mobile_ready": bool(soup.select_one("meta[name=viewport]")),
+        "copyright_year": max(years) if years else None,
+        "cms": cms,
+        "site_title": (soup.title.get_text(strip=True) if soup.title else "")[:120],
+    }
+
+
+def fetch_companies(departements: List[str], sectors: List[str], max_companies: int) -> List[dict]:
+    companies = []
+    geo = {"departement": ",".join(departements)} if departements else {}
+    # On collecte ~2x plus d'entreprises que demandé, réparties entre les secteurs
+    pages_per_sector = max(1, -(-max_companies * 2 // (len(sectors) * 25)))
+    for naf in sectors:
+        page = 1
+        while True:
+            params = {
+                "activite_principale": naf,
+                "tranche_effectif_salarie": ",".join(SIZES),
+                "etat_administratif": "A",
+                "per_page": 25,
+                "page": page,
+                **geo,
+            }
+            try:
+                response = requests.get(API_URL, params=params, timeout=20)
+                if response.status_code == 429:
+                    time.sleep(2)
+                    continue
+                response.raise_for_status()
+            except requests.RequestException as error:
+                print(f"  API indisponible pour {naf} : {error}")
+                break
+            data = response.json()
+            results = data.get("results", [])
+            if departements:
+                # L'API renvoie aussi les entreprises qui ont un simple établissement dans la zone
+                results = [c for c in results if (c.get("siege") or {}).get("departement") in departements]
+            companies.extend(results)
+            if page >= min(data.get("total_pages", 0), pages_per_sector):
+                break
+            page += 1
+            time.sleep(0.2)  # l'API limite à 7 requêtes/seconde
+    return companies
+
+
+def decision_makers(company: dict) -> str:
+    people = []
+    for person in company.get("dirigeants") or []:
+        role = (person.get("qualite") or "").lower()
+        if person.get("type_dirigeant") != "personne physique":
+            continue
+        if not any(title in role for title in DECISION_MAKERS):
+            continue
+        name = f"{(person.get('prenoms') or '').split(' ')[0].title()} {(person.get('nom') or '').title()}".strip()
+        people.append(f"{name} ({person.get('qualite')})")
+    return " ; ".join(people[:2])
+
+
+def score_prospect(prospect: dict) -> int:
+    """Score sur 100 : adéquation (secteur, taille, âge) + joignabilité + opportunité visible sur le site."""
+    score = SECTORS.get(prospect["naf"], ("", 0))[1] * 6  # jusqu'à 30
+    score += SIZES.get(prospect["size_code"], ("", 0))[1] * 5  # jusqu'à 15
+    if prospect["age_years"] is not None and prospect["age_years"] <= 5:
+        score += 10  # jeune entreprise : produit en construction
+    if prospect["emails"]:
+        score += 15
+    if prospect["phones"]:
+        score += 5
+    if prospect["decision_makers"]:
+        score += 5
+    if prospect["website"]:
+        score += 5
+        if not prospect["mobile_ready"]:
+            score += 10  # site non adapté au mobile : refonte UX à proposer
+        if not prospect["https"]:
+            score += 5
+        if prospect["copyright_year"] and prospect["copyright_year"] <= date.today().year - 3:
+            score += 5  # site probablement pas mis à jour depuis longtemps
+    return min(score, 100)
+
+
+def icebreaker(prospect: dict) -> str:
+    """Accroche du premier message, basée sur ce qu'on a observé (à relire avant envoi)."""
+    first_name = ""
+    if prospect["decision_makers"]:
+        first_name = prospect["decision_makers"].split(" ")[0]
+    hello = f"Bonjour {first_name}," if first_name else "Bonjour,"
+    name = prospect["name"].title()
+    if prospect["website"] and not prospect["mobile_ready"]:
+        hook = f"en visitant le site de {name}, j'ai remarqué qu'il n'est pas adapté au mobile, alors que c'est souvent plus de la moitié des visites."
+    elif prospect["copyright_year"] and prospect["copyright_year"] <= date.today().year - 3:
+        hook = f"le site de {name} semble ne pas avoir été retouché depuis {prospect['copyright_year']} : une refonte UX pourrait valoriser votre offre actuelle."
+    elif prospect["naf"] in ("58.29C", "62.01Z", "63.12Z"):
+        hook = f"{name} développe des produits numériques : je suis UI/UX designer freelance et j'aide les équipes produit à rendre leurs interfaces plus claires et plus simples à utiliser."
+    elif prospect["naf"] in ("73.11Z", "74.10Z", "70.21Z"):
+        hook = f"en tant qu'agence, vous avez peut-être des pics de charge sur des projets web ou appli : je suis UI/UX designer freelance et je peux renforcer votre équipe ponctuellement."
+    elif prospect["naf"] in ("47.91A", "47.91B"):
+        hook = f"pour un site e-commerce comme {name}, chaque point de friction dans le parcours d'achat coûte des ventes : c'est précisément ce que j'optimise en tant qu'UI/UX designer."
+    else:
+        hook = f"je suis UI/UX designer freelance et je travaille avec des entreprises comme {name} sur leurs interfaces web et mobiles."
+    return f"{hello} {hook} Seriez-vous ouvert à un échange de 15 minutes ?"
+
+
+def clean_name(company: dict) -> str:
+    """'MY KEEPER (MY KEEPER)' -> 'MY KEEPER' ; garde le nom commercial entre parenthèses s'il diffère."""
+    name = re.sub(r"(\([^)]*\))(\s*\1)+", r"\1", company.get("nom_complet") or "")
+    match = re.match(r"^(.*?)\s*\((.*?)\)", name)
+    if match and normalize(match.group(1)) == normalize(match.group(2)):
+        return match.group(1)
+    return re.sub(r"\s*\((?:I\.S\.|IS)\)\s*$", "", name)
+
+
+def build_prospect(company: dict) -> dict:
+    siege = company.get("siege") or {}
+    naf = company.get("activite_principale") or ""
+    created = company.get("date_creation")
+    age = None
+    if created:
+        age = date.today().year - int(created[:4])
+    prospect = {
+        "siren": company.get("siren"),
+        "name": clean_name(company),
+        "naf": naf,
+        "sector": SECTORS.get(naf, (naf, 0))[0],
+        "size_code": company.get("tranche_effectif_salarie") or "",
+        "size": SIZES.get(company.get("tranche_effectif_salarie") or "", ("inconnu", 0))[0],
+        "city": siege.get("libelle_commune") or "",
+        "departement": siege.get("departement") or "",
+        "address": siege.get("adresse") or "",
+        "created": created or "",
+        "age_years": age,
+        "decision_makers": decision_makers(company),
+        "website": "", "emails": "", "phones": "", "linkedin": "",
+        "https": False, "mobile_ready": False, "copyright_year": None, "cms": "", "site_title": "",
+    }
+    found = find_website(company)
+    if found:
+        prospect.update(analyze_website(*found))
+    prospect["score"] = score_prospect(prospect)
+    prospect["icebreaker"] = icebreaker(prospect)
+    prospect["updated_at"] = datetime.now().isoformat(timespec="seconds")
+    return prospect
+
+
+COLUMNS = [
+    "siren", "name", "score", "sector", "naf", "size", "size_code", "city", "departement", "address",
+    "created", "age_years", "decision_makers", "website", "emails", "phones", "linkedin",
+    "https", "mobile_ready", "copyright_year", "cms", "site_title", "icebreaker", "updated_at",
+]
+
+
+def save_prospects(prospects: List[dict]):
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute(
+        f"CREATE TABLE IF NOT EXISTS prospects ({', '.join(COLUMNS)}, status TEXT DEFAULT 'à contacter', "
+        "notes TEXT DEFAULT '', PRIMARY KEY (siren))"
+    )
+    placeholders = ", ".join("?" for _ in COLUMNS)
+    updates = ", ".join(f"{c} = excluded.{c}" for c in COLUMNS if c != "siren")
+    conn.executemany(
+        f"INSERT INTO prospects ({', '.join(COLUMNS)}) VALUES ({placeholders}) "
+        f"ON CONFLICT (siren) DO UPDATE SET {updates}",
+        [[p[c] for c in COLUMNS] for p in prospects],
+    )
+    conn.commit()
+    conn.close()
+
+
+def export_csv(prospects: List[dict], file_path: str):
+    path = Path(file_path)
+    # utf-8-sig : accents lisibles à l'ouverture dans Excel
+    with path.open("w", encoding="utf-8-sig", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=COLUMNS, delimiter=";")
+        writer.writeheader()
+        writer.writerows({c: p[c] for c in COLUMNS} for p in prospects)
+    print(f"Export CSV : {path.resolve()}")
+
+
+def run(departements: List[str], sectors: List[str], max_prospects: int, workers: int) -> List[dict]:
+    zone = ", ".join(departements) if departements else "toute la France"
+    print(f"1/3 Recherche des entreprises ({zone}, {len(sectors)} secteurs)...")
+    companies = fetch_companies(departements, sectors, max_prospects)
+    unique = list({c["siren"]: c for c in companies}.values())
+    print(f"    {len(unique)} entreprises trouvées")
+
+    print(f"2/3 Recherche des sites web et contacts ({workers} en parallèle)...")
+    prospects = []
+    pool = ThreadPoolExecutor(max_workers=workers)
+    futures = [pool.submit(build_prospect, company) for company in unique]
+    try:
+        # Garde-fou : si plus rien n'avance pendant 60 s, on abandonne les entreprises restantes
+        for done, future in enumerate(as_completed(futures, timeout=60 + len(futures)), start=1):
+            prospects.append(future.result())
+            if done % 10 == 0 or done == len(futures):
+                print(f"    {done}/{len(futures)} entreprises analysées", flush=True)
+    except TimeoutError:
+        print(f"    {len(futures) - len(prospects)} entreprises abandonnées (sites trop lents)")
+    pool.shutdown(wait=False, cancel_futures=True)
+
+    prospects.sort(key=lambda p: p["score"], reverse=True)
+    prospects = prospects[:max_prospects]
+    with_site = sum(1 for p in prospects if p["website"])
+    with_email = sum(1 for p in prospects if p["emails"])
+    print(f"3/3 {len(prospects)} prospects retenus : {with_site} avec site, {with_email} avec email")
+    save_prospects(prospects)
+    return prospects
+
+
+def print_top(prospects: List[dict], count: int = 15):
+    for p in prospects[:count]:
+        contact = p["emails"] or p["phones"] or p["website"] or "pas de contact trouvé"
+        print(f"[{p['score']:>3}/100] {p['name']} · {p['sector']} · {p['size']} · {p['city']}")
+        if p["decision_makers"]:
+            print(f"     {p['decision_makers']}")
+        print(f"     {contact}")
+        print(f"     « {p['icebreaker']} »")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Prospection de clients pour missions freelance UI/UX")
+    parser.add_argument("--departements", default="", help="Ex. 06,83,13 (vide = toute la France)")
+    parser.add_argument("--secteurs", default=",".join(SECTORS), help="Codes NAF séparés par des virgules")
+    parser.add_argument("--max", type=int, default=100, help="Nombre de prospects à retenir")
+    parser.add_argument("--workers", type=int, default=24, help="Sites analysés en parallèle")
+    parser.add_argument("--export", help="Chemin du fichier CSV exporté")
+    args = parser.parse_args()
+
+    departements = [d.strip() for d in args.departements.split(",") if d.strip()]
+    sectors = [s.strip() for s in args.secteurs.split(",") if s.strip()]
+    prospects = run(departements, sectors, args.max, args.workers)
+    print()
+    print_top(prospects)
+    if args.export:
+        export_csv(prospects, args.export)
+
+
+if __name__ == "__main__":
+    main()

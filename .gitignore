@@ -5,3 +5,5 @@ __pycache__/
 jobs.db
 bot.log
 bot.err.log
+prospects.db
+prospects*.csv

@@ -189,7 +189,7 @@ def format_results(results, city: str, kind: str) -> str:
         blocks.append(
             f"<b>{index}. {title}</b>\n"
             f"<a href=\"{url}\">Voir l'offre</a>\n"
-            f"<i>{source} · score {offer.score}</i>\n"
+            f"<i>{source} · score {offer.score}/100</i>\n"
             f"{summary}"
         )
 

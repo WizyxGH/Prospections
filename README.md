@@ -74,7 +74,9 @@ Commandes disponibles :
 /last Nice freelance
 ```
 
-Sources : Free-Work, LinkedIn (offres publiques), HelloWork, Codeur.com, We Work Remotely, Remotive, France Travail (CDI). Ne sont gardées que les offres en full remote, autour de la ville, ou en remote partiel. Pour LinkedIn, le bot lit le détail de chaque offre (type de contrat, télétravail, nombre de candidats) et remonte celles qui ont **25 candidats ou moins**. Une recherche prend environ 30 à 60 secondes.
+Sources françaises : Free-Work, Collective.work, Welcome to the Jungle, LeHibou, 404works, Codeur.com, Meteojob, APEC et France Travail (CDI), HelloWork, LinkedIn. Remote international filtré sur la France / l'Europe : Himalayas, EU Remote Jobs, Jobicy, We Work Remotely, Remotive.
+
+Filtres du profil : UI/UX / product designer, 5 ans d'expérience demandés au maximum (pas de lead / head of), full remote ou autour de la ville. Le remote partiel hors région n'est gardé que si la présence sur site est très légère (quelques jours par mois). Chaque offre a un score sur 100 : poste (30), lieu / remote (30), concurrence (15, LinkedIn : 25 candidats ou moins en tête), fraîcheur (15), bonus TJM / freelance / source française (15).
 
 ### Hébergement gratuit (Render + base hébergée, sans carte bancaire)
 
@@ -136,6 +138,24 @@ Le script va :
 3. filtrer les résultats affichés autour de Nice / Alpes-Maritimes
 4. dédupliquer les liens identiques
 5. exporter les résultats si demandé
+
+## Prospection à froid (clients pour des missions freelance)
+
+`prospect.py` suit le workflow : profil client idéal -> liste d'entreprises -> enrichissement -> score -> base de suivi -> accroche.
+
+```bash
+python prospect.py --departements 06 --max 50 --export prospects.csv
+python prospect.py --max 200                       # toute la France
+python prospect.py --secteurs 58.29C,47.91B --max 30
+```
+
+1. **Entreprises** : API publique Recherche d'entreprises (sans clé). Éditeurs de logiciels, agences web / com / design, e-commerce, startups tech, de 1 à 99 salariés, avec leurs dirigeants.
+2. **Enrichissement** : le site est deviné à partir du nom, puis validé par les mentions légales (SIREN, code postal ou ville). Extraction de l'email de contact, du téléphone, du LinkedIn, et des signaux d'un site vieillissant (pas adapté au mobile, copyright ancien, pas de HTTPS).
+3. **Score sur 100** : secteur (30), taille (15), jeune entreprise (10), joignabilité (25), opportunité visible sur le site (25).
+4. **Suivi** : base `prospects.db` (colonnes `status` et `notes` pour le suivi), export CSV lisible dans Excel, Google Sheets ou NocoDB.
+5. **Accroche** : une première phrase personnalisée selon le secteur et ce qui a été observé sur le site. À relire avant chaque envoi.
+
+Prospection B2B par email en France : autorisée si le message concerne l'activité professionnelle du destinataire, avec un moyen simple de refuser les messages suivants.
 
 ## Idée d'extension
 
