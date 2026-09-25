@@ -166,16 +166,17 @@ PORTFOLIO_URL=https://ton-portfolio.fr   # lien inséré dans les messages
 
 ### Tableau de suivi NocoDB (facultatif)
 
-1. Créer un compte gratuit sur https://app.nocodb.com.
-2. Lancer une première prospection avec `--export prospects.csv`, puis importer ce CSV dans NocoDB (**Import → CSV**, séparateur `;`) : la table et ses colonnes sont créées automatiquement.
-3. Récupérer l'identifiant de la table (dans l'URL ou **Details → API snippets**) et créer un jeton d'API (**Team & Settings → Tokens**).
-4. Ajouter dans `.env` (et dans Render) :
+1. Créer un compte gratuit sur https://app.nocodb.com et une base vide (par exemple « Prospection »).
+2. Créer un jeton d'API : **Team & Settings → API Tokens**.
+3. Ajouter dans `.env` :
 
 ```text
 NOCODB_TOKEN=ton_jeton
-NOCODB_TABLE_ID=identifiant_de_la_table
-NOCODB_URL=https://app.nocodb.com   # seulement si NocoDB est auto-hébergé ailleurs
+NOCODB_BASE_ID=p...   # identifiant de la base, visible dans l'URL (…/#/w…/p…/…)
 ```
+
+4. Lancer `python nocodb_setup.py` : la table « Prospects » est créée (statut à choix, notes, messages), son identifiant est enregistré dans `.env` (`NOCODB_TABLE_ID`) et les prospects déjà trouvés y sont importés.
+5. Pour que le bot alimente aussi la table, ajouter `NOCODB_TOKEN` et `NOCODB_TABLE_ID` dans les variables d'environnement de Render.
 
 Ensuite, chaque prospection (script ou `/prospects`) ajoute les nouveaux prospects dans la table. Les lignes déjà présentes ne sont jamais modifiées : le statut et les notes saisis à la main sont conservés.
 

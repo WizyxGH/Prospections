@@ -525,8 +525,17 @@ def sync_nocodb(prospects: List[dict]) -> int:
             break
         offset += 1000
 
+    def cell(name, value):
+        if value is None or value == "":
+            return None
+        if name in ("https", "mobile_ready"):
+            return "oui" if value else "non"  # SQLite les stocke en 0 / 1
+        if name in ("score", "age_years", "copyright_year"):
+            return int(value)
+        return str(value)
+
     new_rows = [
-        {**{c: (None if p[c] is None else str(p[c])) for c in COLUMNS}, "status": "à contacter"}
+        {**{c: cell(c, p[c]) for c in COLUMNS}, "status": "à contacter"}
         for p in prospects
         if str(p["siren"]) not in known
     ]
