@@ -545,6 +545,49 @@ def sync_nocodb(prospects: List[dict]) -> int:
     return len(new_rows)
 
 
+MESSAGE_COLUMNS = ["email_subject", "email_1", "relance_1", "relance_2", "linkedin_message"]
+
+
+def refresh_messages() -> List[dict]:
+    """Régénère les messages des prospects déjà enregistrés (après un changement de signature ou de modèle),
+    sans refaire la recherche. Met aussi à jour NocoDB, sans toucher au statut ni aux notes."""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    prospects = [dict(row) for row in conn.execute("SELECT * FROM prospects")]
+    for p in prospects:
+        p.update(message_sequence(p))
+        conn.execute(
+            f"UPDATE prospects SET {', '.join(f'{c} = ?' for c in MESSAGE_COLUMNS)} WHERE siren = ?",
+            [p[c] for c in MESSAGE_COLUMNS] + [p["siren"]],
+        )
+    conn.commit()
+    conn.close()
+    print(f"{len(prospects)} séquences de messages régénérées")
+
+    if nocodb_enabled():
+        endpoint = f"{NOCODB_URL}/api/v2/tables/{NOCODB_TABLE_ID}/records"
+        headers = {"xc-token": NOCODB_TOKEN}
+        ids, offset = {}, 0
+        while True:
+            response = requests.get(
+                endpoint, headers=headers, params={"fields": "Id,siren", "limit": 1000, "offset": offset}, timeout=20
+            )
+            response.raise_for_status()
+            page = response.json()
+            ids.update({str(row.get("siren")): row["Id"] for row in page.get("list", [])})
+            if page.get("pageInfo", {}).get("isLastPage", True):
+                break
+            offset += 1000
+        updates = [
+            {"Id": ids[str(p["siren"])], **{c: p[c] for c in MESSAGE_COLUMNS}}
+            for p in prospects if str(p["siren"]) in ids
+        ]
+        for start in range(0, len(updates), 100):
+            requests.patch(endpoint, headers=headers, json=updates[start:start + 100], timeout=30).raise_for_status()
+        print(f"NocoDB : {len(updates)} prospects mis à jour")
+    return prospects
+
+
 def run(departements: List[str], sectors: List[str], max_prospects: int, workers: int) -> List[dict]:
     zone = ", ".join(departements) if departements else "toute la France"
     print(f"1/3 Recherche des entreprises ({zone}, {len(sectors)} secteurs)...")
@@ -592,7 +635,15 @@ def main():
     parser.add_argument("--max", type=int, default=100, help="Nombre de prospects à retenir")
     parser.add_argument("--workers", type=int, default=24, help="Sites analysés en parallèle")
     parser.add_argument("--export", help="Chemin du fichier CSV exporté")
+    parser.add_argument(
+        "--refresh-messages", action="store_true",
+        help="Régénère les messages des prospects déjà trouvés (ex. après avoir changé PROFILE_NAME / PORTFOLIO_URL)",
+    )
     args = parser.parse_args()
+
+    if args.refresh_messages:
+        refresh_messages()
+        return
 
     departements = [d.strip() for d in args.departements.split(",") if d.strip()]
     sectors = [s.strip() for s in args.secteurs.split(",") if s.strip()]
