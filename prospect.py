@@ -341,7 +341,7 @@ def icebreaker(prospect: dict) -> str:
     if prospect["decision_makers"]:
         first_name = prospect["decision_makers"].split(" ")[0]
     hello = f"Bonjour {first_name}," if first_name else "Bonjour,"
-    name = prospect["name"].title()
+    name = display_name(prospect["name"])
     if prospect["website"] and not prospect["mobile_ready"]:
         hook = f"en visitant le site de {name}, j'ai remarqué qu'il n'est pas adapté au mobile, alors que c'est souvent plus de la moitié des visites."
     elif prospect["copyright_year"] and prospect["copyright_year"] <= date.today().year - 3:
@@ -358,7 +358,7 @@ def icebreaker(prospect: dict) -> str:
 
 
 PROFILE_NAME = os.getenv("PROFILE_NAME", "[Ton prénom]")
-PORTFOLIO_URL = os.getenv("PORTFOLIO_URL", "[lien vers ton portfolio]")
+PORTFOLIO_URL = os.getenv("PORTFOLIO_URL", "")  # facultatif : la ligne portfolio est omise s'il est vide
 
 # Proposition de valeur selon le secteur
 VALUE_BY_SECTOR = {
@@ -379,19 +379,27 @@ SECTOR_FAMILY = {
 }
 
 
+def display_name(name: str) -> str:
+    """Nom lisible dans un message : 'ALL YACHTING SAS (AYSAS)' -> 'All Yachting'."""
+    name = re.sub(r"\s*\(.*?\)", "", name)
+    words = [w for w in name.split() if w.lower().strip(".") not in ("sas", "sasu", "sarl", "eurl", "sa", "snc", "sci")]
+    return " ".join(words).title() or name.title()
+
+
 def message_sequence(prospect: dict) -> dict:
     """Séquence de prospection à froid : email, 2 relances, message LinkedIn. À relire avant envoi."""
-    name = prospect["name"].title()
+    name = display_name(prospect["name"])
     first_name = prospect["decision_makers"].split(" ")[0] if prospect["decision_makers"] else ""
     hello = f"Bonjour {first_name}," if first_name else "Bonjour,"
     value = VALUE_BY_SECTOR[SECTOR_FAMILY.get(prospect["naf"], "default")]
-    signature = f"{PROFILE_NAME}\nUI/UX designer freelance\n{PORTFOLIO_URL}"
+    signature = f"{PROFILE_NAME}\nUI/UX designer freelance" + (f"\n{PORTFOLIO_URL}" if PORTFOLIO_URL else "")
+    portfolio = f"Quelques projets sont visibles ici : {PORTFOLIO_URL}\n\n" if PORTFOLIO_URL else ""
     opening = prospect["icebreaker"].removesuffix(" Seriez-vous ouvert à un échange de 15 minutes ?")
     return {
         "email_subject": f"{name} × design UX/UI",
         "email_1": (
             f"{opening}\n\n{value}\n\n"
-            f"Quelques projets sont visibles ici : {PORTFOLIO_URL}\n\n"
+            f"{portfolio}"
             f"Seriez-vous ouvert à un échange de 15 minutes la semaine prochaine ?\n\n{signature}"
         ),
         "relance_1": (
@@ -545,7 +553,7 @@ def sync_nocodb(prospects: List[dict]) -> int:
     return len(new_rows)
 
 
-MESSAGE_COLUMNS = ["email_subject", "email_1", "relance_1", "relance_2", "linkedin_message"]
+MESSAGE_COLUMNS = ["icebreaker", "email_subject", "email_1", "relance_1", "relance_2", "linkedin_message"]
 
 
 def refresh_messages() -> List[dict]:
@@ -555,6 +563,7 @@ def refresh_messages() -> List[dict]:
     conn.row_factory = sqlite3.Row
     prospects = [dict(row) for row in conn.execute("SELECT * FROM prospects")]
     for p in prospects:
+        p["icebreaker"] = icebreaker(p)
         p.update(message_sequence(p))
         conn.execute(
             f"UPDATE prospects SET {', '.join(f'{c} = ?' for c in MESSAGE_COLUMNS)} WHERE siren = ?",
