@@ -49,6 +49,18 @@ def main():
     headers = {"xc-token": TOKEN}
     table_id = os.getenv("NOCODB_TABLE_ID")
     if not table_id:
+        # Table déjà créée à la main (import CSV) : on la réutilise
+        response = requests.get(f"{NOCODB_URL}/api/v2/meta/bases/{BASE_ID}/tables", headers=headers, timeout=30)
+        if response.ok:
+            for table in response.json().get("list", []):
+                meta = requests.get(f"{NOCODB_URL}/api/v2/meta/tables/{table['id']}", headers=headers, timeout=30)
+                titles = {c.get("title") for c in meta.json().get("columns", [])} if meta.ok else set()
+                if "siren" in titles:
+                    table_id = table["id"]
+                    set_key(str(ENV_FILE), "NOCODB_TABLE_ID", table_id)
+                    print(f"Table existante « {table.get('title')} » trouvée ({table_id}), identifiant enregistré dans .env")
+                    break
+    if not table_id:
         columns = [column(name) for name in ["name", "siren", "status", "notes"] + [
             c for c in prospect.COLUMNS if c not in ("name", "siren")
         ]]
@@ -59,7 +71,10 @@ def main():
             timeout=30,
         )
         if not response.ok:
-            raise SystemExit(f"Création de la table impossible ({response.status_code}) : {response.text[:300]}")
+            raise SystemExit(
+                f"Création de la table impossible ({response.status_code}) : {response.text[:300]}\n"
+                "Crée la table en important prospects_nocodb.csv dans NocoDB, puis relance ce script."
+            )
         table_id = response.json()["id"]
         set_key(str(ENV_FILE), "NOCODB_TABLE_ID", table_id)
         print(f"Table « Prospects » créée ({table_id}), identifiant enregistré dans .env")

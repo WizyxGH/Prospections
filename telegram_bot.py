@@ -211,12 +211,12 @@ def run_search(kind: str, city: str, limit: int, save: bool = True):
 
     results = []
     if kind in {"cdi", "both"}:
-        cdi_results = search_for_type("cdi", city, limit, demo=False)
+        cdi_results = search_for_type("cdi", city, limit)
         if save:
             save_offers(cdi_results, "cdi", city)
         results.extend(cdi_results)
     if kind in {"freelance", "both"}:
-        freelance_results = search_for_type("freelance", city, limit, demo=False)
+        freelance_results = search_for_type("freelance", city, limit)
         if save:
             save_offers(freelance_results, "freelance", city)
         results.extend(freelance_results)
@@ -408,13 +408,13 @@ if bot:
         if "cdi" in text or "emploi" in text:
             city = text.split()[0] if text.split() else "Nice"
             notify_searching(message)
-            offers = search_for_type("cdi", city, DEFAULT_LIMIT, demo=False)
+            offers = search_for_type("cdi", city, DEFAULT_LIMIT)
             save_offers(offers, "cdi", city)
             bot.reply_to(message, format_results(offers, city, "cdi"), parse_mode="HTML", disable_web_page_preview=True)
         elif "freelance" in text or "mission" in text:
             city = text.split()[0] if text.split() else "Nice"
             notify_searching(message)
-            offers = search_for_type("freelance", city, DEFAULT_LIMIT, demo=False)
+            offers = search_for_type("freelance", city, DEFAULT_LIMIT)
             save_offers(offers, "freelance", city)
             bot.reply_to(message, format_results(offers, city, "freelance"), parse_mode="HTML", disable_web_page_preview=True)
         else:
