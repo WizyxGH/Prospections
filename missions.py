@@ -280,9 +280,14 @@ def codeur(kind: str, city: str) -> List[dict]:
 def france_travail(kind: str, city: str) -> List[dict]:
     if kind != "cdi":
         return []
+    return _france_travail("designer", kind, city)
+
+
+def _france_travail(query: str, kind: str, city: str, radius: int = 30) -> List[dict]:
+    # 06088 : code commune de Nice
     response = _get(
         "https://candidat.francetravail.fr/offres/recherche",
-        params={"motsCles": "designer", "lieux": "06088", "rayon": 30, "typeContrat": "CDI", "tri": 0},
+        params={"motsCles": query, "lieux": "06088", "rayon": radius, "typeContrat": "CDI", "tri": 0},
     )
     if not response:
         return []
@@ -352,7 +357,8 @@ WTTJ_APP_ID = "CSEKHVMS53"
 WTTJ_PUBLIC_KEY = "4bd8f6215d0cc52b26430765769e65a0"
 
 
-def welcome_to_the_jungle(kind: str, city: str) -> List[dict]:
+def _wttj_hits(filters: str, query: str = "") -> List[dict]:
+    """Recherche dans l'index Algolia public de Welcome to the Jungle (clés lues sur leur site)."""
     app_id, api_key = WTTJ_APP_ID, WTTJ_PUBLIC_KEY
     env = _get("https://www.welcometothejungle.com/api/env")
     if env and "{" in env.text:
@@ -362,16 +368,11 @@ def welcome_to_the_jungle(kind: str, city: str) -> List[dict]:
             api_key = values.get("PUBLIC_ALGOLIA_API_KEY_CLIENT", api_key)
         except ValueError:
             pass
-    contract = "freelance" if kind == "freelance" else "full_time"
-    filters = (
-        "offices.country_code:FR AND new_profession.sub_category_reference:user-experience-ux-and-design-xYjM3"
-        f" AND contract_type:{contract}"
-    )
     response = _post_json(
         f"https://{app_id}-dsn.algolia.net/1/indexes/*/queries",
         {"requests": [{
             "indexName": "wttj_jobs_production_fr_published_at_desc",
-            "params": "hitsPerPage=100&page=0&filters=" + quote(filters),
+            "params": f"hitsPerPage=100&page=0&query={quote(query)}&filters={quote(filters)}",
         }]},
         headers={
             "x-algolia-application-id": app_id,
@@ -380,31 +381,40 @@ def welcome_to_the_jungle(kind: str, city: str) -> List[dict]:
             "Origin": "https://www.welcometothejungle.com",
         },
     )
-    if not response:
-        return []
-    remote_modes = {"fulltime": "full", "partial": "partial"}
-    results = []
-    for hit in response.json().get("results", [{}])[0].get("hits", []):
-        organization = hit.get("organization") or {}
-        rate = ""
-        if hit.get("salary_minimum"):
-            low, high = hit["salary_minimum"], hit.get("salary_maximum") or hit["salary_minimum"]
-            if hit.get("salary_period") == "yearly" or low >= 10000:
-                rate = f"{round(low / 1000)}–{round(high / 1000)} k€/an"
-            else:
-                rate = f"{round(low)}–{round(high)} {hit.get('salary_currency') or 'EUR'}"
-        results.append(_mission(
-            hit.get("name"),
-            f"https://www.welcometothejungle.com/fr/companies/{organization.get('slug')}/jobs/{hit.get('slug')}",
-            "Welcome to the Jungle",
-            company=organization.get("name", ""),
-            location=", ".join(o.get("city") or "" for o in hit.get("offices") or []),
-            remote=remote_modes.get(hit.get("remote"), ""),
-            rate=rate,
-            published=hit.get("published_at"),
-            contract=kind,
-        ))
-    return results
+    return response.json().get("results", [{}])[0].get("hits", []) if response else []
+
+
+def _wttj_mission(hit: dict, kind: str) -> dict:
+    organization = hit.get("organization") or {}
+    rate = ""
+    if hit.get("salary_minimum"):
+        low, high = hit["salary_minimum"], hit.get("salary_maximum") or hit["salary_minimum"]
+        amount = lambda a, b: f"{a}–{b}" if a != b else f"{a}"
+        if hit.get("salary_period") == "yearly" or low >= 10000:
+            rate = f"{amount(round(low / 1000), round(high / 1000))} k€/an"
+        else:
+            period = {"monthly": "/mois", "daily": "/jour", "hourly": "/h"}.get(hit.get("salary_period"), "")
+            rate = f"{amount(round(low), round(high))} €{period}"
+    return _mission(
+        hit.get("name"),
+        f"https://www.welcometothejungle.com/fr/companies/{organization.get('slug')}/jobs/{hit.get('slug')}",
+        "Welcome to the Jungle",
+        company=organization.get("name", ""),
+        location=", ".join(o.get("city") or "" for o in hit.get("offices") or []),
+        remote={"fulltime": "full", "partial": "partial"}.get(hit.get("remote"), ""),
+        rate=rate,
+        published=hit.get("published_at"),
+        contract=kind,
+    )
+
+
+def welcome_to_the_jungle(kind: str, city: str) -> List[dict]:
+    contract = "freelance" if kind == "freelance" else "full_time"
+    filters = (
+        "offices.country_code:FR AND new_profession.sub_category_reference:user-experience-ux-and-design-xYjM3"
+        f" AND contract_type:{contract}"
+    )
+    return [_wttj_mission(hit, kind) for hit in _wttj_hits(filters)]
 
 
 APEC_FULL_REMOTE = 20767
@@ -733,4 +743,171 @@ def search_missions(kind: str, city: str = "Nice", limit: int = 10) -> List[Offe
         )
         for m in unique.values()
     ]
+    return sorted(offers, key=lambda o: o.score, reverse=True)[:limit]
+
+
+# --- Postes locaux hors design (CDI autour de la ville, sur site accepté) -------------------
+
+LOCAL_FAMILIES = {
+    "influence": {
+        "label": "Influence / social media",
+        "queries": ["influence", "social media", "community manager", "communication digitale"],
+        "title_re": re.compile(
+            r"influence|influenceu|social media|réseaux sociaux|community manag|content creator"
+            r"|créat(?:eur|rice) de contenu|ugc|communication digitale|relations presse",
+            re.I,
+        ),
+        "points": 30,
+    },
+    "vente": {
+        "label": "Vente",
+        "queries": ["vendeur", "conseiller de vente"],
+        "title_re": re.compile(
+            r"vendeu(?:r|se)|conseill(?:er|ère)s?\.?(?:ère)?\s+(?:de\s+)?ventes?|vente en boutique|sales associate|hôte(?:sse)? de vente",
+            re.I,
+        ),
+        "points": 25,
+    },
+}
+LOCAL_CONTRACT_EXCLUDED_RE = re.compile(
+    r"alternan|apprenti|stagiaire|\bstage\b|intérim|interim|bénévol|\bcdd\b|saisonnier", re.I
+)
+LOCAL_SENIOR_EXCLUDED_RE = re.compile(
+    r"responsable|directeur|directrice|\bchef\b|adjoint|manager(?! de communauté)", re.I
+)
+
+
+def local_family(title: str) -> Optional[str]:
+    if LOCAL_CONTRACT_EXCLUDED_RE.search(title):
+        return None
+    # "Community manager" et "social media manager" ne sont pas des postes d'encadrement
+    without_role_names = re.sub(r"community manag\w*|social media manag\w*", "", title, flags=re.I)
+    if LOCAL_SENIOR_EXCLUDED_RE.search(without_role_names):
+        return None
+    return next((name for name, family in LOCAL_FAMILIES.items() if family["title_re"].search(title)), None)
+
+
+def _local_hellowork(query: str, city: str) -> List[dict]:
+    response = _get("https://www.hellowork.com/fr-fr/emploi/recherche.html", params={"k": query, "l": city, "c": "CDI"})
+    if not response:
+        return []
+    results = []
+    for link in BeautifulSoup(response.text, "html.parser").select("a[href*='/fr-fr/emplois/']"):
+        parts = (link.get("title") or "").rsplit(" - ", 1)
+        results.append(_mission(
+            parts[0] or _text(link), "https://www.hellowork.com" + link["href"].split("?")[0], "HelloWork",
+            company=parts[1] if len(parts) > 1 else "", location=city, contract="cdi",
+        ))
+    return results
+
+
+def _meteojob_salary(salary: dict) -> str:
+    """{'from': 1900, 'to': 2100, 'period': 'MONTH'} -> '1900–2100 €/mois' (displaySalary n'est qu'un code)."""
+    low, high = salary.get("from"), salary.get("to")
+    if not low and not high:
+        return ""
+    if (low or high) >= 10000:  # montant annuel
+        low, high = low and round(low / 1000), high and round(high / 1000)
+        return (f"{low}–{high}" if low and high and low != high else f"{low or high}") + " k€/an"
+    period = {"MONTH": "/mois", "YEAR": "/an", "DAY": "/jour", "HOUR": "/h"}.get(str(salary.get("period")).upper(), "")
+    amount = f"{low}–{high}" if low and high and low != high else f"{low or high}"
+    return f"{amount} €{period}"
+
+
+def _local_meteojob(query: str, city: str) -> List[dict]:
+    response = _get("https://www.meteojob.com/jobs", params={"what": query, "where": f"{city} (06)" if city.lower() == "nice" else city})
+    if not response:
+        return []
+    tag = BeautifulSoup(response.text, "html.parser").find("script", id="candidate-front-state")
+    try:
+        offers = json.loads(tag.string)["app:search:offers"]["content"]
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return []
+    return [
+        _mission(
+            offer.get("title"), "https://www.meteojob.com" + ((offer.get("url") or {}).get("jobOffer") or ""), "Meteojob",
+            company=(offer.get("company") or {}).get("name", ""),
+            location=", ".join(l.get("name", "") for l in offer.get("locations") or []),
+            rate=_meteojob_salary(offer.get("salary") or {}),
+            published=offer.get("publicationDate"), contract="cdi",
+        )
+        for offer in offers if "CDI" in (offer.get("contractTypes") or [])
+    ]
+
+
+def _local_wttj(query: str, city: str) -> List[dict]:
+    hits = _wttj_hits(f"offices.country_code:FR AND contract_type:full_time AND offices.city:{city}", query)
+    return [_wttj_mission(hit, "cdi") for hit in hits]
+
+
+def _local_linkedin(query: str, city: str) -> List[dict]:
+    # Cartes de résultats seulement (pas de détail) : LinkedIn limite vite les requêtes
+    response = _get(
+        "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search",
+        params={"keywords": query, "location": f"{city}, France", "distance": "25", "f_JT": "F"},
+    )
+    if not response:
+        return []
+    results = []
+    for card in BeautifulSoup(response.text, "html.parser").select("div.base-card"):
+        link = card.select_one("a.base-card__full-link")
+        if link:
+            date_tag = card.select_one("time")
+            results.append(_mission(
+                _text(card.select_one(".base-search-card__title")), link["href"].split("?")[0], "LinkedIn",
+                company=_text(card.select_one(".base-search-card__subtitle")),
+                location=_text(card.select_one(".job-search-card__location")),
+                published=date_tag.get("datetime") if date_tag else None, contract="cdi",
+            ))
+    return results
+
+
+LOCAL_SOURCES = [
+    lambda q, city: _france_travail(q, "cdi", city, radius=20),
+    _local_hellowork, _local_meteojob, _local_wttj, _local_linkedin,
+]
+
+
+def search_local_jobs(city: str = "Nice", limit: int = 10) -> List[Offer]:
+    """CDI locaux en vente et en influence / social media, sur site accepté, autour de la ville."""
+    tasks = [
+        (source, query)
+        for family in LOCAL_FAMILIES.values() for query in family["queries"]
+        for source in LOCAL_SOURCES
+    ]
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        batches = pool.map(lambda task: task[0](task[1], city), tasks)
+        jobs = [job for batch in batches for job in batch]
+
+    unique = {}
+    for job in jobs:
+        family = local_family(job["title"])
+        if not family or not is_local(job, city) or is_abroad(job):
+            continue
+        key = (re.sub(r"\W+", "", job["title"].lower())[:40], re.sub(r"\W+", "", job["company"].lower())[:6])
+        if key not in unique:
+            job["family"] = family
+            unique[key] = job
+
+    now = datetime.now().isoformat(timespec="seconds")
+    offers = []
+    for job in unique.values():
+        score = LOCAL_FAMILIES[job["family"]]["points"] + 30  # poste + lieu (toujours local)
+        age = _age_days(job["published"])
+        score += 3 if age is None else 15 if age <= 3 else 10 if age <= 7 else 5 if age <= 30 else 0
+        score += 5  # concurrence inconnue
+        if job["rate"]:
+            score += 5
+        if not is_intermediary(job):
+            score += 5
+        offers.append(Offer(
+            title=job["title"],
+            url=job["url"],
+            source=job["source"],
+            summary=f"{LOCAL_FAMILIES[job['family']]['label']} · " + describe(job, city),
+            offer_type="local",
+            city=city,
+            score=min(score, 100),
+            searched_at=now,
+        ))
     return sorted(offers, key=lambda o: o.score, reverse=True)[:limit]

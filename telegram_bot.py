@@ -15,6 +15,7 @@ from dotenv import load_dotenv
 
 import prospect
 from app import search_for_type
+from missions import search_local_jobs
 
 load_dotenv()
 
@@ -28,6 +29,7 @@ TURSO_AUTH_TOKEN = os.getenv("TURSO_AUTH_TOKEN")
 # URL publique du service : active le mode webhook (Render la fournit automatiquement)
 WEBHOOK_URL = os.getenv("WEBHOOK_URL") or os.getenv("RENDER_EXTERNAL_URL")
 PORT = int(os.getenv("PORT", "8080"))
+JOB_KINDS = {"freelance", "cdi", "local", "both"}
 
 bot = telebot.TeleBot(TOKEN) if TOKEN else None
 
@@ -181,13 +183,24 @@ def format_results(results, city: str, kind: str) -> str:
             "Essaie une autre ville ou un autre mot-clé."
         )
 
-    header = f"<b>Résultats {html.escape(kind.upper())}</b> · {html.escape(city)}"
-    blocks = [header]
-    for index, offer in enumerate(results, start=1):
-        title = html.escape(offer.title)
+    section_titles = {
+        "freelance": "Missions freelance UI/UX",
+        "cdi": "CDI UI/UX",
+        "local": "Postes locaux (vente / influence)",
+    }
+    blocks = []
+    current_section, index = None, 0
+    for offer in results:
+        if offer.offer_type != current_section:
+            current_section, index = offer.offer_type, 0
+            blocks.append(
+                f"<b>{html.escape(section_titles.get(current_section, current_section.upper()))}</b> · {html.escape(city)}"
+            )
+        index += 1
+        title = html.escape(offer.title, quote=False)
         url = html.escape(offer.url, quote=True)
-        source = html.escape(offer.source)
-        summary = html.escape(offer.summary or "Pas de résumé disponible.")
+        source = html.escape(offer.source, quote=False)
+        summary = html.escape(offer.summary or "Pas de résumé disponible.", quote=False)
         blocks.append(
             f"<b>{index}. {title}</b>\n"
             f"<a href=\"{url}\">Voir l'offre</a>\n"
@@ -206,8 +219,8 @@ def format_results(results, city: str, kind: str) -> str:
 
 
 def run_search(kind: str, city: str, limit: int, save: bool = True):
-    if kind not in {"cdi", "freelance", "both"}:
-        raise ValueError("Type invalide. Utilise cdi, freelance ou both.")
+    if kind not in JOB_KINDS:
+        raise ValueError("Type invalide. Utilise freelance, cdi, local ou both.")
 
     results = []
     if kind in {"cdi", "both"}:
@@ -215,6 +228,12 @@ def run_search(kind: str, city: str, limit: int, save: bool = True):
         if save:
             save_offers(cdi_results, "cdi", city)
         results.extend(cdi_results)
+    if kind in {"cdi", "local", "both"}:
+        # CDI locaux hors design (vente, influence / social media), sur site accepté
+        local_results = search_local_jobs(city, limit)
+        if save:
+            save_offers(local_results, "local", city)
+        results.extend(local_results)
     if kind in {"freelance", "both"}:
         freelance_results = search_for_type("freelance", city, limit)
         if save:
@@ -314,7 +333,9 @@ if bot:
         help_text = (
             "Bienvenue. Commandes disponibles :\n"
             "- /jobs : missions freelance UI/UX (full remote ou autour de Nice)\n"
-            "- /jobs Nice cdi · /jobs Nice both\n"
+            "- /jobs Nice cdi : CDI UI/UX + postes locaux vente / influence\n"
+            "- /jobs Nice local : seulement les postes locaux vente / influence\n"
+            "- /jobs Nice both : tout\n"
             "- /prospects : entreprises à démarcher dans le 06, avec contacts et messages\n"
             "- /prospects 06,83 10 · /prospects france\n"
             "- /posts : posts LinkedIn récents de gens qui cherchent un designer\n"
@@ -343,8 +364,8 @@ if bot:
         kind = args[2].lower() if len(args) > 2 else "freelance"
         limit = int(args[3]) if len(args) > 3 and args[3].isdigit() else DEFAULT_LIMIT
 
-        if kind not in {"cdi", "freelance", "both"}:
-            bot.reply_to(message, "Type invalide. Utilise: cdi, freelance ou both.")
+        if kind not in JOB_KINDS:
+            bot.reply_to(message, "Type invalide. Utilise : freelance, cdi, local ou both.")
             return
 
         notify_searching(message)

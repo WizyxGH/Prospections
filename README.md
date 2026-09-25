@@ -38,6 +38,10 @@ Marché français uniquement (moins de concurrence que les plateformes de remote
 
 Filtres du profil : UI/UX / product designer, 5 ans d'expérience demandés au maximum (pas de lead / head of), full remote ou autour de la ville. Le remote partiel hors région n'est gardé que si la présence sur site est très légère (quelques jours par mois). Sur Codeur.com et 404works, les projets clients sont gardés s'ils expriment un besoin de design (maquette, ergonomie, parcours utilisateur…) sans développement ni print. Chaque offre a un score sur 100 : poste (30), lieu / remote (30), concurrence (15, LinkedIn : 25 candidats ou moins en tête), fraîcheur (15), bonus TJM / freelance / client direct plutôt que cabinet ou ESN (15).
 
+### Postes locaux vente / influence
+
+Pour les CDI autour de la ville, le bot cherche aussi, sur site, des postes de **vente** (vendeur, conseiller de vente) et d'**influence / social media** (chargé d'influence, social media ou community manager, créateur de contenu, communication digitale). Sources : France Travail, HelloWork, Meteojob, Welcome to the Jungle, LinkedIn. Alternance, stage, intérim, CDD et postes d'encadrement sont écartés.
+
 ## Prospection à froid
 
 `prospect.py` suit le workflow : profil client idéal -> liste d'entreprises -> enrichissement -> score -> base de suivi -> messages.
@@ -69,8 +73,9 @@ Chaque prospection (script ou `/prospects`) ajoute ensuite les nouveaux prospect
 
 ```text
 /jobs                  missions freelance UI/UX (full remote ou autour de Nice)
-/jobs Nice cdi         offres CDI
-/jobs Nice both
+/jobs Nice cdi         CDI UI/UX + postes locaux vente / influence
+/jobs Nice local       seulement les postes locaux vente / influence (CDI, sur site accepté)
+/jobs Nice both        tout
 /prospects             entreprises à démarcher dans le 06, avec le CSV complet des messages
 /prospects 06,83 10    départements et nombre de prospects affichés
 /prospects france
