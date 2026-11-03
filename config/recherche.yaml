@@ -1,0 +1,101 @@
+# Recherche d'offres (/jobs, python app.py) : quels métiers, avec quel poids.
+#
+# Tout ce qui décide « cette offre me correspond-elle ? » vit ici, rien n'est écrit en dur
+# dans missions.py. Modifier ce fichier suffit : la recherche suivante en tient compte.
+# Le fichier peut être déplacé avec la variable d'environnement RECHERCHE_CONFIG.
+#
+# Motifs (titres, exclure, contrats_exclus…) : expressions régulières, insensibles à la casse,
+# testées sur le titre de l'offre. Exemples : 'ux' trouve aussi « Lux », donc écrire '\bux\b' ;
+# 'vendeu(r|se)' trouve « vendeur » et « vendeuse ». Toujours entre apostrophes simples.
+
+profil:
+  experience_max_ans: 5           # offres demandant plus d'expérience : écartées
+  # Ex-employeurs : leurs anciens salariés passent en tête du tri réseau (/reseau).
+  anciens_employeurs:
+    - Kosmos Digital
+  # Ce que tu cherches, en une phrase : reprise telle quelle dans le message aux anciens collègues.
+  recherche_en_une_phrase: "ma prochaine mission ou mon prochain poste en UI/UX, copywriting ou social media, à Nice ou en remote"
+
+# Où travailler. La ville de recherche par défaut est celle passée à /jobs (Nice si rien n'est précisé).
+lieu:
+  ville_par_defaut: Nice          # ville proposée par défaut (interface locale)
+  # Communes considérées comme « à Nice » (sous-chaîne du lieu de l'offre, minuscules).
+  # Utilisé quand la ville recherchée est l'une des communes de la liste.
+  zone_nice: ['nice', 'alpes-maritimes', '(06)', '06 -', '06000', '06100', '06200', '06300', 'sophia', 'antibes',
+              'cannes', 'monaco', 'grasse', 'menton', 'valbonne', 'biot', 'cagnes', 'saint-laurent-du-var',
+              'mougins', 'villeneuve-loubet']
+  # Modes acceptés dans la zone : sur place, hybride (télétravail partiel), full remote.
+  dans_la_zone: {sur_place: true, hybride: true, full_remote: true}
+  # Hors de la zone : full remote seulement, sauf hybride avec quelques jours de présence par mois.
+  hors_zone: {full_remote: true, hybride_presence_legere: true}
+
+# Titres de postes trop seniors, écartés partout (sous-chaîne du titre, espaces compris).
+titres_trop_seniors: ['lead', 'head of', 'principal', 'staff', 'director', 'directeur', 'directrice', 'vp ']
+# Intitulés qui contiennent un des mots ci-dessus sans être des postes d'encadrement.
+ignorer_pour_seniorite: ['directeur artistique', 'directrice artistique', 'community manager', 'social media manager']
+# Contrats écartés partout.
+contrats_exclus: ['alternan', 'apprenti', 'stagiaire', '\bstage\b', 'intérim', 'interim', 'bénévol', '\bcdd\b', 'saisonnier']
+
+# Bonus et malus sur le titre, ajoutés aux points du métier.
+ajustements_titre:
+  - {motif: 'senior|sénior', points: -10}           # accessible avec 3-5 ans, mais moins probable
+  - {motif: 'confirmé|confirmée|intermédiaire', points: 5}
+
+# Métiers recherchés, du plus au moins prioritaire : une offre prend le premier qui correspond.
+#   points     : score « poste » sur 30 (le reste du score : lieu, concurrence, fraîcheur, bonus)
+#   requetes   : mots-clés envoyés aux sites d'offres
+#   titres     : l'offre est gardée si son titre correspond à un de ces motifs…
+#   exclure    : … et à aucun de ceux-là
+#   recherches : principale = freelance et CDI, en remote ou autour de la ville (/jobs, /jobs Nice cdi)
+#                locale     = CDI sur site autour de la ville (/jobs Nice local)
+#   actif      : false pour mettre un métier en pause sans le supprimer
+metiers:
+  - nom: UI/UX design
+    points: 30
+    requetes: ['UX UI designer', 'product designer']
+    titres: ['product design', 'ux/ui', 'ui/ux', '\bux ?ui\b', '\bui ?ux\b', '\bux designer', '\bui designer', 'designer produit', 'design system']
+    exclure: []
+    recherches: [principale]
+
+  - nom: Copywriting / UX writing
+    points: 25
+    requetes: ['copywriter', 'UX writer']
+    titres: ['copywrit', 'ux writ', 'content design', 'concepteur.rédacteur', 'conceptrice.rédactrice']
+    exclure: ['senior', 'technique', 'juridique', 'médical']
+    recherches: [principale]
+
+  - nom: Stratégie social media
+    points: 25
+    requetes: ['social media manager', 'community manager', 'stratégie réseaux sociaux', 'créateur de contenu', 'social media', 'chargé de communication']
+    titres: ['social media', 'réseaux sociaux', 'community manag', 'communication digitale', 'influence', 'influenceu',
+             'content creator', 'créat(eur|rice) de contenu', '\bugc\b', 'chef de projet (social|digital|com)', 'chargée? de communication']
+    exclure: ['directeur', 'directrice', 'stagiaire', 'alternan']
+    recherches: [principale, locale]
+
+  - nom: Rédaction
+    points: 20
+    requetes: ['rédacteur web', 'rédacteur contenu']
+    titres: ['rédact(eur|rice)', 'rédaction', '\bcontent writer', 'content manager', 'chargée? de contenus?']
+    exclure: ['en chef', 'juridique', 'technique', 'médical', 'scientifique', 'actes', 'traduct']
+    recherches: [principale]
+
+  - nom: UI/UX design (intitulé large)
+    points: 20
+    requetes: ['web designer']
+    titres: ['\bdesigner\b', 'web ?design', 'designer web', '\binterface', 'figma', 'maquett', 'wireframe', '\bux\b', '\bui\b']
+    # autres métiers du design, et « designer » au sens électronique
+    exclure: ['graphic', 'graphique', 'graphiste', 'motion', '\b3d\b', 'vid[eé]o', 'interior', 'intérieur', 'packaging',
+              'industri', 'fashion', 'textile', 'illustrat', 'game artist', 'sound', 'print', 'fpga', '\brtl\b',
+              'asic', 'hardware', 'électronique', 'analog', 'développeur', 'developer', 'engineer', 'ingénieur']
+    recherches: [principale]
+
+  - nom: Vente
+    points: 10
+    requetes: ['vendeur', 'conseiller de vente']
+    titres: ['vendeu(r|se)', 'conseill(er|ère)s?\.?(ère)?\s+(de\s+)?ventes?', 'vente en boutique', 'sales associate', 'hôte(sse)? de vente']
+    exclure: ['responsable', '\bchef\b', 'adjoint', 'manager',
+              # métiers de bouche et techniques : vendeur au comptoir d'un métier qui n'est pas le tien
+              'bouch', 'boulang', 'pâtiss', 'patiss', 'poissonn', 'charcut', 'fromag', 'traiteur', 'primeur',
+              'pharmac', 'opticien', 'pièces', 'mécani']
+    recherches: [locale]
+    actif: true                   # piste secondaire : passer à false pour la couper

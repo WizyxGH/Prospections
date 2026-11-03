@@ -5,3 +5,6 @@ __pycache__/
 jobs.db
 prospects.db
 prospects*.csv
+network.db
+reseau*.csv
+linkedin_archive/

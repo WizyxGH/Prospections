@@ -2,7 +2,7 @@ import argparse
 import csv
 import sys
 import time
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, fields
 from pathlib import Path
 from typing import List
 
@@ -24,21 +24,28 @@ class Offer:
     city: str
     score: int
     searched_at: str
+    # Champs structurés pour filtrer (interface locale) ; facultatifs pour l'historique existant
+    metier: str = ""
+    company: str = ""
+    location: str = ""
+    remote: str = ""  # "full", "partial" ou "" (sur place / non précisé)
+    rate: str = ""
+    published: str = ""
 
     def to_row(self):
         return asdict(self)
 
 
-def search_for_type(offer_type: str, city: str, limit: int = 15) -> List[Offer]:
+def search_for_type(offer_type: str, city: str, limit: int = 15, full_remote_only: bool = False) -> List[Offer]:
     # Import tardif : missions.py importe Offer et USER_AGENT depuis ce module
     from missions import search_missions
 
-    return search_missions(offer_type, city, limit)
+    return search_missions(offer_type, city, limit, full_remote_only=full_remote_only)
 
 
 def export_csv(offers: List[Offer], file_path: str):
     path = Path(file_path)
-    fieldnames = ["title", "url", "source", "summary", "offer_type", "city", "score", "searched_at"]
+    fieldnames = [field.name for field in fields(Offer)]  # suit la dataclass, sans liste à maintenir
     with path.open("w", encoding="utf-8", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=fieldnames)
         writer.writeheader()
@@ -62,12 +69,13 @@ def print_results(offers: List[Offer], title: str):
 
 
 def run_watch(args):
+    full_remote_only = getattr(args, "remote", None) == "full"
     while True:
         results = []
         if args.type in ("cdi", "both"):
-            results.extend(search_for_type("cdi", args.city, args.limit))
+            results.extend(search_for_type("cdi", args.city, args.limit, full_remote_only))
         if args.type in ("freelance", "both"):
-            results.extend(search_for_type("freelance", args.city, args.limit))
+            results.extend(search_for_type("freelance", args.city, args.limit, full_remote_only))
 
         if args.export:
             export_csv(results, args.export)
@@ -82,11 +90,14 @@ def main():
     parser = argparse.ArgumentParser(description="Recherche des offres UI/UX Designer (freelance ou CDI)")
     parser.add_argument("--type", choices=["cdi", "freelance", "both"], default="freelance")
     parser.add_argument("--city", default="Nice")
+    parser.add_argument("--remote", choices=["full"], help="Filtrer uniquement les offres full remote (ex. --remote full)")
     parser.add_argument("--limit", type=int, default=15)
     parser.add_argument("--export", help="Chemin du fichier CSV exporté")
     parser.add_argument("--watch", action="store_true", help="Relance la recherche automatiquement")
     parser.add_argument("--interval", type=int, default=1800, help="Intervalle de surveillance en secondes")
     args = parser.parse_args()
+
+    full_remote_only = args.remote == "full"
 
     if args.watch:
         run_watch(args)
@@ -94,13 +105,15 @@ def main():
 
     results = []
     if args.type in ("cdi", "both"):
-        cdi_results = search_for_type("cdi", args.city, args.limit)
-        print_results(cdi_results, f"Offres CDI UI/UX autour de {args.city}")
+        cdi_results = search_for_type("cdi", args.city, args.limit, full_remote_only)
+        label = "Offres CDI UI/UX full remote (France)" if full_remote_only else f"Offres CDI UI/UX autour de {args.city}"
+        print_results(cdi_results, label)
         results.extend(cdi_results)
 
     if args.type in ("freelance", "both"):
-        freelance_results = search_for_type("freelance", args.city, args.limit)
-        print_results(freelance_results, f"Missions freelance UI/UX autour de {args.city}")
+        freelance_results = search_for_type("freelance", args.city, args.limit, full_remote_only)
+        label = "Missions freelance UI/UX full remote (France)" if full_remote_only else f"Missions freelance UI/UX autour de {args.city}"
+        print_results(freelance_results, label)
         results.extend(freelance_results)
 
     if args.export:

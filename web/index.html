@@ -1,0 +1,1497 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --border: #e2e8f0;
+    --border-subtle: #f1f5f9;
+    --text: #0f172a;
+    --text-muted: #64748b;
+    --text-faint: #94a3b8;
+    --accent: #2563eb;
+    --accent-light: #eff6ff;
+    --accent-hover: #1d4ed8;
+    --freelance: #7c3aed;
+    --freelance-light: #f5f3ff;
+    --cdi: #0284c7;
+    --cdi-light: #f0f9ff;
+    --success: #059669;
+    --success-bg: #ecfdf5;
+    --warning: #d97706;
+    --warning-bg: #fffbeb;
+    --radius: 8px;
+    --font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  .icon { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; flex-shrink: 0; }
+
+  /* Navigation minimale en 2 univers */
+  header { position: sticky; top: 0; z-index: 30; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .navbar { max-width: 1140px; margin: 0 auto; height: 52px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; }
+  .logo { font-weight: 600; font-size: 14px; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; color: var(--text); }
+  
+  .nav-tabs { display: inline-flex; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 2px; gap: 2px; }
+  .nav-tab { border: 0; background: transparent; padding: 5px 14px; border-radius: 5px; font-size: 13px; font-weight: 500; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; gap: 7px; transition: all .15s; }
+  .nav-tab:hover { color: var(--text); }
+  .nav-tab.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+  .pill-count { font-size: 11px; padding: 1px 6px; border-radius: 99px; background: var(--border-subtle); color: var(--text-muted); }
+  .nav-tab.active .pill-count { background: var(--accent-light); color: var(--accent); font-weight: 600; }
+
+  /* Conteneur principal */
+  .main-container { max-width: 1140px; margin: 0 auto; padding: 24px 20px 80px; }
+  .view-panel { display: none; }
+  .view-panel.active { display: block; }
+
+  /* Grande barre de recherche épurée */
+  .hero-search-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.02); }
+  .hero-search-row { display: grid; grid-template-columns: 1fr 180px 125px auto; gap: 10px; align-items: center; }
+  
+  .input-with-icon { position: relative; display: flex; align-items: center; width: 100%; }
+  .input-with-icon .input-icon { position: absolute; left: 12px; color: var(--text-faint); pointer-events: none; }
+  .hero-input { width: 100%; height: 40px; padding: 0 12px 0 34px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font-size: 13.5px; transition: border-color .15s, background .15s; }
+  .hero-input:focus { border-color: var(--accent); background: #fff; }
+  .hero-input::placeholder { color: var(--text-faint); }
+  .hero-radius-select { height: 40px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font-size: 13px; color: var(--text); cursor: pointer; transition: border-color .15s; }
+  .hero-radius-select:focus { border-color: var(--accent); background: #fff; }
+
+  /* Filtres & Segmented Controls */
+  .hero-filter-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 12.5px; color: var(--text-muted); padding-top: 8px; border-top: 1px solid var(--border-subtle); }
+  
+  .seg-control { display: inline-flex; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 2px; gap: 2px; }
+  .seg-btn { border: 0; background: transparent; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 500; color: var(--text-muted); cursor: pointer; transition: all .15s; }
+  .seg-btn.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+
+  .filter-select { height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); font-size: 12px; color: var(--text); cursor: pointer; }
+  
+  .btn-action-primary { height: 40px; padding: 0 18px; background: var(--text); color: #fff; border: 0; border-radius: 6px; font-weight: 500; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: opacity .15s; white-space: nowrap; }
+  .btn-action-primary:hover { opacity: .9; }
+  .btn-action-primary:disabled { opacity: .5; cursor: progress; }
+
+  /* En-tête des résultats */
+  .results-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 13px; color: var(--text-muted); }
+  .results-count { font-weight: 600; color: var(--text); }
+
+  /* Liste des résultats */
+  .results-stack { display: flex; flex-direction: column; gap: 10px; }
+  .result-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); transition: all .15s; overflow: hidden; }
+  .result-card:hover { border-color: #cbd5e1; }
+  .result-card.expanded { border-color: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+
+  .card-summary-row { padding: 14px 18px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 14px; user-select: none; }
+  .card-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+  .card-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .summary-main { flex: 1; min-width: 0; }
+  .entity-avatar-box { width: 38px; height: 38px; position: relative; display: grid; place-items: center; flex-shrink: 0; }
+  .entity-avatar-img { width: 38px; height: 38px; object-fit: contain; border-radius: 8px; background: #fff; border: 1px solid var(--border); padding: 3px; }
+  .entity-avatar-img.person { border-radius: 50%; object-fit: cover; padding: 0; }
+  .entity-avatar-fallback { width: 38px; height: 38px; border-radius: 8px; background: var(--bg); color: var(--text-muted); border: 1px solid var(--border); font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; letter-spacing: 0.02em; user-select: none; flex-shrink: 0; }
+  .entity-avatar-fallback.person { border-radius: 50%; background: #e2e8f0; color: #334155; }
+  .score-badge { width: 36px; height: 36px; border-radius: 6px; display: grid; place-items: center; font-size: 13px; font-weight: 600; background: var(--bg); color: var(--text-muted); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .score-badge.freelance { background: var(--freelance-light); color: var(--freelance); }
+  .score-badge.cdi { background: var(--cdi-light); color: var(--cdi); }
+  .score-badge.high { background: var(--accent-light); color: var(--accent); }
+
+  .summary-main h3 { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; word-break: break-word; }
+  .summary-meta { font-size: 12.5px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  .tag-pill { font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: 500; background: var(--bg); color: var(--text-muted); border: 1px solid var(--border); }
+  .tag-pill.sent { background: var(--warning-bg); color: var(--warning); border-color: transparent; }
+  .tag-pill.good { background: var(--success-bg); color: var(--success); border-color: transparent; }
+  .tag-pill.client { background: var(--freelance-light); color: var(--freelance); border-color: transparent; font-weight: 600; }
+  .tag-pill.esn { background: #e0f2fe; color: #0369a1; border-color: transparent; font-weight: 600; }
+  .tag-pill.cdi { background: var(--cdi-light); color: var(--cdi); border-color: transparent; font-weight: 600; }
+  .tag-pill.freelance { background: var(--freelance-light); color: var(--freelance); border-color: transparent; font-weight: 600; }
+
+  .chevron-indicator { color: var(--text-faint); transition: transform .2s ease; }
+  .result-card.expanded .chevron-indicator { transform: rotate(180deg); color: var(--accent); }
+
+  /* Volet détaillé dépliable */
+  .card-detail-fold { display: none; padding: 0 18px 20px; border-top: 1px solid var(--border-subtle); background: #fafafa; }
+  .result-card.expanded .card-detail-fold { display: flex; flex-direction: column; gap: 16px; padding-top: 16px; }
+
+  .contacts-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+  .contact-col { display: flex; flex-direction: column; gap: 2px; }
+  .contact-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-faint); font-weight: 600; }
+  .contact-val { color: var(--text); word-break: break-all; }
+
+  .actions-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+  .btn-sm-primary { height: 32px; padding: 0 12px; background: var(--text); color: #fff; border: 0; border-radius: 5px; font-size: 12.5px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .btn-sm-primary:hover { opacity: .9; }
+
+  .notes-input-area { width: 100%; min-height: 52px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 13px; resize: vertical; }
+  .notes-input-area:focus { border-color: var(--accent); background: #fff; }
+
+  /* Messages pré-rédigés */
+  .msg-block { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--surface); }
+  .msg-nav-tabs { display: flex; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .msg-nav-tab { padding: 8px 14px; border: 0; background: transparent; font-size: 12.5px; font-weight: 500; color: var(--text-muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .msg-nav-tab:hover { color: var(--text); }
+  .msg-nav-tab.active { background: var(--surface); color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); }
+
+  .msg-body-pane { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .msg-subject-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; background: var(--bg); border: 1px solid var(--border-subtle); border-radius: 5px; font-size: 13px; }
+  .msg-text-box { font-family: inherit; font-size: 13px; line-height: 1.6; white-space: pre-wrap; background: var(--bg); border: 1px solid var(--border-subtle); border-radius: 5px; padding: 12px; min-height: 100px; color: #1e293b; }
+
+  .btn-copy { height: 26px; padding: 0 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; font-size: 12px; font-weight: 500; color: var(--text); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all .15s; }
+  .btn-copy:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-copy.copied { background: var(--success-bg); color: var(--success); border-color: var(--success); }
+
+  .placeholder-box { padding: 48px 20px; text-align: center; color: var(--text-muted); font-size: 13.5px; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); }
+
+  /* Bouton Quick LinkedIn */
+  .btn-linkedin-quick { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; font-size: 12px; font-weight: 600; color: #0a66c2; background: #f0f7ff; border: 1px solid #bae0fd; border-radius: 6px; text-decoration: none; white-space: nowrap; transition: all .15s ease; flex-shrink: 0; }
+  .btn-linkedin-quick:hover { background: #0a66c2; color: #ffffff; border-color: #0a66c2; box-shadow: 0 2px 6px rgba(10, 102, 194, 0.25); transform: translateY(-1px); }
+  .btn-linkedin-quick svg { width: 13px; height: 13px; }
+
+  /* Micro-interactions & Tactile Feedback */
+  button:active, .btn-copy:active, .btn-sm-primary:active, .btn-linkedin-quick:active, .nav-tab:active, .seg-btn:active {
+    transform: scale(0.96) !important;
+    transition: transform 0.08s ease !important;
+  }
+  
+  .result-card {
+    transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+    animation: cardEntrance 0.22s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+  .result-card:hover {
+    border-color: #cbd5e1;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.03);
+  }
+  .result-card.expanded {
+    border-color: var(--accent);
+    box-shadow: 0 4px 16px rgba(2, 132, 199, 0.08);
+    transform: none;
+  }
+  @keyframes cardEntrance {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .entity-avatar-box { transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+  .result-card:hover .entity-avatar-box { transform: scale(1.06); }
+
+  /* Floating Toast notification */
+  .toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  .toast-pill { pointer-events: auto; background: #0f172a; color: #f8fafc; padding: 10px 16px; border-radius: 8px; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.18); animation: toastIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards; transition: opacity 0.2s ease, transform 0.2s ease; }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(12px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+  /* Skeletons animés pour l'agrégation en direct */
+  .skeleton-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden; }
+  .skeleton-card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.7) 50%, transparent 100%); animation: shimmer 1.3s infinite; }
+  @keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+  .skeleton-line { height: 12px; background: #e2e8f0; border-radius: 4px; }
+  .skeleton-line.title { height: 18px; width: 55%; }
+  .skeleton-line.meta { height: 12px; width: 35%; }
+
+  /* Indicateur pulsant Radar */
+  .pulse-indicator { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #0284c7; margin-right: 6px; vertical-align: middle; animation: pulseGlow 1.2s infinite ease-in-out; }
+  @keyframes pulseGlow { 0%, 100% { transform: scale(0.9); opacity: 0.5; } 50% { transform: scale(1.3); opacity: 1; } }
+
+  @media (max-width: 820px) {
+    .hero-search-row { grid-template-columns: 1fr; }
+    .card-summary-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 12px;
+      padding: 12px 14px;
+    }
+    .card-right {
+      justify-content: space-between;
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 10px;
+      width: 100%;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="navbar">
+    <div class="logo">
+      <span class="icon">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>
+        </svg>
+      </span>
+      Radar
+    </div>
+
+    <!-- Navigation en 2 espaces limpides (Approche A) -->
+    <nav class="nav-tabs">
+      <button class="nav-tab active" id="tab-btn-crm">
+        <span class="icon">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+        </span>
+        Prospection & Contacts <span class="pill-count" id="b-total-targets">0</span>
+      </button>
+
+      <button class="nav-tab" id="tab-btn-market">
+        <span class="icon">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+          </svg>
+        </span>
+        Recherche d'Offres (Marché)
+      </button>
+    </nav>
+  </div>
+</header>
+
+<div class="main-container">
+
+  <!-- ======================================================== -->
+  <!-- UNIVERS 1 : PROSPECTION & CONTACTS (BASE LOCALE CRM) -->
+  <!-- ======================================================== -->
+  <div class="view-panel active" id="view-crm">
+    <div class="hero-search-card">
+      <div class="hero-search-row">
+        <!-- Recherche mot-clé -->
+        <div class="input-with-icon">
+          <span class="input-icon icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+            </svg>
+          </span>
+          <input type="search" class="hero-input" id="crm-search" placeholder="Rechercher une entreprise, contact, compétence, secteur...">
+        </div>
+
+        <!-- Champ Lieu -->
+        <div class="input-with-icon">
+          <span class="input-icon icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 21s-8-7.5-8-12a8 8 0 1 1 16 0c0 4.5-8 12-8 12z"/><circle cx="12" cy="9" r="3"/>
+            </svg>
+          </span>
+          <input type="search" class="hero-input" id="crm-location" value="Nice" placeholder="Ville ou région">
+        </div>
+
+        <!-- Rayon de recherche -->
+        <select class="hero-radius-select" id="crm-radius" title="Rayon de recherche">
+          <option value="exact" selected>Ville exacte</option>
+          <option value="10">+ 10 km</option>
+          <option value="25">+ 25 km</option>
+          <option value="50">+ 50 km</option>
+          <option value="100">+ 100 km</option>
+          <option value="all">Toute la France</option>
+        </select>
+
+        <button class="btn-action-primary" id="crm-refresh-btn" type="button">
+          Filtrer
+        </button>
+      </div>
+
+      <!-- Filtres intégrés au formulaire -->
+      <div class="hero-filter-row">
+        <!-- Segmented control : Type de cible -->
+        <div class="seg-control" id="crm-seg-type">
+          <button class="seg-btn active" data-type="all">Toutes les cibles (<span id="count-all">0</span>)</button>
+          <button class="seg-btn" data-type="clients">Entreprises (<span id="count-clients">0</span>)</button>
+          <button class="seg-btn" data-type="esn">Réseau ESN (<span id="count-esn">0</span>)</button>
+        </div>
+
+        <!-- Filtre Statut -->
+        <label>Statut :
+          <select class="filter-select" id="crm-status">
+            <option value="">Tous les statuts</option>
+            <option value="à contacter">À contacter</option>
+            <option value="email envoyé">Email envoyé</option>
+            <option value="relance 1">Relance 1</option>
+            <option value="relance 2">Relance 2</option>
+            <option value="a répondu">A répondu</option>
+            <option value="rendez-vous">Rendez-vous</option>
+            <option value="client">Client signé</option>
+            <option value="pas intéressé">Pas intéressé</option>
+          </select>
+        </label>
+
+        <!-- Filtre Effectif / Taille -->
+        <label>Taille :
+          <select class="filter-select" id="crm-size">
+            <option value="">Toutes les tailles</option>
+            <option value="micro">1 à 9 sal. (Micro / Studios)</option>
+            <option value="pme">10 à 49 sal. (PME / Startups)</option>
+            <option value="eti">50+ sal. (Scale-ups)</option>
+          </select>
+        </label>
+
+        <!-- Filtre Objectif Contrat : Freelance vs CDI -->
+        <label>Objectif :
+          <select class="filter-select" id="crm-contract-target">
+            <option value="">Tous les contrats</option>
+            <option value="freelance">Missions Freelance</option>
+            <option value="cdi">Postes CDI</option>
+            <option value="mixte">Mixte (Freelance ou CDI)</option>
+          </select>
+        </label>
+
+        <label style="cursor: pointer; display: flex; align-items: center; gap: 5px;">
+          <input type="checkbox" id="crm-email" style="accent-color: var(--accent);"> Contact direct dispo
+        </label>
+
+        <label style="display: flex; align-items: center; gap: 6px;">
+          Score min : <input type="range" id="crm-minscore" min="0" max="95" step="5" value="0" style="accent-color: var(--accent);"><strong id="crm-score-val">0</strong>
+        </label>
+      </div>
+    </div>
+
+    <div class="results-header">
+      <div>Cibles qualifiées : <span class="results-count" id="crm-results-count">0</span></div>
+      <div style="font-size: 12px; color: var(--text-faint);">Cliquez sur une fiche pour déplier les coordonnées et messages pré-rédigés</div>
+    </div>
+
+    <!-- Résultats sous la barre de recherche -->
+    <div class="results-stack" id="crm-results"></div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- UNIVERS 2 : RECHERCHE D'OFFRES (MARCHÉ EN DIRECT) -->
+  <!-- ======================================================== -->
+  <div class="view-panel" id="view-market">
+    <div class="hero-search-card">
+      <div class="hero-search-row">
+        <!-- Recherche mot-clé -->
+        <div class="input-with-icon">
+          <span class="input-icon icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+            </svg>
+          </span>
+          <input type="search" class="hero-input" id="market-q" placeholder="Product Designer, UX UI, Design System, Lead UX...">
+        </div>
+
+        <!-- Champ Lieu -->
+        <div class="input-with-icon">
+          <span class="input-icon icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 21s-8-7.5-8-12a8 8 0 1 1 16 0c0 4.5-8 12-8 12z"/><circle cx="12" cy="9" r="3"/>
+            </svg>
+          </span>
+          <input type="text" class="hero-input" id="market-city" value="Nice" placeholder="Ville ou région">
+        </div>
+
+        <!-- Rayon de recherche -->
+        <select class="hero-radius-select" id="market-radius" title="Rayon de recherche">
+          <option value="exact">Ville exacte</option>
+          <option value="25" selected>+ 25 km</option>
+          <option value="50">+ 50 km</option>
+          <option value="all">France entière</option>
+        </select>
+
+        <button class="btn-action-primary" id="market-go" type="button" style="background: var(--accent);">
+          Scanner les offres
+        </button>
+      </div>
+
+      <!-- Filtres du marché intégrés dans le formulaire -->
+      <div class="hero-filter-row" style="flex-wrap: wrap; gap: 10px 16px;">
+        <!-- Segmented control Métier (UI/UX vs Social Media vs Copywriting) -->
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="font-weight: 500; color: var(--text);">Métier :</span>
+          <div class="seg-control" id="market-seg-metier">
+            <button class="seg-btn active" data-metier="all">Tous métiers</button>
+            <button class="seg-btn" data-metier="design">UI/UX Design</button>
+            <button class="seg-btn" data-metier="social">Social Media & CM</button>
+            <button class="seg-btn" data-metier="content">Copywriting</button>
+          </div>
+        </div>
+
+        <!-- Segmented control Contrat (Freelance vs CDI) -->
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="font-weight: 500; color: var(--text);">Contrat :</span>
+          <div class="seg-control" id="market-seg-contract">
+            <button class="seg-btn active" data-contract="all">Tous contrats</button>
+            <button class="seg-btn" data-contract="cdi">CDI</button>
+            <button class="seg-btn" data-contract="freelance">Freelance</button>
+          </div>
+        </div>
+
+        <!-- Segmented control Statut d'offre sauvegardée -->
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="font-weight: 500; color: var(--text);">Statut :</span>
+          <div class="seg-control" id="market-seg-status">
+            <button class="seg-btn active" data-status="all">Toutes</button>
+            <button class="seg-btn" data-status="nouveau">Nouvelles</button>
+            <button class="seg-btn" data-status="sauvegardé">Favoris</button>
+            <button class="seg-btn" data-status="postulé">Postulées</button>
+            <button class="seg-btn" data-status="archivé">Archivées</button>
+          </div>
+        </div>
+
+        <!-- Segmented control Mode de travail (Tous vs Full remote vs Sur site/Hybride) -->
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="font-weight: 500; color: var(--text);">Mode :</span>
+          <div class="seg-control" id="market-seg-remote">
+            <button class="seg-btn active" data-remote="all">Tous les modes</button>
+            <button class="seg-btn" data-remote="full">Full remote</button>
+            <button class="seg-btn" data-remote="onsite">Sur site / Hybride</button>
+          </div>
+        </div>
+
+        <label style="display: flex; align-items: center; gap: 6px;">
+          Score min : <input type="range" id="market-minscore" min="0" max="100" step="5" value="0" style="accent-color: var(--accent);"><strong id="market-minscore-val">0</strong>
+        </label>
+      </div>
+    </div>
+
+    <div class="results-header">
+      <div id="market-status">Prêt. Cliquez sur « Scanner les offres » pour agréger les annonces en direct.</div>
+    </div>
+
+    <!-- Résultats d'offres sous la barre -->
+    <div class="results-stack" id="market-results"></div>
+  </div>
+
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, attrs = {}, ...children) => {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      if (key === "class") node.className = value; else if (value !== undefined) node.setAttribute(key, value);
+    }
+    for (const child of children) if (child !== null && child !== undefined && child !== "") node.append(child);
+    return node;
+  };
+
+  const icons = {
+    mail: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>',
+    external: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+    send: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
+    copy: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    check: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+    chevron: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
+    linkedin: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg>',
+    search: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+    users: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
+  };
+
+  function svgIcon(name) {
+    const span = document.createElement("span");
+    span.className = "icon";
+    span.innerHTML = icons[name] || "";
+    return span;
+  }
+
+  function debounce(fn, delay = 180) {
+    let t;
+    return (...args) => {
+      clearTimeout(t);
+      t = setTimeout(() => fn(...args), delay);
+    };
+  }
+
+  function showToast(text, isGood = true) {
+    let container = $("toast-container");
+    if (!container) {
+      container = el("div", { id: "toast-container", class: "toast-container" });
+      document.body.append(container);
+    }
+    const toast = el("div", { class: "toast-pill" },
+      svgIcon(isGood ? "check" : "mail"),
+      document.createTextNode(text)
+    );
+    container.append(toast);
+    setTimeout(() => {
+      toast.style.opacity = "0";
+      toast.style.transform = "translateY(8px)";
+      setTimeout(() => toast.remove(), 250);
+    }, 2200);
+  }
+
+  function copyText(text, btn) {
+    navigator.clipboard.writeText(text).then(() => {
+      const prevHtml = btn.innerHTML;
+      btn.classList.add("copied");
+      btn.replaceChildren(svgIcon("check"), document.createTextNode(" Copié"));
+      showToast("Copié dans le presse-papier !");
+      setTimeout(() => {
+        btn.classList.remove("copied");
+        btn.innerHTML = prevHtml;
+      }, 1500);
+    });
+  }
+
+  // --- BASCULE DES 2 UNIVERS PRINCIPAUX (APPROCHE A) ---
+  const tabCRM = $("tab-btn-crm");
+  const tabMarket = $("tab-btn-market");
+  const viewCRM = $("view-crm");
+  const viewMarket = $("view-market");
+
+  tabCRM.addEventListener("click", () => {
+    tabCRM.classList.add("active");
+    tabMarket.classList.remove("active");
+    viewCRM.classList.add("active");
+    viewMarket.classList.remove("active");
+  });
+
+  tabMarket.addEventListener("click", () => {
+    tabMarket.classList.add("active");
+    tabCRM.classList.remove("active");
+    viewMarket.classList.add("active");
+    viewCRM.classList.remove("active");
+  });
+
+  // ========================================================
+  // UNIVERS 1 : PROSPECTION & CRM LOCAL
+  // ========================================================
+  let crmProspects = [];
+  let crmNetwork = [];
+  let crmTargetType = "all"; // 'all', 'clients', 'esn'
+  let crmAbort = null;
+
+  async function loadCRMData() {
+    if (crmAbort) crmAbort.abort();
+    crmAbort = new AbortController();
+
+    const q = $("crm-search").value.trim();
+    const loc = $("crm-location").value.trim();
+    const radius = $("crm-radius").value;
+    const status = $("crm-status").value;
+    const size = $("crm-size").value;
+    const minScore = $("crm-minscore").value;
+    const hasEmail = $("crm-email").checked ? "1" : "0";
+
+    const params = new URLSearchParams({
+      q, loc, radius, status, size, min_score: minScore, has_email: hasEmail
+    });
+
+    try {
+      const [resProspects, resNetwork] = await Promise.all([
+        fetch(`/api/prospects?${params}`, { signal: crmAbort.signal }),
+        fetch(`/api/network?q=${encodeURIComponent(q)}&loc=${encodeURIComponent(loc)}&radius=${encodeURIComponent(radius)}`, { signal: crmAbort.signal })
+      ]);
+
+      const dataP = await resProspects.json();
+      const dataN = await resNetwork.json();
+
+      crmProspects = dataP.prospects || [];
+      crmNetwork = dataN.network || [];
+
+      $("count-clients").textContent = crmProspects.length;
+      $("count-esn").textContent = crmNetwork.length;
+      $("count-all").textContent = crmProspects.length + crmNetwork.length;
+      $("b-total-targets").textContent = crmProspects.length + crmNetwork.length;
+
+      renderCRMResults();
+    } catch (e) {
+      if (e.name !== "AbortError") console.error(e);
+    }
+  }
+
+  const debouncedLoadCRM = debounce(loadCRMData, 180);
+
+  function formatCompanyName(raw) {
+    if (!raw) return "Entreprise";
+    let clean = raw.replace(/(\([^)]*\))(\s*\1)+/g, "$1").trim();
+    function naturalCase(str) {
+      return str.split(/(\s+|[-/])/).map(w => {
+        if (/^(sas|sarl|sa|sasu|eurl|sci)$/i.test(w)) return w.toUpperCase();
+        if (w.includes(".")) return w.toLowerCase();
+        if (w.length <= 1) return w.toUpperCase();
+        return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+      }).join("");
+    }
+    const match = clean.match(/^(.*?)\s*\((.*?)\)(.*)$/);
+    if (match) {
+      const legal = match[1].trim();
+      const commercial = match[2].trim();
+      if (commercial && legal && commercial.toLowerCase() !== legal.toLowerCase()) {
+        return `${naturalCase(commercial)} (${naturalCase(legal)})`;
+      }
+      return naturalCase(commercial || legal);
+    }
+    return naturalCase(clean);
+  }
+
+  function getLinkedInInfo(item, isClient) {
+    const direct = (item.linkedin || item.linkedin_url || "").trim();
+    if (direct) {
+      const href = direct.startsWith("http") ? direct : `https://${direct}`;
+      return { url: href, isDirect: true, title: "Ouvrir la page LinkedIn officielle", label: "LinkedIn ↗" };
+    }
+    if (isClient) {
+      const rawName = (item.name || "").replace(/\s*\(.*?\)\s*/g, "").trim();
+      const query = [rawName, item.city].filter(Boolean).join(" ");
+      return {
+        url: `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(query)}`,
+        isDirect: false,
+        title: `Rechercher ${rawName} sur LinkedIn`,
+        label: "LinkedIn ↗"
+      };
+    } else {
+      const query = [item.name, item.company].filter(Boolean).join(" ");
+      return {
+        url: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(query)}`,
+        isDirect: false,
+        title: `Rechercher ${item.name} sur LinkedIn`,
+        label: "LinkedIn ↗"
+      };
+    }
+  }
+
+  function cleanCompanyName(name) {
+    if (!name) return "";
+    let s = name.replace(/\s*\(.*?\)\s*/g, "").trim();
+    // Enlève les formes juridiques courantes pour que la recherche LinkedIn soit exacte
+    s = s.replace(/\b(SAS|SASU|SARL|EURL|SA|SNC|GIE|INC|LTD|CORP|GROUP|GROUPE)\b/gi, "").trim();
+    return s.replace(/\s+/g, " ");
+  }
+
+  function getTeamLinkedInUrl(companyName, metier) {
+    const clean = cleanCompanyName(companyName);
+    if (!clean) return "";
+    const m = (metier || "").toLowerCase();
+    let keywords = "";
+    if (m.includes("social") || m.includes("commun") || m.includes("media") || m.includes("média") || m.includes("influence") || m.includes("com")) {
+      keywords = `"${clean}" ("Social Media" OR "Community Manager" OR "Communication" OR "Contenu" OR "Marketing")`;
+    } else if (m.includes("copy") || m.includes("rédac") || m.includes("content") || m.includes("writ")) {
+      keywords = `"${clean}" ("Copywriter" OR "Concepteur-rédacteur" OR "Content" OR "Rédacteur")`;
+    } else {
+      keywords = `"${clean}" (UX OR UI OR "Product Designer" OR "Lead Designer" OR "Directeur Artistique" OR "Webdesigner")`;
+    }
+    return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(keywords)}`;
+  }
+
+  function getRecruiterLinkedInUrl(companyName) {
+    const clean = cleanCompanyName(companyName);
+    if (!clean) return "";
+    const keywords = `"${clean}" ("Talent Acquisition" OR Recruteur OR Recruiter OR RH OR "Ressources Humaines" OR "People" OR "Business Manager")`;
+    return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(keywords)}`;
+  }
+
+  function getDesignersLinkedInUrl(companyName) {
+    return getTeamLinkedInUrl(companyName, "design");
+  }
+
+  function getPersonLinkedInUrl(personName, companyName) {
+    const cleanComp = cleanCompanyName(companyName);
+    return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(personName + (cleanComp ? ' "' + cleanComp + '"' : ''))}`;
+  }
+
+  function getContractFit(item, isClient) {
+    if (!isClient) {
+      return {
+        type: "freelance",
+        label: "Mission Freelance",
+        tagClass: "freelance",
+        hint: "ESN / Réseau : missions de sous-traitance régie/forfait"
+      };
+    }
+    const naf = (item.naf || "").trim();
+    const size = (item.size || "").toLowerCase().trim();
+    const sector = (item.sector || "").toLowerCase().trim();
+
+    // Agences web / com / pub / design -> Freelance prioritaire
+    if (naf.startsWith("73.11") || naf.startsWith("74.10") || naf.startsWith("70.21") || sector.includes("agence") || sector.includes("publicit") || sector.includes("design")) {
+      return {
+        type: "freelance",
+        label: "Mission Freelance",
+        tagClass: "freelance",
+        hint: "Agence / Studio : renfort de production sur projets clients"
+      };
+    }
+
+    // Grandes PME / ETI / Scale-ups (50+ salariés) -> CDI prioritaire
+    if (size.includes("50+") || size.includes("50 à 99") || size.includes("100+") || size === "eti") {
+      return {
+        type: "cdi",
+        label: "CDI prioritaire",
+        tagClass: "cdi",
+        hint: "Scale-up / ETI : équipe produit interne & recrutement CDI"
+      };
+    }
+
+    // PME Tech / Éditeurs SaaS (10 à 49 salariés) -> Mixte
+    if (size.includes("10 à") || size.includes("20 à") || size === "pme" || sector.includes("logiciel") || sector.includes("saas")) {
+      return {
+        type: "mixte",
+        label: "Freelance & CDI",
+        tagClass: "client",
+        hint: "PME SaaS : double opportunité (renfort immédiat ou embauche interne)"
+      };
+    }
+
+    // Micro-entreprises (1-9 salariés) -> Freelance
+    return {
+      type: "freelance",
+      label: "Mission Freelance",
+      tagClass: "freelance",
+      hint: "TPE / Startup : mission ponctuelle, MVP ou refonte"
+    };
+  }
+
+  const AVATAR_PALETTES = [
+    { bg: "#eff6ff", text: "#1d4ed8", border: "#bfdbfe" },
+    { bg: "#f0fdf4", text: "#15803d", border: "#bbf7d0" },
+    { bg: "#fdf4ff", text: "#7e22ce", border: "#f5d0fe" },
+    { bg: "#fff7ed", text: "#c2410c", border: "#fed7aa" },
+    { bg: "#f0fdfa", text: "#0f766e", border: "#99f6e4" },
+    { bg: "#fef2f2", text: "#b91c1c", border: "#fecaca" },
+    { bg: "#f8fafc", text: "#334155", border: "#cbd5e1" },
+  ];
+
+  function getAvatarColors(name) {
+    let hash = 0;
+    for (let i = 0; i < (name || "").length; i++) {
+      hash = (hash << 5) - hash + name.charCodeAt(i);
+      hash |= 0;
+    }
+    return AVATAR_PALETTES[Math.abs(hash) % AVATAR_PALETTES.length];
+  }
+
+  function createAvatarNode(item, isClient) {
+    const wrap = el("div", { class: "entity-avatar-box" });
+    const nameStr = isClient ? formatCompanyName(item.name) : (item.name || item.company || "Contact");
+    const words = nameStr.replace(/[^a-zA-Z0-9\s]/g, " ").trim().split(/\s+/).filter(Boolean);
+    let initials = "EN";
+    if (words.length >= 2) {
+      initials = (words[0][0] + words[1][0]).toUpperCase();
+    } else if (words.length === 1 && words[0].length >= 2) {
+      initials = words[0].substring(0, 2).toUpperCase();
+    } else if (words.length === 1) {
+      initials = words[0][0].toUpperCase();
+    }
+
+    // Photo réelle pour les profils individuels LinkedIn s'ils en ont une
+    if (!isClient && (item.photo_url || item.avatar_url)) {
+      const img = el("img", {
+        src: item.photo_url || item.avatar_url,
+        alt: nameStr,
+        class: "entity-avatar-img person",
+        loading: "lazy"
+      });
+      img.onerror = () => {
+        img.remove();
+        wrap.append(createMonogramNode(initials, nameStr, isClient));
+      };
+      wrap.append(img);
+      return wrap;
+    }
+
+    // Monogramme local immédiat (0ms, zéro requête externe gstatic 404)
+    wrap.append(createMonogramNode(initials, nameStr, isClient));
+    return wrap;
+  }
+
+  function createMonogramNode(initials, nameStr, isClient) {
+    const pal = getAvatarColors(nameStr);
+    return el("div", {
+      class: `entity-avatar-fallback ${isClient ? "" : "person"}`,
+      style: `background: ${pal.bg}; color: ${pal.text}; border-color: ${pal.border}; font-weight: 600; font-size: 12.5px;`
+    }, initials);
+  }
+
+  function renderCRMResults() {
+    const container = $("crm-results");
+    container.replaceChildren();
+
+    let combined = [];
+
+    if (crmTargetType === "all" || crmTargetType === "clients") {
+      combined.push(...crmProspects.map(p => ({ ...p, _kind: "client" })));
+    }
+    if (crmTargetType === "all" || crmTargetType === "esn") {
+      combined.push(...crmNetwork.map(n => ({ ...n, _kind: "esn" })));
+    }
+
+    // Filtrage par type de contrat visé (Freelance vs CDI vs Mixte)
+    const contractFilter = $("crm-contract-target") ? $("crm-contract-target").value : "";
+    if (contractFilter) {
+      combined = combined.filter(item => {
+        const fit = getContractFit(item, item._kind === "client");
+        if (contractFilter === "freelance") return fit.type === "freelance" || fit.type === "mixte";
+        if (contractFilter === "cdi") return fit.type === "cdi" || fit.type === "mixte";
+        if (contractFilter === "mixte") return fit.type === "mixte";
+        return true;
+      });
+    }
+
+    // Tri par score décroissant
+    combined.sort((a, b) => (b.score || 0) - (a.score || 0));
+
+    $("crm-results-count").textContent = combined.length;
+
+    if (!combined.length) {
+      container.append(el("div", { class: "placeholder-box" }, "Aucune cible ne correspond à ces critères."));
+      return;
+    }
+
+    combined.forEach((item) => {
+      const isClient = item._kind === "client";
+      const card = el("div", { class: "result-card" });
+
+      let tagClass = "";
+      const statusText = item.status || "à contacter";
+      if (statusText.includes("envoyé")) tagClass = "sent";
+      else if (statusText.includes("répondu") || statusText.includes("rendez-vous") || statusText.includes("client")) tagClass = "good";
+
+      const liInfo = getLinkedInInfo(item, isClient);
+      const fit = getContractFit(item, isClient);
+
+      const summaryRow = el("div", { class: "card-summary-row" },
+        el("div", { class: "card-left" },
+          el("div", { class: `score-badge ${isClient ? "freelance" : "high"}` }, String(item.score || 0)),
+          createAvatarNode(item, isClient),
+          el("div", { class: "summary-main" },
+            el("h3", {},
+              document.createTextNode(isClient ? formatCompanyName(item.name) : `${item.name} — ${item.company}`),
+              item.website ? el("a", { href: item.website, target: "_blank", rel: "noopener", title: "Visiter le site web", style: "display: inline-flex; align-items: center; color: var(--text-faint);" }, svgIcon("external")) : null,
+              (item.linkedin || item.linkedin_url) ? el("a", { href: (item.linkedin || item.linkedin_url), target: "_blank", rel: "noopener", title: "Page LinkedIn directe", style: "display: inline-flex; align-items: center; color: #0a66c2;" }, svgIcon("linkedin")) : null
+            ),
+            el("div", { class: "summary-meta" },
+              el("span", { class: `tag-pill ${fit.tagClass}`, title: fit.hint, style: "font-weight: 600;" }, fit.label),
+              el("span", { class: `tag-pill ${isClient ? "client" : "esn"}` }, isClient ? "Entreprise" : "Décideur ESN"),
+              item.careers_url ? el("a", {
+                href: item.careers_url,
+                target: "_blank",
+                rel: "noopener",
+                class: "tag-pill",
+                title: "Cette entreprise a un espace carrière ou des offres de recrutement ouvertes !",
+                style: "background: #fdf4ff; color: #7c3aed; border-color: #ddd6fe; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;",
+                onclick: (e) => e.stopPropagation()
+              }, svgIcon("external"), document.createTextNode("Recrute ↗")) : null,
+              (item.network_connections && item.network_connections.length > 0) ? el("span", {
+                class: "tag-pill",
+                style: "background: #e0f2fe; color: #0284c7; border-color: #bae6fd; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;"
+              }, svgIcon("linkedin"), document.createTextNode(`Connecté : ${item.network_connections[0].name}${item.network_connections.length > 1 ? ` (+${item.network_connections.length - 1})` : ""}`)) : null,
+              el("span", { class: `tag-pill ${tagClass}` }, statusText),
+              (isClient && item.size && item.size !== "inconnu") ? el("span", { class: "tag-pill" }, item.size) : null,
+              el("span", {}, isClient ? (item.sector || item.naf) : item.title),
+              el("span", {}, "·"),
+              el("span", {}, item.city || "France"),
+              item.emails ? el("span", { style: "display: inline-flex; align-items: center; gap: 3px; color: var(--text-faint);" }, svgIcon("mail"), document.createTextNode(item.emails.split(",")[0])) : null
+            )
+          )
+        ),
+        el("div", { class: "card-right" },
+          isClient && item.careers_url ? el("a", {
+            href: item.careers_url,
+            target: "_blank",
+            rel: "noopener",
+            class: "btn-copy",
+            title: "Voir l'espace recrutement de cette entreprise",
+            style: "text-decoration: none; height: 28px; padding: 0 9px; color: #7c3aed; border-color: #ddd6fe; background: #fdf4ff; font-size: 12px; font-weight: 500;",
+            onclick: (e) => e.stopPropagation()
+          }, svgIcon("external"), document.createTextNode(" Recrute ↗")) : null,
+
+          isClient ? el("a", {
+            href: liInfo.url,
+            target: "_blank",
+            rel: "noopener",
+            class: "btn-linkedin-quick",
+            title: liInfo.title,
+            onclick: (e) => e.stopPropagation()
+          }, svgIcon("linkedin"), el("span", {}, "Page Entreprise ↗")) : el("a", {
+            href: liInfo.url,
+            target: "_blank",
+            rel: "noopener",
+            class: "btn-sm-primary",
+            title: "Contacter ce décideur sur LinkedIn",
+            style: "text-decoration: none; height: 28px; padding: 0 10px; font-size: 12px; white-space: nowrap;",
+            onclick: (e) => e.stopPropagation()
+          }, svgIcon("linkedin"), document.createTextNode(" Message LinkedIn ↗")),
+
+          item.next_action_at ? el("div", { style: "font-size: 11.5px; color: var(--text-muted); white-space: nowrap;" }, `Relance : ${item.next_action_at}`) : null,
+          el("span", { class: "chevron-indicator icon", title: "Ouvrir les messages & actions" }, svgIcon("chevron"))
+        )
+      );
+
+      // Volet détaillé
+      const fold = el("div", { class: "card-detail-fold" });
+
+      if (item.network_connections && item.network_connections.length > 0) {
+        const netBox = el("div", {
+          style: "display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; font-size: 13px;"
+        },
+          el("div", { style: "display: flex; align-items: center; justify-content: space-between;" },
+            el("div", { style: "font-weight: 600; color: #166534; display: flex; align-items: center; gap: 6px;" },
+              svgIcon("linkedin"),
+              document.createTextNode(`Relation(s) LinkedIn dans cette entreprise (${item.network_connections.length})`)
+            )
+          ),
+          ...item.network_connections.map(c => el("div", { style: "display: flex; justify-content: space-between; align-items: center; gap: 10px; color: #1e293b;" },
+            el("div", {},
+              el("strong", {}, c.name),
+              document.createTextNode(` — ${c.title || "Poste non renseigné"}`),
+              c.connected_on ? el("span", { style: "font-size: 11px; color: var(--text-faint); margin-left: 6px;" }, `(connecté le ${c.connected_on})`) : null
+            ),
+            c.linkedin_url ? el("a", { href: c.linkedin_url, target: "_blank", rel: "noopener", class: "btn-copy", style: "text-decoration: none;" }, svgIcon("external"), document.createTextNode(" Profil LinkedIn")) : null
+          ))
+        );
+        fold.append(netBox);
+      }
+
+      const contactsBar = el("div", { class: "contacts-bar" },
+        el("div", { class: "contact-col" },
+          el("span", { class: "contact-label" }, isClient ? "Décideur" : "Rôle / Poste"),
+          el("div", { style: "display: flex; align-items: center; gap: 6px; flex-wrap: wrap;" },
+            el("span", { class: "contact-val", style: "font-weight: 500;" }, isClient ? (item.decision_makers || "—") : (item.title || "—")),
+            (isClient && item.decision_makers && item.decision_makers !== "—") ? el("a", {
+              href: getPersonLinkedInUrl(item.decision_makers, item.name),
+              target: "_blank",
+              rel: "noopener",
+              class: "btn-copy",
+              style: "text-decoration: none; font-size: 11px; padding: 0 6px; height: 22px; color: #0a66c2; border-color: #bae0fd; background: #f0f7ff;"
+            }, svgIcon("linkedin"), document.createTextNode("Trouver sur LinkedIn ↗")) : null
+          )
+        ),
+        el("div", { class: "contact-col" },
+          el("span", { class: "contact-label" }, "Contact direct"),
+          item.emails
+            ? el("a", { href: `mailto:${item.emails}`, class: "contact-val" }, item.emails)
+            : el("a", { href: liInfo.url, target: "_blank", rel: "noopener", class: "contact-val", style: "color: #0a66c2; display: inline-flex; align-items: center; gap: 4px;" }, svgIcon("linkedin"), document.createTextNode(liInfo.isDirect ? "Page LinkedIn" : "Recherche LinkedIn"))
+        ),
+        el("div", { class: "contact-col" },
+          el("span", { class: "contact-label" }, isClient ? "Téléphone" : "Entreprise"),
+          el("span", { class: "contact-val" }, isClient ? (item.phones || "—") : (item.company || "—"))
+        ),
+        el("div", { class: "contact-col" },
+          el("span", { class: "contact-label" }, "Localisation"),
+          el("span", { class: "contact-val" }, item.city || "France")
+        )
+      );
+
+      // Actions
+      const actionsBar = el("div", { class: "actions-toolbar" },
+        el("div", { style: "display: flex; align-items: center; gap: 8px; font-size: 13px;" },
+          el("span", { style: "color: var(--text-muted);" }, "Statut :"),
+          (() => {
+            const sel = el("select", { class: "filter-select" });
+            [
+              "à contacter", "email envoyé", "relance 1", "relance 2",
+              "a répondu", "rendez-vous", "client", "pas intéressé"
+            ].forEach((st) => {
+              const opt = el("option", { value: st }, st);
+              if ((item.status || "à contacter").toLowerCase() === st.toLowerCase()) opt.selected = true;
+              sel.append(opt);
+            });
+            sel.addEventListener("change", async (e) => {
+              e.stopPropagation();
+              item.status = sel.value;
+              const ep = isClient ? "/api/prospects/update" : "/api/network/update";
+              const payload = isClient ? { siren: item.siren, status: sel.value } : { linkedin_url: item.linkedin_url, status: sel.value };
+              await fetch(ep, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+              });
+              showToast("Statut mis à jour : " + sel.value);
+              renderCRMResults();
+            });
+            return sel;
+          })(),
+          isClient ? (() => {
+            const btn = el("button", { class: "btn-sm-primary" }, svgIcon("send"), document.createTextNode(" Marquer envoyé (J+4)"));
+            btn.addEventListener("click", async (e) => {
+              e.stopPropagation();
+              btn.disabled = true;
+              try {
+                const res = await fetch("/api/prospects/sent", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ siren: item.siren })
+                });
+                const data = await res.json();
+                if (!data.error) {
+                  Object.assign(item, data);
+                  showToast("Marqué envoyé ! Relance J+4 programmée");
+                  renderCRMResults();
+                }
+              } finally {
+                btn.disabled = false;
+              }
+            });
+            return btn;
+          })() : null
+        ),
+        el("div", { style: "display: flex; align-items: center; gap: 8px; flex-wrap: wrap;" },
+          item.careers_url ? el("a", {
+            href: item.careers_url,
+            target: "_blank",
+            rel: "noopener",
+            class: "btn-copy",
+            title: "Consulter la page carrière et les offres ouvertes sur leur site officiel",
+            style: "text-decoration: none; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #7c3aed; border-color: #ddd6fe; background: #faf5ff;"
+          }, svgIcon("external"), document.createTextNode(" Voir leurs offres / Carrière ↗")) : null,
+          isClient ? el("a", {
+            href: getDesignersLinkedInUrl(item.name),
+            target: "_blank",
+            rel: "noopener",
+            class: "btn-copy",
+            title: "Rechercher les UX/UI designers de cette entreprise pour proposer un renfort",
+            style: "text-decoration: none; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #0284c7; border-color: #bae6fd; background: #f0f9ff;"
+          }, svgIcon("users"), document.createTextNode(" Chercher Designers UX/UI ↗")) : null,
+          el("a", {
+            href: liInfo.url,
+            target: "_blank",
+            rel: "noopener",
+            class: "btn-linkedin-quick",
+            style: "height: 32px; padding: 0 12px; font-size: 12.5px;"
+          }, svgIcon("linkedin"), document.createTextNode(liInfo.isDirect ? "Ouvrir LinkedIn" : "Rechercher sur LinkedIn"))
+        )
+      );
+
+      // Notes
+      const notesArea = el("textarea", { class: "notes-input-area", placeholder: "Notes de cadrage, retours d'échange..." });
+      notesArea.value = item.notes || "";
+      notesArea.addEventListener("blur", async () => {
+        if (notesArea.value !== (item.notes || "")) {
+          item.notes = notesArea.value;
+          const ep = isClient ? "/api/prospects/update" : "/api/network/update";
+          const payload = isClient ? { siren: item.siren, notes: notesArea.value } : { linkedin_url: item.linkedin_url, notes: notesArea.value };
+          await fetch(ep, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+        }
+      });
+      notesArea.addEventListener("click", (e) => e.stopPropagation());
+
+      // Messages
+      const msgBox = el("div", { class: "msg-block" });
+      const msgTabs = el("div", { class: "msg-nav-tabs" });
+      const msgContent = el("div", { class: "msg-body-pane" });
+
+      const overflowMsg = `Bonjour,\n\nJ'ai vu que vous portiez le produit chez ${formatCompanyName(item.name)} avec une équipe interne.\n\nEn tant qu'UI/UX designer freelance senior basé sur la région, je sais que les roadmaps de refonte et les sprints Figma s'engorgent vite.\n\nSi jamais votre équipe fait face à des pics de charge ou a un besoin ponctuel de renfort opérationnel immédiat (Design System, audit UX, maquettes prêtes pour dev), je serais ravi d'échanger 10 minutes avec vous ou votre Lead Designer.\n\nAu plaisir d'échanger !`;
+
+      const cdiMsg = `Bonjour,\n\nJe suis avec beaucoup d'attention le développement de vos solutions chez ${formatCompanyName(item.name)}.\n\nDesigner UI/UX & Product senior basé dans la région (${item.city || "Nice / Sophia"}), je conçois des interfaces logicielles intuitives et des Design Systems qui fluidifient la collaboration entre Product Owners et équipes techniques.\n\nSi vous prévoyez d'étoffer votre équipe interne ou d'ouvrir un poste en CDI (Product Designer / UI-UX) pour accompagner vos prochains cycles de release, je serais ravi d'échanger avec vous sur vos priorités actuelles.\n\nPortfolio et réalisations disponibles sur demande.\n\nBien cordialement,`;
+
+      const socialMsg = `Bonjour,\n\nJe suis avec attention la communication et les projets de ${formatCompanyName(item.name)}.\n\nEn tant que spécialiste Social Media & Content Creator basé à Nice, j'accompagne des marques et agences sur leur stratégie de visibilité : création de formats courts engageants (vidéos, carrousels, visuels percutants), calendrier de publication et engagement de communauté.\n\nSi vous souhaitez dynamiser votre présence sur LinkedIn, Instagram ou TikTok, ou si vous avez besoin d'un renfort ponctuel sur vos campagnes, je serais ravi d'échanger avec vous.\n\nAu plaisir d'échanger !`;
+
+      const esnPartnerMsg = `Bonjour,\n\nJe suis Product & UI/UX designer freelance basé sur la région de Nice / Sophia Antipolis.\n\nJe collabore avec des ESN et cabinets de conseil partenaires en renfort de staffing (sous-traitance freelance, mission régie ou forfait) sur des projets d'ergonomie logicielle, refontes de portails SaaS et création de Design Systems Figma.\n\nSi vous avez des opportunités de mission ou des besoins de renfort pour vos clients à Sophia Antipolis, Nice ou Monaco, je serais ravi de vous transmettre mon book et d'échanger avec vos équipes d'affaires.\n\nBien cordialement,`;
+
+      const linkedinCdiMsg = `Bonjour ${item.decision_makers || ""}, je suis de près vos produits chez ${formatCompanyName(item.name)}. Designer UI/UX senior basé dans le 06, je serais ravi d'échanger avec vous si vous projetez d'intégrer un Product Designer dans votre équipe interne. Ravi de nous connecter !`;
+
+      const msgList = isClient ? [
+        { key: "email_freelance", label: "Mission Freelance", subject: item.email_subject || `Refonte UX & optimisation chez ${formatCompanyName(item.name)}`, body: item.email_1 },
+        { key: "social_media", label: "Mission Social Media & CM", subject: `Stratégie social media & création de contenu pour ${formatCompanyName(item.name)}`, body: socialMsg },
+        { key: "email_cdi", label: "Candidature Spontanée CDI", subject: `Candidature Spontanée : UI/UX & Product Designer chez ${formatCompanyName(item.name)}`, body: cdiMsg },
+        { key: "overflow", label: "Renfort Équipe (Overflow)", subject: `Renfort UI/UX sur vos sprints / pics de charge ?`, body: overflowMsg },
+        { key: "relance_1", label: "Relance J+4", subject: item.email_subject ? `Re: ${item.email_subject}` : "", body: item.relance_1 },
+        { key: "linkedin_free", label: "LinkedIn Freelance", subject: null, body: item.linkedin_message },
+        { key: "linkedin_cdi", label: "LinkedIn CDI", subject: null, body: linkedinCdiMsg }
+      ] : [
+        { key: "esn_msg", label: "Partenariat ESN (Sous-traitance)", subject: `Disponibilité UI/UX Designer Freelance (Régie / Forfait) - Côte d'Azur`, body: esnPartnerMsg }
+      ];
+
+      function showMsgTab(m) {
+        [...msgTabs.children].forEach((b, i) => b.classList.toggle("active", msgList[i] === m));
+        msgContent.replaceChildren();
+
+        if (m.subject) {
+          const copySubj = el("button", { class: "btn-copy" }, svgIcon("copy"), document.createTextNode(" Copier"));
+          copySubj.addEventListener("click", (e) => { e.stopPropagation(); copyText(m.subject, copySubj); });
+          msgContent.append(el("div", { class: "msg-subject-box" },
+            el("span", {}, el("strong", { style: "color: var(--text-muted);" }, "Objet : "), m.subject),
+            copySubj
+          ));
+        }
+
+        const bodyPre = el("pre", { class: "msg-text-box" }, m.body || "(Aucun texte disponible)");
+        const copyBody = el("button", { class: "btn-copy", style: "align-self: flex-start;" }, svgIcon("copy"), document.createTextNode(" Copier le message"));
+        copyBody.addEventListener("click", (e) => { e.stopPropagation(); copyText(m.body || "", copyBody); });
+
+        msgContent.append(bodyPre, copyBody);
+      }
+
+      msgList.forEach((m) => {
+        const btnTab = el("button", { class: "msg-nav-tab" }, m.label);
+        btnTab.addEventListener("click", (e) => { e.stopPropagation(); showMsgTab(m); });
+        msgTabs.append(btnTab);
+      });
+      msgBox.append(msgTabs, msgContent);
+      showMsgTab(msgList[0]);
+
+      fold.append(contactsBar, actionsBar, notesArea, msgBox);
+      card.append(summaryRow, fold);
+
+      summaryRow.addEventListener("click", (e) => {
+        if (e.target.closest("a, button, select, input, textarea")) return;
+        card.classList.toggle("expanded");
+      });
+
+      container.append(card);
+    });
+  }
+
+  // Écouteurs pour l'univers Prospection CRM
+  $("crm-search").addEventListener("input", debouncedLoadCRM);
+  $("crm-location").addEventListener("input", debouncedLoadCRM);
+  $("crm-radius").addEventListener("change", loadCRMData);
+  $("crm-status").addEventListener("change", loadCRMData);
+  $("crm-size").addEventListener("change", loadCRMData);
+  if ($("crm-contract-target")) $("crm-contract-target").addEventListener("change", renderCRMResults);
+  $("crm-email").addEventListener("change", loadCRMData);
+  $("crm-minscore").addEventListener("input", (e) => {
+    $("crm-score-val").textContent = e.target.value;
+    debouncedLoadCRM();
+  });
+  $("crm-refresh-btn").addEventListener("click", loadCRMData);
+
+  // Segmented control : Tous vs Clients vs ESN
+  document.querySelectorAll("#crm-seg-type .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#crm-seg-type .seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      crmTargetType = btn.dataset.type;
+      renderCRMResults();
+    });
+  });
+
+  // ========================================================
+  // UNIVERS 2 : RECHERCHE D'OFFRES DU MARCHÉ
+  // ========================================================
+  let marketOffers = [];
+  let marketContractType = "all"; // 'all', 'cdi', 'freelance'
+  let marketTimerInterval = null;
+  let marketScanning = false;
+
+  async function searchMarket() {
+    if (marketScanning) return;
+    marketScanning = true;
+    const city = $("market-city").value.trim() || "Nice";
+
+    $("market-go").disabled = true;
+    marketOffers = [];
+
+    // Affichage dynamique immédiat avec skeleton cards
+    const container = $("market-results");
+    container.replaceChildren();
+    for (let i = 0; i < 4; i++) {
+      container.append(el("div", { class: "skeleton-card" },
+        el("div", { style: "display: flex; gap: 12px; align-items: center;" },
+          el("div", { style: "width: 36px; height: 36px; border-radius: 6px; background: #e2e8f0; flex-shrink: 0;" }),
+          el("div", { style: "flex: 1; display: flex; flex-direction: column; gap: 8px;" },
+            el("div", { class: "skeleton-line title" }),
+            el("div", { class: "skeleton-line meta" })
+          )
+        )
+      ));
+    }
+
+    const steps = [
+      "Connexion aux flux Free-Work (missions freelance)...",
+      "Scraping des opportunités Welcome to the Jungle & Indeed...",
+      "Analyse sémantique UI/UX & calcul de scoring d'affinité...",
+      "Finalisation de l'agrégation en direct..."
+    ];
+    let stepIdx = 0;
+    const startTime = Date.now();
+
+    function updateStatusText() {
+      const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+      const pulse = '<span class="pulse-indicator"></span>';
+      $("market-status").innerHTML = `${pulse} <strong>${steps[stepIdx % steps.length]}</strong> <span style="color: var(--text-faint); margin-left: 6px;">(${elapsed}s)</span>`;
+      stepIdx++;
+    }
+    updateStatusText();
+    if (marketTimerInterval) clearInterval(marketTimerInterval);
+    marketTimerInterval = setInterval(updateStatusText, 600);
+
+    try {
+      const remoteParam = marketRemoteType === "full" ? "1" : "0";
+      // Interrogation en parallèle des flux avec rendu progressif au fur et à mesure
+      const reqFreelance = fetch(`/api/search?types=freelance&city=${encodeURIComponent(city)}&remote=${remoteParam}`)
+        .then(res => res.json())
+        .then(data => {
+          if (data.offers && data.offers.length > 0) {
+            marketOffers.push(...data.offers);
+            renderMarketResults(true); // Affichage immédiat du premier flux reçu !
+          }
+        });
+
+      const reqCdi = fetch(`/api/search?types=cdi&city=${encodeURIComponent(city)}&remote=${remoteParam}`)
+        .then(res => res.json())
+        .then(data => {
+          if (data.offers && data.offers.length > 0) {
+            marketOffers.push(...data.offers);
+            renderMarketResults(true); // Affichage dès réception !
+          }
+        });
+
+      const reqLocal = marketRemoteType === "full" ? Promise.resolve() : fetch(`/api/search?types=local&city=${encodeURIComponent(city)}&remote=0`)
+        .then(res => res.json())
+        .then(data => {
+          if (data.offers && data.offers.length > 0) {
+            marketOffers.push(...data.offers);
+            renderMarketResults(true);
+          }
+        });
+
+      await Promise.allSettled([reqFreelance, reqCdi, reqLocal]);
+      renderMarketResults(false);
+    } catch (e) {
+      $("market-status").textContent = "Erreur lors de la recherche d'offres.";
+      container.replaceChildren(el("div", { class: "placeholder-box" }, "Impossible de récupérer les offres. Vérifie ta connexion."));
+    } finally {
+      marketScanning = false;
+      if (marketTimerInterval) clearInterval(marketTimerInterval);
+      $("market-go").disabled = false;
+    }
+  }
+
+  let marketMetierType = "all";
+  let marketStatusFilter = "all";
+  let marketRemoteType = "all";
+
+  async function loadStoredOffers() {
+    try {
+      const res = await (await fetch("/api/offers?limit=300")).json();
+      if (res && res.offers && res.offers.length) {
+        marketOffers = res.offers.map(o => ({
+          ...o,
+          offer_type: o.contract || o.offer_type || "cdi"
+        }));
+        renderMarketResults(false);
+      }
+    } catch (e) {
+      console.warn("Impossible de charger les offres stockées", e);
+    }
+  }
+
+  async function updateOfferStatus(offer, newStatus) {
+    const prev = offer.status;
+    offer.status = offer.status === newStatus ? "nouveau" : newStatus;
+    renderMarketResults(false);
+    showToast(offer.status === "nouveau" ? "Statut réinitialisé" : `Offre marquée : ${offer.status}`);
+    try {
+      await fetch("/api/offers/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: offer.url, status: offer.status })
+      });
+    } catch (e) {
+      offer.status = prev;
+      renderMarketResults(false);
+      showToast("Erreur lors de la mise à jour");
+    }
+  }
+
+  function renderMarketResults(isLoading = false) {
+    if (!isLoading && marketTimerInterval) clearInterval(marketTimerInterval);
+    const container = $("market-results");
+    container.replaceChildren();
+
+    const q = $("market-q").value.toLowerCase().trim();
+    const minS = +$("market-minscore").value;
+    const isRemoteOnly = $("market-remote").checked;
+
+    // Déduplication par URL
+    const seen = new Set();
+    const uniqueOffers = [];
+    for (const o of marketOffers) {
+      if (!seen.has(o.url)) {
+        seen.add(o.url);
+        uniqueOffers.push(o);
+      }
+    }
+
+    const filtered = uniqueOffers.filter((o) => {
+      if (o.score < minS) return false;
+      const contract = (o.contract || o.offer_type || "").toLowerCase();
+      if (marketContractType !== "all" && contract !== marketContractType) return false;
+      if (marketRemoteType === "full" && o.remote !== "full") return false;
+      if (marketRemoteType === "onsite" && o.remote === "full") return false;
+
+      // Filtre Métier
+      const mText = `${o.title || ""} ${o.metier || ""} ${o.summary || ""}`.toLowerCase();
+      if (marketMetierType === "design" && !/ux|ui|product|designer|design system|interface|figma/i.test(mText)) return false;
+      if (marketMetierType === "social" && !/social|commun|m[eé]dia|influence|ugc|cr[eé]at|com /i.test(mText)) return false;
+      if (marketMetierType === "content" && !/copy|r[eé]dac|content|writ/i.test(mText)) return false;
+
+      // Filtre Statut Sauvegardé
+      const status = (o.status || "nouveau").toLowerCase();
+      if (marketStatusFilter !== "all") {
+        if (marketStatusFilter === "sauvegardé" && status !== "sauvegardé") return false;
+        if (marketStatusFilter === "postulé" && status !== "postulé") return false;
+        if (marketStatusFilter === "archivé" && status !== "archivé") return false;
+        if (marketStatusFilter === "nouveau" && status !== "nouveau" && status !== "") return false;
+      }
+
+      if (q && !`${o.title} ${o.company} ${o.location} ${o.rate || ""}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    // Tri par score décroissant
+    filtered.sort((a, b) => (b.score || 0) - (a.score || 0));
+
+    if (isLoading) {
+      $("market-status").innerHTML = `<span class="pulse-indicator"></span> <strong>Scan en direct...</strong> ${filtered.length} opportunité(s) déjà trouvée(s)`;
+    } else {
+      $("market-status").innerHTML = `<span style="color: var(--success); font-weight: 600;">${filtered.length} opportunité(s) qualifiée(s)</span> sur ${uniqueOffers.length} enregistrées en base (Free-Work, WTTJ, Indeed)`;
+    }
+
+    if (!filtered.length) {
+      container.append(el("div", { class: "placeholder-box" }, isLoading ? "Chargement des opportunités en direct..." : "Aucune offre ne correspond à ces critères."));
+      return;
+    }
+
+    filtered.forEach((o) => {
+      const isFreelance = (o.contract || o.offer_type) === "freelance";
+      const cleanCompany = cleanCompanyName(o.company || "");
+      const companySearchUrl = `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent((cleanCompany || '') + ' ' + (o.location || ''))}`;
+      
+      const isSocial = /social|commun|m[eé]dia|influence|ugc|cr[eé]at/i.test(`${o.title} ${o.metier}`);
+      const isCopy = /copy|r[eé]dac|content|writ/i.test(`${o.title} ${o.metier}`);
+      const teamLabel = isSocial ? "Équipe Social/Com" : (isCopy ? "Équipe Contenu" : "Équipe Design");
+      const teamSearchUrl = getTeamLinkedInUrl(cleanCompany, o.metier || o.title);
+      const recruiterSearchUrl = getRecruiterLinkedInUrl(cleanCompany);
+
+      const isFav = o.status === "sauvegardé";
+      const isApplied = o.status === "postulé";
+      const isArchived = o.status === "archivé";
+
+      container.append(el("div", { class: `result-card ${isFav ? "highlight" : ""}` },
+        el("div", { class: "card-summary-row", style: "cursor: default;" },
+          el("div", { class: "card-left" },
+            el("div", { class: `score-badge ${isFreelance ? "freelance" : "cdi"}` }, String(o.score)),
+            createAvatarNode({ name: cleanCompany || "Entreprise", website: "" }, true),
+            el("div", { class: "summary-main" },
+              el("h3", {},
+                el("a", { href: o.url, target: "_blank", rel: "noopener", style: "color: var(--text); text-decoration: none;" }, o.title),
+                el("span", { class: `tag-pill ${isFreelance ? "freelance" : "cdi"}` }, isFreelance ? "Freelance" : "CDI"),
+                isFav ? el("span", { class: "tag-pill", style: "background: #fef3c7; color: #b45309; border: 1px solid #fde68a;" }, "Favori") : null,
+                isApplied ? el("span", { class: "tag-pill", style: "background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0;" }, "Postulé") : null,
+                isArchived ? el("span", { class: "tag-pill", style: "background: #f1f5f9; color: #64748b;" }, "Archivé") : null
+              ),
+              el("div", { class: "summary-meta" },
+                o.rate ? el("strong", { style: "color: var(--success);" }, o.rate) : null,
+                el("span", { style: "font-weight: 500;" }, cleanCompany || "Entreprise"),
+                el("span", {}, "·"),
+                el("span", {}, o.remote === "full" ? "100% Remote" : (o.location || "Lieu non précisé")),
+                o.metier ? el("span", { class: "tag-pill" }, o.metier) : null,
+                el("span", {}, "·"),
+                el("span", { style: "color: var(--text-faint);" }, o.source)
+              )
+            )
+          ),
+          el("div", { class: "card-right" },
+            // Action de suivi d'offre : Favori
+            el("button", {
+              class: `btn-copy ${isFav ? "active" : ""}`,
+              title: isFav ? "Retirer des favoris" : "Sauvegarder en favori",
+              style: isFav ? "background: #fef3c7; color: #b45309; border-color: #fde68a;" : "",
+              onclick: () => updateOfferStatus(o, "sauvegardé")
+            }, document.createTextNode(isFav ? "Sauvegardé" : "Favori")),
+
+            // Action de suivi d'offre : Postuler
+            el("button", {
+              class: `btn-copy ${isApplied ? "active" : ""}`,
+              title: isApplied ? "Marqué comme postulé" : "Marquer comme postulé",
+              style: isApplied ? "background: #dcfce7; color: #15803d; border-color: #bbf7d0;" : "",
+              onclick: () => updateOfferStatus(o, "postulé")
+            }, document.createTextNode(isApplied ? "Postulé" : "Postuler")),
+
+            cleanCompany ? el("a", {
+              href: companySearchUrl,
+              target: "_blank",
+              rel: "noopener",
+              class: "btn-linkedin-quick",
+              title: `Voir ${cleanCompany} sur LinkedIn`
+            }, svgIcon("linkedin"), el("span", {}, "LinkedIn ↗")) : null,
+
+            cleanCompany ? el("a", {
+              href: teamSearchUrl,
+              target: "_blank",
+              rel: "noopener",
+              class: "btn-copy",
+              title: `Rechercher ${teamLabel} chez ${cleanCompany}`,
+              style: "text-decoration: none; height: 28px; padding: 0 8px; color: #475569;"
+            }, svgIcon("users"), document.createTextNode(` ${teamLabel} ↗`)) : null,
+
+            cleanCompany ? el("a", {
+              href: recruiterSearchUrl,
+              target: "_blank",
+              rel: "noopener",
+              class: "btn-copy",
+              title: `Rechercher les recruteurs / RH chez ${cleanCompany}`,
+              style: "text-decoration: none; height: 28px; padding: 0 8px; color: #0284c7; border-color: #bae6fd; background: #f0f9ff;"
+            }, svgIcon("briefcase"), document.createTextNode(" RH / Recruteur ↗")) : null,
+
+            el("a", {
+              href: o.url,
+              target: "_blank",
+              rel: "noopener",
+              class: "btn-sm-primary",
+              style: "text-decoration: none; height: 28px; padding: 0 10px; font-size: 12px; white-space: nowrap;"
+            }, document.createTextNode("Voir l'offre "), svgIcon("external"))
+          )
+        )
+      ));
+    });
+  }
+
+  // Écouteurs pour le marché : filtrage 100% instantané en mémoire (0ms, aucun re-scan inutile)
+  $("market-go").addEventListener("click", searchMarket);
+  $("market-q").addEventListener("input", () => renderMarketResults(false));
+  $("market-minscore").addEventListener("input", (e) => {
+    $("market-minscore-val").textContent = e.target.value;
+    renderMarketResults(false);
+  });
+
+  // Segmented control pour le mode de travail (Tous, Full remote, Sur site/Hybride)
+  document.querySelectorAll("#market-seg-remote .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#market-seg-remote .seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      marketRemoteType = btn.dataset.remote;
+      renderMarketResults(false);
+    });
+  });
+
+  // Segmented control pour le filtre de contrat
+  document.querySelectorAll("#market-seg-contract .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#market-seg-contract .seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      marketContractType = btn.dataset.contract;
+      renderMarketResults(false);
+    });
+  });
+
+  // Segmented control pour le filtre Métier (UI/UX, Social Media, Copywriting)
+  document.querySelectorAll("#market-seg-metier .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#market-seg-metier .seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      marketMetierType = btn.dataset.metier;
+      renderMarketResults(false);
+    });
+  });
+
+  // Segmented control pour le filtre de statut (Favoris, Postulées, Nouvelles)
+  document.querySelectorAll("#market-seg-status .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#market-seg-status .seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      marketStatusFilter = btn.dataset.status;
+      renderMarketResults(false);
+    });
+  });
+
+  // Initialisation : charge le CRM ET les offres enregistrées en base (0ms)
+  loadCRMData();
+  loadStoredOffers();
+})();
+</script>
+</body>
+</html>

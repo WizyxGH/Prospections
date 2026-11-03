@@ -1,0 +1,76 @@
+# ICP et règles de priorisation de la prospection.
+#
+# Tout ce qui décide « qui contacter, dans quel ordre, avec quel rythme » vit ici.
+# Aucun de ces chiffres n'est écrit en dur dans prospect.py ni network.py.
+# Après modification : les scores sont recalculés au prochain `python prospect.py`,
+# et `python prospect.py --refresh-messages` si les messages sont concernés.
+
+offre:
+  metier: "UI/UX designer freelance"
+  cible_geographique: "France"
+  # L'ICP est décrit ci-dessous par secteur et par taille, parce que c'est ce que l'API
+  # entreprises et le code NAF permettent de filtrer de façon fiable et vérifiable.
+  # Le vrai discriminant reste le comportement observé sur le site (non adapté au mobile,
+  # copyright figé, pas de HTTPS) : il est traduit en points dans scoring_prospect.
+
+secteurs:                       # code NAF -> {libellé, poids}. Poids élevé = besoin UI/UX probable et récurrent
+  "58.29C": {libelle: "Éditeur de logiciels", poids: 5}
+  "62.01Z": {libelle: "Programmation informatique", poids: 5}
+  "63.12Z": {libelle: "Portail internet", poids: 5}
+  "63.11Z": {libelle: "Traitement de données / hébergement", poids: 3}
+  "73.11Z": {libelle: "Agence de publicité", poids: 4}
+  "74.10Z": {libelle: "Agence de design", poids: 4}
+  "70.21Z": {libelle: "Conseil en communication", poids: 3}
+  "62.02A": {libelle: "Conseil en systèmes informatiques", poids: 3}
+  "62.09Z": {libelle: "Autres services informatiques", poids: 2}
+  "72.19Z": {libelle: "R&D (startups tech)", poids: 2}
+
+tailles:                        # tranche d'effectif INSEE -> {libellé, points}
+  "01": {libelle: "1-2 salariés", points: 1}
+  "02": {libelle: "3-5 salariés", points: 2}
+  "03": {libelle: "6-9 salariés", points: 2}
+  "11": {libelle: "10-19 salariés", points: 3}
+  "12": {libelle: "20-49 salariés", points: 3}
+  "21": {libelle: "50-99 salariés", points: 2}
+
+# --- Barème du score /100 -----------------------------------------------------------------
+# Adéquation (secteur, taille, âge) + joignabilité + opportunité réellement visible sur le site.
+scoring_prospect:
+  plafond: 100
+  multiplicateur_secteur: 6    # poids NAF x 6, jusqu'à 30
+  multiplicateur_taille: 5    # points INSEE x 5, jusqu'à 15
+  points:
+    entreprise_recente_max_ans: 5   # produit en construction
+    entreprise_recente: 10
+    email: 15
+    telephone: 5
+    decideur: 5
+    site_web: 5
+    site_non_mobile: 10            # refonte UX à proposer
+    site_non_https: 5
+    copyright_ancien_ans: 3       # site pas mis à jour depuis
+    copyright_ancien: 5
+
+# --- Rythme de relance ---------------------------------------------------------------------
+# La source de vérité du statut est le tableau NocoDB : le script ne fait que calculer
+# ce qui est dû aujourd'hui et proposer le message correspondant.
+# La dernière étape a `jours: 0` : au-delà de deux relances, on arrête.
+relances:
+  colonnes_pilotage: ["next_action_at", "relances"]
+  reseau:
+    premier:  {statut: "à contacter",    colonne: linkedin_message, jours: 4, libelle: "premier message"}
+    relance_1: {statut: "message envoyé", colonne: relance_1,        jours: 6, libelle: "relance 1 (J+4)"}
+    relance_2: {statut: "relance 1",      colonne: relance_2,        jours: 0, libelle: "relance 2 (J+10)"}
+  prospects:
+    premier:  {statut: "à contacter",  colonne: email_1,  jours: 4, libelle: "premier email"}
+    relance_1: {statut: "email envoyé", colonne: relance_1, jours: 6, libelle: "relance 1 (J+4)"}
+    relance_2: {statut: "relance 1",    colonne: relance_2, jours: 0, libelle: "relance 2 (J+10)"}
+  # Un statut dans cette liste n'est jamais relancé.
+  statuts_fermes:
+    - "a répondu"
+    - "rendez-vous"
+    - "proposition envoyée"
+    - "en cours"
+    - "client"
+    - "pas intéressé"
+    - "pas maintenant"

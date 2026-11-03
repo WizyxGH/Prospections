@@ -1,0 +1,326 @@
+"""Insertion de Shakebiz, Klanik et des agences/ESN clés de Nice / Sophia dans prospects.db et network.db."""
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+PROSPECTS_DB = Path("prospects.db")
+NETWORK_DB = Path("network.db")
+
+KEY_PROSPECTS = [
+    {
+        "siren": "912250891",
+        "name": "Shakebiz",
+        "score": 92,
+        "sector": "Agence de communication & marketing digital (Web, SEO, Social Media)",
+        "naf": "73.11Z",
+        "size": "3-9 salariés",
+        "size_code": "02",
+        "city": "Nice",
+        "departement": "06",
+        "address": "10 Rue des Jasmins, 06000 Nice",
+        "created": "2022-03-31",
+        "age_years": 3,
+        "decision_makers": "Pascal Scrivani (Président) ; Rita Ferreira Dos Santos Lino (Directrice Générale)",
+        "website": "https://shakebiz.fr",
+        "careers_url": "https://shakebiz.fr/contact/",
+        "emails": "contact@shakebiz.fr",
+        "phones": "04 93 00 00 00",
+        "linkedin": "https://www.linkedin.com/company/shakebiz/",
+        "https": 1,
+        "mobile_ready": 1,
+        "copyright_year": 2024,
+        "cms": "WordPress",
+        "site_title": "Shakebiz | Agence Web, SEO & Marketing Digital à Nice",
+        "icebreaker": "en visitant Shakebiz, j'ai vu votre dynamique sur les projets web et marketing digital : je suis UI/UX designer et créateur de contenu à Nice et je peux renforcer votre équipe sur vos pics de charge.",
+        "email_subject": "Renfort UI/UX & Social Media freelance pour vos projets Shakebiz",
+        "email_1": (
+            "Bonjour Pascal, Rita,\n\n"
+            "En visitant le site de Shakebiz, j'ai beaucoup aimé vos réalisations digitales et votre approche globale (web, SEO, réseaux sociaux).\n\n"
+            "Je suis designer UI/UX et créateur de contenu basé à Nice. J'accompagne des agences et marques en renfort opérationnel immédiat : conception d'interfaces claires sur Figma, refontes de parcours clients, audits UX et création de templates visuels pour les réseaux sociaux.\n\n"
+            "Avez-vous des besoins ponctuels ou des pics de production pour vos clients en ce moment ?\n\n"
+            "Au plaisir d'échanger 10 minutes avec vous !"
+        ),
+        "relance_1": "Bonjour Pascal, je me permets de vous relancer suite à mon message. Seriez-vous disponible pour un court échange cette semaine ?",
+        "relance_2": "Bonjour Pascal, dernière relance pour savoir si vous aviez des projets web ou design nécessitant un renfort.",
+        "linkedin_message": "Bonjour Pascal, je suis UI/UX designer et créateur de contenu basé à Nice. Admiratif de la dynamique de Shakebiz, je serais ravi de me connecter et d'échanger si vous avez des besoins de renfort créatif.",
+        "status": "à contacter",
+        "notes": "Agence digitale niçoise en forte croissance. Cible idéale pour sous-traitance UI/UX et Social Media."
+    },
+    {
+        "siren": "538743121",
+        "name": "Klanik Sophia Antipolis",
+        "score": 94,
+        "sector": "Conseil en technologies, digital & pôle Product/UX",
+        "naf": "62.02A",
+        "size": "50-99 salariés",
+        "size_code": "21",
+        "city": "Sophia Antipolis (Biot)",
+        "departement": "06",
+        "address": "Arteparc Les Templiers, Route des Dolines, 06410 Biot",
+        "created": "2011-12-15",
+        "age_years": 13,
+        "decision_makers": "Business Manager Digital PACA ; Direction d'agence",
+        "website": "https://www.klanik.com",
+        "careers_url": "https://www.klanik.com/carrieres/",
+        "emails": "contact@klanik.com, recrutement@klanik.com",
+        "phones": "",
+        "linkedin": "https://www.linkedin.com/company/klanik/",
+        "https": 1,
+        "mobile_ready": 1,
+        "copyright_year": 2024,
+        "cms": "",
+        "site_title": "KLANIK | Société de conseil en ingénierie et technologies",
+        "icebreaker": "je suis UI/UX designer freelance basé dans le 06 et je collabore avec des ESN comme Klanik pour intervenir en renfort de staffing régie ou forfait sur les projets logiciels et digitaux de vos clients.",
+        "email_subject": "Partenariat Staffing UI/UX Designer freelance - Côte d'Azur",
+        "email_1": (
+            "Bonjour,\n\n"
+            "Designer UI/UX & Product senior basé à Nice / Sophia Antipolis, je collabore régulièrement avec des sociétés de conseil et ESN sur des missions de staffing chez leurs clients régionaux.\n\n"
+            "Mes expertises couvrent la recherche utilisateur, la conception de dashboards SaaS complexes, le prototypage Figma et la mise en place de Design Systems robustes.\n\n"
+            "Avez-vous actuellement des opportunités en régie ou forfait chez vos clients à Sophia Antipolis ou Monaco nécessitant une expertise design ?\n\n"
+            "Ravi de vous transmettre mon book et d'échanger avec vos Business Managers."
+        ),
+        "relance_1": "Bonjour, je reviens vers vous concernant vos besoins de consultants UI/UX pour vos comptes Sophia Antipolis.",
+        "relance_2": "Bonjour, je reste à votre disposition si de nouveaux appels d'offres ou missions démarrent chez Klanik.",
+        "linkedin_message": "Bonjour, je suis Product & UI/UX designer à Nice (06). Dispo pour vos staffing et missions de renfort chez vos clients Sophia Antipolis et PACA. Ravi de nous connecter !",
+        "status": "à contacter",
+        "notes": "ESN majeure avec agence locale à l'Arteparc Biot. Practice Digital / UX très active."
+    },
+    {
+        "siren": "833878200",
+        "name": "eXalt Azur",
+        "score": 96,
+        "sector": "Conseil spécialisé Product Management & Product Design",
+        "naf": "70.22Z",
+        "size": "20-49 salariés",
+        "size_code": "12",
+        "city": "Sophia Antipolis (Biot)",
+        "departement": "06",
+        "address": "Coloft Arteparc, 06410 Biot",
+        "created": "2017-11-20",
+        "age_years": 7,
+        "decision_makers": "Business Manager Product & Design",
+        "website": "https://exalt-company.com",
+        "careers_url": "https://exalt-company.com/carrieres",
+        "emails": "contact@exalt-company.com",
+        "phones": "",
+        "linkedin": "https://www.linkedin.com/company/exalt-company/",
+        "https": 1,
+        "mobile_ready": 1,
+        "copyright_year": 2024,
+        "cms": "Webflow",
+        "site_title": "eXalt | Conseil en Product Management & Design",
+        "icebreaker": "eXalt étant le cabinet de référence en Product Design sur la Côte d'Azur, je serais ravi d'échanger avec votre équipe pour vous accompagner sur vos missions de renfort produit.",
+        "email_subject": "Profil Product & UI/UX Designer - Écosystème Azur",
+        "email_1": (
+            "Bonjour,\n\n"
+            "Spécialiste Product Design & UI/UX basé sur la Côte d'Azur, je suis avec grand intérêt les interventions d'eXalt Azur auprès des acteurs tech de Sophia Antipolis.\n\n"
+            "Je conçois des parcours utilisateurs optimisés, des maquettes haute fidélité sous Figma et des design systems qui accélèrent la vélocité des développeurs.\n\n"
+            "Si vous recherchez des profils seniors pour étoffer votre communauté design ou renforcer une mission client, je serais ravi de vous présenter mon travail.\n\n"
+            "Bien à vous,"
+        ),
+        "relance_1": "Bonjour, je me permets de vous relancer pour convenir d'un court échange autour de vos opportunités design sur Sophia.",
+        "relance_2": "Bonjour, je reste à l'écoute de vos besoins Product & UX Design chez eXalt.",
+        "linkedin_message": "Bonjour, je suis Product & UI/UX designer basé à Nice. Travaillant sur l'écosystème Azur, je serais ravi de me connecter avec l'équipe eXalt !",
+        "status": "à contacter",
+        "notes": "Pure player Product & UX Design à Sophia Antipolis (Coloft Biot). Cible prioritaire."
+    },
+    {
+        "siren": "484826136",
+        "name": "La Haute Société",
+        "score": 93,
+        "sector": "Agence conseil en stratégie digitale & expérience utilisateur",
+        "naf": "73.11Z",
+        "size": "20-49 salariés",
+        "size_code": "12",
+        "city": "Sophia Antipolis",
+        "departement": "06",
+        "address": "Sophia Antipolis",
+        "created": "2005-10-15",
+        "age_years": 19,
+        "decision_makers": "Christophe Menichetti (Directeur) ; Direction de création",
+        "website": "https://lahautesociete.com",
+        "careers_url": "https://lahautesociete.com/jobs/",
+        "emails": "contact@lahautesociete.com",
+        "phones": "",
+        "linkedin": "https://www.linkedin.com/company/la-haute-societe/",
+        "https": 1,
+        "mobile_ready": 1,
+        "copyright_year": 2024,
+        "cms": "WordPress",
+        "site_title": "La Haute Société | Agence digitale & UX",
+        "icebreaker": "La Haute Société conçoit des expériences digitales de référence : je suis designer UI/UX à Nice et je peux intervenir en renfort de sprint sur vos projets clients.",
+        "email_subject": "Renfort UI/UX Designer freelance pour vos projets La Haute Société",
+        "email_1": (
+            "Bonjour,\n\n"
+            "J'apprécie énormément le niveau d'exigence et la qualité UX des réalisations de La Haute Société.\n\n"
+            "Designer UI/UX basé sur la Côte d'Azur, je peux prendre en charge des phases de wireframing, de prototypage interactif ou de déclinaisons de design systems sur Figma en marque blanche.\n\n"
+            "Si vos équipes font face à un pic d'activité ou cherchent un talent externe réactif, je serais ravi d'échanger.\n\n"
+            "Bien cordialement,"
+        ),
+        "relance_1": "Bonjour, je me permets de vous relancer si un projet chez La Haute Société nécessite un renfort UX ponctuel.",
+        "relance_2": "Bonjour, n'hésitez pas à garder mon profil sous le coude pour vos prochaines créations.",
+        "linkedin_message": "Bonjour, admiratif du travail de La Haute Société, je serais ravi d'échanger avec vous si vous recherchez un renfort UI/UX freelance local !",
+        "status": "à contacter",
+        "notes": "Agence réputée en UX et stratégie produit digitale."
+    },
+    {
+        "siren": "831411269",
+        "name": "Com'On Bubble",
+        "score": 89,
+        "sector": "Agence de communication, création de contenu & Social Media",
+        "naf": "73.11Z",
+        "size": "3-9 salariés",
+        "size_code": "02",
+        "city": "Nice",
+        "departement": "06",
+        "address": "Nice Centre",
+        "created": "2017-08-01",
+        "age_years": 7,
+        "decision_makers": "Direction d'agence",
+        "website": "https://comonbubble.com",
+        "careers_url": "https://comonbubble.com/contact/",
+        "emails": "contact@comonbubble.com",
+        "phones": "",
+        "linkedin": "https://www.linkedin.com/company/com-on-bubble/",
+        "https": 1,
+        "mobile_ready": 1,
+        "copyright_year": 2024,
+        "cms": "WordPress",
+        "site_title": "Com'On Bubble | Agence de communication 360 à Nice",
+        "icebreaker": "en visitant Com'On Bubble, j'ai vu votre créativité sur les campagnes de marques locales : je peux vous apporter un renfort direct en UI/UX web et stratégie de contenu social media.",
+        "email_subject": "Renfort UI/UX & Social Media pour vos campagnes Com'On Bubble",
+        "email_1": (
+            "Bonjour,\n\n"
+            "J'ai découvert votre agence Com'On Bubble et vos projets créatifs pour les marques de la région niçoise.\n\n"
+            "Je suis designer d'interfaces et créateur de contenu basé à Nice. J'aide les agences sur la conception de landing pages à fort taux de conversion et sur la production de contenus engageants pour les réseaux sociaux.\n\n"
+            "Seriez-vous ouverts à un court échange si vous avez des projets nécessitant un renfort créatif externe ?\n\n"
+            "Au plaisir d'échanger !"
+        ),
+        "relance_1": "Bonjour, un petit mot pour savoir si vos équipes ont des besoins de renfort créatif ce mois-ci.",
+        "relance_2": "Bonjour, je reste disponible si vous avez des projets clients à concrétiser.",
+        "linkedin_message": "Bonjour, j'adore l'énergie de Com'On Bubble à Nice ! Ravi de me connecter avec vous pour de futures synergies créatives.",
+        "status": "à contacter",
+        "notes": "Excellente cible Social Media et création de contenu de marque à Nice."
+    },
+    {
+        "siren": "527873400",
+        "name": "SQUAD Conseil et Expertises",
+        "score": 93,
+        "sector": "Conseil tech, Cybersécurité, Cloud & Ingénierie logicielle",
+        "naf": "62.02A",
+        "size": "250-499 salariés (groupe)",
+        "size_code": "31",
+        "city": "Sophia Antipolis (Valbonne)",
+        "departement": "06",
+        "address": "Les Templiers, Route des Crêtes, 06560 Valbonne / Sophia",
+        "created": "2011-01-01",
+        "age_years": 13,
+        "decision_makers": "Business Manager Digital & Staffing Sophia ; Direction d'agence",
+        "website": "https://www.squad.fr",
+        "careers_url": "https://www.squad.fr/carrieres/",
+        "emails": "contact@squad.fr, recrutement@squad.fr",
+        "phones": "",
+        "linkedin": "https://www.linkedin.com/company/squad-conseil/",
+        "https": 1,
+        "mobile_ready": 1,
+        "copyright_year": 2024,
+        "cms": "WordPress",
+        "site_title": "SQUAD | Conseil et Expertises en Cybersécurité et Cloud",
+        "icebreaker": "SQUAD étant né à Sophia Antipolis avec une force de frappe reconnue sur les projets tech, je serais ravi d'échanger avec vos équipes d'affaires pour intervenir en renfort UI/UX et conception produit.",
+        "email_subject": "Partenariat Renfort UI/UX Designer freelance - Sophia Antipolis",
+        "email_1": (
+            "Bonjour,\n\n"
+            "Designer UI/UX & Product senior basé à Nice, j'accompagne des cabinets de conseil et ESN sur des missions de renfort opérationnel pour leurs clients de Sophia Antipolis et de Monaco.\n\n"
+            "Mes expertises couvrent l'audit d'ergonomie logicielle, la conception de dashboards complexes B2B, les parcours utilisateurs et les design systems sous Figma.\n\n"
+            "Avez-vous des besoins ouverts en sous-traitance freelance ou régie chez vos clients grands comptes nécessitant une sensibilité design et produit ?\n\n"
+            "Bien cordialement,"
+        ),
+        "relance_1": "Bonjour, je me permets de vous relancer concernant d'éventuels besoins de compétences design pour vos comptes Sophia.",
+        "relance_2": "Bonjour, je reste à l'écoute de vos opportunités de staffing chez SQUAD.",
+        "linkedin_message": "Bonjour, je suis Product & UI/UX designer basé à Nice (06). Dispo pour vos staffing et missions de renfort chez vos clients Sophia Antipolis. Ravi de nous connecter !",
+        "status": "à contacter",
+        "notes": "Fondé à Sophia Antipolis (Les Templiers). Acteur majeur du conseil tech avec forte présence locale."
+    }
+]
+
+
+def seed():
+    now = datetime.now().isoformat(timespec="seconds")
+    if PROSPECTS_DB.exists():
+        conn = sqlite3.connect(PROSPECTS_DB)
+        for p in KEY_PROSPECTS:
+            conn.execute("""
+                INSERT INTO prospects (
+                    siren, name, score, sector, naf, size, size_code, city, departement, address,
+                    created, age_years, decision_makers, website, careers_url, emails, phones, linkedin,
+                    https, mobile_ready, copyright_year, cms, site_title, icebreaker, email_subject,
+                    email_1, relance_1, relance_2, linkedin_message, status, notes, updated_at
+                ) VALUES (
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?
+                )
+                ON CONFLICT(siren) DO UPDATE SET
+                    name = excluded.name,
+                    score = excluded.score,
+                    sector = excluded.sector,
+                    naf = excluded.naf,
+                    website = excluded.website,
+                    careers_url = excluded.careers_url,
+                    emails = excluded.emails,
+                    decision_makers = excluded.decision_makers,
+                    linkedin = excluded.linkedin,
+                    icebreaker = excluded.icebreaker,
+                    email_subject = excluded.email_subject,
+                    email_1 = excluded.email_1,
+                    notes = excluded.notes,
+                    updated_at = excluded.updated_at
+            """, (
+                p["siren"], p["name"], p["score"], p["sector"], p["naf"], p["size"], p["size_code"],
+                p["city"], p["departement"], p["address"], p["created"], p["age_years"],
+                p["decision_makers"], p["website"], p["careers_url"], p["emails"], p["phones"],
+                p["linkedin"], p["https"], p["mobile_ready"], p["copyright_year"], p["cms"],
+                p["site_title"], p["icebreaker"], p["email_subject"], p["email_1"], p["relance_1"],
+                p["relance_2"], p["linkedin_message"], p["status"], p["notes"], now
+            ))
+        conn.commit()
+        conn.close()
+        print(f"Injecté {len(KEY_PROSPECTS)} prospects clés dans {PROSPECTS_DB}.")
+
+    if NETWORK_DB.exists():
+        conn = sqlite3.connect(NETWORK_DB)
+        for p in KEY_PROSPECTS:
+            li_url = p["linkedin"]
+            conn.execute("""
+                INSERT INTO network (
+                    linkedin_url, name, first_name, company, title, degree, connected_on,
+                    siren, naf, city, score, segment, why, linkedin_message, updated_at
+                ) VALUES (?, ?, ?, ?, ?, '', '', ?, ?, ?, ?, 'relance', ?, ?, ?)
+                ON CONFLICT(linkedin_url) DO UPDATE SET
+                    company = excluded.company,
+                    score = excluded.score,
+                    why = excluded.why,
+                    linkedin_message = excluded.linkedin_message,
+                    updated_at = excluded.updated_at
+            """, (
+                li_url,
+                p["name"] + " (Direction / RH)",
+                p["name"],
+                p["name"],
+                "Direction & Business / Staffing",
+                p["siren"],
+                p["naf"],
+                p["city"],
+                p["score"],
+                p["notes"],
+                p["linkedin_message"],
+                now
+            ))
+        conn.commit()
+        conn.close()
+        print(f"Injecté {len(KEY_PROSPECTS)} contacts réseau dans {NETWORK_DB}.")
+
+
+if __name__ == "__main__":
+    seed()

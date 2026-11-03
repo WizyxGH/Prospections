@@ -1,0 +1,141 @@
+"""Tests pour l'interface web locale (web.py) et ses endpoints."""
+import json
+import sqlite3
+import tempfile
+import unittest
+from datetime import date, timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+import web
+
+
+class WebLogicTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.db_path = Path(self.tmp_dir.name) / "test_prospects.db"
+        
+        # Initialise une base de test
+        conn = sqlite3.connect(self.db_path)
+        conn.execute("""
+            CREATE TABLE prospects (
+                siren TEXT PRIMARY KEY,
+                name TEXT,
+                score INTEGER,
+                sector TEXT,
+                city TEXT,
+                status TEXT DEFAULT 'à contacter',
+                notes TEXT DEFAULT '',
+                relances INTEGER DEFAULT 0,
+                next_action_at TEXT DEFAULT NULL,
+                updated_at TEXT DEFAULT NULL
+            )
+        """)
+        conn.execute("""
+            INSERT INTO prospects (siren, name, score, sector, city, status)
+            VALUES ('123456789', 'Acme Studio', 80, 'Agence de design', 'Nice', 'à contacter')
+        """)
+        conn.commit()
+        conn.close()
+
+    def tearDown(self):
+        self.tmp_dir.cleanup()
+
+    def test_get_prospects(self):
+        with patch.object(web, "PROSPECTS_DB", self.db_path):
+            prospects = web.get_prospects()
+            self.assertEqual(len(prospects), 1)
+            self.assertEqual(prospects[0]["name"], "Acme Studio")
+            self.assertEqual(prospects[0]["score"], 80)
+
+    def test_update_prospect_status_and_notes(self):
+        with patch.object(web, "PROSPECTS_DB", self.db_path):
+            ok = web.update_prospect("123456789", status="rendez-vous", notes="Contact téléphonique positif")
+            self.assertTrue(ok)
+            
+            prospects = web.get_prospects()
+            self.assertEqual(prospects[0]["status"], "rendez-vous")
+            self.assertEqual(prospects[0]["notes"], "Contact téléphonique positif")
+
+    def test_prospect_mark_sent(self):
+        with patch.object(web, "PROSPECTS_DB", self.db_path):
+            res = web.prospect_mark_sent("123456789")
+            self.assertNotIn("error", res)
+            self.assertEqual(res["status"], "email envoyé")
+            self.assertEqual(res["relances"], 1)
+            
+            expected_date = (date.today() + timedelta(days=4)).isoformat()
+            self.assertEqual(res["next_action_at"], expected_date)
+
+    def test_config_payload(self):
+        payload = web.config_payload()
+        self.assertIn("city", payload)
+        self.assertIn("metiers", payload)
+        self.assertIn("types", payload)
+
+    def test_offers_storage_and_update(self):
+        with patch.object(web, "PROSPECTS_DB", self.db_path):
+            sample_offers = [
+                {
+                    "title": "Product Designer UI/UX",
+                    "url": "https://example.com/job/1",
+                    "source": "Free-Work",
+                    "company": "Klanik",
+                    "location": "Sophia Antipolis",
+                    "remote": "partial",
+                    "rate": "TJM 500 €",
+                    "score": 90,
+                    "contract": "freelance",
+                    "metier": "UI/UX design",
+                },
+                {
+                    "title": "Community Manager / Social Media",
+                    "url": "https://example.com/job/2",
+                    "source": "Indeed",
+                    "company": "Agence Azur",
+                    "location": "Nice",
+                    "remote": "full",
+                    "rate": "38 k€/an",
+                    "score": 85,
+                    "contract": "cdi",
+                    "metier": "Stratégie social media",
+                }
+            ]
+            saved = web.store_offers(sample_offers)
+            self.assertEqual(saved, 2)
+
+            # Lecture sans filtre
+            stored = web.get_stored_offers()
+            self.assertEqual(len(stored), 2)
+            self.assertEqual(stored[0]["company"], "Klanik")
+            self.assertEqual(stored[0]["status"], "nouveau")
+
+            # Filtre par contrat
+            freelances = web.get_stored_offers(contract="freelance")
+            self.assertEqual(len(freelances), 1)
+            self.assertEqual(freelances[0]["company"], "Klanik")
+
+            # Filtre par métier
+            socials = web.get_stored_offers(metier="social")
+            self.assertEqual(len(socials), 1)
+            self.assertEqual(socials[0]["company"], "Agence Azur")
+
+            # Mise à jour du statut et notes
+            ok = web.update_offer("https://example.com/job/1", status="postulé", notes="Candidature envoyée au BM")
+            self.assertTrue(ok)
+
+            updated = web.get_stored_offers(status="postulé")
+            self.assertEqual(len(updated), 1)
+            self.assertEqual(updated[0]["notes"], "Candidature envoyée au BM")
+
+            # Upsert préserve le statut
+            web.store_offers([sample_offers[0]])
+            preserved = web.get_stored_offers(status="postulé")
+            self.assertEqual(len(preserved), 1)
+            self.assertEqual(preserved[0]["status"], "postulé")
+            self.assertEqual(preserved[0]["notes"], "Candidature envoyée au BM")
+
+
+if __name__ == "__main__":
+    unittest.main()
+

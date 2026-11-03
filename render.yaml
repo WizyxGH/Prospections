@@ -24,3 +24,5 @@ services:
         sync: false
       - key: DEFAULT_LIMIT
         value: "5"
+      - key: NOCODB_NETWORK_TABLE_ID
+        sync: false

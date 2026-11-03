@@ -27,7 +27,9 @@ import requests
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 
+import followup
 from app import USER_AGENT
+from icp import POINTS, SCORE_CEILING, SCORING, SECTORS, SIZES
 from missions import company_group
 
 load_dotenv()
@@ -35,32 +37,8 @@ load_dotenv()
 API_URL = "https://recherche-entreprises.api.gouv.fr/search"
 DB_PATH = Path("prospects.db")
 
-# Code NAF -> (libellé, poids). Poids élevé = besoin UI/UX probable et récurrent.
-SECTORS = {
-    "58.29C": ("Éditeur de logiciels", 5),
-    "62.01Z": ("Programmation informatique", 5),
-    "63.12Z": ("Portail internet", 5),
-    "63.11Z": ("Traitement de données / hébergement", 3),
-    "73.11Z": ("Agence de publicité", 4),
-    "74.10Z": ("Agence de design", 4),
-    "70.21Z": ("Conseil en communication", 3),
-    "62.02A": ("Conseil en systèmes informatiques", 3),
-    "62.09Z": ("Autres services informatiques", 2),
-    "47.91A": ("Vente à distance (catalogue)", 3),
-    "47.91B": ("E-commerce", 3),
-    "72.19Z": ("R&D (startups tech)", 2),
-}
-
-# Tranches d'effectif INSEE -> (libellé, points). Les structures de 1 à 99 salariés
-# ont rarement un designer en interne mais ont le budget pour une mission.
-SIZES = {
-    "01": ("1-2 salariés", 1),
-    "02": ("3-5 salariés", 2),
-    "03": ("6-9 salariés", 2),
-    "11": ("10-19 salariés", 3),
-    "12": ("20-49 salariés", 3),
-    "21": ("50-99 salariés", 2),
-}
+# SECTORS et SIZES viennent de config/icp.yaml (importés ci-dessus) : c'est le seul endroit
+# où l'ICP est décrit.
 
 LEGAL_FORMS = {
     "sas", "sasu", "sarl", "eurl", "sa", "sci", "snc", "selarl", "scop", "sc",
@@ -249,8 +227,24 @@ def analyze_website(response: requests.Response, html: str) -> dict:
         ) if marker in lowered),
         "",
     )
+    careers_keywords = (
+        "carrieres", "carriere", "career", "careers", "recrutement", "recrutements",
+        "jobs", "job", "rejoindre", "join-us", "emplois", "offres-emploi",
+        "welcome-to-the-jungle", "welcometothejungle", "teamtailor", "lever.co", "greenhouse.io"
+    )
+    careers_url = ""
+    for a in soup.select("a[href]"):
+        href = a["href"].strip()
+        text = a.get_text(" ", strip=True).lower()
+        if any(k in href.lower() or k in text for k in careers_keywords):
+            candidate = requests.compat.urljoin(response.url, href)
+            if candidate.startswith("http") and not candidate.startswith("mailto:") and not candidate.startswith("tel:"):
+                careers_url = candidate
+                break
+
     return {
         "website": response.url,
+        "careers_url": careers_url,
         "emails": ", ".join(rank_emails(emails, response.url)[:3]),
         "phones": ", ".join(phones[:2]),
         "linkedin": linkedin,
@@ -290,8 +284,16 @@ def fetch_companies(departements: List[str], sectors: List[str], max_companies: 
             data = response.json()
             results = data.get("results", [])
             if departements:
-                # L'API renvoie aussi les entreprises qui ont un simple établissement dans la zone
-                results = [c for c in results if (c.get("siege") or {}).get("departement") in departements]
+                # On garde l'entreprise si son siège OU un de ses établissements actifs est dans la zone
+                def in_zone(c):
+                    if (c.get("siege") or {}).get("departement") in departements:
+                        return True
+                    for etab in c.get("matching_etablissements") or []:
+                        cp = etab.get("code_postal") or ""
+                        if any(cp.startswith(d) for d in departements):
+                            return True
+                    return False
+                results = [c for c in results if in_zone(c)]
             companies.extend(results)
             if page >= min(data.get("total_pages", 0), pages_per_sector):
                 break
@@ -314,26 +316,30 @@ def decision_makers(company: dict) -> str:
 
 
 def score_prospect(prospect: dict) -> int:
-    """Score sur 100 : adéquation (secteur, taille, âge) + joignabilité + opportunité visible sur le site."""
-    score = SECTORS.get(prospect["naf"], ("", 0))[1] * 6  # jusqu'à 30
-    score += SIZES.get(prospect["size_code"], ("", 0))[1] * 5  # jusqu'à 15
-    if prospect["age_years"] is not None and prospect["age_years"] <= 5:
-        score += 10  # jeune entreprise : produit en construction
+    """Score sur 100 : adéquation (secteur, taille, âge) + joignabilité + opportunité visible sur le site.
+
+    Le barème entier vient de config/icp.yaml (section scoring_prospect).
+    """
+    score = SECTORS.get(prospect["naf"], ("", 0))[1] * SCORING["multiplicateur_secteur"]
+    score += SIZES.get(prospect["size_code"], ("", 0))[1] * SCORING["multiplicateur_taille"]
+    if prospect["age_years"] is not None and prospect["age_years"] <= POINTS["entreprise_recente_max_ans"]:
+        score += POINTS["entreprise_recente"]  # jeune entreprise : produit en construction
     if prospect["emails"]:
-        score += 15
+        score += POINTS["email"]
     if prospect["phones"]:
-        score += 5
+        score += POINTS["telephone"]
     if prospect["decision_makers"]:
-        score += 5
+        score += POINTS["decideur"]
     if prospect["website"]:
-        score += 5
+        score += POINTS["site_web"]
         if not prospect["mobile_ready"]:
-            score += 10  # site non adapté au mobile : refonte UX à proposer
+            score += POINTS["site_non_mobile"]  # site non adapté au mobile : refonte UX à proposer
         if not prospect["https"]:
-            score += 5
-        if prospect["copyright_year"] and prospect["copyright_year"] <= date.today().year - 3:
-            score += 5  # site probablement pas mis à jour depuis longtemps
-    return min(score, 100)
+            score += POINTS["site_non_https"]
+        ancien = date.today().year - POINTS["copyright_ancien_ans"]
+        if prospect["copyright_year"] and prospect["copyright_year"] <= ancien:
+            score += POINTS["copyright_ancien"]  # site probablement pas mis à jour depuis longtemps
+    return min(score, SCORE_CEILING)
 
 
 def icebreaker(prospect: dict) -> str:
@@ -471,16 +477,10 @@ COLUMNS = [
 
 
 def save_prospects(prospects: List[dict]):
+    # next_action_at et relances sont ajoutées si la base a été créée avant : sans elles,
+    # aucun prospect ne peut être relancé.
+    followup.local_schema(DB_PATH, "prospects", "siren", COLUMNS)
     conn = sqlite3.connect(DB_PATH)
-    conn.execute(
-        f"CREATE TABLE IF NOT EXISTS prospects ({', '.join(COLUMNS)}, status TEXT DEFAULT 'à contacter', "
-        "notes TEXT DEFAULT '', PRIMARY KEY (siren))"
-    )
-    # Base créée par une version précédente : ajoute les colonnes manquantes
-    existing = {row[1] for row in conn.execute("PRAGMA table_info(prospects)")}
-    for column in COLUMNS:
-        if column not in existing:
-            conn.execute(f"ALTER TABLE prospects ADD COLUMN {column}")
     placeholders = ", ".join("?" for _ in COLUMNS)
     updates = ", ".join(f"{c} = excluded.{c}" for c in COLUMNS if c != "siren")
     conn.executemany(
@@ -515,6 +515,72 @@ NOCODB_TABLE_ID = os.getenv("NOCODB_TABLE_ID")
 
 def nocodb_enabled() -> bool:
     return bool(NOCODB_TOKEN and NOCODB_TABLE_ID)
+
+
+def nocodb_records(fields: str):
+    """Lit toutes les lignes de la table « Prospects », colonne par colonne."""
+    endpoint = f"{NOCODB_URL}/api/v2/tables/{NOCODB_TABLE_ID}/records"
+    headers = {"xc-token": NOCODB_TOKEN}
+    rows, offset = [], 0
+    while True:
+        response = requests.get(
+            endpoint, headers=headers, params={"fields": fields, "limit": 1000, "offset": offset}, timeout=20
+        )
+        response.raise_for_status()
+        page = response.json()
+        rows.extend(page.get("list", []))
+        if page.get("pageInfo", {}).get("isLastPage", True):
+            return endpoint, headers, rows
+        offset += 1000
+
+
+# --- Relances des prospects à froid ------------------------------------------------------------
+# Même mécanique que le réseau (followup.py) : le tableau NocoDB fait foi, le script calcule
+# ce qui est dû aujourd'hui. Le rythme et les statuts viennent de config/icp.yaml.
+FOLLOWUP_FIELDS = ("Id,siren,name,sector,score,status,next_action_at,relances,"
+                   "email_subject,email_1,relance_1,relance_2")
+FOLLOWUP_STEPS = followup.STEPS_BY_SCOPE["prospects"]
+
+
+def followups_ready() -> bool:
+    """Vérifie les colonnes de pilotage et les crée si elles manquent (pas de manip manuelle dans NocoDB)."""
+    if not nocodb_enabled():
+        return False
+    try:
+        followup.nocodb_schema(
+            NOCODB_URL, NOCODB_TOKEN, NOCODB_TABLE_ID,
+            {name: followup.date_column(name) for name in followup.FOLLOWUP_COLUMNS},
+        )
+        return True
+    except requests.RequestException:
+        return False
+
+
+def due_followups(rows: Optional[List[dict]] = None, today: Optional[date] = None) -> List[dict]:
+    """Prospects à écrire aujourd'hui, avec le bon message (scope « prospects »).
+
+    `rows` est optionnel et ignoré s'il est fourni : les lignes sont lues ici, comme pour
+    le réseau, pour que les deux modules aient la même signature.
+    """
+    if rows is None:
+        rows = nocodb_records(FOLLOWUP_FIELDS)[2]
+    return followup.due(rows, "prospects", today)
+
+
+def followup_label(row: dict) -> str:
+    """Ce qu'on envoie maintenant, d'après le statut réel."""
+    return followup.label(row, "prospects")
+
+
+def mark_sent(rows: List[dict], count: int, today: Optional[date] = None) -> List[int]:
+    """Marque `count` prospects comme écrits et programme la relance suivante (J+4 puis J+10)."""
+    updated = []
+    if rows:
+        endpoint, headers, _ = nocodb_records("Id")
+        for payload in followup.payloads(rows[:count], "prospects", today):
+            requests.patch(endpoint, headers=headers, json=[payload], timeout=30).raise_for_status()
+            updated.append(payload["Id"])
+    return updated
 
 
 def sync_nocodb(prospects: List[dict]) -> int:

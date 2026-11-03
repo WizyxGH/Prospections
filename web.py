@@ -1,0 +1,644 @@
+"""Interface locale de recherche d'offres et de gestion des prospects/réseau.
+
+    python web.py                 # ouvre http://127.0.0.1:8765 dans le navigateur
+    python web.py --port 9000 --no-browser
+
+- Recherche et consultation des prospects locaux (prospects.db) avec messages prêts à copier.
+- Actions directes : mise à jour du statut, prise de notes, programmation des relances.
+- Suivi du réseau LinkedIn (network.db).
+- Agrégation d'offres freelance et CDI (missions.py).
+Écoute uniquement sur 127.0.0.1 : l'interface n'est pas exposée au réseau.
+"""
+import argparse
+import json
+import os
+import re
+import sqlite3
+import threading
+import time
+import unicodedata
+import webbrowser
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
+from datetime import date, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import followup
+import missions
+import recherche
+from geo import build_geo_condition
+
+PAGE = Path(__file__).with_name("web") / "index.html"
+WEB_DIR = Path(__file__).with_name("web")
+PROSPECTS_DB = Path("prospects.db")
+NETWORK_DB = Path("network.db")
+
+
+def get_db(path: Path) -> sqlite3.Connection:
+    """Ouvre une connexion SQLite avec WAL et pragmas de haute performance."""
+    conn = sqlite3.connect(path, timeout=10.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA synchronous = NORMAL")
+    conn.execute("PRAGMA cache_size = -32000")
+    conn.execute("PRAGMA temp_store = MEMORY")
+    return conn
+
+
+def ensure_offers_table(conn: sqlite3.Connection):
+    """Garantit l'existence de la table de stockage persistant des offres."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS offers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            url TEXT UNIQUE,
+            title TEXT,
+            company TEXT,
+            location TEXT,
+            remote TEXT,
+            contract TEXT,
+            source TEXT,
+            rate TEXT,
+            score INTEGER,
+            summary TEXT,
+            metier TEXT,
+            city TEXT,
+            published TEXT,
+            first_seen_at TEXT,
+            last_seen_at TEXT,
+            status TEXT DEFAULT 'nouveau',
+            notes TEXT DEFAULT ''
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_url ON offers(url)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_contract ON offers(contract)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_score ON offers(score DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_status ON offers(status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_company ON offers(company)")
+
+
+def ensure_indexes():
+    """Garantit l'existence des index pour des requêtes instantanées."""
+    if PROSPECTS_DB.exists():
+        conn = get_db(PROSPECTS_DB)
+        try:
+            ensure_offers_table(conn)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_prospects_score ON prospects(score DESC)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_prospects_status ON prospects(status)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_prospects_city ON prospects(city)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_prospects_dept ON prospects(departement)")
+        except Exception:
+            pass
+        finally:
+            conn.close()
+    if NETWORK_DB.exists():
+        conn = get_db(NETWORK_DB)
+        try:
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_network_score ON network(score DESC)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_network_status ON network(status)")
+        except Exception:
+            pass
+        finally:
+            conn.close()
+
+
+def store_offers(offers: list) -> int:
+    """Stocke ou met à jour les offres dans SQLite en préservant le statut et les notes utilisateur."""
+    if not offers or not PROSPECTS_DB.exists():
+        return 0
+    now = datetime.now().isoformat(timespec="seconds")
+    saved = 0
+    conn = get_db(PROSPECTS_DB)
+    try:
+        ensure_offers_table(conn)
+        for o in offers:
+            url = (o.get("url") or "").strip()
+            if not url:
+                continue
+            contract = o.get("contract") or o.get("offer_type") or ""
+            score = int(o.get("score") or 0)
+            conn.execute("""
+                INSERT INTO offers (
+                    url, title, company, location, remote, contract, source,
+                    rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nouveau', '')
+                ON CONFLICT(url) DO UPDATE SET
+                    title = excluded.title,
+                    company = excluded.company,
+                    location = excluded.location,
+                    remote = excluded.remote,
+                    contract = excluded.contract,
+                    source = excluded.source,
+                    rate = excluded.rate,
+                    score = excluded.score,
+                    summary = excluded.summary,
+                    metier = excluded.metier,
+                    city = excluded.city,
+                    published = COALESCE(excluded.published, offers.published),
+                    last_seen_at = excluded.last_seen_at
+            """, (
+                url,
+                o.get("title") or "",
+                o.get("company") or "",
+                o.get("location") or "",
+                o.get("remote") or "",
+                contract,
+                o.get("source") or "",
+                o.get("rate") or "",
+                score,
+                o.get("summary") or "",
+                o.get("metier") or "",
+                o.get("city") or "",
+                o.get("published") or "",
+                now,
+                now,
+            ))
+            saved += 1
+        conn.commit()
+        return saved
+    finally:
+        conn.close()
+
+
+def get_stored_offers(
+    q: str = "",
+    contract: str = "",
+    remote: str = "",
+    status: str = "",
+    metier: str = "",
+    min_score: int = 0,
+    limit: int = 300,
+) -> list:
+    """Récupère les offres stockées en base avec filtres instantanés."""
+    if not PROSPECTS_DB.exists():
+        return []
+    conn = get_db(PROSPECTS_DB)
+    try:
+        ensure_offers_table(conn)
+        clauses, params = [], []
+        if min_score > 0:
+            clauses.append("score >= ?")
+            params.append(min_score)
+        if contract in ("freelance", "cdi"):
+            clauses.append("contract = ?")
+            params.append(contract)
+        if remote == "full":
+            clauses.append("remote = 'full'")
+        if status:
+            clauses.append("status = ?")
+            params.append(status)
+        if metier:
+            clauses.append("metier LIKE ?")
+            params.append(f"%{metier}%")
+        if q.strip():
+            for word in q.strip().split():
+                clauses.append("(title LIKE ? OR company LIKE ? OR summary LIKE ? OR notes LIKE ?)")
+                pat = f"%{word}%"
+                params.extend([pat, pat, pat, pat])
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"SELECT * FROM offers {where_sql} ORDER BY score DESC, last_seen_at DESC LIMIT ?"
+        params.append(limit)
+        rows = conn.execute(sql, params).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def update_offer(url: str, status: str = None, notes: str = None) -> bool:
+    """Met à jour le statut ou les notes d'une offre enregistrée."""
+    if not PROSPECTS_DB.exists() or not url:
+        return False
+    conn = get_db(PROSPECTS_DB)
+    try:
+        ensure_offers_table(conn)
+        updates, params = [], []
+        if status is not None:
+            updates.append("status = ?")
+            params.append(status)
+        if notes is not None:
+            updates.append("notes = ?")
+            params.append(notes)
+        if not updates:
+            return False
+        params.append(url)
+        conn.execute(f"UPDATE offers SET {', '.join(updates)} WHERE url = ?", params)
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+SEARCH_TYPES = {
+    "freelance": lambda city, remote: missions.search_missions("freelance", city, RESULT_LIMIT, full_remote_only=remote),
+    "cdi": lambda city, remote: missions.search_missions("cdi", city, RESULT_LIMIT, full_remote_only=remote),
+    "local": lambda city, remote: [] if remote else missions.search_local_jobs(city, RESULT_LIMIT),
+}
+RESULT_LIMIT = int(os.getenv("WEB_RESULT_LIMIT", "500"))
+CACHE_SECONDS = int(os.getenv("WEB_CACHE_SECONDS", "900"))
+_cache: dict = {}
+_cache_lock = threading.Lock()
+
+
+def run_search(types: list, city: str, remote: bool) -> dict:
+    key = (tuple(sorted(types)), city.lower(), remote)
+    with _cache_lock:
+        cached = _cache.get(key)
+        if cached and time.time() - cached["at"] < CACHE_SECONDS:
+            return {**cached["result"], "cached": True}
+
+    started = time.time()
+    offers, errors = [], []
+    with ThreadPoolExecutor(max_workers=len(types)) as pool:
+        futures = {kind: pool.submit(SEARCH_TYPES[kind], city, remote) for kind in types}
+        for kind, future in futures.items():
+            try:
+                offers.extend(asdict(offer) for offer in future.result())
+            except Exception as error:  # une recherche en échec ne doit pas masquer les autres
+                errors.append(f"{kind} : {error}")
+
+    if offers:
+        try:
+            store_offers(offers)
+            # Enrichit les offres renvoyées avec leur statut et notes stockés
+            stored_map = {row["url"]: row for row in get_stored_offers(limit=len(offers) * 3)}
+            for o in offers:
+                u = o.get("url")
+                if u and u in stored_map:
+                    o["status"] = stored_map[u].get("status", "nouveau")
+                    o["notes"] = stored_map[u].get("notes", "")
+        except Exception:
+            pass
+
+    result = {"offers": offers, "errors": errors, "seconds": round(time.time() - started), "cached": False}
+    with _cache_lock:
+        _cache[key] = {"at": time.time(), "result": result}
+    return result
+
+
+def config_payload() -> dict:
+    return {
+        "city": recherche.DEFAULT_CITY,
+        "metiers": [{"nom": m.nom, "recherches": list(m.recherches)} for m in recherche.METIERS],
+        "types": list(SEARCH_TYPES),
+        "has_prospects": PROSPECTS_DB.exists(),
+        "has_network": NETWORK_DB.exists(),
+    }
+
+
+def get_all_network_contacts() -> list:
+    if not NETWORK_DB.exists():
+        return []
+    conn = get_db(NETWORK_DB)
+    try:
+        rows = conn.execute("SELECT name, company, title, linkedin_url, connected_on, degree FROM network").fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+def find_network_matches(prospect_name: str, network_contacts: list) -> list:
+    if not prospect_name or not network_contacts:
+        return []
+    t = unicodedata.normalize("NFKD", prospect_name).encode("ascii", "ignore").decode()
+    t = re.sub(r"[^a-z0-9 ]+", " ", t.lower()).strip()
+    stop = {"sas", "sarl", "sa", "sasu", "groupe", "group", "france", "the", "ste", "nice", "paca", "solutions"}
+    p_tokens = set(w for w in t.split() if len(w) >= 3 and w not in stop)
+    if not p_tokens:
+        return []
+
+    matches = []
+    for c in network_contacts:
+        comp = c.get("company") or ""
+        ct = unicodedata.normalize("NFKD", comp).encode("ascii", "ignore").decode()
+        ct = re.sub(r"[^a-z0-9 ]+", " ", ct.lower()).strip()
+        c_tokens = set(w for w in ct.split() if len(w) >= 3 and w not in stop)
+        if p_tokens & c_tokens:
+            matches.append(c)
+    return matches
+
+
+def get_prospects(
+    q: str = "",
+    loc: str = "",
+    radius: str = "",
+    status: str = "",
+    size: str = "",
+    min_score: int = 0,
+    has_email: bool = False,
+    limit: int = 250,
+) -> list:
+    if not PROSPECTS_DB.exists():
+        return []
+    conn = get_db(PROSPECTS_DB)
+    try:
+        clauses, params = [], []
+
+        if min_score > 0:
+            clauses.append("score >= ?")
+            params.append(min_score)
+
+        if status:
+            clauses.append("LOWER(status) = LOWER(?)")
+            params.append(status)
+
+        if size:
+            if size == "micro":
+                clauses.append("size_code IN ('01', '02', '03')")
+            elif size == "pme":
+                clauses.append("size_code IN ('11', '12')")
+            elif size == "eti":
+                clauses.append("size_code IN ('21', '22', '31', '32')")
+
+        if has_email:
+            clauses.append("(emails != '' AND emails IS NOT NULL)")
+
+        # Gestion du lieu et du rayon géographique
+        geo_clause, geo_params = build_geo_condition(loc, radius, is_prospect=True)
+        if geo_clause:
+            clauses.append(geo_clause)
+            params.extend(geo_params)
+
+        # Mots-clés de recherche
+        q_clean = q.strip().lower()
+        if q_clean:
+            for word in q_clean.split():
+                clauses.append("(name LIKE ? OR sector LIKE ? OR decision_makers LIKE ? OR notes LIKE ? OR emails LIKE ?)")
+                pat = f"%{word}%"
+                params.extend([pat, pat, pat, pat, pat])
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        query = f"SELECT * FROM prospects {where_sql} ORDER BY score DESC, updated_at DESC LIMIT ?"
+        params.append(limit)
+
+        rows = conn.execute(query, params).fetchall()
+        net_contacts = get_all_network_contacts()
+        results = []
+        for r in rows:
+            p = dict(r)
+            p["network_connections"] = find_network_matches(p.get("name", ""), net_contacts)
+            results.append(p)
+        return results
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+def update_prospect(siren: str, status: str = None, notes: str = None, next_action_at: str = None, relances: int = None) -> bool:
+    if not PROSPECTS_DB.exists():
+        return False
+    conn = get_db(PROSPECTS_DB)
+    try:
+        updates, params = [], []
+        if status is not None:
+            updates.append("status = ?")
+            params.append(status)
+        if notes is not None:
+            updates.append("notes = ?")
+            params.append(notes)
+        if next_action_at is not None:
+            updates.append("next_action_at = ?")
+            params.append(next_action_at)
+        if relances is not None:
+            updates.append("relances = ?")
+            params.append(relances)
+        if not updates:
+            return False
+        params.append(siren)
+        conn.execute(f"UPDATE prospects SET {', '.join(updates)} WHERE siren = ?", params)
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def prospect_mark_sent(siren: str) -> dict:
+    if not PROSPECTS_DB.exists():
+        return {"error": "Base prospects.db absente"}
+    conn = get_db(PROSPECTS_DB)
+    try:
+        row = conn.execute("SELECT * FROM prospects WHERE siren = ?", (siren,)).fetchone()
+        if not row:
+            return {"error": "Prospect introuvable"}
+        current_status = str(row["status"] or "à contacter").strip()
+        current_relances = int(row["relances"] or 0)
+        today = date.today()
+
+        if current_status in ("à contacter", ""):
+            next_status = "email envoyé"
+            next_relances = 1
+            next_date = (today + timedelta(days=4)).isoformat()
+        elif current_status in ("email envoyé", "contacté"):
+            next_status = "relance 1"
+            next_relances = 2
+            next_date = (today + timedelta(days=6)).isoformat()
+        elif current_status == "relance 1":
+            next_status = "relance 2"
+            next_relances = 3
+            next_date = ""
+        else:
+            next_status = "relance 1"
+            next_relances = current_relances + 1
+            next_date = (today + timedelta(days=4)).isoformat()
+
+        conn.execute(
+            "UPDATE prospects SET status = ?, relances = ?, next_action_at = ? WHERE siren = ?",
+            (next_status, next_relances, next_date, siren),
+        )
+        conn.commit()
+        updated = conn.execute("SELECT * FROM prospects WHERE siren = ?", (siren,)).fetchone()
+        return dict(updated)
+    finally:
+        conn.close()
+
+
+def get_network(q: str = "", loc: str = "", radius: str = "all", limit: int = 250) -> list:
+    if not NETWORK_DB.exists():
+        return []
+    conn = get_db(NETWORK_DB)
+    try:
+        clauses, params = [], []
+        # Filtrage géographique cohérent avec le rayon
+        geo_clause, geo_params = build_geo_condition(loc, radius, is_prospect=False)
+        if geo_clause:
+            clauses.append(geo_clause)
+            params.extend(geo_params)
+        if q.strip():
+            for word in q.strip().split():
+                clauses.append("(name LIKE ? OR company LIKE ? OR title LIKE ? OR notes LIKE ?)")
+                pat = f"%{word}%"
+                params.extend([pat, pat, pat, pat])
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        query = f"SELECT * FROM network {where_sql} ORDER BY score DESC, updated_at DESC LIMIT ?"
+        params.append(limit)
+
+        rows = conn.execute(query, params).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+def update_network(linkedin_url: str, status: str = None, notes: str = None) -> bool:
+    if not NETWORK_DB.exists():
+        return False
+    conn = get_db(NETWORK_DB)
+    try:
+        updates, params = [], []
+        if status is not None:
+            updates.append("status = ?")
+            params.append(status)
+        if notes is not None:
+            updates.append("notes = ?")
+            params.append(notes)
+        if not updates:
+            return False
+        params.append(linkedin_url)
+        conn.execute(f"UPDATE network SET {', '.join(updates)} WHERE linkedin_url = ?", params)
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        url = urlparse(self.path)
+        params = {key: values[-1] for key, values in parse_qs(url.query).items()}
+        if url.path == "/":
+            self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+        elif url.path == "/favicon.ico":
+            # Reponse 204 No Content pour eviter l'erreur 404 dans la console du navigateur
+            self.send_response(204)
+            self.end_headers()
+        elif url.path == "/api/config":
+            self._json(config_payload())
+        elif url.path == "/api/prospects":
+            q = params.get("q", "")
+            loc = params.get("loc", "")
+            radius = params.get("radius", "")
+            status = params.get("status", "")
+            size = params.get("size", "")
+            try:
+                min_score = int(params.get("min_score", "0"))
+            except ValueError:
+                min_score = 0
+            has_email = params.get("has_email") in ("1", "true")
+            self._json({"prospects": get_prospects(q, loc, radius, status, size, min_score, has_email)})
+        elif url.path == "/api/network":
+            q = params.get("q", "")
+            loc = params.get("loc", "")
+            radius = params.get("radius", "all")
+            self._json({"network": get_network(q, loc, radius)})
+        elif url.path == "/api/offers":
+            q = params.get("q", "")
+            contract = params.get("contract", "")
+            remote = params.get("remote", "")
+            status = params.get("status", "")
+            metier = params.get("metier", "")
+            try:
+                min_score = int(params.get("min_score", "0"))
+            except ValueError:
+                min_score = 0
+            try:
+                limit = int(params.get("limit", "300"))
+            except ValueError:
+                limit = 300
+            stored = get_stored_offers(q=q, contract=contract, remote=remote, status=status, metier=metier, min_score=min_score, limit=limit)
+            self._json({"offers": stored, "total": len(stored)})
+        elif url.path == "/api/search":
+            types = [t for t in params.get("types", "").split(",") if t in SEARCH_TYPES]
+            city = params.get("city", "").strip() or recherche.DEFAULT_CITY
+            if not types:
+                self._json({"error": "Choisis au moins un type de recherche."}, 400)
+                return
+            self._json(run_search(types, city, params.get("remote") == "1"))
+        else:
+            self._send(404, b"introuvable", "text/plain; charset=utf-8")
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        length = int(self.headers.get("Content-Length", 0))
+        body = self.rfile.read(length) if length > 0 else b"{}"
+        try:
+            data = json.loads(body.decode("utf-8")) if body else {}
+        except Exception:
+            self._json({"error": "JSON invalide"}, 400)
+            return
+
+        if url.path == "/api/offers/update":
+            offer_url = data.get("url")
+            if not offer_url:
+                self._json({"error": "url requise"}, 400)
+                return
+            ok = update_offer(offer_url, status=data.get("status"), notes=data.get("notes"))
+            self._json({"ok": ok})
+        elif url.path == "/api/prospects/update":
+            siren = data.get("siren")
+            if not siren:
+                self._json({"error": "siren requis"}, 400)
+                return
+            ok = update_prospect(
+                siren,
+                status=data.get("status"),
+                notes=data.get("notes"),
+                next_action_at=data.get("next_action_at"),
+                relances=data.get("relances"),
+            )
+            self._json({"ok": ok})
+        elif url.path == "/api/prospects/sent":
+            siren = data.get("siren")
+            if not siren:
+                self._json({"error": "siren requis"}, 400)
+                return
+            res = prospect_mark_sent(siren)
+            self._json(res)
+        elif url.path == "/api/network/update":
+            url_val = data.get("linkedin_url")
+            if not url_val:
+                self._json({"error": "linkedin_url requis"}, 400)
+                return
+            ok = update_network(url_val, status=data.get("status"), notes=data.get("notes"))
+            self._json({"ok": ok})
+        else:
+            self._send(404, b"introuvable", "text/plain; charset=utf-8")
+
+    def _json(self, payload: dict, status: int = 200):
+        self._send(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+    def _send(self, status: int, body: bytes, content_type: str):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format, *args):
+        pass
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Interface locale de recherche d'offres")
+    parser.add_argument("--port", type=int, default=int(os.getenv("WEB_PORT", "8765")))
+    parser.add_argument("--no-browser", action="store_true", help="Ne pas ouvrir le navigateur")
+    args = parser.parse_args()
+
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    url = f"http://127.0.0.1:{args.port}"
+    print(f"Interface : {url}  (Ctrl+C pour arrêter)")
+    if not args.no_browser:
+        threading.Timer(0.5, webbrowser.open, [url]).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nArrêt.")
+
+
+if __name__ == "__main__":
+    main()
