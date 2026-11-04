@@ -164,43 +164,43 @@ KEY_PROSPECTS = [
         "notes": "Agence réputée en UX et stratégie produit digitale."
     },
     {
-        "siren": "831411269",
-        "name": "Com'On Bubble",
-        "score": 89,
-        "sector": "Agence de communication, création de contenu & Social Media",
-        "naf": "73.11Z",
-        "size": "3-9 salariés",
-        "size_code": "02",
-        "city": "Nice",
+        "siren": "394164966",
+        "name": "PRO BTP Groupe (Campus Cagnes-sur-Mer)",
+        "score": 95,
+        "sector": "Protection sociale, Mutuelle, Prévoyance & Plateforme digitale",
+        "naf": "78.30Z",
+        "size": "500+ salariés (Campus Méditerranée)",
+        "size_code": "41",
+        "city": "Cagnes-sur-Mer",
         "departement": "06",
-        "address": "Nice Centre",
-        "created": "2017-08-01",
-        "age_years": 7,
-        "decision_makers": "Direction d'agence",
-        "website": "https://comonbubble.com",
-        "careers_url": "https://comonbubble.com/contact/",
-        "emails": "contact@comonbubble.com",
+        "address": "42 Boulevard Maréchal Juin, 06800 Cagnes-sur-Mer",
+        "created": "1993-01-01",
+        "age_years": 31,
+        "decision_makers": "Direction Digitale & Parcours Clients ; Recrutement Tech",
+        "website": "https://www.probtp.com",
+        "careers_url": "https://recrute.probtp.com/home.html",
+        "emails": "recrutement@probtp.com",
         "phones": "",
-        "linkedin": "https://www.linkedin.com/company/com-on-bubble/",
+        "linkedin": "https://www.linkedin.com/company/pro-btp-groupe/",
         "https": 1,
         "mobile_ready": 1,
         "copyright_year": 2024,
-        "cms": "WordPress",
-        "site_title": "Com'On Bubble | Agence de communication 360 à Nice",
-        "icebreaker": "en visitant Com'On Bubble, j'ai vu votre créativité sur les campagnes de marques locales : je peux vous apporter un renfort direct en UI/UX web et stratégie de contenu social media.",
-        "email_subject": "Renfort UI/UX & Social Media pour vos campagnes Com'On Bubble",
+        "cms": "",
+        "site_title": "PRO BTP | La protection sociale du BTP",
+        "icebreaker": "PRO BTP gérant des extranets et parcours adhérents à fort volume depuis son campus de Cagnes-sur-Mer, je serais ravi d'apporter mon expertise en ergonomie logicielle, accessibilité et design systems.",
+        "email_subject": "Renfort UI/UX & Ergonomie d'interfaces - Parcours Adhérents PRO BTP",
         "email_1": (
             "Bonjour,\n\n"
-            "J'ai découvert votre agence Com'On Bubble et vos projets créatifs pour les marques de la région niçoise.\n\n"
-            "Je suis designer d'interfaces et créateur de contenu basé à Nice. J'aide les agences sur la conception de landing pages à fort taux de conversion et sur la production de contenus engageants pour les réseaux sociaux.\n\n"
-            "Seriez-vous ouverts à un court échange si vous avez des projets nécessitant un renfort créatif externe ?\n\n"
-            "Au plaisir d'échanger !"
+            "Designer UI/UX & Product basé à Nice, j'accompagne les organisations sur la conception d'interfaces claires, intuitives et accessibles qui fluidifient les parcours utilisateurs complexes.\n\n"
+            "Avec des millions d'adhérents accédant à vos portails santé, retraite et prévoyance depuis le web et l'application mobile PRO BTP, la lisibilité, l'accessibilité numérique et la cohérence des Design Systems sont des enjeux majeurs.\n\n"
+            "Si vos équipes produit et digitales basées à Cagnes-sur-Mer ont des besoins de renfort opérationnel immédiat sur vos sprints Figma ou vos refontes de parcours, je serais ravi d'échanger avec votre Direction Digitale ou vos équipes de recrutement.\n\n"
+            "Bien cordialement,"
         ),
-        "relance_1": "Bonjour, un petit mot pour savoir si vos équipes ont des besoins de renfort créatif ce mois-ci.",
-        "relance_2": "Bonjour, je reste disponible si vous avez des projets clients à concrétiser.",
-        "linkedin_message": "Bonjour, j'adore l'énergie de Com'On Bubble à Nice ! Ravi de me connecter avec vous pour de futures synergies créatives.",
+        "relance_1": "Bonjour, je me permets de vous relancer concernant vos chantiers de refonte UX ou vos besoins de renfort design sur Cagnes-sur-Mer.",
+        "relance_2": "Bonjour, je reste à l'écoute de vos opportunités produit et ergonomie digitale chez PRO BTP.",
+        "linkedin_message": "Bonjour, admiratif des chantiers de transformation digitale menés par PRO BTP depuis Cagnes-sur-Mer, je serais ravi de me connecter avec l'équipe produit & design !",
         "status": "à contacter",
-        "notes": "Excellente cible Social Media et création de contenu de marque à Nice."
+        "notes": "Campus régional majeur à Cagnes-sur-Mer (Val Fleuri). Très gros employeur digital : simulateurs, espaces adhérents web et appli mobile."
     },
     {
         "siren": "527873400",
