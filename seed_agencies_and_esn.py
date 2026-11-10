@@ -44,12 +44,14 @@ KEY_PROSPECTS = [
         "relance_2": "Bonjour Pascal, dernière relance pour savoir si vous aviez des projets web ou design nécessitant un renfort.",
         "linkedin_message": "Bonjour Pascal, je suis UI/UX designer et créateur de contenu basé à Nice. Admiratif de la dynamique de Shakebiz, je serais ravi de me connecter et d'échanger si vous avez des besoins de renfort créatif.",
         "status": "à contacter",
+        "is_esn": False,
         "notes": "Agence digitale niçoise en forte croissance. Cible idéale pour sous-traitance UI/UX et Social Media."
     },
     {
         "siren": "538743121",
         "name": "Klanik Sophia Antipolis",
         "score": 94,
+        "is_esn": True,
         "sector": "Conseil en technologies, digital & pôle Product/UX",
         "naf": "62.02A",
         "size": "50-99 salariés",
@@ -89,6 +91,7 @@ KEY_PROSPECTS = [
         "siren": "833878200",
         "name": "eXalt Azur",
         "score": 96,
+        "is_esn": True,
         "sector": "Conseil spécialisé Product Management & Product Design",
         "naf": "70.22Z",
         "size": "20-49 salariés",
@@ -128,6 +131,7 @@ KEY_PROSPECTS = [
         "siren": "484826136",
         "name": "La Haute Société",
         "score": 93,
+        "is_esn": False,
         "sector": "Agence conseil en stratégie digitale & expérience utilisateur",
         "naf": "73.11Z",
         "size": "20-49 salariés",
@@ -167,6 +171,7 @@ KEY_PROSPECTS = [
         "siren": "394164966",
         "name": "PRO BTP Groupe (Campus Cagnes-sur-Mer)",
         "score": 95,
+        "is_esn": False,
         "sector": "Protection sociale, Mutuelle, Prévoyance & Plateforme digitale",
         "naf": "78.30Z",
         "size": "500+ salariés (Campus Méditerranée)",
@@ -206,6 +211,7 @@ KEY_PROSPECTS = [
         "siren": "527873400",
         "name": "SQUAD Conseil et Expertises",
         "score": 93,
+        "is_esn": True,
         "sector": "Conseil tech, Cybersécurité, Cloud & Ingénierie logicielle",
         "naf": "62.02A",
         "size": "250-499 salariés (groupe)",
@@ -245,6 +251,7 @@ KEY_PROSPECTS = [
         "siren": "897754768",
         "name": "NYOU (Conseil & ESN Tech)",
         "score": 93,
+        "is_esn": True,
         "sector": "Conseil en technologies, Cloud, DevOps & Ingénierie logicielle",
         "naf": "62.02A",
         "size": "20-49 salariés",
@@ -446,8 +453,13 @@ def seed():
 
     if NETWORK_DB.exists():
         conn = sqlite3.connect(NETWORK_DB)
+        # Nettoyage strict : aucune agence web ou entreprise cliente dans le réseau ESN
+        conn.execute("DELETE FROM network WHERE company LIKE '%Shakebiz%' OR company LIKE '%Haute Société%' OR company LIKE '%PRO BTP%'")
         for p in KEY_PROSPECTS:
+            if not p.get("is_esn"):
+                continue
             li_url = p["linkedin"]
+            contact_name = p["decision_makers"].split(";")[0].strip() if p.get("decision_makers") else "Business Manager / Staffing"
             conn.execute("""
                 INSERT INTO network (
                     linkedin_url, name, first_name, company, title, degree, connected_on,
@@ -461,8 +473,8 @@ def seed():
                     updated_at = excluded.updated_at
             """, (
                 li_url,
-                p["name"] + " (Direction / RH)",
-                p["name"],
+                contact_name,
+                "Business Manager",
                 p["name"],
                 "Direction & Business / Staffing",
                 p["siren"],
@@ -475,7 +487,7 @@ def seed():
             ))
         conn.commit()
         conn.close()
-        print(f"Injecté {len(KEY_PROSPECTS)} contacts réseau dans {NETWORK_DB}.")
+        print(f"Injecté les contacts ESN qualifiés dans {NETWORK_DB}.")
 
 
 if __name__ == "__main__":

@@ -619,10 +619,26 @@
       crmProspects = dataP.prospects || [];
       crmNetwork = dataN.network || [];
 
+      // Calcul du total unique sans doublon
+      const seenKeys = new Set();
+      crmProspects.forEach(p => {
+        const k = (p.siren || p.name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (k) seenKeys.add(k);
+      });
+      let uniqueEsnCount = 0;
+      crmNetwork.forEach(n => {
+        const k = (n.siren || n.company || n.name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (!seenKeys.has(k)) {
+          uniqueEsnCount++;
+          if (k) seenKeys.add(k);
+        }
+      });
+      const totalUnique = crmProspects.length + uniqueEsnCount;
+
       $("count-clients").textContent = crmProspects.length;
       $("count-esn").textContent = crmNetwork.length;
-      $("count-all").textContent = crmProspects.length + crmNetwork.length;
-      $("b-total-targets").textContent = crmProspects.length + crmNetwork.length;
+      $("count-all").textContent = totalUnique;
+      $("b-total-targets").textContent = totalUnique;
 
       renderCRMResults();
     } catch (e) {
@@ -891,11 +907,25 @@
 
     let combined = [];
 
-    if (crmTargetType === "all" || crmTargetType === "clients") {
-      combined.push(...crmProspects.map(p => ({ ...p, _kind: "client" })));
-    }
-    if (crmTargetType === "all" || crmTargetType === "esn") {
-      combined.push(...crmNetwork.map(n => ({ ...n, _kind: "esn" })));
+    if (crmTargetType === "clients") {
+      combined = crmProspects.map(p => ({ ...p, _kind: "client" }));
+    } else if (crmTargetType === "esn") {
+      combined = crmNetwork.map(n => ({ ...n, _kind: "esn" }));
+    } else {
+      // Toutes les cibles : fusion avec dédoublonnage intelligent (priorité à la fiche prospect enrichie)
+      const seen = new Set();
+      for (const p of crmProspects) {
+        const key = (p.siren || p.name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (key) seen.add(key);
+        combined.push({ ...p, _kind: "client" });
+      }
+      for (const n of crmNetwork) {
+        const key = (n.siren || n.company || n.name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (!seen.has(key)) {
+          if (key) seen.add(key);
+          combined.push({ ...n, _kind: "esn" });
+        }
+      }
     }
 
     // Filtrage par type de contrat visé (Choix multiple : Freelance, CDI, CDD)
