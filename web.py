@@ -672,17 +672,38 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def get_local_ip() -> str:
+    try:
+        import socket
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
 def main():
     parser = argparse.ArgumentParser(description="Interface locale de recherche d'offres")
+    parser.add_argument("--host", type=str, default=os.getenv("WEB_HOST", "0.0.0.0"), help="Adresse d'écoute (0.0.0.0 pour accès réseau local / mobile)")
     parser.add_argument("--port", type=int, default=int(os.getenv("WEB_PORT", "8765")))
     parser.add_argument("--no-browser", action="store_true", help="Ne pas ouvrir le navigateur")
     args = parser.parse_args()
 
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    url = f"http://127.0.0.1:{args.port}"
-    print(f"Interface : {url}  (Ctrl+C pour arrêter)")
+    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    lan_ip = get_local_ip()
+    local_url = f"http://localhost:{args.port}"
+    mobile_url = f"http://{lan_ip}:{args.port}"
+
+    print(f"\n=======================================================")
+    print(f"🚀 Cockpit démarré avec succès !")
+    print(f"💻 Accès PC / Local       : {local_url}")
+    print(f"📱 Accès Mobile (même Wi-Fi) : {mobile_url}")
+    print(f"=======================================================\n")
+
     if not args.no_browser:
-        threading.Timer(0.5, webbrowser.open, [url]).start()
+        threading.Timer(0.5, webbrowser.open, [local_url]).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
