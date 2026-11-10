@@ -115,6 +115,43 @@ function extractDomain(url) {
   }
 }
 
+function getEntityDomain(item) {
+  if (!item) return "";
+  const rawUrl = item.website || item.url || "";
+  if (rawUrl) {
+    const d = extractDomain(rawUrl);
+    if (d && !d.includes("linkedin.com") && !d.includes("google.com")) return d;
+  }
+
+  const comp = ((item.company || "") + " " + (item.name || "")).toLowerCase();
+  const li = (item.linkedin || item.linkedin_url || "").toLowerCase();
+
+  if (comp.includes("inetum") || li.includes("inetum")) return "inetum.com";
+  if (comp.includes("nyou") || li.includes("nyou")) return "nyou.tech";
+  if (comp.includes("shakebiz") || li.includes("shakebiz")) return "shakebiz.fr";
+  if (comp.includes("tendances") || li.includes("tendances")) return "tendances.group";
+  if (comp.includes("nice-matin") || comp.includes("nice matin") || li.includes("nice-matin")) return "nicematin.com";
+  if (comp.includes("amadeus") || li.includes("amadeus")) return "amadeus.com";
+  if (comp.includes("alten") || li.includes("alten")) return "alten.com";
+  if (comp.includes("capgemini") || li.includes("capgemini")) return "capgemini.com";
+  if (comp.includes("sopra") || li.includes("sopra")) return "soprasteria.com";
+  if (comp.includes("davidson") || li.includes("davidson")) return "davidson.fr";
+  if (comp.includes("extia") || li.includes("extia")) return "extia.fr";
+  if (comp.includes("avisto") || li.includes("avisto")) return "avisto.com";
+  if (comp.includes("exalt") || li.includes("exalt")) return "exalt-company.com";
+  if (comp.includes("smile") || li.includes("smile")) return "smile.eu";
+  if (comp.includes("klanik") || li.includes("klanik")) return "klanik.com";
+  if (comp.includes("squad") || li.includes("squad")) return "squad.fr";
+  if (comp.includes("softeam") || li.includes("softeam")) return "softeam.fr";
+  if (comp.includes("youstock") || li.includes("youstock")) return "youstock.fr";
+  if (comp.includes("bodyguard") || li.includes("bodyguard")) return "bodyguard.ai";
+  if (comp.includes("trainsweateat") || li.includes("trainsweateat")) return "trainsweateat.com";
+  if (comp.includes("epicnpoc") || li.includes("epicnpoc")) return "epicnpoc.com";
+  if (comp.includes("harissa") || li.includes("harissa")) return "harissastudio.com";
+
+  return "";
+}
+
 function formatCity(city) {
   if (!city) return "France";
   return city.toLowerCase().replace(/(^|[\s\-])([a-zà-ÿ])/g, (m, sep, char) => sep + char.toUpperCase());
@@ -185,8 +222,8 @@ function createAvatarNode(item, isClient) {
     return wrap;
   }
 
-  // Vrais logos / Favicons restaurés pour les entreprises
-  const domain = extractDomain(item.website || item.url || (item.source === "ShakeBiz (site)" ? "https://www.shakebiz.fr" : ""));
+  // Vrais logos / Favicons restaurés pour les entreprises & ESN
+  const domain = getEntityDomain(item);
   if (domain) {
     const img = el("img", {
       src: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`,
