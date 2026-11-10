@@ -180,7 +180,7 @@ def get_stored_offers(
         if min_score > 0:
             clauses.append("score >= ?")
             params.append(min_score)
-        if contract in ("freelance", "cdi"):
+        if contract in ("freelance", "cdi", "cdd"):
             clauses.append("contract = ?")
             params.append(contract)
         if remote == "full":
@@ -232,6 +232,7 @@ def update_offer(url: str, status: str = None, notes: str = None) -> bool:
 SEARCH_TYPES = {
     "freelance": lambda city, remote: missions.search_missions("freelance", city, RESULT_LIMIT, full_remote_only=remote),
     "cdi": lambda city, remote: missions.search_missions("cdi", city, RESULT_LIMIT, full_remote_only=remote),
+    "cdd": lambda city, remote: missions.search_missions("cdd", city, RESULT_LIMIT, full_remote_only=remote),
     "local": lambda city, remote: [] if remote else missions.search_local_jobs(city, RESULT_LIMIT),
 }
 RESULT_LIMIT = int(os.getenv("WEB_RESULT_LIMIT", "500"))

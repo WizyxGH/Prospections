@@ -204,7 +204,7 @@ def linkedin(kind: str, city: str) -> List[dict]:
 
 
 def hellowork(kind: str, city: str) -> List[dict]:
-    contract = "Freelance" if kind == "freelance" else "CDI"
+    contract = "Freelance" if kind == "freelance" else ("CDD" if kind == "cdd" else "CDI")
     results = []
     for query in QUERIES:
         for location in ("", city):
@@ -250,7 +250,7 @@ def _browser_get(url: str, **kwargs):
 
 
 INDEED_URL = "https://fr.indeed.com"
-INDEED_CONTRACTS = {"freelance": "subcontract", "cdi": "permanent"}  # filtres « jt() » d'Indeed France
+INDEED_CONTRACTS = {"freelance": "subcontract", "cdi": "permanent", "cdd": "temporary"}  # filtres « jt() » d'Indeed France
 INDEED_REMOTE_FILTER = "attr(DSQF7)"  # filtre « Télétravail »
 INDEED_CARDS_RE = re.compile(
     r'window\.mosaic\.providerData\["mosaic-provider-jobcards"\]\s*=\s*(\{.*?\});\s*window', re.S
@@ -393,6 +393,59 @@ def glassdoor(kind: str, city: str) -> List[dict]:
     return results
 
 
+def shakebiz(kind: str, city: str) -> List[dict]:
+    """Offres publiées sur le site de ShakeBiz : pages /job/ du « Nous rejoindre »."""
+    if kind not in ("freelance", "cdi", "cdd"):
+        return []
+
+    try:
+        r = requests.get("https://www.shakebiz.fr/nous-rejoindre/", timeout=20,
+                         headers={"User-Agent": "Mozilla/5.0"})
+        if r.status_code != 200:
+            return []
+    except Exception:
+        return []
+
+    soup = BeautifulSoup(r.text, "html.parser")
+    metiers = {m.nom: m for m in recherche.METIERS}
+    results = []
+
+    for a in soup.find_all("a"):
+        href = str(a.get("href") or "").strip()
+        if "/job/" not in href:
+            continue
+        title = a.get_text(" ", strip=True)
+        if not title or len(title) > 80:
+            continue
+        url = href if href.startswith("http") else "https://www.shakebiz.fr" + href
+        summary = ""
+        try:
+            job = requests.get(url, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
+            if job.status_code == 200:
+                job_soup = BeautifulSoup(job.text, "html.parser")
+                meta = job_soup.find("meta", attrs={"name": "description"})
+                if meta and meta.get("content"):
+                    summary = re.sub(r"\s+", " ", meta.get("content")).strip()
+        except Exception:
+            pass
+
+        contract = "stage" if "stage" in title.lower() else "cdi"
+        metier = metiers.get("UI/UX design")
+        if "social" in title.lower():
+            metier = metiers.get("Stratégie social media")
+        results.append(_mission(
+            title, url, "ShakeBiz (site)",
+            company="ShakeBiz", location="Nice",
+            rate="", published=None, contract=contract,
+        ))
+        if metier:
+            results[-1]["metier"] = metier
+        if summary:
+            results[-1]["details"] = summary[:2000].lower()
+
+    return results
+
+
 def codeur(kind: str, city: str) -> List[dict]:
     if kind != "freelance":
         return []
@@ -421,16 +474,17 @@ def codeur(kind: str, city: str) -> List[dict]:
 
 
 def france_travail(kind: str, city: str) -> List[dict]:
-    if kind != "cdi":
+    if kind not in ("cdi", "cdd"):
         return []
     return _france_travail("designer", kind, city)
 
 
 def _france_travail(query: str, kind: str, city: str, radius: int = 30) -> List[dict]:
     # 06088 : code commune de Nice
+    contract_param = "CDD" if kind == "cdd" else "CDI"
     response = _get(
         "https://candidat.francetravail.fr/offres/recherche",
-        params={"motsCles": query, "lieux": "06088", "rayon": radius, "typeContrat": "CDI", "tri": 0},
+        params={"motsCles": query, "lieux": "06088", "rayon": radius, "typeContrat": contract_param, "tri": 0},
     )
     if not response:
         return []
@@ -552,7 +606,7 @@ def _wttj_mission(hit: dict, kind: str) -> dict:
 
 
 def welcome_to_the_jungle(kind: str, city: str) -> List[dict]:
-    contract = "freelance" if kind == "freelance" else "full_time"
+    contract = "freelance" if kind == "freelance" else ("temporary" if kind == "cdd" else "full_time")
     filters = (
         "offices.country_code:FR AND new_profession.sub_category_reference:user-experience-ux-and-design-xYjM3"
         f" AND contract_type:{contract}"
@@ -742,7 +796,7 @@ def product_jobs_anywhere(kind: str, city: str) -> List[dict]:
 # Marché français uniquement : moins de concurrence que les plateformes de remote international
 SOURCES: List[Callable[[str, str], List[dict]]] = [
     free_work, collective, welcome_to_the_jungle, lehibou, works_404, codeur, meteojob, apec,
-    hellowork, france_travail, linkedin, product_jobs_anywhere, indeed, glassdoor,
+    hellowork, france_travail, linkedin, product_jobs_anywhere, indeed, glassdoor, shakebiz,
 ]
 
 FRENCH_WORDS = re.compile(
