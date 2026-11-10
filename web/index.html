@@ -353,15 +353,15 @@
           <div class="multiselect-dropdown" id="crm-contract-dropdown">
             <label class="multiselect-option">
               <input type="checkbox" value="freelance" checked>
-              <span>Missions Freelance</span>
+              <span>Freelance</span>
             </label>
             <label class="multiselect-option">
               <input type="checkbox" value="cdi" checked>
-              <span>Postes CDI</span>
+              <span>CDI</span>
             </label>
             <label class="multiselect-option">
               <input type="checkbox" value="cdd" checked>
-              <span>Missions / Postes CDD</span>
+              <span>CDD</span>
             </label>
           </div>
         </div>
@@ -736,7 +736,7 @@
     if (!isClient) {
       return {
         type: "freelance",
-        label: "Mission Freelance",
+        label: "Freelance",
         tagClass: "freelance",
         hint: "ESN / Réseau : missions de sous-traitance régie/forfait"
       };
@@ -749,7 +749,7 @@
     if (naf.startsWith("73.11") || naf.startsWith("74.10") || naf.startsWith("70.21") || sector.includes("agence") || sector.includes("publicit") || sector.includes("design")) {
       return {
         type: "freelance",
-        label: "Mission Freelance",
+        label: "Freelance",
         tagClass: "freelance",
         hint: "Agence / Studio : renfort de production sur projets clients"
       };
@@ -759,7 +759,7 @@
     if (item.careers_url || size.includes("20 à") || size.includes("50+") || size.includes("50 à 99") || size.includes("100+") || size === "eti") {
       return {
         type: "cdi",
-        label: "Poste CDI",
+        label: "CDI",
         tagClass: "cdi",
         hint: "Entreprise / Scale-up : recrutement CDI & équipe interne"
       };
@@ -768,7 +768,7 @@
     // Micro / TPE (1 à 19 salariés) -> Freelance
     return {
       type: "freelance",
-      label: "Mission Freelance",
+      label: "Freelance",
       tagClass: "freelance",
       hint: "TPE / Startup : mission ponctuelle, MVP ou renfort agile"
     };
