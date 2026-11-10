@@ -327,10 +327,13 @@ function renderMarketResults(isLoading = false) {
 }
 
 function initMarket() {
-  $("market-go").addEventListener("click", searchMarket);
-  $("market-q").addEventListener("input", () => renderMarketResults(false));
-  $("market-minscore").addEventListener("input", (e) => {
-    $("market-minscore-val").textContent = e.target.value;
+  const mGo = $("market-go");
+  if (mGo) mGo.addEventListener("click", searchMarket);
+  const mQ = $("market-q");
+  if (mQ) mQ.addEventListener("input", () => renderMarketResults(false));
+  const mMinScore = $("market-minscore");
+  if (mMinScore) mMinScore.addEventListener("input", (e) => {
+    if ($("market-minscore-val")) $("market-minscore-val").textContent = e.target.value;
     renderMarketResults(false);
   });
 

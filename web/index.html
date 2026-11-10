@@ -1,217 +1,282 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cockpit Prospection & Veille Marché — UI/UX Designer Freelance</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/css/style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar</title>
+<link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
 
-    <!-- Header bar -->
-    <header class="app-header">
-        <div class="logo">
-            <svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="10"/>
-                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>
-                <path d="M2 12h20"/>
-            </svg>
-            <div>
-                <div class="app-title">Cockpit Prospection & Marché</div>
-                <div class="app-subtitle">UI/UX Designer Freelance — Sophia Antipolis & Remote</div>
-            </div>
-        </div>
-
-        <nav class="nav-tabs" role="tablist">
-            <button class="nav-tab active" id="tab-btn-crm" data-tab="crm" role="tab" aria-selected="true" aria-controls="view-crm">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                <span>Mes Cibles & CRM</span>
-                <span class="badge" id="badge-crm-total">-</span>
-            </button>
-            <button class="nav-tab" id="tab-btn-market" data-tab="market" role="tab" aria-selected="false" aria-controls="view-market">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <span>Veille Marché & Offres</span>
-                <span class="badge" id="badge-market-total">-</span>
-            </button>
-        </nav>
-    </header>
-
-    <!-- Main Container -->
-    <main class="app-container">
-
-        <!-- ==================== VIEW 1: CRM & TARGETS ==================== -->
-        <section id="view-crm" class="tab-view active" role="tabpanel" aria-labelledby="tab-btn-crm">
-            <div class="metrics-bar">
-                <div class="metric-card">
-                    <div class="metric-label">Cibles Référencées</div>
-                    <div class="metric-value" id="m-total-prospects">-</div>
-                    <div class="metric-sub" id="m-total-sub">Sophia Antipolis, Nice & Remote</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">En Cours de Contact</div>
-                    <div class="metric-value accent" id="m-contacted">-</div>
-                    <div class="metric-sub">Prise de contact & relances</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">Partenaires ESN / Régie</div>
-                    <div class="metric-value" id="m-network">-</div>
-                    <div class="metric-sub">Apporteurs d'affaires freelance</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">Dernière Mise à Jour</div>
-                    <div class="metric-value small" id="m-last-scraped">-</div>
-                    <div class="metric-sub" id="m-scraped-count">-</div>
-                </div>
-            </div>
-
-            <div class="toolbar">
-                <div class="toolbar-search">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                    <input type="text" id="crm-search" placeholder="Rechercher par entreprise, secteur, ville, tag, contact, note..." autocomplete="off">
-                </div>
-
-                <div class="segmented-control" id="crm-type-toggle">
-                    <button class="active" data-type="all">Toutes (<span id="count-all">0</span>)</button>
-                    <button data-type="clients">Entreprises (<span id="count-clients">0</span>)</button>
-                    <button data-type="esn">Réseau ESN (<span id="count-esn">0</span>)</button>
-                </div>
-
-                <select class="filter-select" id="crm-filter-status" title="Filtrer par statut">
-                    <option value="">Tous les statuts</option>
-                    <option value="actifs">✨ Cibles actives (hors non-recrute / archivé / blacklisté)</option>
-                    <option value="à contacter">À contacter</option>
-                    <option value="prise de contact">Prise de contact</option>
-                    <option value="contacté">Contacté</option>
-                    <option value="email envoyé">Email envoyé</option>
-                    <option value="en discussion">En discussion</option>
-                    <option value="intéressé">Intéressé</option>
-                    <option value="rendez-vous">Rendez-vous</option>
-                    <option value="devis envoyé">Devis envoyé</option>
-                    <option value="client">Client</option>
-                    <option value="en veille">En veille</option>
-                    <option value="ne recrute pas">Ne recrute pas</option>
-                    <option value="pas intéressé">Pas intéressé</option>
-                    <option value="blacklisté">Blacklisté</option>
-                    <option value="archivé">Archivé</option>
-                </select>
-
-                <select class="filter-select" id="crm-filter-contract" title="Type de contrat recherché">
-                    <option value="">Tous les types</option>
-                    <option value="freelance">Freelance uniquement</option>
-                    <option value="hybride">Hybride Freelance / Mixte</option>
-                </select>
-            </div>
-
-            <div class="panel-header">
-                <div>
-                    <strong>Cibles identifiées</strong> — <span id="b-total-targets">0</span> résultat(s)
-                </div>
-                <div class="text-muted" style="font-size: 0.85rem;">
-                    Sauvegarde automatique instantanée à chaque modification
-                </div>
-            </div>
-
-            <div class="crm-grid" id="crm-results">
-                <div class="loading-state">
-                    <div class="spinner"></div>
-                    <div>Chargement du portefeuille de prospection...</div>
-                </div>
-            </div>
-        </section>
-
-        <!-- ==================== VIEW 2: MARKET OFFERS ==================== -->
-        <section id="view-market" class="tab-view" role="tabpanel" aria-labelledby="tab-btn-market">
-            <div class="metrics-bar">
-                <div class="metric-card">
-                    <div class="metric-label">Total Annonces Détectées</div>
-                    <div class="metric-value accent" id="m-offers-total">-</div>
-                    <div class="metric-sub" id="m-offers-sources">-</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">Missions Freelance / Régie</div>
-                    <div class="metric-value highlight" id="m-offers-freelance">-</div>
-                    <div class="metric-sub">TJM & contrats indépendants</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">CDI / Opportunités Directes</div>
-                    <div class="metric-value" id="m-offers-cdi">-</div>
-                    <div class="metric-sub">Convertibles ou embauche directe</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">Scan Temps Réel</div>
-                    <div class="metric-value small" style="font-size: 1rem; color: var(--accent-light);" id="m-offers-status">Prêt</div>
-                    <div class="metric-sub">
-                        <button class="btn btn-primary" id="btn-run-scan" style="padding: 4px 10px; font-size: 0.75rem; margin-top: 4px;">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-                            Lancer scan
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <div class="toolbar">
-                <div class="toolbar-search">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                    <input type="text" id="market-search" placeholder="Filtrer les annonces (ex: Figma, SaaS, Design System, Nice, TJM, Freelance...)" autocomplete="off">
-                </div>
-
-                <select class="filter-select" id="market-filter-contract">
-                    <option value="">Tous types de contrat</option>
-                    <option value="freelance">Freelance uniquement</option>
-                    <option value="cdi">CDI / Mixte</option>
-                </select>
-
-                <select class="filter-select" id="market-filter-remote">
-                    <option value="">Tout mode de travail</option>
-                    <option value="remote">Full Remote / Télétravail</option>
-                    <option value="hybrid">Hybride / Sur site</option>
-                </select>
-
-                <select class="filter-select" id="market-filter-status">
-                    <option value="">Tous statuts</option>
-                    <option value="active">Actives / Récents</option>
-                    <option value="expired">Archivées / Expirées</option>
-                </select>
-
-                <div class="status-pill status-ready" id="market-filter-count" style="align-self: center; font-size: 0.8rem;">
-                    0 offre(s)
-                </div>
-            </div>
-
-            <div class="market-list" id="market-results">
-                <div class="loading-state">
-                    <div class="spinner"></div>
-                    <div>Chargement des opportunités marché...</div>
-                </div>
-            </div>
-        </section>
-
-    </main>
-
-    <!-- Message Templates Modal -->
-    <div class="modal-overlay" id="message-modal">
-        <div class="modal-card">
-            <div class="modal-header">
-                <div>
-                    <h3 class="modal-title" id="modal-title">Modèles d'approche personnalisés</h3>
-                    <div class="text-muted" id="modal-subtitle" style="font-size: 0.85rem;">Prêts à copier-coller pour LinkedIn ou Email</div>
-                </div>
-                <button class="btn btn-secondary" id="modal-close" style="padding: 6px 10px;">Fermer</button>
-            </div>
-            <div id="modal-body"></div>
-        </div>
+<header>
+  <div class="navbar">
+    <div class="logo">
+      <span class="icon">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>
+        </svg>
+      </span>
+      Radar
     </div>
 
-    <!-- Toast Notifications -->
-    <div class="toast-container" id="toast-container"></div>
+    <!-- Navigation en 2 espaces limpides (Approche A) -->
+    <nav class="nav-tabs">
+      <button class="nav-tab active" id="tab-btn-crm">
+        <span class="icon">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+        </span>
+        Prospection & Contacts <span class="pill-count" id="b-total-targets">0</span>
+      </button>
 
-    <!-- Scripts -->
-    <script src="/js/utils.js"></script>
-    <script src="/js/crm.js"></script>
-    <script src="/js/market.js"></script>
-    <script src="/js/app.js"></script>
+      <button class="nav-tab" id="tab-btn-market">
+        <span class="icon">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+          </svg>
+        </span>
+        Recherche d'Offres (Marché)
+      </button>
+    </nav>
+  </div>
+</header>
+
+<div class="main-container">
+
+  <!-- ======================================================== -->
+  <!-- UNIVERS 1 : PROSPECTION & CONTACTS (BASE LOCALE CRM) -->
+  <!-- ======================================================== -->
+  <div class="view-panel active" id="view-crm">
+    <div class="hero-search-card">
+      <div class="hero-search-row">
+        <!-- Recherche mot-clé -->
+        <div class="input-with-icon">
+          <span class="input-icon icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+            </svg>
+          </span>
+          <input type="search" class="hero-input" id="crm-search" placeholder="Rechercher une entreprise, contact, compétence, secteur...">
+        </div>
+
+        <!-- Champ Lieu -->
+        <div class="input-with-icon">
+          <span class="input-icon icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 21s-8-7.5-8-12a8 8 0 1 1 16 0c0 4.5-8 12-8 12z"/><circle cx="12" cy="9" r="3"/>
+            </svg>
+          </span>
+          <input type="search" class="hero-input" id="crm-location" value="Nice" placeholder="Ville ou région">
+        </div>
+
+        <!-- Rayon de recherche -->
+        <select class="hero-radius-select" id="crm-radius" title="Rayon de recherche">
+          <option value="exact" selected>Ville exacte</option>
+          <option value="10">+ 10 km</option>
+          <option value="25">+ 25 km</option>
+          <option value="50">+ 50 km</option>
+          <option value="100">+ 100 km</option>
+          <option value="all">Toute la France</option>
+        </select>
+
+        <button class="btn-action-primary" id="crm-refresh-btn" type="button">
+          Filtrer
+        </button>
+      </div>
+
+      <!-- Filtres intégrés au formulaire -->
+      <div class="hero-filter-row">
+        <!-- Segmented control : Type de cible -->
+        <div class="seg-control" id="crm-seg-type">
+          <button class="seg-btn active" data-type="all">Toutes les cibles (<span id="count-all">0</span>)</button>
+          <button class="seg-btn" data-type="clients">Entreprises (<span id="count-clients">0</span>)</button>
+          <button class="seg-btn" data-type="esn">Réseau ESN (<span id="count-esn">0</span>)</button>
+        </div>
+
+        <!-- Filtre Statut -->
+        <label>Statut :
+          <select class="filter-select" id="crm-status">
+            <option value="">Tous les statuts</option>
+            <option value="actifs">✨ Cibles actives</option>
+            <option value="à contacter">À contacter</option>
+            <option value="prise de contact">Prise de contact</option>
+            <option value="email envoyé">Email envoyé</option>
+            <option value="relance 1">Relance 1</option>
+            <option value="relance 2">Relance 2</option>
+            <option value="a répondu">A répondu</option>
+            <option value="en discussion">En discussion</option>
+            <option value="intéressé">Intéressé</option>
+            <option value="rendez-vous">Rendez-vous</option>
+            <option value="devis envoyé">Devis envoyé</option>
+            <option value="client">Client signé</option>
+            <option value="en veille">En veille</option>
+            <option value="ne recrute pas">Ne recrute pas</option>
+            <option value="pas intéressé">Pas intéressé</option>
+            <option value="blacklisté">Blacklisté</option>
+            <option value="archivé">Archivé</option>
+          </select>
+        </label>
+
+        <!-- Filtre Effectif / Taille -->
+        <label>Taille :
+          <select class="filter-select" id="crm-size">
+            <option value="">Toutes les tailles</option>
+            <option value="micro">1 à 9 sal. (Micro / Studios)</option>
+            <option value="pme">10 à 49 sal. (PME / Startups)</option>
+            <option value="eti">50+ sal. (Scale-ups)</option>
+          </select>
+        </label>
+
+        <!-- Filtre Objectifs Contrats : Choix multiple (Freelance, CDI, CDD) -->
+        <div class="multiselect-container" id="crm-multiselect-contract">
+          <button type="button" class="multiselect-trigger" id="crm-contract-btn" aria-haspopup="true" aria-expanded="false" title="Filtrer les objectifs de contrat (choix multiple)">
+            <span id="crm-contract-label">Objectifs : Tous (3)</span>
+            <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="multiselect-dropdown" id="crm-contract-dropdown">
+            <label class="multiselect-option">
+              <input type="checkbox" value="freelance" checked>
+              <span>Freelance</span>
+            </label>
+            <label class="multiselect-option">
+              <input type="checkbox" value="cdi" checked>
+              <span>CDI</span>
+            </label>
+            <label class="multiselect-option">
+              <input type="checkbox" value="cdd" checked>
+              <span>CDD</span>
+            </label>
+          </div>
+        </div>
+
+        <label style="cursor: pointer; display: flex; align-items: center; gap: 5px;">
+          <input type="checkbox" id="crm-email" style="accent-color: var(--accent);"> Contact direct dispo
+        </label>
+
+        <label style="display: flex; align-items: center; gap: 6px;">
+          Score min : <input type="range" id="crm-minscore" min="0" max="95" step="5" value="0" style="accent-color: var(--accent);"><strong id="crm-score-val">0</strong>
+        </label>
+      </div>
+    </div>
+
+    <div class="results-header">
+      <div>Cibles qualifiées : <span class="results-count" id="crm-results-count">0</span></div>
+      <div style="font-size: 12px; color: var(--text-faint);">Cliquez sur une fiche pour déplier les coordonnées et messages pré-rédigés</div>
+    </div>
+
+    <!-- Résultats sous la barre de recherche -->
+    <div class="results-stack" id="crm-results"></div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- UNIVERS 2 : RECHERCHE D'OFFRES (MARCHÉ EN DIRECT) -->
+  <!-- ======================================================== -->
+  <div class="view-panel" id="view-market">
+    <div class="hero-search-card">
+      <div class="hero-search-row">
+        <!-- Recherche mot-clé -->
+        <div class="input-with-icon">
+          <span class="input-icon icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+            </svg>
+          </span>
+          <input type="search" class="hero-input" id="market-q" placeholder="Product Designer, UX UI, Design System, Lead UX...">
+        </div>
+
+        <!-- Champ Lieu -->
+        <div class="input-with-icon">
+          <span class="input-icon icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 21s-8-7.5-8-12a8 8 0 1 1 16 0c0 4.5-8 12-8 12z"/><circle cx="12" cy="9" r="3"/>
+            </svg>
+          </span>
+          <input type="text" class="hero-input" id="market-city" value="Nice" placeholder="Ville ou région">
+        </div>
+
+        <!-- Rayon de recherche -->
+        <select class="hero-radius-select" id="market-radius" title="Rayon de recherche">
+          <option value="exact">Ville exacte</option>
+          <option value="25" selected>+ 25 km</option>
+          <option value="50">+ 50 km</option>
+          <option value="all">France entière</option>
+        </select>
+
+        <button class="btn-action-primary" id="market-go" type="button" style="background: var(--accent);">
+          Scanner les offres
+        </button>
+      </div>
+
+      <!-- Filtres du marché intégrés dans le formulaire -->
+      <div class="hero-filter-row" style="flex-wrap: wrap; gap: 10px 16px;">
+        <!-- Segmented control Métier (UI/UX vs Social Media vs Copywriting) -->
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="font-weight: 500; color: var(--text);">Métier :</span>
+          <div class="seg-control" id="market-seg-metier">
+            <button class="seg-btn active" data-metier="all">Tous métiers</button>
+            <button class="seg-btn" data-metier="design">UI/UX Design</button>
+            <button class="seg-btn" data-metier="social">Social Media & CM</button>
+            <button class="seg-btn" data-metier="content">Copywriting</button>
+          </div>
+        </div>
+
+        <!-- Segmented control Contrat (Freelance vs CDI vs CDD vs Alternance vs Stage) -->
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="font-weight: 500; color: var(--text);">Contrat :</span>
+          <div class="seg-control" id="market-seg-contract">
+            <button class="seg-btn active" data-contract="all">Tous contrats</button>
+            <button class="seg-btn" data-contract="freelance">Freelance</button>
+            <button class="seg-btn" data-contract="cdi">CDI</button>
+            <button class="seg-btn" data-contract="cdd">CDD</button>
+            <button class="seg-btn" data-contract="alternance">Alternance</button>
+            <button class="seg-btn" data-contract="stage">Stage</button>
+          </div>
+        </div>
+
+        <!-- Segmented control Statut d'offre sauvegardée -->
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="font-weight: 500; color: var(--text);">Statut :</span>
+          <div class="seg-control" id="market-seg-status">
+            <button class="seg-btn active" data-status="all">Toutes (<span id="count-market-all">0</span>)</button>
+            <button class="seg-btn" data-status="nouveau">Nouvelles (<span id="count-market-new">0</span>)</button>
+            <button class="seg-btn" data-status="sauvegardé">Favoris (<span id="count-market-fav">0</span>)</button>
+            <button class="seg-btn" data-status="postulé">Postulées</button>
+            <button class="seg-btn" data-status="archivé">Archivées</button>
+          </div>
+        </div>
+
+        <!-- Segmented control Mode de travail (Tous vs Full remote vs Sur site/Hybride) -->
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="font-weight: 500; color: var(--text);">Mode :</span>
+          <div class="seg-control" id="market-seg-remote">
+            <button class="seg-btn active" data-remote="all">Tous les modes</button>
+            <button class="seg-btn" data-remote="full">Full remote</button>
+            <button class="seg-btn" data-remote="onsite">Sur site / Hybride</button>
+          </div>
+        </div>
+
+        <label style="display: flex; align-items: center; gap: 6px;">
+          Score min : <input type="range" id="market-minscore" min="0" max="100" step="5" value="0" style="accent-color: var(--accent);"><strong id="market-minscore-val">0</strong>
+        </label>
+      </div>
+    </div>
+
+    <div class="results-header">
+      <div id="market-status">Prêt. Cliquez sur « Scanner les offres » pour agréger les annonces en direct.</div>
+    </div>
+
+    <!-- Résultats d'offres sous la barre -->
+    <div class="results-stack" id="market-results"></div>
+  </div>
+
+</div>
+
+<div class="toast-container" id="toast-container"></div>
+
+<script src="/js/utils.js"></script>
+<script src="/js/crm.js"></script>
+<script src="/js/market.js"></script>
+<script src="/js/app.js"></script>
 </body>
 </html>

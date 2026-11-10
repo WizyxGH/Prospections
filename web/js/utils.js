@@ -293,6 +293,16 @@ function getContractFit(item, isClient) {
   const size = (item.size || "").toLowerCase().trim();
   const sector = (item.sector || "").toLowerCase().trim();
 
+  // Agence ou studio avec page carrière ou recrutement actif -> Hybride (Freelance / CDI)
+  if (item.careers_url && (naf.startsWith("73.11") || naf.startsWith("74.10") || naf.startsWith("70.21") || sector.includes("agence") || sector.includes("publicit") || sector.includes("design"))) {
+    return {
+      type: "hybride",
+      label: "Hybride (Freelance / CDI)",
+      tagClass: "hybride",
+      hint: "Agence recrutant sur poste tout en restant ouverte au renfort freelance"
+    };
+  }
+
   // Agences web / com / pub / design -> Freelance
   if (naf.startsWith("73.11") || naf.startsWith("74.10") || naf.startsWith("70.21") || sector.includes("agence") || sector.includes("publicit") || sector.includes("design")) {
     return {

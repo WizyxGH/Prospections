@@ -75,6 +75,9 @@ function renderCRMResults() {
   const matchingProspects = crmProspects.filter(item => {
     if (!crmSelectedContracts || crmSelectedContracts.length === 0 || crmSelectedContracts.length === 3) return true;
     const fit = getContractFit(item, true);
+    if (fit.type === "hybride") {
+      return crmSelectedContracts.includes("freelance") || crmSelectedContracts.includes("cdi");
+    }
     return crmSelectedContracts.includes(fit.type);
   });
 
@@ -101,11 +104,22 @@ function renderCRMResults() {
     }
   }
 
-  // MISE À JOUR DYNAMIQUE DES COMPTEURS EN FONCTION DE LA RECHERCHE & DES FILTRES
-  if ($("count-clients")) $("count-clients").textContent = matchingProspects.length;
-  if ($("count-esn")) $("count-esn").textContent = matchingNetwork.length;
-  if ($("count-all")) $("count-all").textContent = dedupedAll.length;
-  if ($("b-total-targets")) $("b-total-targets").textContent = dedupedAll.length;
+  // MISE À JOUR DYNAMIQUE DES COMPTEURS (les cibles blacklistées et archivées sont retirées du compte)
+  const selectedStatus = ($("crm-status") ? $("crm-status").value : "").toLowerCase();
+  const isExplicitArchiveFilter = selectedStatus.includes("blacklist") || selectedStatus.includes("archiv");
+  const isNotMuted = (item) => {
+    const s = (item.status || "").toLowerCase();
+    return !s.includes("blacklist") && !s.includes("archiv");
+  };
+
+  const countProspects = isExplicitArchiveFilter ? matchingProspects.length : matchingProspects.filter(isNotMuted).length;
+  const countNetwork = isExplicitArchiveFilter ? matchingNetwork.length : matchingNetwork.filter(isNotMuted).length;
+  const countAll = isExplicitArchiveFilter ? dedupedAll.length : dedupedAll.filter(isNotMuted).length;
+
+  if ($("count-clients")) $("count-clients").textContent = countProspects;
+  if ($("count-esn")) $("count-esn").textContent = countNetwork;
+  if ($("count-all")) $("count-all").textContent = countAll;
+  if ($("b-total-targets")) $("b-total-targets").textContent = countAll;
 
   let combined = [];
   if (crmTargetType === "clients") {
@@ -116,10 +130,16 @@ function renderCRMResults() {
     combined = dedupedAll;
   }
 
-  // Tri par score décroissant
-  combined.sort((a, b) => (b.score || 0) - (a.score || 0));
+  // Tri par score décroissant (les cibles blacklistées/archivées passent en fin de liste)
+  combined.sort((a, b) => {
+    const aMuted = !isNotMuted(a);
+    const bMuted = !isNotMuted(b);
+    if (aMuted !== bMuted) return aMuted ? 1 : -1;
+    return (b.score || 0) - (a.score || 0);
+  });
 
-  $("crm-results-count").textContent = combined.length;
+  const activeCount = isExplicitArchiveFilter ? combined.length : combined.filter(isNotMuted).length;
+  $("crm-results-count").textContent = activeCount;
 
   if (!combined.length) {
     container.append(el("div", { class: "placeholder-box" }, "Aucune cible ne correspond à ces critères."));
@@ -128,10 +148,14 @@ function renderCRMResults() {
 
   combined.forEach((item) => {
     const isClient = item._kind === "client";
-    const card = el("div", { class: "result-card" });
+    const statusText = (item.status || "à contacter").toLowerCase();
+    const isBlacklisted = statusText.includes("blacklist");
+    const isArchived = statusText.includes("archivé") || statusText.includes("archive");
+    const isMuted = isBlacklisted || isArchived;
+
+    const card = el("div", { class: `result-card ${isMuted ? "is-muted-target" : ""}` });
 
     let tagClass = "";
-    const statusText = (item.status || "à contacter").toLowerCase();
     if (statusText.includes("prise de contact")) tagClass = "contacting";
     else if (statusText.includes("envoyé")) tagClass = "sent";
     else if (statusText.includes("répondu") || statusText.includes("rendez-vous") || statusText.includes("client") || statusText.includes("intéressé") || statusText.includes("discussion")) tagClass = "good";
@@ -174,16 +198,6 @@ function renderCRMResults() {
         )
       ),
       el("div", { class: "card-right" },
-        liInfo.isDirect ? el("a", {
-          href: liInfo.url,
-          target: "_blank",
-          rel: "noopener",
-          class: "btn-linkedin-quick",
-          title: "Contacter ce décideur sur LinkedIn",
-          style: "text-decoration: none; height: 28px; padding: 0 10px; font-size: 12px; white-space: nowrap;",
-          onclick: (e) => e.stopPropagation()
-        }, svgIcon("linkedin"), document.createTextNode(" Message LinkedIn ↗")) : null,
-
         item.next_action_at ? el("div", { style: "font-size: 11.5px; color: var(--text-muted); white-space: nowrap;" }, `Relance : ${item.next_action_at}`) : null,
         el("span", { class: "chevron-indicator icon", title: "Ouvrir les messages & actions" }, svgIcon("chevron"))
       )
@@ -252,12 +266,19 @@ function renderCRMResults() {
       el("div", { style: "display: flex; align-items: center; gap: 8px; font-size: 13px;" },
         el("span", { style: "color: var(--text-muted);" }, "Statut :"),
         (() => {
+          const statusWrap = el("div", { style: "display: inline-flex; align-items: center; gap: 6px;" });
           const sel = el("select", { class: "filter-select" });
           CRM_STATUS_LIST.forEach((st) => {
             const opt = el("option", { value: st }, st);
             if ((item.status || "à contacter").toLowerCase() === st.toLowerCase()) opt.selected = true;
             sel.append(opt);
           });
+
+          if (isMuted) {
+            sel.disabled = true;
+            sel.title = "Cible désactivée (" + item.status + "). Cliquez sur Modifier pour changer le statut.";
+          }
+
           sel.addEventListener("change", async (e) => {
             e.stopPropagation();
             item.status = sel.value;
@@ -271,7 +292,26 @@ function renderCRMResults() {
             showToast("Statut mis à jour : " + sel.value);
             renderCRMResults();
           });
-          return sel;
+
+          statusWrap.append(sel);
+
+          if (isMuted) {
+            const unlockBtn = el("button", {
+              class: "btn-copy",
+              type: "button",
+              title: "Débloquer le menu pour changer le statut",
+              style: "height: 28px; padding: 0 8px; font-size: 11.5px; color: var(--text-muted); cursor: pointer;"
+            }, document.createTextNode("Modifier"));
+            unlockBtn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              sel.disabled = false;
+              sel.focus();
+              unlockBtn.remove();
+            });
+            statusWrap.append(unlockBtn);
+          }
+
+          return statusWrap;
         })()
       ),
       el("div", { style: "display: flex; align-items: center; gap: 8px; flex-wrap: wrap;" },
@@ -386,17 +426,25 @@ function renderCRMResults() {
 }
 
 function initCRM() {
-  $("crm-search").addEventListener("input", debouncedLoadCRM);
-  $("crm-location").addEventListener("input", debouncedLoadCRM);
-  $("crm-radius").addEventListener("change", loadCRMData);
-  $("crm-status").addEventListener("change", loadCRMData);
-  $("crm-size").addEventListener("change", loadCRMData);
-  $("crm-email").addEventListener("change", loadCRMData);
-  $("crm-minscore").addEventListener("input", (e) => {
-    $("crm-score-val").textContent = e.target.value;
+  const crmSearch = $("crm-search");
+  if (crmSearch) crmSearch.addEventListener("input", debouncedLoadCRM);
+  const crmLoc = $("crm-location");
+  if (crmLoc) crmLoc.addEventListener("input", debouncedLoadCRM);
+  const crmRad = $("crm-radius");
+  if (crmRad) crmRad.addEventListener("change", loadCRMData);
+  const crmStatus = $("crm-status");
+  if (crmStatus) crmStatus.addEventListener("change", loadCRMData);
+  const crmSize = $("crm-size");
+  if (crmSize) crmSize.addEventListener("change", loadCRMData);
+  const crmEmail = $("crm-email");
+  if (crmEmail) crmEmail.addEventListener("change", loadCRMData);
+  const crmMinScore = $("crm-minscore");
+  if (crmMinScore) crmMinScore.addEventListener("input", (e) => {
+    if ($("crm-score-val")) $("crm-score-val").textContent = e.target.value;
     debouncedLoadCRM();
   });
-  $("crm-refresh-btn").addEventListener("click", loadCRMData);
+  const crmRefresh = $("crm-refresh-btn");
+  if (crmRefresh) crmRefresh.addEventListener("click", loadCRMData);
 
   const crmContractBtn = $("crm-contract-btn");
   const crmContractContainer = $("crm-multiselect-contract");
