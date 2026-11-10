@@ -169,7 +169,10 @@ function renderCRMResults() {
 
     const summaryRow = el("div", { class: "card-summary-row" },
       el("div", { class: "card-left" },
-        el("div", { class: `score-badge ${fit.tagClass}` }, String(item.score || 0)),
+        el("div", {
+          class: `score-badge ${getScoreClass(item.score)}`,
+          title: `Score d'adéquation : ${item.score || 0}/100`
+        }, String(item.score || 0)),
         createAvatarNode(item, isClient),
         el("div", { class: "summary-main" },
           el("h3", {},

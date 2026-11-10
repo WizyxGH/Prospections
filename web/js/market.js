@@ -250,7 +250,10 @@ function renderMarketResults(isLoading = false) {
     container.append(el("div", { class: `result-card ${isFav ? "highlight" : ""}` },
       el("div", { class: "card-summary-row", style: "cursor: default;" },
         el("div", { class: "card-left" },
-          el("div", { class: `score-badge ${contractClass}` }, String(o.score)),
+          el("div", {
+            class: `score-badge ${getScoreClass(o.score)}`,
+            title: `Score d'affinité offre : ${o.score || 0}/100`
+          }, String(o.score)),
           createAvatarNode({ name: cleanCompany || "Entreprise", website: o.url }, true),
           el("div", { class: "summary-main" },
             el("h3", {},

@@ -280,6 +280,14 @@ function getLinkedInInfo(item, isClient) {
   }
 }
 
+function getScoreClass(score) {
+  const s = Number(score) || 0;
+  if (s >= 80) return "score-hot";       // >= 80 : Vert émeraude (Top opportunité)
+  if (s >= 65) return "score-high";      // 65-79 : Bleu accent (Très pertinent)
+  if (s >= 50) return "score-medium";    // 50-64 : Ambre / Orangé (Moyen)
+  return "score-low";                    // < 50 : Gris neutre (Secondaire)
+}
+
 function getContractFit(item, isClient) {
   if (!isClient) {
     return {
