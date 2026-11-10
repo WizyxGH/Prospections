@@ -957,16 +957,6 @@
           )
         ),
         el("div", { class: "card-right" },
-          isClient && item.careers_url ? el("a", {
-            href: item.careers_url,
-            target: "_blank",
-            rel: "noopener",
-            class: "btn-copy",
-            title: "Voir l'espace recrutement de cette entreprise",
-            style: "text-decoration: none; height: 28px; padding: 0 9px; color: #7c3aed; border-color: #ddd6fe; background: #fdf4ff; font-size: 12px; font-weight: 500;",
-            onclick: (e) => e.stopPropagation()
-          }, svgIcon("external"), document.createTextNode(" Recrute ↗")) : null,
-
           !isClient ? el("a", {
             href: liInfo.url,
             target: "_blank",
