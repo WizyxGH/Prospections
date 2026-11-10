@@ -346,8 +346,11 @@ def get_prospects(
             params.append(min_score)
 
         if status:
-            clauses.append("LOWER(status) = LOWER(?)")
-            params.append(status)
+            if status == "actifs":
+                clauses.append("LOWER(status) NOT IN ('pas intéressé', 'ne recrute pas', 'blacklisté', 'archivé')")
+            else:
+                clauses.append("LOWER(status) = LOWER(?)")
+                params.append(status)
 
         if size:
             if size == "micro":
@@ -460,7 +463,7 @@ def prospect_mark_sent(siren: str) -> dict:
         conn.close()
 
 
-def get_network(q: str = "", loc: str = "", radius: str = "all", limit: int = 250) -> list:
+def get_network(q: str = "", loc: str = "", radius: str = "all", status: str = "", limit: int = 250) -> list:
     if not NETWORK_DB.exists():
         return []
     conn = get_db(NETWORK_DB)
@@ -471,6 +474,12 @@ def get_network(q: str = "", loc: str = "", radius: str = "all", limit: int = 25
         if geo_clause:
             clauses.append(geo_clause)
             params.extend(geo_params)
+        if status:
+            if status == "actifs":
+                clauses.append("LOWER(status) NOT IN ('pas intéressé', 'ne recrute pas', 'blacklisté', 'archivé')")
+            else:
+                clauses.append("LOWER(status) = LOWER(?)")
+                params.append(status)
         if q.strip():
             for word in q.strip().split():
                 clauses.append("(name LIKE ? OR company LIKE ? OR title LIKE ? OR notes LIKE ?)")
@@ -539,7 +548,8 @@ class Handler(BaseHTTPRequestHandler):
             q = params.get("q", "")
             loc = params.get("loc", "")
             radius = params.get("radius", "all")
-            self._json({"network": get_network(q, loc, radius)})
+            status = params.get("status", "")
+            self._json({"network": get_network(q, loc, radius, status=status)})
         elif url.path == "/api/offers":
             q = params.get("q", "")
             contract = params.get("contract", "")
@@ -575,6 +585,29 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json(run_search(types, city, params.get("remote") == "1"))
         else:
+            # Fichiers statiques (CSS, JS, SVG, images...)
+            clean_path = url.path.lstrip("/")
+            if clean_path and not clean_path.startswith("api/"):
+                try:
+                    file_path = (WEB_DIR / clean_path).resolve()
+                    if file_path.is_file() and str(file_path).startswith(str(WEB_DIR.resolve())):
+                        ext = file_path.suffix.lower()
+                        mime_map = {
+                            ".css": "text/css; charset=utf-8",
+                            ".js": "application/javascript; charset=utf-8",
+                            ".svg": "image/svg+xml",
+                            ".png": "image/png",
+                            ".jpg": "image/jpeg",
+                            ".jpeg": "image/jpeg",
+                            ".ico": "image/x-icon",
+                            ".json": "application/json; charset=utf-8",
+                            ".html": "text/html; charset=utf-8",
+                        }
+                        content_type = mime_map.get(ext, "application/octet-stream")
+                        self._send(200, file_path.read_bytes(), content_type)
+                        return
+                except Exception:
+                    pass
             self._send(404, b"introuvable", "text/plain; charset=utf-8")
 
     def do_POST(self):

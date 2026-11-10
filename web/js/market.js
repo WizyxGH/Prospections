@@ -1,0 +1,372 @@
+/**
+ * RADAR — UNIVERS 2 : RECHERCHE D'OFFRES DU MARCHÉ
+ */
+
+let marketOffers = [];
+let marketContractType = "all"; // 'all', 'freelance', 'cdi', 'cdd', 'alternance', 'stage'
+let marketMetierType = "all";
+let marketStatusFilter = "all";
+let marketRemoteType = "all";
+let marketTimerInterval = null;
+let marketScanning = false;
+
+async function searchMarket() {
+  if (marketScanning) return;
+  marketScanning = true;
+  const city = $("market-city").value.trim() || "Nice";
+
+  $("market-go").disabled = true;
+  const previousOffers = [...marketOffers];
+  const existingUrls = new Set(previousOffers.map(o => o.url));
+
+  function mergeIncoming(newBatch) {
+    if (!newBatch || !newBatch.length) return;
+    for (const o of newBatch) {
+      if (!existingUrls.has(o.url)) {
+        o.is_new_discovery = true;
+        marketOffers.unshift(o);
+        existingUrls.add(o.url);
+      }
+    }
+    renderMarketResults(true);
+  }
+
+  // Affichage dynamique immédiat avec skeleton cards si la liste était vide
+  const container = $("market-results");
+  if (!previousOffers.length) {
+    container.replaceChildren();
+    for (let i = 0; i < 4; i++) {
+      container.append(el("div", { class: "skeleton-card" },
+        el("div", { style: "display: flex; gap: 12px; align-items: center;" },
+          el("div", { style: "width: 36px; height: 36px; border-radius: 6px; background: #e2e8f0; flex-shrink: 0;" }),
+          el("div", { style: "flex: 1; display: flex; flex-direction: column; gap: 8px;" },
+            el("div", { class: "skeleton-line title" }),
+            el("div", { class: "skeleton-line meta" })
+          )
+        )
+      ));
+    }
+  }
+
+  const steps = [
+    "Connexion aux flux Free-Work (missions freelance)...",
+    "Scraping des opportunités Welcome to the Jungle & Indeed...",
+    "Analyse sémantique UI/UX & calcul de scoring d'affinité...",
+    "Finalisation de l'agrégation en direct..."
+  ];
+  let stepIdx = 0;
+  const startTime = Date.now();
+
+  function updateStatusText() {
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+    const pulse = '<span class="pulse-indicator"></span>';
+    $("market-status").innerHTML = `${pulse} <strong>${steps[stepIdx % steps.length]}</strong> <span style="color: var(--text-faint); margin-left: 6px;">(${elapsed}s)</span>`;
+    stepIdx++;
+  }
+  updateStatusText();
+  if (marketTimerInterval) clearInterval(marketTimerInterval);
+  marketTimerInterval = setInterval(updateStatusText, 600);
+
+  try {
+    const remoteParam = marketRemoteType === "full" ? "1" : "0";
+    const reqFreelance = (marketContractType === "cdi" || marketContractType === "cdd" || marketContractType === "stage" || marketContractType === "alternance") ? Promise.resolve() : fetch(`/api/search?types=freelance&city=${encodeURIComponent(city)}&remote=${remoteParam}`)
+      .then(res => res.json())
+      .then(data => mergeIncoming(data.offers))
+      .catch(() => {});
+
+    const reqCdi = (marketContractType === "freelance" || marketContractType === "cdd") ? Promise.resolve() : fetch(`/api/search?types=cdi&city=${encodeURIComponent(city)}&remote=${remoteParam}`)
+      .then(res => res.json())
+      .then(data => mergeIncoming(data.offers))
+      .catch(() => {});
+
+    const reqCdd = (marketContractType === "freelance" || marketContractType === "cdi") ? Promise.resolve() : fetch(`/api/search?types=cdd&city=${encodeURIComponent(city)}&remote=${remoteParam}`)
+      .then(res => res.json())
+      .then(data => mergeIncoming(data.offers))
+      .catch(() => {});
+
+    const reqLocal = (marketRemoteType === "full" || marketContractType === "freelance" || marketContractType === "cdd") ? Promise.resolve() : fetch(`/api/search?types=local&city=${encodeURIComponent(city)}&remote=0`)
+      .then(res => res.json())
+      .then(data => mergeIncoming(data.offers))
+      .catch(() => {});
+
+    await Promise.allSettled([reqFreelance, reqCdi, reqCdd, reqLocal]);
+    renderMarketResults(false);
+  } catch (e) {
+    $("market-status").textContent = "Erreur lors de la recherche d'offres.";
+    container.replaceChildren(el("div", { class: "placeholder-box" }, "Impossible de récupérer les offres. Vérifie ta connexion."));
+  } finally {
+    marketScanning = false;
+    if (marketTimerInterval) clearInterval(marketTimerInterval);
+    $("market-go").disabled = false;
+  }
+}
+
+async function loadStoredOffers() {
+  try {
+    const res = await (await fetch("/api/offers?limit=300")).json();
+    if (res && res.offers && res.offers.length) {
+      marketOffers = res.offers.map(o => ({
+        ...o,
+        offer_type: o.contract || o.offer_type || "cdi"
+      }));
+      if (res.counts) {
+        if ($("count-market-all")) $("count-market-all").textContent = res.total || res.offers.length;
+        if ($("count-market-new")) $("count-market-new").textContent = res.counts.nouveau || 0;
+        if ($("count-market-fav")) $("count-market-fav").textContent = res.counts["sauvegardé"] || 0;
+      }
+      renderMarketResults(false);
+    }
+  } catch (e) {
+    console.warn("Impossible de charger les offres stockées", e);
+  }
+}
+
+async function updateOfferStatus(offer, newStatus) {
+  const prev = offer.status;
+  offer.status = offer.status === newStatus ? "nouveau" : newStatus;
+  renderMarketResults(false);
+  showToast(offer.status === "nouveau" ? "Statut réinitialisé" : `Offre marquée : ${offer.status}`);
+  try {
+    await fetch("/api/offers/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: offer.url, status: offer.status })
+    });
+  } catch (e) {
+    offer.status = prev;
+    renderMarketResults(false);
+    showToast("Erreur lors de la mise à jour");
+  }
+}
+
+function renderMarketResults(isLoading = false) {
+  if (!isLoading && marketTimerInterval) clearInterval(marketTimerInterval);
+  const container = $("market-results");
+  container.replaceChildren();
+
+  const q = $("market-q").value.toLowerCase().trim();
+  const minS = +$("market-minscore").value;
+
+  // Déduplication par URL
+  const seen = new Set();
+  const uniqueOffers = [];
+  for (const o of marketOffers) {
+    if (!seen.has(o.url)) {
+      seen.add(o.url);
+      uniqueOffers.push(o);
+    }
+  }
+
+  // Mise à jour dynamique des compteurs de statut
+  let cntAll = uniqueOffers.length;
+  let cntNew = 0, cntFav = 0;
+  uniqueOffers.forEach(o => {
+    const st = (o.status || "nouveau").toLowerCase();
+    if (st === "nouveau" || st === "") cntNew++;
+    if (st === "sauvegardé") cntFav++;
+  });
+  if ($("count-market-all")) $("count-market-all").textContent = cntAll;
+  if ($("count-market-new")) $("count-market-new").textContent = cntNew;
+  if ($("count-market-fav")) $("count-market-fav").textContent = cntFav;
+
+  const filtered = uniqueOffers.filter((o) => {
+    if (o.score < minS) return false;
+    const contract = (o.contract || o.offer_type || "").toLowerCase();
+    if (marketContractType !== "all") {
+      if (marketContractType === "freelance" && !contract.includes("freelance")) return false;
+      if (marketContractType === "cdi" && (!contract.includes("cdi") || contract.includes("stage") || contract.includes("alternan") || contract.includes("apprenti"))) return false;
+      if (marketContractType === "cdd" && (!contract.includes("cdd") || contract.includes("stage") || contract.includes("alternan"))) return false;
+      if (marketContractType === "alternance" && !contract.includes("alternan") && !contract.includes("apprenti")) return false;
+      if (marketContractType === "stage" && !contract.includes("stage") && !contract.includes("stagiaire") && !contract.includes("intern")) return false;
+    }
+    if (marketRemoteType === "full" && o.remote !== "full") return false;
+    if (marketRemoteType === "onsite" && o.remote === "full") return false;
+
+    // Filtre Métier
+    const mText = `${o.title || ""} ${o.metier || ""} ${o.summary || ""}`.toLowerCase();
+    if (marketMetierType === "design" && !/ux|ui|product|designer|design system|interface|figma/i.test(mText)) return false;
+    if (marketMetierType === "social" && !/social|commun|m[eé]dia|influence|ugc|cr[eé]at|com /i.test(mText)) return false;
+    if (marketMetierType === "content" && !/copy|r[eé]dac|content|writ/i.test(mText)) return false;
+
+    // Filtre Statut Sauvegardé
+    const status = (o.status || "nouveau").toLowerCase();
+    if (marketStatusFilter !== "all") {
+      if (marketStatusFilter === "sauvegardé" && status !== "sauvegardé") return false;
+      if (marketStatusFilter === "postulé" && status !== "postulé") return false;
+      if (marketStatusFilter === "archivé" && status !== "archivé") return false;
+      if (marketStatusFilter === "nouveau" && status !== "nouveau" && status !== "") return false;
+    }
+
+    if (q && !`${o.title} ${o.company} ${o.location} ${o.rate || ""}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  // Tri par score décroissant
+  filtered.sort((a, b) => (b.score || 0) - (a.score || 0));
+
+  if (isLoading) {
+    $("market-status").innerHTML = `<span class="pulse-indicator"></span> <strong>Scan en direct...</strong> ${filtered.length} opportunité(s) déjà trouvée(s)`;
+  } else {
+    $("market-status").innerHTML = `<span style="color: var(--success); font-weight: 600;">${filtered.length} opportunité(s) qualifiée(s)</span> sur ${uniqueOffers.length} enregistrées en base (Free-Work, WTTJ, Indeed)`;
+  }
+
+  if (!filtered.length) {
+    container.append(el("div", { class: "placeholder-box" }, isLoading ? "Chargement des opportunités en direct..." : "Aucune offre ne correspond à ces critères."));
+    return;
+  }
+
+  filtered.forEach((o) => {
+    const rawContract = (o.contract || o.offer_type || "").toLowerCase();
+    let contractLabel = "CDI";
+    let contractClass = "cdi";
+    if (rawContract.includes("freelance")) {
+      contractLabel = "Freelance";
+      contractClass = "freelance";
+    } else if (rawContract.includes("alternan") || rawContract.includes("apprenti")) {
+      contractLabel = "Alternance";
+      contractClass = "alternance";
+    } else if (rawContract.includes("stage") || rawContract.includes("stagiaire") || rawContract.includes("intern")) {
+      contractLabel = "Stage";
+      contractClass = "stage";
+    } else if (rawContract.includes("cdd") || rawContract.includes("temporaire")) {
+      contractLabel = "CDD";
+      contractClass = "cdd";
+    }
+
+    const cleanCompany = cleanCompanyName(o.company || "");
+    const companySearchUrl = `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent((cleanCompany || '') + ' ' + (o.location || ''))}`;
+
+    const isSocial = /social|commun|m[eé]dia|influence|ugc|cr[eé]at/i.test(`${o.title} ${o.metier}`);
+    const isCopy = /copy|r[eé]dac|content|writ/i.test(`${o.title} ${o.metier}`);
+    const teamLabel = isSocial ? "Équipe Social/Com" : (isCopy ? "Équipe Contenu" : "Équipe Design");
+    const teamSearchUrl = getTeamLinkedInUrl(cleanCompany, o.metier || o.title);
+    const recruiterSearchUrl = getRecruiterLinkedInUrl(cleanCompany);
+
+    const isFav = o.status === "sauvegardé";
+    const isApplied = o.status === "postulé";
+    const isArchived = o.status === "archivé";
+    const isNew = (o.status === "nouveau" || o.is_new_discovery) && !isFav && !isApplied && !isArchived;
+
+    container.append(el("div", { class: `result-card ${isFav ? "highlight" : ""}` },
+      el("div", { class: "card-summary-row", style: "cursor: default;" },
+        el("div", { class: "card-left" },
+          el("div", { class: `score-badge ${contractClass}` }, String(o.score)),
+          createAvatarNode({ name: cleanCompany || "Entreprise", website: o.url }, true),
+          el("div", { class: "summary-main" },
+            el("h3", {},
+              el("a", { href: o.url, target: "_blank", rel: "noopener", style: "color: var(--text); text-decoration: none;" }, o.title),
+              el("span", { class: `tag-pill ${contractClass}` }, contractLabel),
+              isNew ? el("span", { class: "tag-pill is-new" }, "Nouveau") : null,
+              isFav ? el("span", { class: "tag-pill", style: "background: #fef3c7; color: #b45309; border: 1px solid #fde68a;" }, "Favori") : null,
+              isApplied ? el("span", { class: "tag-pill", style: "background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0;" }, "Postulé") : null,
+              isArchived ? el("span", { class: "tag-pill", style: "background: #f1f5f9; color: #64748b;" }, "Archivé") : null
+            ),
+            el("div", { class: "summary-meta" },
+              o.rate ? el("strong", { style: "color: var(--success);" }, o.rate) : null,
+              el("span", { style: "font-weight: 500;" }, cleanCompany || "Entreprise"),
+              el("span", {}, "·"),
+              el("span", {}, o.remote === "full" ? "100% Remote" : (o.location || "Lieu non précisé")),
+              o.metier ? el("span", { class: "tag-pill" }, o.metier) : null,
+              el("span", {}, "·"),
+              el("span", { style: "color: var(--text-faint);" }, o.source)
+            )
+          )
+        ),
+        el("div", { class: "card-right" },
+          el("button", {
+            class: `btn-copy ${isFav ? "active" : ""}`,
+            title: isFav ? "Retirer des favoris" : "Sauvegarder en favori",
+            style: isFav ? "background: #fef3c7; color: #b45309; border-color: #fde68a;" : "",
+            onclick: () => updateOfferStatus(o, "sauvegardé")
+          }, document.createTextNode(isFav ? "Sauvegardé" : "Favori")),
+
+          el("button", {
+            class: `btn-copy ${isApplied ? "active" : ""}`,
+            title: isApplied ? "Marqué comme postulé" : "Marquer comme postulé",
+            style: isApplied ? "background: #dcfce7; color: #15803d; border-color: #bbf7d0;" : "",
+            onclick: () => updateOfferStatus(o, "postulé")
+          }, document.createTextNode(isApplied ? "Postulé" : "Postuler")),
+
+          cleanCompany ? el("a", {
+            href: companySearchUrl,
+            target: "_blank",
+            rel: "noopener",
+            class: "btn-linkedin-quick",
+            title: `Voir ${cleanCompany} sur LinkedIn`
+          }, svgIcon("linkedin"), el("span", {}, "LinkedIn ↗")) : null,
+
+          cleanCompany ? el("a", {
+            href: teamSearchUrl,
+            target: "_blank",
+            rel: "noopener",
+            class: "btn-copy",
+            title: `Rechercher ${teamLabel} chez ${cleanCompany}`,
+            style: "text-decoration: none; height: 28px; padding: 0 8px; color: #475569;"
+          }, svgIcon("users"), document.createTextNode(` ${teamLabel} ↗`)) : null,
+
+          cleanCompany ? el("a", {
+            href: recruiterSearchUrl,
+            target: "_blank",
+            rel: "noopener",
+            class: "btn-copy",
+            title: `Rechercher les recruteurs / RH chez ${cleanCompany}`,
+            style: "text-decoration: none; height: 28px; padding: 0 8px; color: #0284c7; border-color: #bae6fd; background: #f0f9ff;"
+          }, svgIcon("briefcase"), document.createTextNode(" RH / Recruteur ↗")) : null,
+
+          el("a", {
+            href: o.url,
+            target: "_blank",
+            rel: "noopener",
+            class: "btn-sm-primary",
+            style: "text-decoration: none; height: 28px; padding: 0 10px; font-size: 12px; white-space: nowrap;"
+          }, document.createTextNode("Voir l'offre "), svgIcon("external"))
+        )
+      )
+    ));
+  });
+}
+
+function initMarket() {
+  $("market-go").addEventListener("click", searchMarket);
+  $("market-q").addEventListener("input", () => renderMarketResults(false));
+  $("market-minscore").addEventListener("input", (e) => {
+    $("market-minscore-val").textContent = e.target.value;
+    renderMarketResults(false);
+  });
+
+  document.querySelectorAll("#market-seg-remote .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#market-seg-remote .seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      marketRemoteType = btn.dataset.remote;
+      renderMarketResults(false);
+    });
+  });
+
+  document.querySelectorAll("#market-seg-contract .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#market-seg-contract .seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      marketContractType = btn.dataset.contract;
+      renderMarketResults(false);
+    });
+  });
+
+  document.querySelectorAll("#market-seg-metier .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#market-seg-metier .seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      marketMetierType = btn.dataset.metier;
+      renderMarketResults(false);
+    });
+  });
+
+  document.querySelectorAll("#market-seg-status .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#market-seg-status .seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      marketStatusFilter = btn.dataset.status;
+      renderMarketResults(false);
+    });
+  });
+}
