@@ -240,6 +240,162 @@ KEY_PROSPECTS = [
         "linkedin_message": "Bonjour, je suis Product & UI/UX designer basé à Nice (06). Dispo pour vos staffing et missions de renfort chez vos clients Sophia Antipolis. Ravi de nous connecter !",
         "status": "à contacter",
         "notes": "Fondé à Sophia Antipolis (Les Templiers). Acteur majeur du conseil tech avec forte présence locale."
+    },
+    {
+        "siren": "897754768",
+        "name": "NYOU (Conseil & ESN Tech)",
+        "score": 93,
+        "sector": "Conseil en technologies, Cloud, DevOps & Ingénierie logicielle",
+        "naf": "62.02A",
+        "size": "20-49 salariés",
+        "size_code": "12",
+        "city": "Nice / Sophia Antipolis",
+        "departement": "06",
+        "address": "Nice & Sophia Antipolis",
+        "created": "2021-04-01",
+        "age_years": 4,
+        "decision_makers": "Direction & Business Managers Staffing",
+        "website": "https://nyou.tech",
+        "careers_url": "https://nyou.tech/carrieres",
+        "emails": "contact@nyou.tech",
+        "phones": "",
+        "linkedin": "https://www.linkedin.com/company/nyou-tech/",
+        "https": 1,
+        "mobile_ready": 1,
+        "copyright_year": 2024,
+        "cms": "",
+        "site_title": "NYOU | Cabinet de conseil en technologies",
+        "icebreaker": "NYOU accompagnant des clients sur des projets tech & cloud agiles, je serais ravi d'apporter mon expertise en conception d'interfaces et Design Systems en sous-traitance freelance.",
+        "email_subject": "Partenariat Staffing & Renfort UI/UX Designer freelance",
+        "email_1": (
+            "Bonjour,\n\n"
+            "Designer UI/UX & Product senior basé à Nice, j'accompagne des cabinets de conseil et ESN sur des missions de renfort opérationnel pour leurs clients régionaux.\n\n"
+            "Mes expertises couvrent la conception d'outils métiers complexes, le prototypage rapide Figma et la mise en place de Design Systems robustes.\n\n"
+            "Avez-vous actuellement des opportunités en régie ou forfait chez vos clients nécessitant une sensibilité UX/UI ?\n\n"
+            "Ravi d'échanger avec vos équipes d'affaires."
+        ),
+        "relance_1": "Bonjour, je me permets de vous relancer concernant d'éventuels besoins de staffing design.",
+        "relance_2": "Bonjour, je reste à l'écoute de vos opportunités de renfort chez NYOU.",
+        "linkedin_message": "Bonjour, je suis Product & UI/UX designer basé dans le 06. Dispo pour vos staffing et renforts chez vos clients. Ravi de nous connecter !",
+        "status": "à contacter",
+        "notes": "ESN & conseil tech en forte dynamique sur le Cloud, la Tech et les architectures logicielles."
+    },
+    {
+        "siren": "330703844",
+        "name": "Capgemini (Sophia Antipolis)",
+        "score": 95,
+        "sector": "ESN Leader mondial & Grands Comptes Régionaux",
+        "naf": "62.02A",
+        "size": "500+ salariés (Agence Sophia)",
+        "size_code": "41",
+        "city": "Sophia Antipolis (Biot)",
+        "departement": "06",
+        "address": "Green Side, 400 Avenue Roumanille, 06410 Biot",
+        "created": "1984-01-01",
+        "age_years": 41,
+        "decision_makers": "Practice Manager Digital / UX & Staffing Grands Comptes",
+        "website": "https://www.capgemini.com/fr-fr/",
+        "careers_url": "https://www.capgemini.com/fr-fr/carrieres/",
+        "emails": "recrutement.fr@capgemini.com",
+        "phones": "",
+        "linkedin": "https://www.linkedin.com/company/capgemini/",
+        "https": 1,
+        "mobile_ready": 1,
+        "copyright_year": 2024,
+        "cms": "",
+        "site_title": "Capgemini | Get the future you want",
+        "icebreaker": "Capgemini pilotant des chantiers majeurs d'ergonomie et de portails métiers sur Sophia Antipolis, je serais ravi d'intervenir en renfort de staffing freelance (régie/forfait).",
+        "email_subject": "Sous-traitance Freelance UI/UX & Design Systems - Comptes Sophia Antipolis",
+        "email_1": (
+            "Bonjour,\n\n"
+            "Designer UI/UX & Product senior basé à Nice / Sophia Antipolis, j'interviens en sous-traitance auprès d'ESN sur des missions régie/forfait chez leurs clients grands comptes.\n\n"
+            "Spécialisé dans les applications métiers à forte complexité, les dashboards analytiques et les Design Systems Figma partagés avec les développeurs, je suis disponible pour des renforts opérationnels immédiats.\n\n"
+            "Avez-vous des besoins ouverts sur vos comptes Sophia Antipolis ou Monaco ?\n\n"
+            "Bien cordialement,"
+        ),
+        "relance_1": "Bonjour, je me permets de vous relancer concernant vos staffing UI/UX sur Sophia.",
+        "relance_2": "Bonjour, je reste à disposition de vos équipes de staffing.",
+        "linkedin_message": "Bonjour, je suis UI/UX designer basé à Nice (06). Disponible pour des missions de renfort ou sous-traitance sur vos comptes Sophia Antipolis. Ravi de nous connecter !",
+        "status": "à contacter",
+        "notes": "Plus grosse ESN du technopôle Sophia Antipolis (Green Side Biot). Comptes clés : Amadeus, télécoms, secteur public."
+    },
+    {
+        "siren": "326820065",
+        "name": "Sopra Steria (Sophia Antipolis)",
+        "score": 94,
+        "sector": "ESN Majeure, Transformation Digitale & Pôle Conseil",
+        "naf": "62.02A",
+        "size": "500+ salariés (Pôle Sophia)",
+        "size_code": "41",
+        "city": "Sophia Antipolis (Valbonne)",
+        "departement": "06",
+        "address": "Les Bouillides, 400 Route des Lucioles, 06560 Valbonne",
+        "created": "1968-01-01",
+        "age_years": 57,
+        "decision_makers": "Responsable Agence Sophia Antipolis & Business Managers",
+        "website": "https://www.soprasteria.fr",
+        "careers_url": "https://www.soprasteria.fr/carrieres",
+        "emails": "contact.fr@soprasteria.com",
+        "phones": "",
+        "linkedin": "https://www.linkedin.com/company/soprasteria/",
+        "https": 1,
+        "mobile_ready": 1,
+        "copyright_year": 2024,
+        "cms": "",
+        "site_title": "Sopra Steria | The world is how we shape it",
+        "icebreaker": "Sopra Steria développant des plateformes critiques à Sophia Antipolis, je serais ravi d'échanger pour intervenir en renfort ergonomie et design d'interaction.",
+        "email_subject": "Profil UI/UX Designer freelance - Renfort Projets Sophia Antipolis",
+        "email_1": (
+            "Bonjour,\n\n"
+            "Spécialiste de la conception d'interfaces logicielles et du Product Design basé dans le 06, je collabore avec les ESN régionales sur des missions d'assistance technique ou de forfait.\n\n"
+            "Je conçois des architectures de l'information ergonomiques, des parcours utilisateurs optimisés et des bibliothèques de composants Figma conformes aux exigences dev.\n\n"
+            "Avez-vous des missions ou des appels d'offres en cours chez vos clients nécessitant une compétence UI/UX confirmée ?\n\n"
+            "Au plaisir d'échanger."
+        ),
+        "relance_1": "Bonjour, je reviens vers vous concernant vos besoins d'experts UI/UX à Sophia.",
+        "relance_2": "Bonjour, n'hésitez pas si un besoin de staffing se présente.",
+        "linkedin_message": "Bonjour, je suis UI/UX designer freelance à Nice / Sophia. Disponible pour vos renforts de staffing. Ravi de nous connecter !",
+        "status": "à contacter",
+        "notes": "Acteur historique de Sophia Antipolis (Les Lucioles). Fortes synergies sur les projets d'envergure régionale."
+    },
+    {
+        "siren": "385365713",
+        "name": "Inetum (Nice Arenas & Sophia)",
+        "score": 94,
+        "sector": "ESN Conseil Digital & Services Informatiques",
+        "naf": "62.02A",
+        "size": "250-499 salariés (Agence Azur)",
+        "size_code": "31",
+        "city": "Nice",
+        "departement": "06",
+        "address": "Immeuble Le Premium, 455 Promenade des Anglais, 06200 Nice",
+        "created": "1992-01-01",
+        "age_years": 33,
+        "decision_makers": "Direction d'Agence Nice / Sophia & Staffing",
+        "website": "https://www.inetum.com/fr",
+        "careers_url": "https://www.inetum.com/fr/carrieres",
+        "emails": "contact.france@inetum.com",
+        "phones": "",
+        "linkedin": "https://www.linkedin.com/company/inetum/",
+        "https": 1,
+        "mobile_ready": 1,
+        "copyright_year": 2024,
+        "cms": "",
+        "site_title": "Inetum | Positive digital flow",
+        "icebreaker": "Inetum disposant d'un ancrage fort à Nice Arénas et Sophia Antipolis, je serais ravi de vous accompagner en sous-traitance freelance sur vos projets d'ergonomie et portails digitaux.",
+        "email_subject": "Renfort UI/UX Designer freelance - Inetum Agence Côte d'Azur",
+        "email_1": (
+            "Bonjour,\n\n"
+            "Basé à Nice, j'accompagne des cabinets de conseil et intégrateurs en renfort de conception UI/UX sur leurs projets clients.\n\n"
+            "J'interviens rapidement sur la refonte de dashboards métier, la simplification de formulaires complexes et la création de maquettes haute fidélité testées et documentées.\n\n"
+            "Avez-vous des besoins de staffing ponctuels ou de longue durée chez vos clients des Alpes-Maritimes ?\n\n"
+            "Bien cordialement,"
+        ),
+        "relance_1": "Bonjour, je me permets de vous relancer concernant vos projets digitaux à Nice / Sophia.",
+        "relance_2": "Bonjour, je reste à l'écoute de vos opportunités de staffing chez Inetum.",
+        "linkedin_message": "Bonjour, je suis UI/UX designer basé à Nice (Arénas). Dispo pour vos staffing et projets clients dans le 06. Ravi de nous connecter !",
+        "status": "à contacter",
+        "notes": "Implantation clé au quartier d'affaires Arénas (Nice) et à Sophia Antipolis."
     }
 ]
 

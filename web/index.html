@@ -113,6 +113,11 @@
   .tag-pill.esn { background: #e0f2fe; color: #0369a1; border-color: transparent; font-weight: 600; }
   .tag-pill.cdi { background: var(--cdi-light); color: var(--cdi); border-color: transparent; font-weight: 600; }
   .tag-pill.cdd { background: #e0f2fe; color: #0284c7; border-color: #bae6fd; font-weight: 600; }
+  .tag-pill.alternance { background: #faf5ff; color: #7c3aed; border-color: #ddd6fe; font-weight: 600; }
+  .score-badge.alternance { background: #faf5ff; color: #7c3aed; }
+  .tag-pill.stage { background: #fffbeb; color: #b45309; border-color: #fde68a; font-weight: 600; }
+  .score-badge.stage { background: #fffbeb; color: #b45309; }
+  .tag-pill.is-new { background: #ecfdf5; color: #047857; border-color: #a7f3d0; font-weight: 600; }
   .tag-pill.freelance { background: var(--freelance-light); color: var(--freelance); border-color: transparent; font-weight: 600; }
   .score-badge.cdd { background: #e0f2fe; color: #0284c7; }
 
@@ -437,14 +442,16 @@
           </div>
         </div>
 
-        <!-- Segmented control Contrat (Freelance vs CDI vs CDD) -->
+        <!-- Segmented control Contrat (Freelance vs CDI vs CDD vs Alternance vs Stage) -->
         <div style="display: flex; align-items: center; gap: 6px;">
           <span style="font-weight: 500; color: var(--text);">Contrat :</span>
           <div class="seg-control" id="market-seg-contract">
             <button class="seg-btn active" data-contract="all">Tous contrats</button>
-            <button class="seg-btn" data-contract="cdi">CDI</button>
             <button class="seg-btn" data-contract="freelance">Freelance</button>
+            <button class="seg-btn" data-contract="cdi">CDI</button>
             <button class="seg-btn" data-contract="cdd">CDD</button>
+            <button class="seg-btn" data-contract="alternance">Alternance</button>
+            <button class="seg-btn" data-contract="stage">Stage</button>
           </div>
         </div>
 
@@ -452,9 +459,9 @@
         <div style="display: flex; align-items: center; gap: 6px;">
           <span style="font-weight: 500; color: var(--text);">Statut :</span>
           <div class="seg-control" id="market-seg-status">
-            <button class="seg-btn active" data-status="all">Toutes</button>
-            <button class="seg-btn" data-status="nouveau">Nouvelles</button>
-            <button class="seg-btn" data-status="sauvegardé">Favoris</button>
+            <button class="seg-btn active" data-status="all">Toutes (<span id="count-market-all">0</span>)</button>
+            <button class="seg-btn" data-status="nouveau">Nouvelles (<span id="count-market-new">0</span>)</button>
+            <button class="seg-btn" data-status="sauvegardé">Favoris (<span id="count-market-fav">0</span>)</button>
             <button class="seg-btn" data-status="postulé">Postulées</button>
             <button class="seg-btn" data-status="archivé">Archivées</button>
           </div>
@@ -1273,21 +1280,36 @@
     const city = $("market-city").value.trim() || "Nice";
 
     $("market-go").disabled = true;
-    marketOffers = [];
+    const previousOffers = [...marketOffers];
+    const existingUrls = new Set(previousOffers.map(o => o.url));
 
-    // Affichage dynamique immédiat avec skeleton cards
+    function mergeIncoming(newBatch) {
+      if (!newBatch || !newBatch.length) return;
+      for (const o of newBatch) {
+        if (!existingUrls.has(o.url)) {
+          o.is_new_discovery = true;
+          marketOffers.unshift(o);
+          existingUrls.add(o.url);
+        }
+      }
+      renderMarketResults(true);
+    }
+
+    // Affichage dynamique immédiat avec skeleton cards uniquement si la liste était vide
     const container = $("market-results");
-    container.replaceChildren();
-    for (let i = 0; i < 4; i++) {
-      container.append(el("div", { class: "skeleton-card" },
-        el("div", { style: "display: flex; gap: 12px; align-items: center;" },
-          el("div", { style: "width: 36px; height: 36px; border-radius: 6px; background: #e2e8f0; flex-shrink: 0;" }),
-          el("div", { style: "flex: 1; display: flex; flex-direction: column; gap: 8px;" },
-            el("div", { class: "skeleton-line title" }),
-            el("div", { class: "skeleton-line meta" })
+    if (!previousOffers.length) {
+      container.replaceChildren();
+      for (let i = 0; i < 4; i++) {
+        container.append(el("div", { class: "skeleton-card" },
+          el("div", { style: "display: flex; gap: 12px; align-items: center;" },
+            el("div", { style: "width: 36px; height: 36px; border-radius: 6px; background: #e2e8f0; flex-shrink: 0;" }),
+            el("div", { style: "flex: 1; display: flex; flex-direction: column; gap: 8px;" },
+              el("div", { class: "skeleton-line title" }),
+              el("div", { class: "skeleton-line meta" })
+            )
           )
-        )
-      ));
+        ));
+      }
     }
 
     const steps = [
@@ -1312,41 +1334,25 @@
     try {
       const remoteParam = marketRemoteType === "full" ? "1" : "0";
       // Interrogation en parallèle des flux avec rendu progressif au fur et à mesure
-      const reqFreelance = (marketContractType === "cdi" || marketContractType === "cdd") ? Promise.resolve() : fetch(`/api/search?types=freelance&city=${encodeURIComponent(city)}&remote=${remoteParam}`)
+      const reqFreelance = (marketContractType === "cdi" || marketContractType === "cdd" || marketContractType === "stage" || marketContractType === "alternance") ? Promise.resolve() : fetch(`/api/search?types=freelance&city=${encodeURIComponent(city)}&remote=${remoteParam}`)
         .then(res => res.json())
-        .then(data => {
-          if (data.offers && data.offers.length > 0) {
-            marketOffers.push(...data.offers);
-            renderMarketResults(true); // Affichage immédiat du premier flux reçu !
-          }
-        }).catch(() => {});
+        .then(data => mergeIncoming(data.offers))
+        .catch(() => {});
 
       const reqCdi = (marketContractType === "freelance" || marketContractType === "cdd") ? Promise.resolve() : fetch(`/api/search?types=cdi&city=${encodeURIComponent(city)}&remote=${remoteParam}`)
         .then(res => res.json())
-        .then(data => {
-          if (data.offers && data.offers.length > 0) {
-            marketOffers.push(...data.offers);
-            renderMarketResults(true); // Affichage dès réception !
-          }
-        }).catch(() => {});
+        .then(data => mergeIncoming(data.offers))
+        .catch(() => {});
 
       const reqCdd = (marketContractType === "freelance" || marketContractType === "cdi") ? Promise.resolve() : fetch(`/api/search?types=cdd&city=${encodeURIComponent(city)}&remote=${remoteParam}`)
         .then(res => res.json())
-        .then(data => {
-          if (data.offers && data.offers.length > 0) {
-            marketOffers.push(...data.offers);
-            renderMarketResults(true);
-          }
-        }).catch(() => {});
+        .then(data => mergeIncoming(data.offers))
+        .catch(() => {});
 
-      const reqLocal = (marketRemoteType === "full" || marketContractType === "cdd") ? Promise.resolve() : fetch(`/api/search?types=local&city=${encodeURIComponent(city)}&remote=0`)
+      const reqLocal = (marketRemoteType === "full" || marketContractType === "freelance" || marketContractType === "cdd") ? Promise.resolve() : fetch(`/api/search?types=local&city=${encodeURIComponent(city)}&remote=0`)
         .then(res => res.json())
-        .then(data => {
-          if (data.offers && data.offers.length > 0) {
-            marketOffers.push(...data.offers);
-            renderMarketResults(true);
-          }
-        }).catch(() => {});
+        .then(data => mergeIncoming(data.offers))
+        .catch(() => {});
 
       await Promise.allSettled([reqFreelance, reqCdi, reqCdd, reqLocal]);
       renderMarketResults(false);
@@ -1372,6 +1378,11 @@
           ...o,
           offer_type: o.contract || o.offer_type || "cdi"
         }));
+        if (res.counts) {
+          if ($("count-market-all")) $("count-market-all").textContent = res.total || res.offers.length;
+          if ($("count-market-new")) $("count-market-new").textContent = res.counts.nouveau || 0;
+          if ($("count-market-fav")) $("count-market-fav").textContent = res.counts["sauvegardé"] || 0;
+        }
         renderMarketResults(false);
       }
     } catch (e) {
@@ -1415,13 +1426,27 @@
       }
     }
 
+    // Mise à jour dynamique des compteurs de statut
+    let cntAll = uniqueOffers.length;
+    let cntNew = 0, cntFav = 0;
+    uniqueOffers.forEach(o => {
+      const st = (o.status || "nouveau").toLowerCase();
+      if (st === "nouveau" || st === "") cntNew++;
+      if (st === "sauvegardé") cntFav++;
+    });
+    if ($("count-market-all")) $("count-market-all").textContent = cntAll;
+    if ($("count-market-new")) $("count-market-new").textContent = cntNew;
+    if ($("count-market-fav")) $("count-market-fav").textContent = cntFav;
+
     const filtered = uniqueOffers.filter((o) => {
       if (o.score < minS) return false;
       const contract = (o.contract || o.offer_type || "").toLowerCase();
       if (marketContractType !== "all") {
         if (marketContractType === "freelance" && !contract.includes("freelance")) return false;
-        if (marketContractType === "cdi" && !contract.includes("cdi")) return false;
-        if (marketContractType === "cdd" && !contract.includes("cdd") && !contract.includes("stage") && !contract.includes("temporaire")) return false;
+        if (marketContractType === "cdi" && (!contract.includes("cdi") || contract.includes("stage") || contract.includes("alternan") || contract.includes("apprenti"))) return false;
+        if (marketContractType === "cdd" && (!contract.includes("cdd") || contract.includes("stage") || contract.includes("alternan"))) return false;
+        if (marketContractType === "alternance" && !contract.includes("alternan") && !contract.includes("apprenti")) return false;
+        if (marketContractType === "stage" && !contract.includes("stage") && !contract.includes("stagiaire") && !contract.includes("intern")) return false;
       }
       if (marketRemoteType === "full" && o.remote !== "full") return false;
       if (marketRemoteType === "onsite" && o.remote === "full") return false;
@@ -1466,7 +1491,13 @@
       if (rawContract.includes("freelance")) {
         contractLabel = "Freelance";
         contractClass = "freelance";
-      } else if (rawContract.includes("cdd") || rawContract.includes("stage") || rawContract.includes("temporaire")) {
+      } else if (rawContract.includes("alternan") || rawContract.includes("apprenti")) {
+        contractLabel = "Alternance";
+        contractClass = "alternance";
+      } else if (rawContract.includes("stage") || rawContract.includes("stagiaire") || rawContract.includes("intern")) {
+        contractLabel = "Stage";
+        contractClass = "stage";
+      } else if (rawContract.includes("cdd") || rawContract.includes("temporaire")) {
         contractLabel = "CDD";
         contractClass = "cdd";
       }
@@ -1483,6 +1514,7 @@
       const isFav = o.status === "sauvegardé";
       const isApplied = o.status === "postulé";
       const isArchived = o.status === "archivé";
+      const isNew = (o.status === "nouveau" || o.is_new_discovery) && !isFav && !isApplied && !isArchived;
 
       container.append(el("div", { class: `result-card ${isFav ? "highlight" : ""}` },
         el("div", { class: "card-summary-row", style: "cursor: default;" },
@@ -1493,6 +1525,7 @@
               el("h3", {},
                 el("a", { href: o.url, target: "_blank", rel: "noopener", style: "color: var(--text); text-decoration: none;" }, o.title),
                 el("span", { class: `tag-pill ${contractClass}` }, contractLabel),
+                isNew ? el("span", { class: "tag-pill is-new" }, "Nouveau") : null,
                 isFav ? el("span", { class: "tag-pill", style: "background: #fef3c7; color: #b45309; border: 1px solid #fde68a;" }, "Favori") : null,
                 isApplied ? el("span", { class: "tag-pill", style: "background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0;" }, "Postulé") : null,
                 isArchived ? el("span", { class: "tag-pill", style: "background: #f1f5f9; color: #64748b;" }, "Archivé") : null

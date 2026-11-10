@@ -116,7 +116,11 @@ def store_offers(offers: list) -> int:
             url = (o.get("url") or "").strip()
             if not url:
                 continue
-            contract = o.get("contract") or o.get("offer_type") or ""
+            contract = missions.detect_contract(
+                o.get("title") or "",
+                o.get("summary") or o.get("details") or "",
+                o.get("contract") or o.get("offer_type") or ""
+            )
             score = int(o.get("score") or 0)
             conn.execute("""
                 INSERT INTO offers (
@@ -180,7 +184,7 @@ def get_stored_offers(
         if min_score > 0:
             clauses.append("score >= ?")
             params.append(min_score)
-        if contract in ("freelance", "cdi", "cdd"):
+        if contract in ("freelance", "cdi", "cdd", "alternance", "stage"):
             clauses.append("contract = ?")
             params.append(contract)
         if remote == "full":
@@ -236,7 +240,7 @@ SEARCH_TYPES = {
     "local": lambda city, remote: [] if remote else missions.search_local_jobs(city, RESULT_LIMIT),
 }
 RESULT_LIMIT = int(os.getenv("WEB_RESULT_LIMIT", "500"))
-CACHE_SECONDS = int(os.getenv("WEB_CACHE_SECONDS", "900"))
+CACHE_SECONDS = int(os.getenv("WEB_CACHE_SECONDS", "1800"))
 _cache: dict = {}
 _cache_lock = threading.Lock()
 
@@ -551,7 +555,18 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 limit = 300
             stored = get_stored_offers(q=q, contract=contract, remote=remote, status=status, metier=metier, min_score=min_score, limit=limit)
-            self._json({"offers": stored, "total": len(stored)})
+            counts = {"nouveau": 0, "sauvegardé": 0, "postulé": 0, "archivé": 0}
+            if PROSPECTS_DB.exists():
+                try:
+                    c = get_db(PROSPECTS_DB)
+                    for row in c.execute("SELECT status, count(*) FROM offers GROUP BY status").fetchall():
+                        st = (row[0] or "nouveau").lower()
+                        if st in counts:
+                            counts[st] = row[1]
+                    c.close()
+                except Exception:
+                    pass
+            self._json({"offers": stored, "total": len(stored), "counts": counts})
         elif url.path == "/api/search":
             types = [t for t in params.get("types", "").split(",") if t in SEARCH_TYPES]
             city = params.get("city", "").strip() or recherche.DEFAULT_CITY

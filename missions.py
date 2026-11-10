@@ -48,9 +48,35 @@ def _text(element) -> str:
     return " ".join(element.stripped_strings) if element else ""
 
 
+STAGE_RE = re.compile(r"\b(?:stage|stagiaire|internship|intern)\b", re.I)
+ALTERNANCE_RE = re.compile(r"\b(?:alternance|alternant|alternante|apprentissage|apprenti|apprentie|contrat\s*pro|professionnalisation)\b", re.I)
+CDD_RE = re.compile(r"\b(?:cdd|durée\s*déterminée|duree\s*determinee|intérim|interim|temporaire)\b", re.I)
+FREELANCE_RE = re.compile(r"\b(?:freelance|indépendant|independant|prestation|sous-traitance|b2b|régie|forfait)\b", re.I)
+
+
+def detect_contract(title: str, text: str = "", default_contract: str = "") -> str:
+    """Détecte avec précision le type de contrat (alternance, stage, cdd, freelance, cdi)."""
+    combined = f"{title} {text}".lower()
+    if ALTERNANCE_RE.search(combined):
+        return "alternance"
+    if STAGE_RE.search(combined):
+        return "stage"
+    if CDD_RE.search(combined):
+        return "cdd"
+    if FREELANCE_RE.search(combined):
+        return "freelance"
+    if default_contract and default_contract not in ("cdi", ""):
+        return default_contract
+    if re.search(r"\b(?:cdi|durée\s*indéterminée|duree\s*indeterminee)\b", combined):
+        return "cdi"
+    return default_contract or "cdi"
+
+
 def _mission(title, url, source, company="", location="", remote="", rate="", published=None, contract="") -> dict:
+    t = re.sub(r"\s+", " ", html.unescape(title or "")).strip()
+    detected_contract = detect_contract(t, "", contract)
     return {
-        "title": re.sub(r"\s+", " ", html.unescape(title or "")).strip(),
+        "title": t,
         "url": url,
         "source": source,
         "company": re.sub(r"\s+", " ", company or "").strip(),
@@ -58,7 +84,7 @@ def _mission(title, url, source, company="", location="", remote="", rate="", pu
         "remote": remote,  # "full", "partial" ou ""
         "rate": rate,
         "published": published,
-        "contract": contract,
+        "contract": detected_contract,
         "applicants": None,  # nombre de candidats, quand la source le donne
         "required_years": None,  # années d'expérience demandées, si trouvées dans l'annonce
         "details": "",  # texte de l'annonce (minuscules), quand la source le fournit
@@ -1043,9 +1069,10 @@ def to_offers(scored: List[tuple], kind: str, city: str, limit: int) -> List[Off
             plural = "s" if others[group] > 1 else ""
             summary += f" · + {others[group]} autre{plural} offre{plural} chez {mission['company']}"
         metier = mission.get("metier") or mission.get("family")  # recherche principale ou locale
+        detected_contract = detect_contract(mission["title"], mission.get("details", ""), mission.get("contract") or kind)
         offers.append(Offer(
             title=mission["title"], url=mission["url"], source=mission["source"], summary=summary,
-            offer_type=kind, city=city, score=score, searched_at=now,
+            offer_type=detected_contract, city=city, score=score, searched_at=now,
             metier=metier.nom if metier else "", company=mission["company"], location=mission["location"],
             remote=mission["remote"], rate=mission["rate"], published=str(mission["published"] or ""),
         ))
