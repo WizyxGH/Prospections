@@ -75,7 +75,7 @@ function renderCRMResults() {
   const matchingProspects = crmProspects.filter(item => {
     if (!crmSelectedContracts || crmSelectedContracts.length === 0 || crmSelectedContracts.length === 3) return true;
     const fit = getContractFit(item, true);
-    if (fit.type === "hybride") {
+    if (fit.type === "hybride" || fit.label.includes("Poste")) {
       return crmSelectedContracts.includes("freelance") || crmSelectedContracts.includes("cdi");
     }
     return crmSelectedContracts.includes(fit.type);
@@ -194,7 +194,16 @@ function renderCRMResults() {
               : el("strong", { style: "color: #0284c7;" }, item.name + (item.title ? " · " + item.title : "")),
             el("span", {}, "·"),
             el("span", {}, item.city ? formatCity(item.city) : "France"),
-            isClient && item.size ? el("span", { style: "color: var(--text-faint);" }, `(${item.size})`) : null,
+            isClient && item.size ? el("span", {
+              style: (item.size.includes("1-2") || item.size.includes("seul"))
+                ? "color: var(--text-faint); font-size: 11.5px;"
+                : "color: var(--text-muted); font-weight: 500;"
+            }, `· ${item.size}`) : null,
+            (isClient && ((item.notes || "").toLowerCase().includes("designer") || (item.sector || "").toLowerCase().includes("studio de design"))) ? el("span", {
+              class: "tag-pill",
+              style: "background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 10.5px;",
+              title: "Équipe ou designer interne identifié : cible idéale pour renfort de sprint / overflow"
+            }, "👥 Équipe UX en place") : null,
             item.website ? el("a", {
               href: item.website.startsWith("http") ? item.website : `https://${item.website}`,
               target: "_blank",
