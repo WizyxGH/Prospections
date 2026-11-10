@@ -687,7 +687,7 @@ def get_local_ip() -> str:
 def main():
     parser = argparse.ArgumentParser(description="Interface locale de recherche d'offres")
     parser.add_argument("--host", type=str, default=os.getenv("WEB_HOST", "0.0.0.0"), help="Adresse d'écoute (0.0.0.0 pour accès réseau local / mobile)")
-    parser.add_argument("--port", type=int, default=int(os.getenv("WEB_PORT", "8765")))
+    parser.add_argument("--port", type=int, default=int(os.getenv("PORT") or os.getenv("WEB_PORT") or "8765"))
     parser.add_argument("--no-browser", action="store_true", help="Ne pas ouvrir le navigateur")
     args = parser.parse_args()
 

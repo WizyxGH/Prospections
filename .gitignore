@@ -3,9 +3,7 @@ __pycache__/
 *.pyc
 .env
 jobs.db
-prospects.db
 prospects*.csv
-network.db
 reseau*.csv
 linkedin_archive/
 scratch/

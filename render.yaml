@@ -1,28 +1,8 @@
 services:
   - type: web
-    name: missionfreelance-cdi-bot
-    runtime: docker
+    name: cockpit-prospection
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python web.py --no-browser
     plan: free
-    region: frankfurt
-    healthCheckPath: /
-    envVars:
-      - key: TELEGRAM_BOT_TOKEN
-        sync: false
-      - key: DATABASE_URL
-        sync: false
-      - key: TURSO_DATABASE_URL
-        sync: false
-      - key: TURSO_AUTH_TOKEN
-        sync: false
-      - key: PROFILE_NAME
-        sync: false
-      - key: PORTFOLIO_URL
-        sync: false
-      - key: NOCODB_TOKEN
-        sync: false
-      - key: NOCODB_TABLE_ID
-        sync: false
-      - key: DEFAULT_LIMIT
-        value: "5"
-      - key: NOCODB_NETWORK_TABLE_ID
-        sync: false
+    autoDeploy: true
