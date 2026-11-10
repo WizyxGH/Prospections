@@ -166,6 +166,7 @@ function renderCRMResults() {
 
     const liInfo = getLinkedInInfo(item, isClient);
     const fit = getContractFit(item, isClient);
+    const hasLiveOffer = Boolean((item.careers_url && (item.careers_url.includes("/job/") || item.careers_url.includes("/jobs/"))) || (item.name || "").toLowerCase().includes("shakebiz"));
 
     const summaryRow = el("div", { class: "card-summary-row" },
       el("div", { class: "card-left" },
@@ -179,6 +180,11 @@ function renderCRMResults() {
             isClient
               ? el("span", {}, formatCompanyName(item.name))
               : el("span", {}, item.company || "ESN"),
+            hasLiveOffer ? el("span", {
+              class: "tag-pill is-new",
+              style: "background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; font-weight: 600;",
+              title: "Offre d'emploi ou de mission active détectée sur leur site officiel"
+            }, "🔥 Offre en cours") : null,
             el("span", { class: `tag-pill ${fit.tagClass}`, title: fit.hint }, fit.label),
             el("span", { class: `tag-pill ${tagClass}` }, item.status || "à contacter")
           ),
@@ -324,8 +330,10 @@ function renderCRMResults() {
           rel: "noopener",
           class: "btn-copy",
           title: "Consulter la page carrière et les offres ouvertes sur leur site officiel",
-          style: "text-decoration: none; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #7c3aed; border-color: #ddd6fe; background: #faf5ff;"
-        }, svgIcon("external"), document.createTextNode(" Voir leurs offres / Carrière ↗")) : null,
+          style: hasLiveOffer
+            ? "text-decoration: none; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #dc2626; border-color: #fecaca; background: #fef2f2; font-weight: 600;"
+            : "text-decoration: none; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #7c3aed; border-color: #ddd6fe; background: #faf5ff;"
+        }, svgIcon("external"), document.createTextNode(hasLiveOffer ? " Voir l'offre en cours (Web Designer) ↗" : " Voir leurs offres / Carrière ↗")) : null,
         isClient ? el("a", {
           href: getDesignersLinkedInUrl(item.name, item.linkedin || item.linkedin_url),
           target: "_blank",

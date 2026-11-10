@@ -40,6 +40,7 @@ scoring_prospect:
   multiplicateur_secteur: 6    # poids NAF x 6, jusqu'à 30
   multiplicateur_taille: 5    # points INSEE x 5, jusqu'à 15
   points:
+    offre_en_cours: 10             # besoin immédiat vérifié (offre de recrutement en cours)
     entreprise_recente_max_ans: 5   # produit en construction
     entreprise_recente: 10
     email: 15

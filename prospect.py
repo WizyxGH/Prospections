@@ -324,6 +324,8 @@ def score_prospect(prospect: dict) -> int:
     score += SIZES.get(prospect["size_code"], ("", 0))[1] * SCORING["multiplicateur_taille"]
     if prospect["age_years"] is not None and prospect["age_years"] <= POINTS["entreprise_recente_max_ans"]:
         score += POINTS["entreprise_recente"]  # jeune entreprise : produit en construction
+    if prospect.get("careers_url") and ("/job/" in prospect.get("careers_url") or "/recrutement" in prospect.get("careers_url") or "/jobs" in prospect.get("careers_url")):
+        score += POINTS.get("offre_en_cours", 10)  # signal fort : recrutement ou offre ouverte
     if prospect["emails"]:
         score += POINTS["email"]
     if prospect["phones"]:
