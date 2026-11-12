@@ -13,10 +13,15 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from functools import lru_cache
 from typing import Callable, List, Optional
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import requests
 from bs4 import BeautifulSoup
+
+try:
+    from curl_cffi import requests as cffi_requests
+except ImportError:
+    cffi_requests = None
 
 from app import USER_AGENT, Offer
 import recherche
@@ -416,6 +421,149 @@ def glassdoor(kind: str, city: str) -> List[dict]:
                 _glassdoor_mission(job, kind)
                 for job in _glassdoor_jobs(query, location, remote) if contract_ok(job["text"])
             )
+    return results
+
+
+LI_POST_CLIENT_RE = re.compile(
+    r"(?:je recherche|nous recherchons|on recherche|nous cherchons|on cherche|je cherche|"
+    r"à la recherche d['’]|a la recherche d['’]|besoin d['’]|mission freelance|"
+    r"renfort|pour renforcer|qui connaît|recommandation|tjm|démarrage|we are hiring|recherché)",
+    re.I,
+)
+LI_POST_SELF_PROMO_RE = re.compile(
+    r"(?:je suis disponible|disponible dès|disponible immédiatement|"
+    r"à la recherche d['’]une nouvelle mission|en recherche de mission|"
+    r"mon portfolio|je vous accompagne|je propose mes services)",
+    re.I,
+)
+LI_POST_RATE_RE = re.compile(r"\b(\d{3,4})\s*€\s*(?:/\s*(?:j|jour)|par\s*jour)", re.I)
+
+
+def _decode_li_post_date(url: str) -> Optional[datetime]:
+    """Extrait la date exacte de publication depuis l'ID Snowflake LinkedIn (activity-<id>)."""
+    m = re.search(r"(?:activity|ugcPost)-(\d{15,20})", url)
+    if not m:
+        return None
+    try:
+        return datetime.fromtimestamp((int(m.group(1)) >> 22) / 1000)
+    except Exception:
+        return None
+
+
+def linkedin_posts(kind: str, city: str) -> List[dict]:
+    """Signaux forts issus des posts publics LinkedIn (mots-clés élargis, marché caché)."""
+    if kind != "freelance" or cffi_requests is None:
+        return []
+
+    queries = [
+        'site:linkedin.com/posts "je recherche" "product designer" freelance',
+        'site:linkedin.com/posts "je recherche" "ux/ui" freelance',
+        'site:linkedin.com/posts "nous recherchons" "ux designer" freelance',
+        'site:linkedin.com/posts "besoin" "ui/ux" freelance',
+        'site:linkedin.com/posts "mission freelance" "product designer"',
+        'site:linkedin.com/posts "freelance" "design system" figma',
+        'site:linkedin.com/posts "refonte" "ux" freelance',
+        'site:linkedin.com/posts "renfort" "ux" freelance',
+        'site:linkedin.com/posts "freelance" "webdesigner" mission',
+        'site:linkedin.com/posts "freelance" "social media" mission',
+        'site:linkedin.com/posts "freelance" "ui/ux" "remote"',
+    ]
+    if city and city.lower() != "france":
+        queries.append(f'site:linkedin.com/posts freelance designer "{city}"')
+
+    def _fetch(q: str):
+        items = []
+        try:
+            r = cffi_requests.get("https://fr.search.yahoo.com/search", params={"p": q}, impersonate="chrome124", timeout=12)
+            soup = BeautifulSoup(r.text, "html.parser")
+            for al in soup.select("div.algo, li .algo-sr"):
+                a = al.select_one("h3 a, a")
+                snip = al.select_one(".compText, p")
+                if not a:
+                    continue
+                href = a.get("href", "")
+                if "/RU=" in href:
+                    try:
+                        href = unquote(href.split("/RU=")[1].split("/RK=")[0])
+                    except Exception:
+                        pass
+                clean_href = href.split("?")[0]
+                if "linkedin.com/posts/" not in clean_href or "es.linkedin.com" in clean_href:
+                    continue
+                items.append((clean_href, a.get_text(" ", strip=True), snip.get_text(" ", strip=True) if snip else ""))
+        except Exception:
+            pass
+        return items
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        batches = list(pool.map(_fetch, queries))
+
+    seen = set()
+    now = datetime.now()
+    metiers = {m.nom: m for m in recherche.METIERS}
+    results = []
+
+    for batch in batches:
+        for url, raw_title, desc in batch:
+            if url in seen:
+                continue
+            seen.add(url)
+
+            dt = _decode_li_post_date(url)
+            if dt:
+                age = (now - dt).days
+                if age > 45 or age < -1:
+                    continue
+                published_str = dt.strftime("%Y-%m-%d")
+            else:
+                published_str = None
+
+            full_text = f"{raw_title} {desc}".strip()
+            # Garder uniquement les posts exprimant un besoin client/recruteur, filtrer l'auto-promo de freelances
+            if not LI_POST_CLIENT_RE.search(full_text):
+                continue
+            if LI_POST_SELF_PROMO_RE.search(full_text) and "je recherche" not in full_text.lower() and "nous recherchons" not in full_text.lower():
+                continue
+
+            # Extraire l'auteur depuis l'URL (/posts/prenom-nom_...)
+            author = "Post LinkedIn"
+            m_auth = re.search(r"/posts/([a-zA-Z0-9À-ÿ\-]+?)_", url)
+            if m_auth:
+                slug = unquote(m_auth.group(1))
+                parts = [p for p in slug.split("-") if not p.isdigit() and len(p) > 1]
+                if parts:
+                    author = " ".join(parts[:3]).title()
+
+            # Titre lisible
+            clean_snip = re.sub(r"^(?:fr|www)\.linkedin\.com\s*·\s*posts\s*·\s*\S+\s*", "", raw_title).strip()
+            display_title = f"⚡ Post LinkedIn : {clean_snip or desc[:80]}"
+            if len(display_title) > 110:
+                display_title = display_title[:107] + "..."
+
+            low = full_text.lower()
+            remote = "full" if any(k in low for k in ("full remote", "télétravail", "remote", "à distance")) else ""
+            rate_m = LI_POST_RATE_RE.search(full_text)
+            rate = f"{rate_m.group(1)} €/j" if rate_m else ""
+
+            loc = "Remote / France"
+            for candidate_city in ("Nice", "Sophia", "Aix-en-Provence", "Marseille", "Paris", "Lyon", "Genève"):
+                if candidate_city.lower() in low:
+                    loc = candidate_city
+                    break
+
+            m = _mission(
+                display_title, url, "LinkedIn (Post)",
+                company=author, location=loc, remote=remote,
+                rate=rate, published=published_str, contract="freelance",
+            )
+            m["details"] = low
+            if any(k in low for k in ("social media", "community manager", "ugc", "content")):
+                if "Stratégie social media" in metiers:
+                    m["metier"] = metiers["Stratégie social media"]
+            elif "UI/UX design" in metiers:
+                m["metier"] = metiers["UI/UX design"]
+            results.append(m)
+
     return results
 
 
@@ -822,7 +970,7 @@ def product_jobs_anywhere(kind: str, city: str) -> List[dict]:
 # Marché français uniquement : moins de concurrence que les plateformes de remote international
 SOURCES: List[Callable[[str, str], List[dict]]] = [
     free_work, collective, welcome_to_the_jungle, lehibou, works_404, codeur, meteojob, apec,
-    hellowork, france_travail, linkedin, product_jobs_anywhere, indeed, glassdoor, shakebiz,
+    hellowork, france_travail, linkedin, linkedin_posts, product_jobs_anywhere, indeed, glassdoor, shakebiz,
 ]
 
 FRENCH_WORDS = re.compile(
