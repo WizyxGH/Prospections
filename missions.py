@@ -648,33 +648,57 @@ def codeur(kind: str, city: str) -> List[dict]:
 
 
 def france_travail(kind: str, city: str) -> List[dict]:
-    if kind not in ("cdi", "cdd"):
+    if kind not in ("cdi", "cdd", "freelance"):
         return []
-    return _france_travail("designer", kind, city)
+    if kind == "freelance":
+        queries = ["ux ui freelance", "product designer freelance", "webdesigner freelance"]
+    else:
+        queries = ["ux ui designer", "product designer", "webdesigner", "designer", "social media"]
+
+    seen = {}
+    for q in queries:
+        for m in _france_travail(q, kind, city):
+            seen[m["url"]] = m
+    return list(seen.values())
 
 
 def _france_travail(query: str, kind: str, city: str, radius: int = 30) -> List[dict]:
-    # 06088 : code commune de Nice
-    contract_param = "CDD" if kind == "cdd" else "CDI"
-    response = _get(
-        "https://candidat.francetravail.fr/offres/recherche",
-        params={"motsCles": query, "lieux": "06088", "rayon": radius, "typeContrat": contract_param, "tri": 0},
-    )
+    params = {"motsCles": query, "tri": 0}
+    if city.lower() != "france":
+        # 06088 : code commune de Nice (sauf en recherche France entière / full remote)
+        params["lieux"] = "06088"
+        params["rayon"] = radius
+
+    if kind == "cdd":
+        params["typeContrat"] = "CDD"
+    elif kind == "cdi":
+        params["typeContrat"] = "CDI"
+
+    response = _get("https://candidat.francetravail.fr/offres/recherche", params=params)
     if not response:
         return []
     results = []
     for card in BeautifulSoup(response.text, "html.parser").select("li.result"):
         offer_id = card.get("data-id-offre")
+        if not offer_id:
+            continue
         subtext = _text(card.select_one("p.subtext"))
         company, _, location = subtext.partition(" - ")
-        results.append(_mission(
-            _text(card.select_one("h2")).replace("(déjà vu)", ""),
+        title = _text(card.select_one("h2")).replace("(déjà vu)", "").strip()
+        desc = _text(card.select_one("p.description"))
+        full_text = f"{title} {desc}".lower()
+        remote = "full" if any(k in full_text for k in ("full remote", "100% télétravail", "télétravail total", "remote")) else ""
+        mission = _mission(
+            title,
             f"https://candidat.francetravail.fr/offres/recherche/detail/{offer_id}",
             "France Travail",
-            company=company,
-            location=location or city,
+            company=company.strip(),
+            location=(location or city).strip(),
+            remote=remote,
             contract=kind,
-        ))
+        )
+        mission["details"] = full_text
+        results.append(mission)
     return results
 
 
