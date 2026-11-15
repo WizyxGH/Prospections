@@ -478,6 +478,8 @@ def linkedin_posts(kind: str, city: str) -> List[dict]:
         'site:linkedin.com/posts "freelance" "créateur UGC" mission',
         'site:linkedin.com/posts "renfort" "social media" freelance',
         'site:linkedin.com/posts "mission freelance" "chef de projet influence"',
+        'site:linkedin.com/posts "creative strategist" freelance',
+        'site:linkedin.com/posts "stratégie créative" freelance',
     ]
     if city and city.lower() != "france":
         queries.append(f'site:linkedin.com/posts freelance designer "{city}"')

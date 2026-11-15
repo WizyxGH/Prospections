@@ -32,7 +32,7 @@ lieu:
 # Titres de postes trop seniors, écartés partout (sous-chaîne du titre, espaces compris).
 titres_trop_seniors: ['lead', 'head of', 'principal', 'staff', 'director', 'directeur', 'directrice', 'vp ']
 # Intitulés qui contiennent un des mots ci-dessus sans être des postes d'encadrement.
-ignorer_pour_seniorite: ['directeur artistique', 'directrice artistique', 'community manager', 'social media manager']
+ignorer_pour_seniorite: ['directeur artistique', 'directrice artistique', 'community manager', 'social media manager', 'creative strategist']
 # Contrats écartés partout.
 contrats_exclus: ['alternan', 'apprenti', 'stagiaire', '\bstage\b', 'intérim', 'interim', 'bénévol', '\bcdd\b', 'saisonnier']
 
@@ -66,11 +66,12 @@ metiers:
 
   - nom: Stratégie social media
     points: 25
-    requetes: ['social media manager', 'community manager', 'stratégie réseaux sociaux', 'créateur de contenu', 'social media', 'chargé de communication', 'influence marketing', "marketing d'influence", 'talent manager', 'créateur UGC', 'content creator', 'chef de projet influence']
+    requetes: ['social media manager', 'community manager', 'stratégie réseaux sociaux', 'créateur de contenu', 'social media', 'chargé de communication', 'influence marketing', "marketing d'influence", 'talent manager', 'créateur UGC', 'content creator', 'chef de projet influence', 'creative strategist', 'stratège créatif', 'content strategist']
     titres: ['social media', 'réseaux sociaux', 'community manag', 'communication digitale', 'influence', 'influenceu',
              'talent manag', 'content creator', 'créat(eur|rice) de contenu', 'création de contenu', '\bugc\b',
-             'brand content', 'partenariats? (créateurs?|influenceurs?)', 'chef de projet (social|digital|influence|com)',
-             "chargée? (de |d')?(influence|communication|contenu|social media)", 'consultant(e)? influence',
+             'brand content', 'creative strategist', 'stratège créatif', 'growth creative', 'creative producer',
+             'content strategist', 'partenariats? (créateurs?|influenceurs?)', 'chef de projet (social|digital|influence|com)',
+             "chargée? (de |d')?(influence|communication|contenu|social media|créa)", 'consultant(e)? influence',
              'relations? influenceurs?']
     exclure: ['directeur', 'directrice', 'stagiaire', 'alternan']
     recherches: [principale, locale]
