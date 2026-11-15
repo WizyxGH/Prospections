@@ -185,7 +185,7 @@ function renderMarketResults(isLoading = false) {
     // Filtre Métier
     const mText = `${o.title || ""} ${o.metier || ""} ${o.summary || ""}`.toLowerCase();
     if (marketMetierType === "design" && !/ux|ui|product|designer|design system|interface|figma/i.test(mText)) return false;
-    if (marketMetierType === "social" && !/social|commun|m[eé]dia|influence|ugc|cr[eé]at|com /i.test(mText)) return false;
+    if (marketMetierType === "social" && !/social|commun|m[eé]dia|influence|talent|ugc|cr[eé]at|content\s*creator|brand\s*content|tiktok|reels|youtube|com /i.test(mText)) return false;
     if (marketMetierType === "content" && !/copy|r[eé]dac|content|writ/i.test(mText)) return false;
 
     // Filtre Statut Sauvegardé

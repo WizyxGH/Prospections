@@ -427,7 +427,8 @@ def glassdoor(kind: str, city: str) -> List[dict]:
 LI_POST_CLIENT_RE = re.compile(
     r"(?:je recherche|nous recherchons|on recherche|nous cherchons|on cherche|je cherche|"
     r"à la recherche d['’]|a la recherche d['’]|besoin d['’]|mission freelance|"
-    r"renfort|pour renforcer|qui connaît|recommandation|tjm|démarrage|we are hiring|recherché)",
+    r"renfort|pour renforcer|qui connaît|recommandation|tjm|démarrage|we are hiring|recherché|"
+    r"recherche (?:un|une|des)?\s*(?:freelance|profil|créat|expert|talent))",
     re.I,
 )
 LI_POST_SELF_PROMO_RE = re.compile(
@@ -467,6 +468,16 @@ def linkedin_posts(kind: str, city: str) -> List[dict]:
         'site:linkedin.com/posts "freelance" "webdesigner" mission',
         'site:linkedin.com/posts "freelance" "social media" mission',
         'site:linkedin.com/posts "freelance" "ui/ux" "remote"',
+        # Influence & Social Media signaux forts
+        'site:linkedin.com/posts "je recherche" "influence" freelance',
+        'site:linkedin.com/posts "nous recherchons" "marketing d\'influence" freelance',
+        'site:linkedin.com/posts "besoin" "créateur de contenu" freelance',
+        'site:linkedin.com/posts "je recherche" "social media manager" freelance',
+        'site:linkedin.com/posts "mission freelance" "talent manager" influence',
+        'site:linkedin.com/posts "freelance" "community manager" mission',
+        'site:linkedin.com/posts "freelance" "créateur UGC" mission',
+        'site:linkedin.com/posts "renfort" "social media" freelance',
+        'site:linkedin.com/posts "mission freelance" "chef de projet influence"',
     ]
     if city and city.lower() != "france":
         queries.append(f'site:linkedin.com/posts freelance designer "{city}"')
@@ -557,7 +568,7 @@ def linkedin_posts(kind: str, city: str) -> List[dict]:
                 rate=rate, published=published_str, contract="freelance",
             )
             m["details"] = low
-            if any(k in low for k in ("social media", "community manager", "ugc", "content")):
+            if any(k in low for k in ("social media", "community manager", "ugc", "content", "influence", "influenceur", "créat", "talent", "tiktok", "youtube")):
                 if "Stratégie social media" in metiers:
                     m["metier"] = metiers["Stratégie social media"]
             elif "UI/UX design" in metiers:
@@ -651,9 +662,16 @@ def france_travail(kind: str, city: str) -> List[dict]:
     if kind not in ("cdi", "cdd", "freelance"):
         return []
     if kind == "freelance":
-        queries = ["ux ui freelance", "product designer freelance", "webdesigner freelance"]
+        queries = [
+            "ux ui freelance", "product designer freelance", "webdesigner freelance",
+            "social media freelance", "influence freelance", "créateur de contenu freelance",
+            "community manager freelance", "créateur ugc freelance"
+        ]
     else:
-        queries = ["ux ui designer", "product designer", "webdesigner", "designer", "social media"]
+        queries = [
+            "ux ui designer", "product designer", "webdesigner", "designer",
+            "social media", "community manager", "créateur de contenu", "marketing influence", "chargé influence"
+        ]
 
     seen = {}
     for q in queries:
@@ -1013,6 +1031,10 @@ GIG_DESIGN_RE = re.compile(
     r"|landing page|prototype)",
     re.I,
 )
+GIG_SOCIAL_RE = re.compile(
+    r"\b(?:social media|réseaux sociaux|community manager|créat(?:eur|rice|ion) de contenu|influence|créateur ugc|ugc|brand content|talent manager)\b",
+    re.I,
+)
 GIG_EXCLUDED_RE = re.compile(r"\b(?:développement|développeur|dev|intégration|next\.js|wordpress|flyer|logo|print)\b", re.I)
 
 
@@ -1062,12 +1084,13 @@ def is_relevant(mission: dict) -> bool:
     """L'offre correspond-elle à un des métiers de config/recherche.yaml ? Le métier est noté dans la mission."""
     title = mission["title"]
     if mission["source"] in GIG_SOURCES:
-        # Projet client : besoin de design explicite, sans développement ni print
-        if GIG_EXCLUDED_RE.search(title) or not (GIG_DESIGN_RE.search(title) or CORE_DESIGN_RE.search(title)):
+        # Projet client : besoin de design ou social media / influence explicite, sans développement ni print
+        if GIG_EXCLUDED_RE.search(title) or not (GIG_DESIGN_RE.search(title) or CORE_DESIGN_RE.search(title) or GIG_SOCIAL_RE.search(title)):
             return False
         if recherche.is_too_senior(title):
             return False
-        mission["metier"] = recherche.METIERS[0] if recherche.METIERS else None
+        matched = recherche.match(title, "principale")
+        mission["metier"] = matched or (recherche.METIERS[0] if recherche.METIERS else None)
     else:
         mission["metier"] = recherche.match(title, "principale")
         if not mission["metier"]:

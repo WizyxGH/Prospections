@@ -66,9 +66,12 @@ metiers:
 
   - nom: Stratégie social media
     points: 25
-    requetes: ['social media manager', 'community manager', 'stratégie réseaux sociaux', 'créateur de contenu', 'social media', 'chargé de communication']
+    requetes: ['social media manager', 'community manager', 'stratégie réseaux sociaux', 'créateur de contenu', 'social media', 'chargé de communication', 'influence marketing', "marketing d'influence", 'talent manager', 'créateur UGC', 'content creator', 'chef de projet influence']
     titres: ['social media', 'réseaux sociaux', 'community manag', 'communication digitale', 'influence', 'influenceu',
-             'content creator', 'créat(eur|rice) de contenu', '\bugc\b', 'chef de projet (social|digital|com)', 'chargée? de communication']
+             'talent manag', 'content creator', 'créat(eur|rice) de contenu', 'création de contenu', '\bugc\b',
+             'brand content', 'partenariats? (créateurs?|influenceurs?)', 'chef de projet (social|digital|influence|com)',
+             "chargée? (de |d')?(influence|communication|contenu|social media)", 'consultant(e)? influence',
+             'relations? influenceurs?']
     exclure: ['directeur', 'directrice', 'stagiaire', 'alternan']
     recherches: [principale, locale]
 
