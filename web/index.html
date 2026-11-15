@@ -87,12 +87,14 @@
 
       <!-- Filtres intégrés au formulaire -->
       <div class="hero-filter-row">
-        <!-- Segmented control : Type de cible -->
-        <div class="seg-control" id="crm-seg-type">
-          <button class="seg-btn active" data-type="all">Toutes les cibles (<span id="count-all">0</span>)</button>
-          <button class="seg-btn" data-type="clients">Entreprises (<span id="count-clients">0</span>)</button>
-          <button class="seg-btn" data-type="esn">Réseau ESN (<span id="count-esn">0</span>)</button>
-        </div>
+        <!-- Menu déroulant : Type de cible -->
+        <label>Cibles :
+          <select class="filter-select" id="crm-type">
+            <option value="all" id="crm-opt-all" selected>Toutes les cibles</option>
+            <option value="clients" id="crm-opt-clients">Entreprises directes</option>
+            <option value="esn" id="crm-opt-esn">Réseau ESN & Cabinets</option>
+          </select>
+        </label>
 
         <!-- Filtre Statut -->
         <label>Statut :
@@ -154,8 +156,13 @@
           <input type="checkbox" id="crm-email" style="accent-color: var(--accent);"> Contact direct dispo
         </label>
 
-        <label style="display: flex; align-items: center; gap: 6px;">
-          Score min : <input type="range" id="crm-minscore" min="0" max="95" step="5" value="0" style="accent-color: var(--accent);"><strong id="crm-score-val">0</strong>
+        <label>Score min :
+          <select class="filter-select" id="crm-minscore">
+            <option value="0" selected>Tous les scores (0+)</option>
+            <option value="50">50+ (Pertinent)</option>
+            <option value="70">70+ (Élevé)</option>
+            <option value="80">80+ (Top cible)</option>
+          </select>
         </label>
       </div>
     </div>
@@ -208,56 +215,58 @@
         </button>
       </div>
 
-      <!-- Filtres du marché intégrés dans le formulaire -->
-      <div class="hero-filter-row" style="flex-wrap: wrap; gap: 10px 16px;">
-        <!-- Segmented control Métier (UI/UX vs Social Media vs Copywriting) -->
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <span style="font-weight: 500; color: var(--text);">Métier :</span>
-          <div class="seg-control" id="market-seg-metier">
-            <button class="seg-btn active" data-metier="all">Tous métiers</button>
-            <button class="seg-btn" data-metier="design">UI/UX Design</button>
-            <button class="seg-btn" data-metier="social">Social Media & Influence</button>
-            <button class="seg-btn" data-metier="content">Copywriting</button>
-          </div>
-        </div>
+      <!-- Filtres du marché intégrés dans le formulaire (menus déroulants) -->
+      <div class="hero-filter-row" style="flex-wrap: wrap; gap: 12px 18px;">
+        <!-- Menu déroulant Métier -->
+        <label>Métier :
+          <select class="filter-select" id="market-metier">
+            <option value="all" selected>Tous les métiers</option>
+            <option value="design">UI/UX & Product Design</option>
+            <option value="social">Social Media & Influence</option>
+            <option value="content">Copywriting & Rédaction</option>
+          </select>
+        </label>
 
-        <!-- Segmented control Contrat (Freelance vs CDI vs CDD vs Alternance vs Stage) -->
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <span style="font-weight: 500; color: var(--text);">Contrat :</span>
-          <div class="seg-control" id="market-seg-contract">
-            <button class="seg-btn active" data-contract="all">Tous contrats</button>
-            <button class="seg-btn" data-contract="freelance">Freelance</button>
-            <button class="seg-btn" data-contract="cdi">CDI</button>
-            <button class="seg-btn" data-contract="cdd">CDD</button>
-            <button class="seg-btn" data-contract="alternance">Alternance</button>
-            <button class="seg-btn" data-contract="stage">Stage</button>
-          </div>
-        </div>
+        <!-- Menu déroulant Contrat -->
+        <label>Contrat :
+          <select class="filter-select" id="market-contract">
+            <option value="all" selected>Tous les contrats</option>
+            <option value="freelance">Freelance</option>
+            <option value="cdi">CDI</option>
+            <option value="cdd">CDD</option>
+            <option value="alternance">Alternance</option>
+            <option value="stage">Stage</option>
+          </select>
+        </label>
 
-        <!-- Segmented control Statut d'offre sauvegardée -->
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <span style="font-weight: 500; color: var(--text);">Statut :</span>
-          <div class="seg-control" id="market-seg-status">
-            <button class="seg-btn active" data-status="all">Toutes (<span id="count-market-all">0</span>)</button>
-            <button class="seg-btn" data-status="nouveau">Nouvelles (<span id="count-market-new">0</span>)</button>
-            <button class="seg-btn" data-status="sauvegardé">Favoris (<span id="count-market-fav">0</span>)</button>
-            <button class="seg-btn" data-status="postulé">Postulées</button>
-            <button class="seg-btn" data-status="archivé">Archivées</button>
-          </div>
-        </div>
+        <!-- Menu déroulant Statut -->
+        <label>Statut :
+          <select class="filter-select" id="market-status-filter">
+            <option value="all" id="opt-market-all" selected>Toutes les offres</option>
+            <option value="nouveau" id="opt-market-new">Nouvelles opportunités</option>
+            <option value="sauvegardé" id="opt-market-fav">Favoris (Sauvegardées)</option>
+            <option value="postulé">Postulées</option>
+            <option value="archivé">Archivées</option>
+          </select>
+        </label>
 
-        <!-- Segmented control Mode de travail (Tous vs Full remote vs Sur site/Hybride) -->
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <span style="font-weight: 500; color: var(--text);">Mode :</span>
-          <div class="seg-control" id="market-seg-remote">
-            <button class="seg-btn active" data-remote="all">Tous les modes</button>
-            <button class="seg-btn" data-remote="full">Full remote</button>
-            <button class="seg-btn" data-remote="onsite">Sur site / Hybride</button>
-          </div>
-        </div>
+        <!-- Menu déroulant Mode -->
+        <label>Mode :
+          <select class="filter-select" id="market-remote">
+            <option value="all" selected>Tous les modes</option>
+            <option value="full">Full remote</option>
+            <option value="onsite">Sur site / Hybride</option>
+          </select>
+        </label>
 
-        <label style="display: flex; align-items: center; gap: 6px;">
-          Score min : <input type="range" id="market-minscore" min="0" max="100" step="5" value="0" style="accent-color: var(--accent);"><strong id="market-minscore-val">0</strong>
+        <!-- Menu déroulant Score min -->
+        <label>Score min :
+          <select class="filter-select" id="market-minscore">
+            <option value="0" selected>Tous les scores (0+)</option>
+            <option value="50">Score 50+ (Pertinent)</option>
+            <option value="70">Score 70+ (Élevé)</option>
+            <option value="80">Score 80+ (Top affinité)</option>
+          </select>
         </label>
       </div>
     </div>
@@ -265,9 +274,9 @@
     <div class="results-header" style="flex-wrap: wrap; gap: 10px;">
       <div id="market-status">Prêt. Cliquez sur « Scanner les offres » pour agréger les annonces en direct.</div>
       <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-        <a href="https://www.linkedin.com/search/results/content/?keywords=(%22je%20recherche%22%20OR%20%22nous%20recherchons%22%20OR%20%22on%20cherche%22%20OR%20%22besoin%22%20OR%20%22renfort%22%20OR%20%22mission%22)%20AND%20(%22product%20designer%22%20OR%20%22ui%2Fux%22%20OR%20%22ux%2Fui%22%20OR%20%22figma%22%20OR%20%22design%20system%22%20OR%20%22webdesigner%22)%20AND%20%22freelance%22&datePosted=%22past-24h%22&sortBy=%22date_posted%22" target="_blank" rel="noopener" class="btn-linkedin-quick" style="height: 28px; padding: 0 10px; font-size: 12px;" title="Ouvrir la recherche directe de posts LinkedIn UI/UX des dernières 24h">Posts UI/UX (24h) ↗</a>
-        <a href="https://www.linkedin.com/search/results/content/?keywords=(%22je%20recherche%22%20OR%20%22nous%20recherchons%22%20OR%20%22on%20cherche%22%20OR%20%22besoin%22%20OR%20%22renfort%22%20OR%20%22mission%22)%20AND%20(%22social%20media%22%20OR%20%22influence%22%20OR%20%22cr%C3%A9ateur%20de%20contenu%22%20OR%20%22content%20creator%22%20OR%20%22talent%20manager%22%20OR%20%22community%20manager%22%20OR%20%22marketing%20d%27influence%22%20OR%20%22ugc%22)%20AND%20%22freelance%22&datePosted=%22past-24h%22&sortBy=%22date_posted%22" target="_blank" rel="noopener" class="btn-linkedin-quick" style="height: 28px; padding: 0 10px; font-size: 12px; background: #6366f1; border-color: #6366f1;" title="Ouvrir la recherche directe de posts LinkedIn Influence & Social Media des dernières 24h">Posts Influence & Social (24h) ↗</a>
-        <a href="https://www.linkedin.com/search/results/content/?keywords=(%22je%20recherche%22%20OR%20%22nous%20recherchons%22%20OR%20%22on%20cherche%22%20OR%20%22besoin%22%20OR%20%22renfort%22%20OR%20%22mission%22)%20AND%20(%22product%20designer%22%20OR%20%22ui%2Fux%22%20OR%20%22social%20media%22%20OR%20%22influence%22)%20AND%20%22freelance%22&datePosted=%22past-week%22&sortBy=%22date_posted%22" target="_blank" rel="noopener" class="btn-copy" style="text-decoration: none; height: 28px; padding: 0 10px; font-size: 12px; color: #0a66c2; border-color: #bae6fd; background: #f0f9ff;" title="Ouvrir la recherche directe de posts LinkedIn tous métiers des 7 derniers jours">Posts LinkedIn (7j) ↗</a>
+        <a href="https://www.linkedin.com/search/results/content/?datePosted=%22past-24h%22&keywords=%22freelance%22%20(%22product%20designer%22%20OR%20%22ui%2Fux%22%20OR%20%22ux%20designer%22%20OR%20%22figma%22)&origin=FACETED_SEARCH&sortBy=%22date_posted%22" target="_blank" rel="noopener" class="btn-linkedin-quick" style="height: 28px; padding: 0 10px; font-size: 12px;" title="Ouvrir la recherche directe de posts LinkedIn UI/UX des dernières 24h">Posts UI/UX (24h) ↗</a>
+        <a href="https://www.linkedin.com/search/results/content/?datePosted=%22past-24h%22&keywords=%22freelance%22%20(%22social%20media%22%20OR%20%22influence%22%20OR%20%22cr%C3%A9ateur%20de%20contenu%22%20OR%20%22ugc%22)&origin=FACETED_SEARCH&sortBy=%22date_posted%22" target="_blank" rel="noopener" class="btn-linkedin-quick" style="height: 28px; padding: 0 10px; font-size: 12px; background: #6366f1; border-color: #6366f1;" title="Ouvrir la recherche directe de posts LinkedIn Influence & Social Media des dernières 24h">Posts Influence & Social (24h) ↗</a>
+        <a href="https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=%22freelance%22%20(%22product%20designer%22%20OR%20%22ui%2Fux%22%20OR%20%22social%20media%22%20OR%20%22influence%22)&origin=FACETED_SEARCH&sortBy=%22date_posted%22" target="_blank" rel="noopener" class="btn-copy" style="text-decoration: none; height: 28px; padding: 0 10px; font-size: 12px; color: #0a66c2; border-color: #bae6fd; background: #f0f9ff;" title="Ouvrir la recherche directe de posts LinkedIn tous métiers des 7 derniers jours">Posts LinkedIn (7j) ↗</a>
         <a href="https://www.malt.fr/opportunities" target="_blank" rel="noopener" class="btn-copy" style="text-decoration: none; height: 28px; padding: 0 10px; font-size: 12px; color: #e11d48; border-color: #fecdd3; background: #fff1f2;" title="Accéder directement à vos opportunités et projets clients sur Malt">Malt (Opportunités) ↗</a>
       </div>
     </div>

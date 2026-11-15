@@ -168,6 +168,9 @@ function renderMarketResults(isLoading = false) {
   if ($("count-market-all")) $("count-market-all").textContent = cntAll;
   if ($("count-market-new")) $("count-market-new").textContent = cntNew;
   if ($("count-market-fav")) $("count-market-fav").textContent = cntFav;
+  if ($("opt-market-all")) $("opt-market-all").textContent = `Toutes les offres (${cntAll})`;
+  if ($("opt-market-new")) $("opt-market-new").textContent = `Nouvelles opportunités (${cntNew})`;
+  if ($("opt-market-fav")) $("opt-market-fav").textContent = `Favoris (${cntFav})`;
 
   const filtered = uniqueOffers.filter((o) => {
     if (o.score < minS) return false;
@@ -335,44 +338,44 @@ function initMarket() {
   const mQ = $("market-q");
   if (mQ) mQ.addEventListener("input", () => renderMarketResults(false));
   const mMinScore = $("market-minscore");
-  if (mMinScore) mMinScore.addEventListener("input", (e) => {
-    if ($("market-minscore-val")) $("market-minscore-val").textContent = e.target.value;
-    renderMarketResults(false);
-  });
+  if (mMinScore) {
+    const handleScore = (e) => {
+      if ($("market-minscore-val")) $("market-minscore-val").textContent = e.target.value;
+      renderMarketResults(false);
+    };
+    mMinScore.addEventListener("input", handleScore);
+    mMinScore.addEventListener("change", handleScore);
+  }
 
-  document.querySelectorAll("#market-seg-remote .seg-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#market-seg-remote .seg-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      marketRemoteType = btn.dataset.remote;
+  const metierSelect = $("market-metier");
+  if (metierSelect) {
+    metierSelect.addEventListener("change", (e) => {
+      marketMetierType = e.target.value;
       renderMarketResults(false);
     });
-  });
+  }
 
-  document.querySelectorAll("#market-seg-contract .seg-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#market-seg-contract .seg-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      marketContractType = btn.dataset.contract;
+  const contractSelect = $("market-contract");
+  if (contractSelect) {
+    contractSelect.addEventListener("change", (e) => {
+      marketContractType = e.target.value;
       renderMarketResults(false);
     });
-  });
+  }
 
-  document.querySelectorAll("#market-seg-metier .seg-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#market-seg-metier .seg-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      marketMetierType = btn.dataset.metier;
+  const statusSelect = $("market-status-filter");
+  if (statusSelect) {
+    statusSelect.addEventListener("change", (e) => {
+      marketStatusFilter = e.target.value;
       renderMarketResults(false);
     });
-  });
+  }
 
-  document.querySelectorAll("#market-seg-status .seg-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#market-seg-status .seg-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      marketStatusFilter = btn.dataset.status;
+  const remoteSelect = $("market-remote");
+  if (remoteSelect) {
+    remoteSelect.addEventListener("change", (e) => {
+      marketRemoteType = e.target.value;
       renderMarketResults(false);
     });
-  });
+  }
 }

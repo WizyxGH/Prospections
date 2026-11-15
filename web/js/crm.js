@@ -120,6 +120,9 @@ function renderCRMResults() {
   if ($("count-esn")) $("count-esn").textContent = countNetwork;
   if ($("count-all")) $("count-all").textContent = countAll;
   if ($("b-total-targets")) $("b-total-targets").textContent = countAll;
+  if ($("crm-opt-all")) $("crm-opt-all").textContent = `Toutes les cibles (${countAll})`;
+  if ($("crm-opt-clients")) $("crm-opt-clients").textContent = `Entreprises directes (${countProspects})`;
+  if ($("crm-opt-esn")) $("crm-opt-esn").textContent = `Réseau ESN & Cabinets (${countNetwork})`;
 
   let combined = [];
   if (crmTargetType === "clients") {
@@ -459,10 +462,14 @@ function initCRM() {
   const crmEmail = $("crm-email");
   if (crmEmail) crmEmail.addEventListener("change", loadCRMData);
   const crmMinScore = $("crm-minscore");
-  if (crmMinScore) crmMinScore.addEventListener("input", (e) => {
-    if ($("crm-score-val")) $("crm-score-val").textContent = e.target.value;
-    debouncedLoadCRM();
-  });
+  if (crmMinScore) {
+    const handleScore = (e) => {
+      if ($("crm-score-val")) $("crm-score-val").textContent = e.target.value;
+      debouncedLoadCRM();
+    };
+    crmMinScore.addEventListener("input", handleScore);
+    crmMinScore.addEventListener("change", handleScore);
+  }
   const crmRefresh = $("crm-refresh-btn");
   if (crmRefresh) crmRefresh.addEventListener("click", loadCRMData);
 
@@ -505,6 +512,14 @@ function initCRM() {
       if (crmContractBtn) crmContractBtn.setAttribute("aria-expanded", "false");
     }
   });
+
+  const crmTypeSelect = $("crm-type");
+  if (crmTypeSelect) {
+    crmTypeSelect.addEventListener("change", (e) => {
+      crmTargetType = e.target.value;
+      renderCRMResults();
+    });
+  }
 
   document.querySelectorAll("#crm-seg-type .seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
