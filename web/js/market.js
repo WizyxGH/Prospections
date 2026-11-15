@@ -282,16 +282,16 @@ function renderMarketResults(isLoading = false) {
           el("button", {
             class: `btn-copy ${isFav ? "active" : ""}`,
             title: isFav ? "Retirer des favoris" : "Sauvegarder en favori",
-            style: isFav ? "background: #fef3c7; color: #b45309; border-color: #fde68a;" : "",
+            style: (isFav ? "background: #fef3c7; color: #b45309; border-color: #fde68a;" : "") + " display: inline-flex; align-items: center; gap: 4px;",
             onclick: () => updateOfferStatus(o, "sauvegardé")
-          }, document.createTextNode(isFav ? "Sauvegardé" : "Favori")),
+          }, svgIcon("star"), document.createTextNode(isFav ? " Sauvegardé" : " Favori")),
 
           el("button", {
             class: `btn-copy ${isApplied ? "active" : ""}`,
             title: isApplied ? "Marqué comme postulé" : "Marquer comme postulé",
-            style: isApplied ? "background: #dcfce7; color: #15803d; border-color: #bbf7d0;" : "",
+            style: (isApplied ? "background: #dcfce7; color: #15803d; border-color: #bbf7d0;" : "") + " display: inline-flex; align-items: center; gap: 4px;",
             onclick: () => updateOfferStatus(o, "postulé")
-          }, document.createTextNode(isApplied ? "Postulé" : "Postuler")),
+          }, svgIcon("check"), document.createTextNode(isApplied ? " Postulé" : " Postuler")),
 
           cleanCompany ? el("a", {
             href: companySearchUrl,

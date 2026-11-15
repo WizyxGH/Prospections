@@ -187,7 +187,7 @@ function renderCRMResults() {
               class: "tag-pill is-new",
               style: "background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; font-weight: 600;",
               title: "Offre d'emploi ou de mission active détectée sur leur site officiel"
-            }, "🔥 Offre en cours") : null,
+            }, svgIcon("fire"), el("span", {}, "Offre en cours")) : null,
             el("span", { class: `tag-pill ${fit.tagClass}`, title: fit.hint }, fit.label),
             el("span", { class: `tag-pill ${tagClass}` }, item.status || "à contacter")
           ),
@@ -204,9 +204,9 @@ function renderCRMResults() {
             }, `· ${item.size}`) : null,
             (isClient && ((item.notes || "").toLowerCase().includes("designer") || (item.sector || "").toLowerCase().includes("studio de design"))) ? el("span", {
               class: "tag-pill",
-              style: "background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 10.5px;",
+              style: "background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 11px; font-weight: 600;",
               title: "Équipe ou designer interne identifié : cible idéale pour renfort de sprint / overflow"
-            }, "👥 Équipe UX en place") : null,
+            }, svgIcon("users"), el("span", {}, "Équipe UX en place")) : null,
             item.website ? el("a", {
               href: item.website.startsWith("http") ? item.website : `https://${item.website}`,
               target: "_blank",
@@ -321,8 +321,8 @@ function renderCRMResults() {
               class: "btn-copy",
               type: "button",
               title: "Débloquer le menu pour changer le statut",
-              style: "height: 28px; padding: 0 8px; font-size: 11.5px; color: var(--text-muted); cursor: pointer;"
-            }, document.createTextNode("Modifier"));
+              style: "height: 28px; padding: 0 8px; font-size: 11.5px; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; gap: 4px;"
+            }, svgIcon("unlock"), document.createTextNode(" Modifier"));
             unlockBtn.addEventListener("click", (e) => {
               e.stopPropagation();
               sel.disabled = false;

@@ -428,7 +428,7 @@ LI_POST_CLIENT_RE = re.compile(
     r"(?:je recherche|nous recherchons|on recherche|nous cherchons|on cherche|je cherche|"
     r"à la recherche d['’]|a la recherche d['’]|besoin d['’]|mission freelance|"
     r"renfort|pour renforcer|qui connaît|recommandation|tjm|démarrage|we are hiring|recherché|"
-    r"recherche (?:un|une|des)?\s*(?:freelance|profil|créat|expert|talent))",
+    r"(?:cherche|recherche)\s+(?:un|une|des)?\s*(?:crack|pépite|profil|créat|expert|talent|designer|tueur|monstre|dev))",
     re.I,
 )
 LI_POST_SELF_PROMO_RE = re.compile(
@@ -468,7 +468,7 @@ def linkedin_posts(kind: str, city: str) -> List[dict]:
         'site:linkedin.com/posts "freelance" "webdesigner" mission',
         'site:linkedin.com/posts "freelance" "social media" mission',
         'site:linkedin.com/posts "freelance" "ui/ux" "remote"',
-        # Influence & Social Media signaux forts
+        # Strong signals for Influence & Social Media
         'site:linkedin.com/posts "je recherche" "influence" freelance',
         'site:linkedin.com/posts "nous recherchons" "marketing d\'influence" freelance',
         'site:linkedin.com/posts "besoin" "créateur de contenu" freelance',
@@ -480,6 +480,16 @@ def linkedin_posts(kind: str, city: str) -> List[dict]:
         'site:linkedin.com/posts "mission freelance" "chef de projet influence"',
         'site:linkedin.com/posts "creative strategist" freelance',
         'site:linkedin.com/posts "stratégie créative" freelance',
+        # Strong signals from founders & startups (e.g., searching for a 'crack', 'pepite', without forcing 'freelance')
+        'site:linkedin.com/posts "cherche" "crack" "ux"',
+        'site:linkedin.com/posts "cherche" "crack" "ui"',
+        'site:linkedin.com/posts "recherche" "crack" "ux"',
+        'site:linkedin.com/posts "recherche" "crack" "product design"',
+        'site:linkedin.com/posts "cherche un crack" "design"',
+        'site:linkedin.com/posts "cherche" "pépite" "ui/ux"',
+        'site:linkedin.com/posts "qui connaît" "crack" "ux"',
+        'site:linkedin.com/posts "on cherche" "crack" "ux/ui"',
+        'site:linkedin.com/posts "besoin d\'un crack" "design"',
     ]
     if city and city.lower() != "france":
         queries.append(f'site:linkedin.com/posts freelance designer "{city}"')
