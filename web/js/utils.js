@@ -254,70 +254,66 @@ function getPersonLinkedInUrl(personName, companyName) {
   return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(personName + (cleanComp ? ' "' + cleanComp + '"' : ''))}`;
 }
 
-function getTeamLinkedInUrl(companyName, metier, companyLinkedin) {
+function getTeamLinkedInUrl(companyName, metier) {
   const clean = cleanCompanyName(companyName);
-  if (!clean && !companyLinkedin) return "";
-
-  if (companyLinkedin && companyLinkedin.includes("linkedin.com/company/")) {
-    const base = companyLinkedin.replace(/\/+$/, "");
-    const m = (metier || "").toLowerCase();
-    let kw = "designer";
-    if (m.includes("social") || m.includes("commun") || m.includes("media") || m.includes("média") || m.includes("com")) {
-      kw = "communication";
-    } else if (m.includes("copy") || m.includes("rédac") || m.includes("content") || m.includes("writ")) {
-      kw = "content";
-    }
-    return `${base}/people/?keywords=${encodeURIComponent(kw)}`;
-  }
+  if (!clean) return "";
 
   const m = (metier || "").toLowerCase();
-  let titleQuery = 'UX OR UI OR Designer OR "Product Designer"';
+  let roleQuery = "designer OR UX OR UI";
   if (m.includes("social") || m.includes("commun") || m.includes("media") || m.includes("média") || m.includes("com")) {
-    titleQuery = '"Social Media" OR "Community Manager" OR "Communication" OR Marketing';
+    roleQuery = '"social media" OR "community manager" OR communication';
   } else if (m.includes("copy") || m.includes("rédac") || m.includes("content") || m.includes("writ")) {
-    titleQuery = 'Copywriter OR "Concepteur-rédacteur" OR Content OR "Rédacteur"';
+    roleQuery = 'copywriter OR "concepteur-rédacteur" OR content';
+  } else if (m.includes("product") || m.includes("ux") || m.includes("ui")) {
+    roleQuery = '"product designer" OR "ux designer" OR "ui designer"';
   }
-  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(clean)}&titleFreeText=${encodeURIComponent(titleQuery)}`;
+  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(clean + ' ' + roleQuery)}`;
 }
 
-function getRecruiterLinkedInUrl(companyName, companyLinkedin) {
+function getRecruiterLinkedInUrl(companyName) {
   const clean = cleanCompanyName(companyName);
-  if (!clean && !companyLinkedin) return "";
-
-  if (companyLinkedin && companyLinkedin.includes("linkedin.com/company/")) {
-    const base = companyLinkedin.replace(/\/+$/, "");
-    return `${base}/people/?keywords=${encodeURIComponent("recruteur")}`;
-  }
-
-  const titleQuery = 'Recruteur OR Recruiter OR "Talent Acquisition" OR RH OR "Ressources Humaines"';
-  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(clean)}&titleFreeText=${encodeURIComponent(titleQuery)}`;
+  if (!clean) return "";
+  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(clean + ' recruteur OR RH OR "talent acquisition"')}`;
 }
 
-function getDesignersLinkedInUrl(companyName, companyLinkedin) {
-  return getTeamLinkedInUrl(companyName, "design", companyLinkedin);
+function getDesignersLinkedInUrl(companyName) {
+  return getTeamLinkedInUrl(companyName, "design");
 }
 
 function getLinkedInInfo(item, isClient) {
   const direct = (item.linkedin || item.linkedin_url || "").trim();
-  if (direct) {
+
+  // Profil individuel direct ou recherche directe
+  if (direct && (direct.includes("/in/") || direct.includes("/search/"))) {
     const href = direct.startsWith("http") ? direct : `https://${direct}`;
-    return { url: href, isDirect: true, title: "Ouvrir la page LinkedIn officielle", label: "LinkedIn ↗" };
+    return { url: href, isDirect: true, title: "Ouvrir le profil LinkedIn", label: "LinkedIn ↗" };
   }
+
+  // Page entreprise LinkedIn certifiée
+  if (direct && direct.includes("linkedin.com/company/")) {
+    const match = direct.match(/^https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/company\/([a-zA-Z0-9_\-]+)/);
+    if (match && match[1] && !["unavailable", "about"].includes(match[1])) {
+      const cleanUrl = `https://www.linkedin.com/company/${match[1]}/`;
+      return { url: cleanUrl, isDirect: true, title: "Ouvrir la page LinkedIn officielle", label: "LinkedIn ↗" };
+    }
+  }
+
   if (isClient) {
     const rawName = (item.name || "").replace(/\s*\(.*?\)\s*/g, "").trim();
-    const query = [rawName, item.city].filter(Boolean).join(" ");
     return {
-      url: `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(query)}`,
+      url: `https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(rawName)}`,
       isDirect: false,
       title: `Rechercher ${rawName} sur LinkedIn`,
       label: "LinkedIn ↗"
     };
   } else {
-    const query = [item.name, item.company].filter(Boolean).join(" ");
+    const personName = (item.name || "").trim();
+    const company = (item.company || "").trim();
+    const query = [personName, company].filter(Boolean).join(" ");
     return {
       url: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(query)}`,
       isDirect: false,
-      title: `Rechercher ${item.name} sur LinkedIn`,
+      title: `Rechercher ${personName} sur LinkedIn`,
       label: "LinkedIn ↗"
     };
   }

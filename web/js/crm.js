@@ -350,7 +350,7 @@ function renderCRMResults() {
                 : "text-decoration: none; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #7c3aed; border-color: #ddd6fe; background: #faf5ff;")
         }, svgIcon("external"), document.createTextNode(` ${careersAction.label}`)) : null,
         isClient ? el("a", {
-          href: getDesignersLinkedInUrl(item.name, item.linkedin || item.linkedin_url),
+          href: getDesignersLinkedInUrl(item.name),
           target: "_blank",
           rel: "noopener",
           class: "btn-copy",
