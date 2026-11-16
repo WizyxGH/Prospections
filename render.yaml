@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: cockpit-prospection
+    name: prospections
     env: python
     buildCommand: pip install -r requirements.txt
     startCommand: python web.py --no-browser
