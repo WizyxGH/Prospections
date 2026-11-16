@@ -169,7 +169,8 @@ function renderCRMResults() {
 
     const liInfo = getLinkedInInfo(item, isClient);
     const fit = getContractFit(item, isClient);
-    const hasLiveOffer = Boolean((item.careers_url && (item.careers_url.includes("/job/") || item.careers_url.includes("/jobs/"))) || (item.name || "").toLowerCase().includes("shakebiz"));
+    const careersAction = isClient ? getCareersAction(item) : null;
+    const hasLiveOffer = Boolean(careersAction && careersAction.isLive);
 
     const summaryRow = el("div", { class: "card-summary-row" },
       el("div", { class: "card-left" },
@@ -336,16 +337,18 @@ function renderCRMResults() {
         })()
       ),
       el("div", { style: "display: flex; align-items: center; gap: 8px; flex-wrap: wrap;" },
-        item.careers_url ? el("a", {
-          href: item.careers_url,
+        careersAction ? el("a", {
+          href: careersAction.url,
           target: "_blank",
           rel: "noopener",
           class: "btn-copy",
-          title: "Consulter la page carrière et les offres ouvertes sur leur site officiel",
-          style: hasLiveOffer
+          title: careersAction.title,
+          style: careersAction.isLive
             ? "text-decoration: none; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #dc2626; border-color: #fecaca; background: #fef2f2; font-weight: 600;"
-            : "text-decoration: none; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #7c3aed; border-color: #ddd6fe; background: #faf5ff;"
-        }, svgIcon("external"), document.createTextNode(hasLiveOffer ? " Voir l'offre en cours (Web Designer) ↗" : " Voir leurs offres / Carrière ↗")) : null,
+            : (careersAction.isFallback
+                ? "text-decoration: none; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #0284c7; border-color: #bae6fd; background: #f0f9ff;"
+                : "text-decoration: none; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #7c3aed; border-color: #ddd6fe; background: #faf5ff;")
+        }, svgIcon("external"), document.createTextNode(` ${careersAction.label}`)) : null,
         isClient ? el("a", {
           href: getDesignersLinkedInUrl(item.name, item.linkedin || item.linkedin_url),
           target: "_blank",

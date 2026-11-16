@@ -383,9 +383,26 @@ def get_prospects(
 
         rows = conn.execute(query, params).fetchall()
         net_contacts = get_all_network_contacts()
+
+        offers_map = {}
+        try:
+            for o_comp, o_title, o_url in conn.execute("SELECT company, title, url FROM offers WHERE status != 'archivé'").fetchall():
+                if o_comp:
+                    offers_map[o_comp.lower().strip()] = {"title": o_title, "url": o_url}
+        except Exception:
+            pass
+
         results = []
         for r in rows:
             p = dict(r)
+            p_name = (p.get("name") or "").lower().strip()
+            active = offers_map.get(p_name)
+            if not active:
+                for comp_k, off_v in offers_map.items():
+                    if len(comp_k) >= 4 and (comp_k in p_name or p_name in comp_k):
+                        active = off_v
+                        break
+            p["active_offer"] = active
             p["network_connections"] = find_network_matches(p.get("name", ""), net_contacts)
             results.append(p)
         return results

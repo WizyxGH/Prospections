@@ -382,3 +382,57 @@ function getContractFit(item, isClient) {
     hint: "TPE / Startup : mission ponctuelle, MVP ou renfort agile"
   };
 }
+
+function getCareersAction(item) {
+  if (!item) return null;
+
+  // 1. Offre active associée dans la base
+  if (item.active_offer && item.active_offer.url) {
+    const rawTitle = item.active_offer.title || "";
+    const cleanTitle = rawTitle.replace(/^⚡\s*Post\s*LinkedIn\s*:\s*/i, "").slice(0, 24);
+    return {
+      url: item.active_offer.url,
+      label: `Voir l'offre en cours (${cleanTitle}) ↗`,
+      title: `Consulter l'offre active : ${rawTitle}`,
+      isLive: true
+    };
+  }
+
+  // 2. Offre d'emploi précise dans careers_url (ex: Shakebiz)
+  const cur = (item.careers_url || "").trim();
+  if (cur && (cur.includes("/job/") || cur.includes("/jobs/"))) {
+    return {
+      url: cur,
+      label: "Voir l'offre en cours ↗",
+      title: "Consulter l'offre active sur leur portail officiel",
+      isLive: true
+    };
+  }
+
+  // 3. Espace carrières vérifié ou ATS (Welcome to the Jungle, Teamtailor, /recrutement...)
+  const website = (item.website || "").trim().replace(/\/+$/, "").toLowerCase();
+  const curClean = cur.replace(/\/+$/, "").toLowerCase();
+  if (cur && cur.startsWith("http") && curClean !== website) {
+    return {
+      url: cur,
+      label: "Voir leurs offres / Carrières ↗",
+      title: "Consulter leur espace recrutement officiel ou Welcome to the Jungle",
+      isLive: false
+    };
+  }
+
+  // 4. Fallback intelligent sur LinkedIn Jobs (fiable à 100%, ne produit jamais de 404)
+  const rawName = formatCompanyName(item.name || "").replace(/\s*\(.*?\)\s*/g, "").trim();
+  if (rawName) {
+    return {
+      url: `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(rawName)}`,
+      label: "Rechercher offres (LinkedIn) ↗",
+      title: `Rechercher les offres d'emploi ouvertes de ${rawName} sur LinkedIn`,
+      isLive: false,
+      isFallback: true
+    };
+  }
+
+  return null;
+}
+

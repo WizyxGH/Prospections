@@ -47,6 +47,28 @@ class WebLogicTest(unittest.TestCase):
             self.assertEqual(len(prospects), 1)
             self.assertEqual(prospects[0]["name"], "Acme Studio")
             self.assertEqual(prospects[0]["score"], 80)
+            self.assertIsNone(prospects[0].get("active_offer"))
+
+    def test_get_prospects_matches_active_offer(self):
+        with patch.object(web, "PROSPECTS_DB", self.db_path):
+            sample_offer = [{
+                "title": "Lead UI Designer",
+                "url": "https://example.com/job/acme",
+                "source": "LinkedIn",
+                "company": "Acme Studio",
+                "location": "Nice",
+                "remote": "partial",
+                "rate": "600 €",
+                "score": 95,
+                "contract": "freelance",
+                "metier": "UI/UX design",
+            }]
+            web.store_offers(sample_offer)
+            prospects = web.get_prospects()
+            self.assertEqual(len(prospects), 1)
+            self.assertIsNotNone(prospects[0]["active_offer"])
+            self.assertEqual(prospects[0]["active_offer"]["title"], "Lead UI Designer")
+            self.assertEqual(prospects[0]["active_offer"]["url"], "https://example.com/job/acme")
 
     def test_update_prospect_status_and_notes(self):
         with patch.object(web, "PROSPECTS_DB", self.db_path):
