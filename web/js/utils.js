@@ -121,12 +121,26 @@ function extractDomain(url) {
   }
 }
 
+const IGNORED_FAVICON_HOSTS = [
+  "linkedin.com", "google.com", "forms.gle", "francetravail.fr", "pole-emploi.fr",
+  "indeed.com", "indeed.fr", "free-work.com", "welcometothejungle.com", "wttj.co",
+  "hellowork.com", "meteojob.com", "glassdoor.com", "glassdoor.fr", "malt.fr",
+  "malt.com", "apec.fr", "cadremploi.fr", "monster.fr", "notion.site", "typeform.com",
+  "tally.so", "bit.ly", "tinyurl.com"
+];
+
+function isIgnoredFaviconHost(d) {
+  if (!d) return true;
+  const low = d.toLowerCase();
+  return IGNORED_FAVICON_HOSTS.some(h => low === h || low.endsWith("." + h));
+}
+
 function getEntityDomain(item) {
   if (!item) return "";
-  const rawUrl = item.website || item.url || "";
+  const rawUrl = item.website || "";
   if (rawUrl) {
     const d = extractDomain(rawUrl);
-    if (d && !d.includes("linkedin.com") && !d.includes("google.com")) return d;
+    if (d && !isIgnoredFaviconHost(d)) return d;
   }
 
   const comp = ((item.company || "") + " " + (item.name || "")).toLowerCase();
@@ -431,4 +445,292 @@ function getCareersAction(item) {
 
   return null;
 }
+
+function formatTimeAgo(isoString) {
+  if (!isoString) return "";
+  try {
+    const d = new Date(isoString.replace(" ", "T"));
+    if (isNaN(d.getTime())) return "";
+    const now = new Date();
+    const diffMs = now - d;
+    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+    const day = d.getDate();
+    const months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+    const monthStr = months[d.getMonth()] || "";
+    
+    if (diffDays <= 0) return `aujourd'hui (${day} ${monthStr})`;
+    if (diffDays === 1) return `hier (${day} ${monthStr})`;
+    return `il y a ${diffDays} j (${day} ${monthStr})`;
+  } catch (e) {
+    return "";
+  }
+}
+
+function parseCompensation(rateStr) {
+  if (!rateStr) return null;
+  const s = rateStr.toLowerCase().replace(/\s+/g, " ").replace(/\u202f|\u00a0/g, "");
+  
+  // TJM / Jour (ex: TJM 550 - 620, De 350 € à 500 € par jour, 450€/j)
+  const tjmMatch = s.match(/(?:tjm\s*|de\s*)?(\d{2,4})\s*(?:[€e]|eur)?\s*(?:[–\-àa]\s*(\d{2,4}))?\s*(?:€|eur)?\s*(?:\/|\s*par\s*)?(?:j|jour)/i) 
+    || s.match(/tjm\s*(\d{2,4})(?:\s*[–\-]\s*(\d{2,4}))?/i);
+  if (tjmMatch) {
+    const val = parseInt(tjmMatch[1], 10);
+    return { type: "tjm", tjm: val, hourly: Math.round(val / 7), annual: Math.round(val * 218) };
+  }
+
+  // Heure / Horaire (ex: 14,00 € Par heure, 50 €/h)
+  const hourMatch = s.match(/(\d+(?:[.,]\d+)?)\s*(?:€|eur)?\s*(?:\/|\s*par\s*)?h(?:eure)?/i);
+  if (hourMatch) {
+    const val = parseFloat(hourMatch[1].replace(",", "."));
+    return { type: "hourly", hourly: val, tjm: Math.round(val * 7), annual: Math.round(val * 1607) };
+  }
+
+  // Mensuel (ex: 2 500 € par mois)
+  const monthMatch = s.match(/(\d[\d\s]*)\s*(?:€|eur)?\s*(?:\/|\s*par\s*)?mois/i);
+  if (monthMatch) {
+    const val = parseInt(monthMatch[1].replace(/\s/g, ""), 10);
+    return { type: "monthly", monthly: val, annual: val * 12, hourly: Math.round(val / 151.67), tjm: Math.round(val / 21) };
+  }
+
+  // Annuel k€ ou € (ex: 38–48 k€/an, 35000 € par an)
+  const kanMatch = s.match(/(\d{2,3})\s*(?:[–\-]\s*(\d{2,3}))?\s*k(?:€|eur)?(?:\/|\s*par\s*)?an/i);
+  if (kanMatch) {
+    const val = parseInt(kanMatch[1], 10) * 1000;
+    return { type: "annual", annual: val, hourly: Math.round(val / 1607), tjm: Math.round(val / 218) };
+  }
+  const anMatch = s.match(/(\d{4,6})\s*(?:€|eur)?\s*(?:\/|\s*par\s*)?an/i);
+  if (anMatch) {
+    const val = parseInt(anMatch[1], 10);
+    return { type: "annual", annual: val, hourly: Math.round(val / 1607), tjm: Math.round(val / 218) };
+  }
+
+  // Chiffre brut avec €
+  const genericMatch = s.match(/(\d{2,4})\s*(?:€|eur)/i);
+  if (genericMatch) {
+    const val = parseInt(genericMatch[1], 10);
+    if (val >= 200 && val <= 1800) {
+      return { type: "tjm", tjm: val, hourly: Math.round(val / 7), annual: Math.round(val * 218) };
+    }
+  }
+
+  return { type: "raw", text: rateStr };
+}
+
+function isNightOrShiftWork(offer) {
+  const text = `${offer.title || ""} ${offer.summary || ""} ${offer.notes || ""}`.toLowerCase();
+  return /travail de nuit|\bnuit\b|nocturne|nocturnes|horaires d[ée]cal[ée]s|soir[ée]e|astreinte|2x8|3x8|garde/i.test(text);
+}
+
+function getOfferMode(offer) {
+  const remote = (offer.remote || "").toLowerCase();
+  const text = `${offer.title || ""} ${offer.summary || ""} ${offer.location || ""}`.toLowerCase();
+  
+  if (remote === "full" || /full remote|100%\s*remote|t[ée]l[ée]travail total|100%\s*t[ée]l[ée]travail/i.test(text)) {
+    return "remote"; // Télétravail total
+  }
+  if (remote === "partial" || /hybride|hybrid|mixte|t[ée]l[ée]travail partiel|[1-4]\s*jours? de t[ée]l[ée]travail|remote partiel/i.test(text)) {
+    return "hybrid"; // Hybride
+  }
+  return "onsite"; // Sur site
+}
+
+function getOfferTags(o) {
+  const title = o.title || "";
+  const summary = o.summary || "";
+  const metier = o.metier || "";
+  const contract = (o.contract || o.offer_type || "").toLowerCase();
+  const remote = o.remote || "";
+  const text = `${title} ${summary} ${metier} ${contract} ${remote}`.toLowerCase();
+
+  // 1. Métiers
+  const metierTags = [];
+  if (/cr[eé]ati|direction artistique|directeur artistique|directrice artistique|\bda\b|creative strategist|strat[eé]g(ie|e) cr[eé]at|growth creative|brand content|cr[eé]at(eur|rice) de contenu|content creator|\bugc\b|motion|graphi/i.test(text)) {
+    metierTags.push({ key: "creatif", label: "Créatif & DA", class: "tag-creatif" });
+  }
+  if (/product design|designer produit|design system|lead designer/i.test(text)) {
+    metierTags.push({ key: "product", label: "Product Design", class: "tag-product" });
+  }
+  if (/ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|ergonom|wireframe|figma|maquett/i.test(text)) {
+    metierTags.push({ key: "uiux", label: "UI/UX", class: "tag-uiux" });
+  }
+  if (/shopify|e-commerce|ecommerce|conversion|\bcro\b|boutique/i.test(text)) {
+    metierTags.push({ key: "ecom", label: "E-commerce & CRO", class: "tag-ecom" });
+  }
+  if (/social media|community manag|influence|tiktok|instagram|r[eé]seaux sociaux|social ads|meta ads/i.test(text)) {
+    metierTags.push({ key: "social", label: "Social & Influence", class: "tag-social" });
+  }
+  if (/copywrit|ux writ|r[eé]dact|concepteur.r[eé]dacteur|storytelling|content/i.test(text)) {
+    metierTags.push({ key: "copy", label: "Copywriting", class: "tag-copy" });
+  }
+  if (/no-code|nocode|webflow|framer|bubble|make|zapier|airtable/i.test(text)) {
+    metierTags.push({ key: "nocode", label: "No-Code & Tech", class: "tag-nocode" });
+  }
+
+  // Fallback if none matched
+  if (metierTags.length === 0) {
+    if (metier) {
+      metierTags.push({ key: "other", label: metier, class: "tag-general" });
+    } else {
+      metierTags.push({ key: "other", label: "Digital", class: "tag-general" });
+    }
+  }
+
+  // 2. Écran (Avec écran vs Sans écran)
+  const hasScreen = /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|screen|interface|figma|maquette|wireframe|web ?design|product design|dashboard|front-end/i.test(text);
+  const isOffscreen = /copywrit|r[eé]dact|ux writ|community manag|social media|influence|talent manag|content strategist|strat[eé]gie|vente|conseiller/i.test(text);
+  let screenTag;
+  if (hasScreen && !isOffscreen) {
+    screenTag = { key: "screen", label: "🖥️ Avec écran", class: "tag-screen" };
+  } else if (isOffscreen && !hasScreen) {
+    screenTag = { key: "noscreen", label: "💡 Sans écran", class: "tag-noscreen" };
+  } else {
+    screenTag = hasScreen ? { key: "screen", label: "🖥️ Avec écran", class: "tag-screen" } : { key: "noscreen", label: "💡 Sans écran", class: "tag-noscreen" };
+  }
+
+  // 3. Exigences (Diplôme, Langue, Permis, Nuit)
+  const reqTags = [];
+  let diplomaKey = "neutral";
+  if (/bac\s*\+\s*[345]|master|licence|dipl[oô]me|ing[eé]nieur|[eé]cole de (commerce|design|web)|formation sup[eé]rieure/i.test(text)) {
+    diplomaKey = "required";
+    reqTags.push({ key: "diploma_req", label: "🎓 Diplôme requis", class: "tag-req" });
+  } else if (contract.includes("freelance") || /autodidacte|portfolio|book|sans condition/i.test(text)) {
+    diplomaKey = "nobook";
+    reqTags.push({ key: "diploma_book", label: "🎨 Sans diplôme (Book)", class: "tag-req-free" });
+  } else {
+    reqTags.push({ key: "diploma_neutral", label: "🎓 Diplôme selon profil", class: "tag-req-neutral" });
+  }
+
+  let langKey = "fr";
+  if (/anglais|english|fluent|bilingue|international|toeic|toefl|\bus\b|\buk\b|qu[eé]bec/i.test(text)) {
+    langKey = "en";
+    reqTags.push({ key: "lang_en", label: "🇬🇧 Anglais requis", class: "tag-lang" });
+  } else {
+    reqTags.push({ key: "lang_fr", label: "🇫🇷 Français", class: "tag-lang-fr" });
+  }
+
+  let licenseKey = "no";
+  if (/permis b|permis obligatoire|v[eé]hicul[eé]|d[eé]placements? (fr[eé]quents?|r[eé]guliers?|quotidiens?)/i.test(text)) {
+    licenseKey = "required";
+    reqTags.push({ key: "license_req", label: "🚗 Permis B requis", class: "tag-license" });
+  } else {
+    reqTags.push({ key: "license_no", label: "🏠 Sans permis", class: "tag-license-no" });
+  }
+
+  const isNight = isNightOrShiftWork(o);
+  if (isNight) {
+    reqTags.push({ key: "night", label: "🌙 Nuit / Décalé", class: "tag-night" });
+  }
+
+  return { metierTags, screenTag, reqTags, diplomaKey, langKey, licenseKey, isNight };
+}
+
+function setupMultiselect(containerId, labelId, allLabel, onSelectionChange) {
+  const container = $(containerId);
+  if (!container) return;
+  const trigger = container.querySelector(".multiselect-trigger");
+  const label = $(labelId);
+  const dropdown = container.querySelector(".multiselect-dropdown");
+  if (!trigger || !dropdown) return;
+
+  trigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    document.querySelectorAll(".multiselect-container.open").forEach(c => {
+      if (c !== container) c.classList.remove("open");
+    });
+    container.classList.toggle("open");
+  });
+
+  dropdown.addEventListener("click", (e) => {
+    e.stopPropagation();
+  });
+
+  const checkboxes = Array.from(dropdown.querySelectorAll('input[type="checkbox"]'));
+  function update() {
+    const checked = checkboxes.filter(cb => cb.checked).map(cb => cb.value);
+    if (label) {
+      if (checked.length === checkboxes.length) {
+        label.textContent = `${allLabel} : Tous (${checkboxes.length})`;
+      } else if (checked.length === 0) {
+        label.textContent = `${allLabel} : Aucun (0)`;
+      } else if (checked.length === 1) {
+        const itemLabel = checkboxes.find(cb => cb.checked)?.parentElement?.textContent?.trim() || checked[0];
+        label.textContent = `${allLabel} : ${itemLabel}`;
+      } else {
+        label.textContent = `${allLabel} : ${checked.length} sél.`;
+      }
+    }
+    onSelectionChange(checked);
+  }
+
+  checkboxes.forEach(cb => {
+    cb.addEventListener("change", update);
+  });
+}
+
+// Global click-away listener for multiselects
+document.addEventListener("click", () => {
+  document.querySelectorAll(".multiselect-container.open").forEach(c => {
+    c.classList.remove("open");
+  });
+});
+
+// Notifications Push Navigateur (Native Web Push Notifications)
+async function requestPushPermission() {
+  if (!("Notification" in window)) {
+    showToast("Ce navigateur ne supporte pas les notifications push", false);
+    return false;
+  }
+  if (Notification.permission === "granted") {
+    showToast("Notifications push déjà actives !");
+    return true;
+  }
+  try {
+    const res = await Notification.requestPermission();
+    if (res === "granted") {
+      showToast("🔔 Notifications push activées !");
+      sendPushNotification("Prospections", "Notifications push configurées avec succès ! Vous recevrez les alertes des nouvelles offres et relances.");
+      updateNotifButtonState();
+      return true;
+    } else {
+      showToast("Notifications refusées dans le navigateur", false);
+      return false;
+    }
+  } catch (e) {
+    console.warn("Permission error:", e);
+    return false;
+  }
+}
+
+function sendPushNotification(title, body, url = "/") {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  try {
+    const notif = new Notification(title, {
+      body: body,
+      icon: "https://www.google.com/s2/favicons?domain=wizyx.me&sz=128",
+      badge: "https://www.google.com/s2/favicons?domain=wizyx.me&sz=128"
+    });
+    notif.onclick = () => {
+      window.focus();
+      if (url && url !== "/") window.open(url, "_blank");
+      notif.close();
+    };
+  } catch (e) {
+    console.warn("Notification error:", e);
+  }
+}
+
+function updateNotifButtonState() {
+  const btn = $("btn-toggle-notifs");
+  if (!btn) return;
+  if ("Notification" in window && Notification.permission === "granted") {
+    btn.classList.add("active");
+    btn.innerHTML = '🔔 <span class="notif-label">Notifs ON</span>';
+    btn.title = "Notifications push du navigateur actives";
+  } else {
+    btn.classList.remove("active");
+    btn.innerHTML = '🔕 <span class="notif-label">Activer notifs</span>';
+    btn.title = "Cliquer pour activer les notifications push du navigateur";
+  }
+}
+
 

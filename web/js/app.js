@@ -22,6 +22,15 @@ document.addEventListener("DOMContentLoaded", () => {
     viewCRM.classList.remove("active");
   });
 
+  // Notifications push navigateur
+  const notifBtn = $("btn-toggle-notifs");
+  if (notifBtn) {
+    updateNotifButtonState();
+    notifBtn.addEventListener("click", () => {
+      requestPushPermission();
+    });
+  }
+
   // Initialisation des modules
   initCRM();
   initMarket();

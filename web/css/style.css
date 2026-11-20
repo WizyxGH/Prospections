@@ -476,3 +476,38 @@
   filter: grayscale(100%);
   opacity: 0.5;
 }
+
+/* Badges métiers */
+.tag-pill.tag-uiux { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; font-weight: 600; }
+.tag-pill.tag-product { background: #fdf4ff; color: #7e22ce; border-color: #f5d0fe; font-weight: 600; }
+.tag-pill.tag-creatif { background: #fdf2f8; color: #be185d; border-color: #fbcfe8; font-weight: 600; }
+.tag-pill.tag-ecom { background: #ecfdf5; color: #047857; border-color: #a7f3d0; font-weight: 600; }
+.tag-pill.tag-social { background: #eef2ff; color: #4338ca; border-color: #c7d2fe; font-weight: 600; }
+.tag-pill.tag-copy { background: #fff7ed; color: #c2410c; border-color: #fed7aa; font-weight: 600; }
+.tag-pill.tag-nocode { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; font-weight: 600; }
+.tag-pill.tag-general { background: #f8fafc; color: #475569; border-color: #cbd5e1; }
+
+/* Badges Écran & Mode */
+.tag-pill.tag-screen { background: #f0fdfa; color: #0f766e; border-color: #99f6e4; font-weight: 600; }
+.tag-pill.tag-noscreen { background: #fefce8; color: #a16207; border-color: #fef08a; font-weight: 600; }
+.tag-pill.tag-remote { background: #ecfdf5; color: #065f46; border-color: #6ee7b7; font-weight: 600; }
+.tag-pill.tag-hybrid { background: #ede9fe; color: #5b21b6; border-color: #c4b5fd; font-weight: 600; }
+.tag-pill.tag-onsite { background: #f1f5f9; color: #334155; border-color: #cbd5e1; font-weight: 500; }
+
+/* Badges Exigences (Diplôme, Langue, Permis, Nuit) */
+.tag-pill.tag-req { background: #fef2f2; color: #991b1b; border-color: #fecaca; font-size: 11px; }
+.tag-pill.tag-req-free { background: #ecfdf5; color: #166534; border-color: #bbf7d0; font-size: 11px; font-weight: 600; }
+.tag-pill.tag-req-neutral { background: #f8fafc; color: #64748b; border-color: #e2e8f0; font-size: 11px; }
+.tag-pill.tag-lang { background: #eff6ff; color: #1e40af; border-color: #bfdbfe; font-size: 11px; }
+.tag-pill.tag-lang-fr { background: #f8fafc; color: #475569; border-color: #e2e8f0; font-size: 11px; }
+.tag-pill.tag-license { background: #fffbeb; color: #92400e; border-color: #fde68a; font-size: 11px; }
+.tag-pill.tag-license-no { background: #f8fafc; color: #64748b; border-color: #e2e8f0; font-size: 11px; }
+.tag-pill.tag-night { background: #312e81; color: #e0e7ff; border-color: #4338ca; font-size: 11px; font-weight: 600; }
+
+/* Bouton notifications push */
+#btn-toggle-notifs.active {
+  background: #ecfdf5;
+  color: #059669;
+  border-color: #a7f3d0;
+  font-weight: 600;
+}

@@ -190,7 +190,13 @@ function renderCRMResults() {
               title: "Offre d'emploi ou de mission active détectée sur leur site officiel"
             }, svgIcon("fire"), el("span", {}, "Offre en cours")) : null,
             el("span", { class: `tag-pill ${fit.tagClass}`, title: fit.hint }, fit.label),
-            el("span", { class: `tag-pill ${tagClass}` }, item.status || "à contacter")
+            el("span", {
+              class: `tag-pill ${tagClass}`,
+              title: item.updated_at ? `Dernière action : ${item.updated_at}` : ""
+            }, (item.status && item.status !== "à contacter" && item.updated_at)
+              ? `${item.status} · ${formatTimeAgo(item.updated_at)}`
+              : (item.status || "à contacter")
+            )
           ),
           el("div", { class: "summary-meta" },
             isClient
@@ -220,6 +226,9 @@ function renderCRMResults() {
         )
       ),
       el("div", { class: "card-right" },
+        (item.status && item.status !== "à contacter" && item.updated_at)
+          ? el("div", { style: "font-size: 11px; color: #b45309; font-weight: 500; white-space: nowrap;" }, `Contact : ${formatTimeAgo(item.updated_at)}`)
+          : null,
         item.next_action_at ? el("div", { style: "font-size: 11.5px; color: var(--text-muted); white-space: nowrap;" }, `Relance : ${item.next_action_at}`) : null,
         el("span", { class: "chevron-indicator icon", title: "Ouvrir les messages & actions" }, svgIcon("chevron"))
       )
