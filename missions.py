@@ -55,13 +55,16 @@ def _text(element) -> str:
 
 STAGE_RE = re.compile(r"\b(?:stage|stagiaire|internship|intern)\b", re.I)
 ALTERNANCE_RE = re.compile(r"\b(?:alternance|alternant|alternante|apprentissage|apprenti|apprentie|contrat\s*pro|professionnalisation)\b", re.I)
-CDD_RE = re.compile(r"\b(?:cdd|durée\s*déterminée|duree\s*determinee|intérim|interim|temporaire)\b", re.I)
+INTERIM_RE = re.compile(r"\b(?:int[ée]rim(?:aire)?|mission\s*temporaire|travail\s*temporaire)\b", re.I)
+CDD_RE = re.compile(r"\b(?:cdd|durée\s*déterminée|duree\s*determinee)\b", re.I)
 FREELANCE_RE = re.compile(r"\b(?:freelance|indépendant|independant|prestation|sous-traitance|b2b|régie|forfait)\b", re.I)
 
 
 def detect_contract(title: str, text: str = "", default_contract: str = "") -> str:
-    """Détecte avec précision le type de contrat (alternance, stage, cdd, freelance, cdi)."""
+    """Détecte avec précision le type de contrat (alternance, stage, interim, cdd, freelance, cdi)."""
     combined = f"{title} {text}".lower()
+    if INTERIM_RE.search(combined):
+        return "interim"
     if ALTERNANCE_RE.search(combined):
         return "alternance"
     if STAGE_RE.search(combined):

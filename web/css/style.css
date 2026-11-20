@@ -504,6 +504,150 @@
 .tag-pill.tag-license-no { background: #f8fafc; color: #64748b; border-color: #e2e8f0; font-size: 11px; }
 .tag-pill.tag-night { background: #312e81; color: #e0e7ff; border-color: #4338ca; font-size: 11px; font-weight: 600; }
 
+/* Badges Contrat Intérim */
+.tag-pill.interim { background: #fff1f2; color: #be123c; border-color: #fecdd3; font-weight: 600; }
+
+/* Nouvelle architecture des cartes d'offres */
+.market-offer-card {
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+  position: relative;
+}
+.market-offer-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.07);
+  border-color: #cbd5e1;
+}
+.market-offer-card.highlight {
+  border-color: #fde68a;
+  background: #fffdf7;
+}
+
+.market-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.market-card-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+.market-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.market-company-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.market-company-name {
+  font-weight: 600;
+  color: var(--text);
+}
+.market-card-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+}
+.market-card-title a {
+  color: var(--text);
+  text-decoration: none;
+  transition: color .12s;
+}
+.market-card-title a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.market-card-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.market-tags-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.market-summary-snippet {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #475569;
+  background: #f8fafc;
+  border-radius: 8px;
+  padding: 9px 12px;
+  border: 1px solid #f1f5f9;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.market-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+}
+.market-footer-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.market-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Badges Source */
+.tag-source {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+.tag-source.wttj { background: #fefce8; color: #854d0e; border-color: #fef08a; }
+.tag-source.freework { background: #f0fdfa; color: #0f766e; border-color: #99f6e4; }
+.tag-source.linkedin { background: #eff6ff; color: #1e40af; border-color: #bfdbfe; }
+.tag-source.indeed { background: #f0f9ff; color: #0369a1; border-color: #bae6fd; }
+.tag-source.hellowork { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+.tag-source.collective { background: #faf5ff; color: #6b21a8; border-color: #e9d5ff; }
+.tag-source.francetravail { background: #f8fafc; color: #334155; border-color: #cbd5e1; }
+
 /* Bouton notifications push */
 #btn-toggle-notifs.active {
   background: #ecfdf5;

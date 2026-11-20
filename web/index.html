@@ -225,7 +225,7 @@
         <!-- Multi-sélection Contrats -->
         <div class="multiselect-container" id="market-multiselect-contract">
           <button type="button" class="multiselect-trigger" id="market-contract-btn" aria-haspopup="true" aria-expanded="false" title="Filtrer les types de contrats (choix multiple)">
-            <span id="market-contract-label">Contrats : Tous (5)</span>
+            <span id="market-contract-label">Contrats : Tous (6)</span>
             <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="multiselect-dropdown">
@@ -240,6 +240,10 @@
             <label class="multiselect-option">
               <input type="checkbox" value="cdd" checked>
               <span>CDD</span>
+            </label>
+            <label class="multiselect-option">
+              <input type="checkbox" value="interim" checked>
+              <span>Intérim</span>
             </label>
             <label class="multiselect-option">
               <input type="checkbox" value="alternance" checked>
@@ -387,10 +391,17 @@
         <label>Statut :
           <select class="filter-select" id="market-status-filter">
             <option value="all" id="opt-market-all" selected>Toutes les offres</option>
+            <option value="nouveau" id="opt-market-new">⚡ Nouvelles opportunités</option>
             <option value="sauvegardé" id="opt-market-fav">⭐ Favoris (Sauvegardées)</option>
-            <option value="nouveau" id="opt-market-new">Nouvelles opportunités</option>
             <option value="postulé">Postulées</option>
             <option value="archivé">Archivées</option>
+          </select>
+        </label>
+
+        <!-- Menu déroulant Plateforme / Source -->
+        <label>Source :
+          <select class="filter-select" id="market-source">
+            <option value="all" selected>Toutes les plateformes</option>
           </select>
         </label>
 

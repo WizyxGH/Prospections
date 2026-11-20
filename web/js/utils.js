@@ -576,15 +576,21 @@ function getOfferTags(o) {
   }
 
   // 2. Écran (Avec écran vs Sans écran)
-  const hasScreen = /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|screen|interface|figma|maquette|wireframe|web ?design|product design|dashboard|front-end/i.test(text);
-  const isOffscreen = /copywrit|r[eé]dact|ux writ|community manag|social media|influence|talent manag|content strategist|strat[eé]gie|vente|conseiller/i.test(text);
+  // Métiers d'écran / digital : UI, UX, Product, Web, Graphisme, Motion, Video, Social media, UGC, Copywriting, E-com, No-code, Dev
+  const isScreenWork = /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product|designer?|figma|maquette|wireframe|web|digital|social|commun|m[eé]dia|content|cr[eé]at|ugc|video|vid[eé]o|motion|graphi|direction artistique|\bda\b|copy|r[eé]dac|seo|e-?commerce|shopify|no-?code|dev|app\b|logiciel|saas|front-?end|informatique/i.test(text);
+  // Métiers physiques hors écran : vente boutique/magasin, logistique, manutention, terrain, restauration, accueil physique
+  const isPhysicalWork = /\b(?:terrain|prospection terrain|magasin|boutique|showroom|point de vente|animateur\s*(?:commercial|des\s*ventes)|h[oô]te(?:sse)?\s*(?:d'accueil|de\s*caisse)|rayon|caisse|logistique|livreur|chauffeur|manutention|serveur|barman|restauration|boulangerie|m[ée]dical|soignant)\b/i.test(text);
+
   let screenTag;
-  if (hasScreen && !isOffscreen) {
-    screenTag = { key: "screen", label: "🖥️ Avec écran", class: "tag-screen" };
-  } else if (isOffscreen && !hasScreen) {
+  if (isPhysicalWork && !isScreenWork) {
     screenTag = { key: "noscreen", label: "💡 Sans écran", class: "tag-noscreen" };
+  } else if (isPhysicalWork && isScreenWork) {
+    const isDigitalTitle = /design|cr[eé]ati|graphi|motion|web|social|video|vid[eé]o|content|ugc|ui|ux|copy|r[eé]dac/i.test(title);
+    screenTag = isDigitalTitle
+      ? { key: "screen", label: "🖥️ Avec écran", class: "tag-screen" }
+      : { key: "noscreen", label: "💡 Sans écran", class: "tag-noscreen" };
   } else {
-    screenTag = hasScreen ? { key: "screen", label: "🖥️ Avec écran", class: "tag-screen" } : { key: "noscreen", label: "💡 Sans écran", class: "tag-noscreen" };
+    screenTag = { key: "screen", label: "🖥️ Avec écran", class: "tag-screen" };
   }
 
   // 3. Exigences (Diplôme, Langue, Permis, Nuit)
