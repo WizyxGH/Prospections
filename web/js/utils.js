@@ -148,6 +148,16 @@ function getEntityDomain(item) {
 
   if (comp.includes("inetum") || li.includes("inetum")) return "inetum.com";
   if (comp.includes("nyou") || li.includes("nyou")) return "nyou.tech";
+  if (comp.includes("symbiose") || li.includes("symbiose")) return "symbiose-emploi.com";
+  if (comp.includes("castorama") || li.includes("castorama")) return "castorama.fr";
+  if (comp.includes("leroy") || li.includes("leroy")) return "leroymerlin.fr";
+  if (comp.includes("lacoste") || li.includes("lacoste")) return "lacoste.com";
+  if (comp.includes("cabaia") || li.includes("cabaia")) return "cabaia.com";
+  if (comp.includes("manpower") || li.includes("manpower")) return "manpower.fr";
+  if (comp.includes("adecco") || li.includes("adecco")) return "adecco.fr";
+  if (comp.includes("randstad") || li.includes("randstad")) return "randstad.fr";
+  if (comp.includes("decathlon") || li.includes("decathlon")) return "decathlon.fr";
+  if (comp.includes("monoprix") || li.includes("monoprix")) return "monoprix.fr";
   if (comp.includes("shakebiz") || li.includes("shakebiz")) return "shakebiz.fr";
   if (comp.includes("tendances") || li.includes("tendances")) return "tendances.group";
   if (comp.includes("nice-matin") || comp.includes("nice matin") || li.includes("nice-matin")) return "nicematin.com";
@@ -242,11 +252,11 @@ function createAvatarNode(item, isClient) {
     return wrap;
   }
 
-  // Vrais logos / Favicons restaurés pour les entreprises & ESN
+  // Vrais logos d'entreprises distants (Unavatar / Google Favicons - zéro stockage local)
   const domain = getEntityDomain(item);
   if (domain) {
     const img = el("img", {
-      src: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`,
+      src: `https://unavatar.io/${encodeURIComponent(domain)}?fallback=https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}%26sz=64`,
       alt: nameStr,
       class: "entity-avatar-img",
       loading: "lazy"
@@ -593,33 +603,27 @@ function getOfferTags(o) {
     screenTag = { key: "screen", label: "🖥️ Avec écran", class: "tag-screen" };
   }
 
-  // 3. Exigences (Diplôme, Langue, Permis, Nuit)
+  // 3. Exigences discriminantes uniquement (Zéro bruit / Zéro étiquette passive par défaut)
   const reqTags = [];
   let diplomaKey = "neutral";
   if (/bac\s*\+\s*[345]|master|licence|dipl[oô]me|ing[eé]nieur|[eé]cole de (commerce|design|web)|formation sup[eé]rieure/i.test(text)) {
     diplomaKey = "required";
     reqTags.push({ key: "diploma_req", label: "🎓 Diplôme requis", class: "tag-req" });
-  } else if (contract.includes("freelance") || /autodidacte|portfolio|book|sans condition/i.test(text)) {
+  } else if (/portfolio|book/i.test(text)) {
     diplomaKey = "nobook";
-    reqTags.push({ key: "diploma_book", label: "🎨 Sans diplôme (Book)", class: "tag-req-free" });
-  } else {
-    reqTags.push({ key: "diploma_neutral", label: "🎓 Diplôme selon profil", class: "tag-req-neutral" });
+    reqTags.push({ key: "diploma_book", label: "🎨 Book requis", class: "tag-req-free" });
   }
 
   let langKey = "fr";
   if (/anglais|english|fluent|bilingue|international|toeic|toefl|\bus\b|\buk\b|qu[eé]bec/i.test(text)) {
     langKey = "en";
     reqTags.push({ key: "lang_en", label: "🇬🇧 Anglais requis", class: "tag-lang" });
-  } else {
-    reqTags.push({ key: "lang_fr", label: "🇫🇷 Français", class: "tag-lang-fr" });
   }
 
   let licenseKey = "no";
   if (/permis b|permis obligatoire|v[eé]hicul[eé]|d[eé]placements? (fr[eé]quents?|r[eé]guliers?|quotidiens?)/i.test(text)) {
     licenseKey = "required";
     reqTags.push({ key: "license_req", label: "🚗 Permis B requis", class: "tag-license" });
-  } else {
-    reqTags.push({ key: "license_no", label: "🏠 Sans permis", class: "tag-license-no" });
   }
 
   const isNight = isNightOrShiftWork(o);
@@ -627,7 +631,67 @@ function getOfferTags(o) {
     reqTags.push({ key: "night", label: "🌙 Nuit / Décalé", class: "tag-night" });
   }
 
-  return { metierTags, screenTag, reqTags, diplomaKey, langKey, licenseKey, isNight };
+  // Dé-duplication des métiers pour l'affichage : le tag principal le plus représentatif
+  let primaryMetierTag = metierTags[0] || null;
+  const metierOrder = ["product", "uiux", "ecom", "nocode", "social", "copy", "creatif"];
+  for (const k of metierOrder) {
+    const found = metierTags.find(m => m.key === k);
+    if (found) {
+      primaryMetierTag = found;
+      break;
+    }
+  }
+
+  return { metierTags, primaryMetierTag, screenTag, reqTags, diplomaKey, langKey, licenseKey, isNight };
+}
+
+function getOfferExperience(o) {
+  const text = `${o.title || ""} ${o.summary || ""}`.toLowerCase();
+  if (/senior|lead|head of|directeur|directrice|expert|manager|principal|5\s*ans?\s*(?:d'exp|minimum)|\b5\+?\s*ans\b|\b[6-9]\s*ans\b|10\s*ans/i.test(text)) {
+    return "senior";
+  }
+  if (/junior|d[ée]butant|premi[eè]re exp[ée]rience|0[\s–\-]+2\s*ans|1\s*an\s*d'exp|sans exp[ée]rience|stage|alternance|apprentissage|sortie d'[ée]cole/i.test(text)) {
+    return "junior";
+  }
+  if (/confirm[ée]|interm[ée]diaire|2[\s–\-]+5\s*ans|[234]\s*ans\s*d'exp/i.test(text)) {
+    return "mid";
+  }
+  return "all";
+}
+
+function getOfferWorkTime(o) {
+  const text = `${o.title || ""} ${o.summary || ""}`.toLowerCase();
+  if (/temps partiel|mi-temps|part-?time|partiel|\b17h|\b20h|\b24h|\b28h|mi temps/i.test(text)) {
+    return "parttime";
+  }
+  return "fulltime";
+}
+
+function getOfferCompanyType(o) {
+  const text = `${o.company || ""} ${o.title || ""} ${o.summary || ""} ${o.source || ""}`.toLowerCase();
+  if (/startup|start-up|scale-up|scaleup|wttj|welcome to the jungle|station f/i.test(text)) {
+    return "startup";
+  }
+  if (/agence|studio|conseil|agency|communication|digitale|consulting|cabinet/i.test(text)) {
+    return "agence";
+  }
+  if (/grand groupe|groupe|multinationale|esn|ssii|cac\s*40|amadeus|thales|inetum|capgemini|alten|sopra|orange/i.test(text)) {
+    return "grand_groupe";
+  }
+  return "pme";
+}
+
+function getOfferAgeDays(o) {
+  const dateStr = o.first_seen_at || o.created_at || o.published;
+  if (!dateStr) return null;
+  try {
+    const d = new Date(dateStr.replace(" ", "T"));
+    if (isNaN(d.getTime())) return null;
+    return (Date.now() - d.getTime()) / (1000 * 60 * 60 * 24);
+  } catch (e) {
+    return null;
+  }
+}
 }
 
 function setupMultiselect(containerId, labelId, allLabel, onSelectionChange) {

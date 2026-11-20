@@ -1226,7 +1226,11 @@ def search_missions(kind: str, city: str = "Nice", limit: int = 10, full_remote_
 
     unique = {}
     for mission in missions:
-        if not mission["title"] or not is_relevant(mission):
+        if not mission["title"]:
+            continue
+        # Pour Nice, capture toutes les offres locales afin de laisser l'utilisateur filtrer côté interface
+        is_nice_target = is_local(mission, city) and not is_abroad(mission)
+        if not is_nice_target and not is_relevant(mission):
             continue
         # En mode full remote : on garde uniquement les offres full remote, peu importe la ville
         if full_remote_only:
@@ -1381,9 +1385,38 @@ def _local_glassdoor(query: str, city: str) -> List[dict]:
             if not GLASSDOOR_NOT_CDI_RE.search(job["text"])]
 
 
+def _local_symbiose(query: str, city: str) -> List[dict]:
+    if "nice" not in city.lower():
+        return []
+    try:
+        r = _get("https://www.symbiose-emploi.com/emploi/nice")
+        if not r:
+            return []
+        soup = BeautifulSoup(r.text, "html.parser")
+        items = []
+        for a in soup.find_all("a", href=True):
+            href = a["href"]
+            if not href.startswith("/offres/"):
+                continue
+            title = a.text.strip()
+            if not title or title.lower() == "voir l'offre":
+                continue
+            items.append(_mission(
+                title,
+                f"https://www.symbiose-emploi.com{href}",
+                "Symbiose Emploi",
+                company="Symbiose Emploi",
+                location="Nice",
+                contract=detect_contract(title, "", "cdi"),
+            ))
+        return items
+    except Exception:
+        return []
+
+
 LOCAL_SOURCES = [
     lambda q, city: _france_travail(q, "cdi", city, radius=20),
-    _local_hellowork, _local_meteojob, _local_wttj, _local_linkedin, _local_indeed, _local_glassdoor,
+    _local_hellowork, _local_meteojob, _local_wttj, _local_linkedin, _local_indeed, _local_glassdoor, _local_symbiose,
 ]
 
 
@@ -1397,6 +1430,9 @@ def search_local_jobs(city: str = "Nice", limit: int = 10) -> List[Offer]:
     unique = {}
     for job in jobs:
         family = local_family(job["title"])
+        # Pour Nice, capture toutes les offres locales afin de laisser l'utilisateur filtrer côté interface
+        if not family and is_local(job, city) and not is_abroad(job):
+            family = recherche.Metier(nom="Emploi Local", points=50, queries=[], regex=re.compile(r".*", re.I))
         if not family or not is_local(job, city) or is_abroad(job):
             continue
         key = (re.sub(r"\W+", "", job["title"].lower())[:40], re.sub(r"\W+", "", job["company"].lower())[:6])

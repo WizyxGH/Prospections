@@ -218,10 +218,20 @@
         <button class="btn-action-primary" id="market-go" type="button" style="background: var(--accent);">
           Scanner les offres
         </button>
+
+        <!-- Bouton Filtres UX avec badge dynamique -->
+        <button type="button" class="btn-filter-toggle" id="market-filter-toggle" aria-expanded="false" title="Afficher ou masquer les filtres complets">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+          </svg>
+          <span>Filtres</span>
+          <span class="filter-count-badge" id="market-filter-badge" style="display: none;">0</span>
+          <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
       </div>
 
-      <!-- Filtres du marché avancés (Multi-sélections & critères métiers) -->
-      <div class="hero-filter-row" style="flex-wrap: wrap; gap: 10px 14px;">
+      <!-- Barre de filtres rapides essentiels (Quick Bar) -->
+      <div class="hero-quick-row">
         <!-- Multi-sélection Contrats -->
         <div class="multiselect-container" id="market-multiselect-contract">
           <button type="button" class="multiselect-trigger" id="market-contract-btn" aria-haspopup="true" aria-expanded="false" title="Filtrer les types de contrats (choix multiple)">
@@ -229,211 +239,249 @@
             <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="multiselect-dropdown">
-            <label class="multiselect-option">
-              <input type="checkbox" value="freelance" checked>
-              <span>Freelance</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="cdi" checked>
-              <span>CDI</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="cdd" checked>
-              <span>CDD</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="interim" checked>
-              <span>Intérim</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="alternance" checked>
-              <span>Alternance</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="stage" checked>
-              <span>Stage</span>
-            </label>
+            <label class="multiselect-option"><input type="checkbox" value="freelance" checked><span>Freelance</span></label>
+            <label class="multiselect-option"><input type="checkbox" value="cdi" checked><span>CDI</span></label>
+            <label class="multiselect-option"><input type="checkbox" value="cdd" checked><span>CDD</span></label>
+            <label class="multiselect-option"><input type="checkbox" value="interim" checked><span>Intérim</span></label>
+            <label class="multiselect-option"><input type="checkbox" value="alternance" checked><span>Alternance</span></label>
+            <label class="multiselect-option"><input type="checkbox" value="stage" checked><span>Stage</span></label>
           </div>
         </div>
 
-        <!-- Multi-sélection Métiers -->
-        <div class="multiselect-container" id="market-multiselect-metier">
-          <button type="button" class="multiselect-trigger" id="market-metier-btn" aria-haspopup="true" aria-expanded="false" title="Filtrer les compétences et métiers (choix multiple)">
-            <span id="market-metier-label">Métiers : Tous (7)</span>
-            <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
-          <div class="multiselect-dropdown">
-            <label class="multiselect-option">
-              <input type="checkbox" value="uiux" checked>
-              <span>🎨 UI/UX Designer</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="product" checked>
-              <span>🚀 Product Design / Lead</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="creatif" checked>
-              <span>✨ Créatif & Direction Artistique</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="ecom" checked>
-              <span>🛒 E-commerce & CRO (Shopify)</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="social" checked>
-              <span>📱 Social Media & Influence</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="copy" checked>
-              <span>✍️ Copywriting & Contenu</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="nocode" checked>
-              <span>⚡ No-Code & Tech</span>
-            </label>
-          </div>
-        </div>
-
-        <!-- Multi-sélection Modes de travail (Sur site vs Hybride vs Télétravail total) -->
+        <!-- Multi-sélection Présence (Modes) -->
         <div class="multiselect-container" id="market-multiselect-mode">
-          <button type="button" class="multiselect-trigger" id="market-mode-btn" aria-haspopup="true" aria-expanded="false" title="Filtrer les modes de travail (choix multiple)">
+          <button type="button" class="multiselect-trigger" id="market-mode-btn" aria-haspopup="true" aria-expanded="false" title="Filtrer les modes de présence (choix multiple)">
             <span id="market-mode-label">Mode : Tous (3)</span>
             <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="multiselect-dropdown">
-            <label class="multiselect-option">
-              <input type="checkbox" value="remote" checked>
-              <span>🏠 Télétravail total (Full remote)</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="hybrid" checked>
-              <span>🔀 Hybride (Partiel)</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="onsite" checked>
-              <span>🏢 Sur site (100% présentiel)</span>
-            </label>
+            <label class="multiselect-option"><input type="checkbox" value="remote" checked><span>🏠 Télétravail total</span></label>
+            <label class="multiselect-option"><input type="checkbox" value="hybrid" checked><span>🔀 Hybride</span></label>
+            <label class="multiselect-option"><input type="checkbox" value="onsite" checked><span>🏢 Sur site</span></label>
           </div>
         </div>
 
-        <!-- Menu déroulant Écran (Avec écran vs Sans écran) -->
-        <label>Écran :
-          <select class="filter-select" id="market-screen">
-            <option value="all" selected>Tous</option>
-            <option value="screen">🖥️ Avec écran</option>
-            <option value="noscreen">💡 Sans écran</option>
+        <!-- Tri rapide -->
+        <label style="margin: 0; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-muted);">
+          <span>Tri :</span>
+          <select class="filter-select" id="market-sort" style="height: 32px;">
+            <option value="score" selected>🎯 Pertinence</option>
+            <option value="recent">⚡ Plus récent</option>
+            <option value="rate">💰 Rémunération</option>
           </select>
         </label>
 
-        <!-- Menu déroulant Taux horaire / TJM -->
-        <label>Taux horaire :
-          <select class="filter-select" id="market-hourly-rate">
-            <option value="0" selected>Tous les taux</option>
-            <option value="with_rate">Taux / TJM affiché</option>
-            <option value="35">35 €/h min (250 €/j)</option>
-            <option value="50">50 €/h min (350 €/j)</option>
-            <option value="65">65 €/h min (450 €/j)</option>
-            <option value="80">80 €/h min (550 €/j)</option>
-            <option value="100">100 €/h min (700 €/j)</option>
-          </select>
-        </label>
+        <!-- Bouton reset rapide si filtres actifs -->
+        <button type="button" class="btn-reset-filters" id="btn-reset-filters-quick" style="display: none;" title="Réinitialiser tous les filtres">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>Effacer filtres</span>
+        </button>
+      </div>
 
-        <!-- Menu déroulant Rémunération -->
-        <label>Rémunération :
-          <select class="filter-select" id="market-salary">
-            <option value="0" selected>Toutes rémunérations</option>
-            <option value="with_salary">Rémunération affichée</option>
-            <option value="30000">30 k€+ / an</option>
-            <option value="40000">40 k€+ / an</option>
-            <option value="50000">50 k€+ / an</option>
-            <option value="65000">65 k€+ / an</option>
-            <option value="80000">80 k€+ / an</option>
-          </select>
-        </label>
+      <!-- Tiroir de filtres complets dépliable (UX Accordéon / Drawer) -->
+      <div class="market-filter-drawer" id="market-filter-drawer" style="display: none;">
+        <div class="drawer-grid">
+          
+          <!-- 1. Contrats & Rythme -->
+          <div class="drawer-card">
+            <div class="drawer-card-title">💼 Contrats & Rythme</div>
+            <div class="drawer-fields">
+              <label>Temps de travail :
+                <select class="filter-select" id="market-worktime">
+                  <option value="all" selected>Tous les temps</option>
+                  <option value="fulltime">⏱️ Temps plein (35h+)</option>
+                  <option value="parttime">⏳ Temps partiel / Mi-temps</option>
+                </select>
+              </label>
 
-        <!-- Menu déroulant Horaires & Nuit -->
-        <label>Horaires :
-          <select class="filter-select" id="market-shift">
-            <option value="all" selected>Tous les horaires</option>
-            <option value="day">☀️ Jour uniquement</option>
-            <option value="night">🌙 Travail de nuit / Décalé</option>
-          </select>
-        </label>
+              <label>Fraîcheur / Publication :
+                <select class="filter-select" id="market-freshness">
+                  <option value="all" selected>Toutes les dates</option>
+                  <option value="24h">⚡ Dernières 24h (Aujourd'hui)</option>
+                  <option value="3d">3 derniers jours</option>
+                  <option value="7d">7 derniers jours (Semaine)</option>
+                  <option value="14d">14 derniers jours</option>
+                  <option value="30d">30 derniers jours</option>
+                </select>
+              </label>
+            </div>
+          </div>
 
-        <!-- Menu déroulant Diplôme -->
-        <label>Diplôme :
-          <select class="filter-select" id="market-diploma">
-            <option value="all" selected>Tous diplômes</option>
-            <option value="nobook">🎨 Sans diplôme (Book)</option>
-            <option value="required">🎓 Diplôme requis</option>
-          </select>
-        </label>
+          <!-- 2. Métiers & Spécialité -->
+          <div class="drawer-card">
+            <div class="drawer-card-title">🎨 Métier & Spécialité</div>
+            <div class="drawer-fields">
+              <!-- Multi-sélection Métiers -->
+              <div class="multiselect-container" id="market-multiselect-metier" style="width: 100%;">
+                <button type="button" class="multiselect-trigger" id="market-metier-btn" aria-haspopup="true" aria-expanded="false" title="Filtrer les compétences et métiers">
+                  <span id="market-metier-label">Métiers : Tous (7)</span>
+                  <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="multiselect-dropdown">
+                  <label class="multiselect-option"><input type="checkbox" value="uiux" checked><span>🎨 UI/UX Designer</span></label>
+                  <label class="multiselect-option"><input type="checkbox" value="product" checked><span>🚀 Product Design / Lead</span></label>
+                  <label class="multiselect-option"><input type="checkbox" value="creatif" checked><span>✨ Créatif & Direction Artistique</span></label>
+                  <label class="multiselect-option"><input type="checkbox" value="ecom" checked><span>🛒 E-commerce & CRO (Shopify)</span></label>
+                  <label class="multiselect-option"><input type="checkbox" value="social" checked><span>📱 Social Media & Influence</span></label>
+                  <label class="multiselect-option"><input type="checkbox" value="copy" checked><span>✍️ Copywriting & Contenu</span></label>
+                  <label class="multiselect-option"><input type="checkbox" value="nocode" checked><span>⚡ No-Code & Tech</span></label>
+                </div>
+              </div>
 
-        <!-- Menu déroulant Langue -->
-        <label>Langue :
-          <select class="filter-select" id="market-lang">
-            <option value="all" selected>Toutes langues</option>
-            <option value="fr">🇫🇷 Français</option>
-            <option value="en">🇬🇧 Anglais requis</option>
-          </select>
-        </label>
+              <label>Expérience / Séniorité :
+                <select class="filter-select" id="market-experience">
+                  <option value="all" selected>Tous niveaux</option>
+                  <option value="junior">🌱 Junior / Débutant (0 - 2 ans)</option>
+                  <option value="mid">⭐ Intermédiaire (2 - 5 ans)</option>
+                  <option value="senior">🔥 Senior / Lead / Expert (5+ ans)</option>
+                </select>
+              </label>
 
-        <!-- Menu déroulant Permis -->
-        <label>Permis :
-          <select class="filter-select" id="market-license">
-            <option value="all" selected>Tous permis</option>
-            <option value="no">🏠 Sans permis</option>
-            <option value="required">🚗 Permis B requis</option>
-          </select>
-        </label>
+              <label>Écran :
+                <select class="filter-select" id="market-screen">
+                  <option value="all" selected>Tous types d'activités</option>
+                  <option value="screen">🖥️ Avec écran (Digital & Design)</option>
+                  <option value="noscreen">💡 Sans écran (Terrain & Magasin)</option>
+                </select>
+              </label>
+            </div>
+          </div>
 
-        <!-- Menu déroulant Statut -->
-        <label>Statut :
-          <select class="filter-select" id="market-status-filter">
-            <option value="all" id="opt-market-all" selected>Toutes les offres</option>
-            <option value="nouveau" id="opt-market-new">⚡ Nouvelles opportunités</option>
-            <option value="sauvegardé" id="opt-market-fav">⭐ Favoris (Sauvegardées)</option>
-            <option value="postulé">Postulées</option>
-            <option value="archivé">Archivées</option>
-          </select>
-        </label>
+          <!-- 3. Organisation & Structure -->
+          <div class="drawer-card">
+            <div class="drawer-card-title">🏢 Type de Structure</div>
+            <div class="drawer-fields">
+              <label>Type d'organisation :
+                <select class="filter-select" id="market-company-type">
+                  <option value="all" selected>Toutes structures</option>
+                  <option value="startup">🚀 Start-up & Scale-up</option>
+                  <option value="agence">🎨 Agence, Studio & Conseil</option>
+                  <option value="grand_groupe">🏢 Grand Groupe & ESN</option>
+                  <option value="pme">🏪 PME & Commerce local</option>
+                </select>
+              </label>
+            </div>
+          </div>
 
-        <!-- Menu déroulant Plateforme / Source -->
-        <label>Source :
-          <select class="filter-select" id="market-source">
-            <option value="all" selected>Toutes les plateformes</option>
-          </select>
-        </label>
+          <!-- 4. Rémunération & Horaires -->
+          <div class="drawer-card">
+            <div class="drawer-card-title">💰 Rémunération & Horaires</div>
+            <div class="drawer-fields">
+              <label>Taux horaire / TJM :
+                <select class="filter-select" id="market-hourly-rate">
+                  <option value="0" selected>Tous les taux</option>
+                  <option value="with_rate">Taux / TJM affiché</option>
+                  <option value="35">35 €/h min (250 €/j)</option>
+                  <option value="50">50 €/h min (350 €/j)</option>
+                  <option value="65">65 €/h min (450 €/j)</option>
+                  <option value="80">80 €/h min (550 €/j)</option>
+                  <option value="100">100 €/h min (700 €/j)</option>
+                </select>
+              </label>
 
-        <!-- Menu déroulant Tri -->
-        <label>Tri :
-          <select class="filter-select" id="market-sort">
-            <option value="score" selected>🎯 Pertinence (Affinité)</option>
-            <option value="recent">⚡ Plus récent (Découverte)</option>
-            <option value="rate">💰 Rémunération / TJM</option>
-          </select>
-        </label>
+              <label>Salaire annuel :
+                <select class="filter-select" id="market-salary">
+                  <option value="0" selected>Toutes rémunérations</option>
+                  <option value="with_salary">Rémunération affichée</option>
+                  <option value="30000">30 k€+ / an</option>
+                  <option value="40000">40 k€+ / an</option>
+                  <option value="50000">50 k€+ / an</option>
+                  <option value="65000">65 k€+ / an</option>
+                  <option value="80000">80 k€+ / an</option>
+                </select>
+              </label>
 
-        <!-- Menu déroulant Score min -->
-        <label>Score min :
-          <select class="filter-select" id="market-minscore">
-            <option value="0" selected>Tous les scores (0+)</option>
-            <option value="50">Score 50+ (Pertinent)</option>
-            <option value="70">Score 70+ (Élevé)</option>
-            <option value="80">Score 80+ (Top affinité)</option>
-          </select>
-        </label>
+              <label>Horaires :
+                <select class="filter-select" id="market-shift">
+                  <option value="all" selected>Tous les horaires</option>
+                  <option value="day">☀️ Jour uniquement</option>
+                  <option value="night">🌙 Travail de nuit / Décalé</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <!-- 5. Profil & Exigences -->
+          <div class="drawer-card">
+            <div class="drawer-card-title">🎓 Profil & Exigences</div>
+            <div class="drawer-fields">
+              <label>Diplôme :
+                <select class="filter-select" id="market-diploma">
+                  <option value="all" selected>Tous diplômes</option>
+                  <option value="nobook">🎨 Sans diplôme (Book / Portfolio)</option>
+                  <option value="required">🎓 Diplôme requis (Bac+3/5)</option>
+                </select>
+              </label>
+
+              <label>Langue :
+                <select class="filter-select" id="market-lang">
+                  <option value="all" selected>Toutes langues</option>
+                  <option value="fr">🇫🇷 Français</option>
+                  <option value="en">🇬🇧 Anglais requis</option>
+                </select>
+              </label>
+
+              <label>Permis de conduire :
+                <select class="filter-select" id="market-license">
+                  <option value="all" selected>Tous permis</option>
+                  <option value="no">🏠 Sans permis</option>
+                  <option value="required">🚗 Permis B requis</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <!-- 6. Plateforme & Suivi -->
+          <div class="drawer-card">
+            <div class="drawer-card-title">⚙️ Plateforme & Suivi</div>
+            <div class="drawer-fields">
+              <label>Plateforme :
+                <select class="filter-select" id="market-source">
+                  <option value="all" selected>Toutes les plateformes</option>
+                </select>
+              </label>
+
+              <label>Statut candidature :
+                <select class="filter-select" id="market-status-filter">
+                  <option value="all" id="opt-market-all" selected>Toutes les offres</option>
+                  <option value="nouveau" id="opt-market-new">⚡ Nouvelles opportunités</option>
+                  <option value="sauvegardé" id="opt-market-fav">⭐ Favoris</option>
+                  <option value="postulé">Postulées</option>
+                  <option value="archivé">Archivées</option>
+                </select>
+              </label>
+
+              <label>Score d'affinité min :
+                <select class="filter-select" id="market-minscore">
+                  <option value="0" selected>Tous les scores (0+)</option>
+                  <option value="50">Score 50+ (Pertinent)</option>
+                  <option value="70">Score 70+ (Élevé)</option>
+                  <option value="80">Score 80+ (Top affinité)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Bas du tiroir -->
+        <div class="drawer-footer">
+          <button type="button" class="btn-copy" id="btn-reset-filters" style="height: 32px; padding: 0 12px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>Réinitialiser les filtres</span>
+          </button>
+          <div id="drawer-match-count" style="font-size: 13px; font-weight: 500; color: var(--text-muted);">
+            Offres filtrées en temps réel
+          </div>
+          <button type="button" class="btn-sm-primary" id="btn-close-filters" style="height: 32px; padding: 0 14px;">
+            Fermer les filtres
+          </button>
+        </div>
       </div>
     </div>
 
     <div class="results-header" style="flex-wrap: wrap; gap: 10px;">
       <div id="market-status">Prêt. Cliquez sur « Scanner les offres » pour agréger les annonces en direct.</div>
-      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-        <a href="https://www.linkedin.com/search/results/content/?datePosted=%22past-24h%22&keywords=(%22cherche%22%20OR%20%22recherche%22)%20AND%20(%22crack%22%20OR%20%22freelance%22%20OR%20%22renfort%22%20OR%20%22besoin%22)%20AND%20(%22ux%22%20OR%20%22ui%22%20OR%20%22product%20designer%22)&origin=FACETED_SEARCH&sortBy=%22date_posted%22" target="_blank" rel="noopener" class="btn-linkedin-quick" style="height: 28px; padding: 0 10px; font-size: 12px;" title="Ouvrir la recherche directe de posts LinkedIn (Cracks, Freelance, Renforts UX/UI des dernières 24h)">Posts Cracks & UI/UX (24h) ↗</a>
-        <a href="https://www.linkedin.com/search/results/content/?datePosted=%22past-24h%22&keywords=(%22cherche%22%20OR%20%22recherche%22)%20AND%20(%22crack%22%20OR%20%22freelance%22%20OR%20%22renfort%22)%20AND%20(%22social%20media%22%20OR%20%22influence%22%20OR%20%22cr%C3%A9ateur%20de%20contenu%22%20OR%20%22ugc%22%20OR%20%22creative%20strategist%22)&origin=FACETED_SEARCH&sortBy=%22date_posted%22" target="_blank" rel="noopener" class="btn-linkedin-quick" style="height: 28px; padding: 0 10px; font-size: 12px; background: #6366f1; border-color: #6366f1;" title="Ouvrir la recherche directe de posts LinkedIn Influence, Social Media & Creative Strategy des dernières 24h">Posts Influence & Social (24h) ↗</a>
-        <a href="https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=(%22cherche%22%20OR%20%22recherche%22)%20AND%20(%22crack%22%20OR%20%22freelance%22)%20AND%20(%22ux%22%20OR%20%22ui%22%20OR%20%22social%20media%22)&origin=FACETED_SEARCH&sortBy=%22date_posted%22" target="_blank" rel="noopener" class="btn-copy" style="text-decoration: none; height: 28px; padding: 0 10px; font-size: 12px; color: #0a66c2; border-color: #bae6fd; background: #f0f9ff;" title="Ouvrir la recherche directe de posts LinkedIn tous métiers des 7 derniers jours">Posts LinkedIn (7j) ↗</a>
-        <a href="https://www.malt.fr/opportunities" target="_blank" rel="noopener" class="btn-copy" style="text-decoration: none; height: 28px; padding: 0 10px; font-size: 12px; color: #e11d48; border-color: #fecdd3; background: #fff1f2;" title="Accéder directement à vos opportunités et projets clients sur Malt">Malt (Opportunités) ↗</a>
-      </div>
     </div>
 
     <!-- Résultats d'offres sous la barre -->
@@ -444,9 +492,9 @@
 
 <div class="toast-container" id="toast-container"></div>
 
-<script src="/js/utils.js?v=20261120_3"></script>
-<script src="/js/crm.js?v=20261120_3"></script>
-<script src="/js/market.js?v=20261120_3"></script>
-<script src="/js/app.js?v=20261120_3"></script>
+<script src="/js/utils.js?v=20261120_4"></script>
+<script src="/js/crm.js?v=20261120_4"></script>
+<script src="/js/market.js?v=20261120_4"></script>
+<script src="/js/app.js?v=20261120_4"></script>
 </body>
 </html>

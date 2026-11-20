@@ -455,6 +455,147 @@
     }
   }
 
+/* Bouton Filtres UX avec badge dynamique */
+.btn-filter-toggle {
+  height: 38px;
+  padding: 0 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.btn-filter-toggle:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: #f8fafc;
+}
+.btn-filter-toggle.open {
+  background: #f0f9ff;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.btn-filter-toggle .chevron {
+  transition: transform 0.2s ease;
+}
+.btn-filter-toggle.open .chevron {
+  transform: rotate(180deg);
+}
+
+.filter-count-badge {
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 10px;
+  min-width: 18px;
+  text-align: center;
+}
+
+/* Barre de filtres rapides essentiels */
+.hero-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+.btn-reset-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.btn-reset-filters:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+/* Tiroir de filtres complets (Drawer) */
+.market-filter-drawer {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: drawerSlideDown 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes drawerSlideDown {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.drawer-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+}
+.drawer-card-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569;
+}
+.drawer-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.drawer-fields label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #334155;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.drawer-fields .filter-select {
+  height: 32px;
+  width: 100%;
+  font-size: 12.5px;
+}
+
+.drawer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid #e2e8f0;
+}
+
 /* Nouveaux statuts & Cibles archivées / blacklistées */
 .tag-pill.contacting { background: #e0e7ff; color: #4338ca; border-color: #c7d2fe; font-weight: 600; }
 .tag-pill.blacklisted { background: #fee2e2; color: #991b1b; border-color: #fecaca; font-weight: 600; }
@@ -647,6 +788,36 @@
 .tag-source.hellowork { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
 .tag-source.collective { background: #faf5ff; color: #6b21a8; border-color: #e9d5ff; }
 .tag-source.francetravail { background: #f8fafc; color: #334155; border-color: #cbd5e1; }
+.tag-source.symbiose { background: #fdf2f8; color: #9d174d; border-color: #fbcfe8; }
+
+.btn-fav-star {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-faint);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+.btn-fav-star:hover {
+  border-color: #fde68a;
+  background: #fefce8;
+  color: #d97706;
+}
+.btn-fav-star.active {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #b45309;
+}
+.btn-fav-star svg {
+  width: 16px;
+  height: 16px;
+}
 
 /* Bouton notifications push */
 #btn-toggle-notifs.active {
