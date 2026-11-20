@@ -692,7 +692,6 @@ function getOfferAgeDays(o) {
     return null;
   }
 }
-}
 
 function setupMultiselect(containerId, labelId, allLabel, onSelectionChange) {
   const container = $(containerId);
