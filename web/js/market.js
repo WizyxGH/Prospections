@@ -15,6 +15,7 @@ let marketLangType = "all";
 let marketLicenseType = "all";
 let marketSourceFilter = "all";
 let marketStatusFilter = "all";
+let marketSortBy = "score";
 let marketTimerInterval = null;
 let marketScanning = false;
 
@@ -302,8 +303,34 @@ function renderMarketResults(isLoading = false) {
     return true;
   });
 
-  // Tri par score décroissant
-  filtered.sort((a, b) => (b.score || 0) - (a.score || 0));
+  // Tri dynamique : pertinence (score), plus récent (découverte first_seen_at), ou rémunération
+  if (marketSortBy === "recent") {
+    filtered.sort((a, b) => {
+      const dateA = a.first_seen_at || a.created_at || "";
+      const dateB = b.first_seen_at || b.created_at || "";
+      if (dateA && dateB) {
+        const diff = new Date(dateB).getTime() - new Date(dateA).getTime();
+        if (!isNaN(diff) && diff !== 0) return diff;
+      } else if (dateB && !dateA) {
+        return 1;
+      } else if (dateA && !dateB) {
+        return -1;
+      }
+      return (b.score || 0) - (a.score || 0);
+    });
+  } else if (marketSortBy === "rate") {
+    filtered.sort((a, b) => {
+      const compA = parseCompensation(a.rate);
+      const compB = parseCompensation(b.rate);
+      const valA = compA ? (compA.annual || (compA.hourly ? compA.hourly * 1820 : 0)) : 0;
+      const valB = compB ? (compB.annual || (compB.hourly ? compB.hourly * 1820 : 0)) : 0;
+      if (valB !== valA) return valB - valA;
+      return (b.score || 0) - (a.score || 0);
+    });
+  } else {
+    // Par défaut : pertinence (score décroissant)
+    filtered.sort((a, b) => (b.score || 0) - (a.score || 0));
+  }
 
   if (isLoading) {
     $("market-status").innerHTML = `<span class="pulse-indicator"></span> <strong>Scan en direct des agrégateurs...</strong> ${filtered.length} opportunité(s) agrégée(s)`;
@@ -528,4 +555,5 @@ function initMarket() {
   bindSelect("market-license", (v) => { marketLicenseType = v; });
   bindSelect("market-source", (v) => { marketSourceFilter = v; });
   bindSelect("market-status-filter", (v) => { marketStatusFilter = v; });
+  bindSelect("market-sort", (v) => { marketSortBy = v; });
 }

@@ -184,7 +184,7 @@ def get_stored_offers(
         if min_score > 0:
             clauses.append("score >= ?")
             params.append(min_score)
-        if contract in ("freelance", "cdi", "cdd", "alternance", "stage"):
+        if contract in ("freelance", "cdi", "cdd", "alternance", "stage", "interim"):
             clauses.append("contract = ?")
             params.append(contract)
         if remote == "full":
@@ -245,16 +245,17 @@ _cache: dict = {}
 _cache_lock = threading.Lock()
 
 
-def run_search(types: list, city: str, remote: bool) -> dict:
+def run_search(types: list, city: str, remote: bool, force: bool = False) -> dict:
     key = (tuple(sorted(types)), city.lower(), remote)
-    with _cache_lock:
-        cached = _cache.get(key)
-        if cached and time.time() - cached["at"] < CACHE_SECONDS:
-            return {**cached["result"], "cached": True}
+    if not force:
+        with _cache_lock:
+            cached = _cache.get(key)
+            if cached and time.time() - cached["at"] < CACHE_SECONDS:
+                return {**cached["result"], "cached": True}
 
     started = time.time()
     offers, errors = [], []
-    with ThreadPoolExecutor(max_workers=len(types)) as pool:
+    with ThreadPoolExecutor(max_workers=min(len(types), 8)) as pool:
         futures = {kind: pool.submit(SEARCH_TYPES[kind], city, remote) for kind in types}
         for kind, future in futures.items():
             try:
@@ -262,20 +263,29 @@ def run_search(types: list, city: str, remote: bool) -> dict:
             except Exception as error:  # une recherche en échec ne doit pas masquer les autres
                 errors.append(f"{kind} : {error}")
 
+    new_count = 0
     if offers:
         try:
-            store_offers(offers)
-            # Enrichit les offres renvoyées avec leur statut et notes stockés
+            new_count = store_offers(offers)
+            # Enrichit les offres renvoyées avec leur statut, first_seen_at et notes stockés
             stored_map = {row["url"]: row for row in get_stored_offers(limit=len(offers) * 3)}
             for o in offers:
                 u = o.get("url")
                 if u and u in stored_map:
                     o["status"] = stored_map[u].get("status", "nouveau")
                     o["notes"] = stored_map[u].get("notes", "")
+                    o["first_seen_at"] = stored_map[u].get("first_seen_at", "")
+                    o["last_seen_at"] = stored_map[u].get("last_seen_at", "")
         except Exception:
             pass
 
-    result = {"offers": offers, "errors": errors, "seconds": round(time.time() - started), "cached": False}
+    result = {
+        "offers": offers,
+        "errors": errors,
+        "seconds": round(time.time() - started),
+        "cached": False,
+        "new_count": new_count
+    }
     with _cache_lock:
         _cache[key] = {"at": time.time(), "result": result}
     return result
@@ -600,7 +610,7 @@ class Handler(BaseHTTPRequestHandler):
             if not types:
                 self._json({"error": "Choisis au moins un type de recherche."}, 400)
                 return
-            self._json(run_search(types, city, params.get("remote") == "1"))
+            self._json(run_search(types, city, params.get("remote") == "1", force=params.get("force") == "1"))
         else:
             # Fichiers statiques (CSS, JS, SVG, images...)
             clean_path = url.path.lstrip("/")
