@@ -476,6 +476,34 @@ function formatTimeAgo(isoString) {
   }
 }
 
+function formatFrenchDate(dateStr) {
+  if (!dateStr) return "";
+  try {
+    const s = String(dateStr).replace(" ", "T");
+    const d = new Date(s);
+    if (isNaN(d.getTime())) return dateStr;
+    const day = d.getDate();
+    const months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+    const month = months[d.getMonth()] || "";
+    const year = d.getFullYear();
+    return `${day} ${month} ${year}`;
+  } catch (e) {
+    return dateStr;
+  }
+}
+
+function cleanOfferSummary(text) {
+  if (!text) return "";
+  // Nettoie et formate les dates "publiée le YYYY-MM-DD" en français propre "publiée le D mois YYYY"
+  return text.replace(/publi[ée]e?\s*le\s*(\d{4})-(\d{2})-(\d{2})/gi, (match, y, m, d) => {
+    const months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+    const monthIdx = parseInt(m, 10) - 1;
+    const monthStr = months[monthIdx] || m;
+    const dayNum = parseInt(d, 10);
+    return `publiée le ${dayNum} ${monthStr} ${y}`;
+  });
+}
+
 function parseCompensation(rateStr) {
   if (!rateStr) return null;
   const s = rateStr.toLowerCase().replace(/\s+/g, " ").replace(/\u202f|\u00a0/g, "");
@@ -544,6 +572,69 @@ function getOfferMode(offer) {
   return "onsite"; // Sur site
 }
 
+const JOB_TAXONOMY = [
+  {
+    category: "design",
+    categoryLabel: "Design & Produit",
+    subs: [
+      { key: "uiux", label: "UI/UX & Product Design", class: "tag-uiux", test: (t) => /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product design|designer produit|design system|figma|wireframe|ergonom|maquett/i.test(t) },
+      { key: "da", label: "Direction Artistique & Graphisme", class: "tag-creatif", test: (t) => /direction artistique|directeur artistique|directrice artistique|\bda\b|graphi|motion|brand design|identit[eé] visuelle|\b3d\b/i.test(t) }
+    ]
+  },
+  {
+    category: "marketing",
+    categoryLabel: "Marketing & Communication",
+    subs: [
+      { key: "social", label: "Social Media & Influence", class: "tag-social", test: (t) => /social media|community manag|influence|tiktok|instagram|r[eé]seaux sociaux|\bugc\b|content creator|cr[eé]at(eur|rice) de contenu/i.test(t) },
+      { key: "copy", label: "Copywriting & Rédaction", class: "tag-copy", test: (t) => /copywrit|ux writ|r[eé]dact|concepteur.r[eé]dacteur|storytelling|content manager|content design/i.test(t) },
+      { key: "ecom", label: "E-Commerce & Acquisition", class: "tag-ecom", test: (t) => /shopify|e-commerce|ecommerce|conversion|\bcro\b|growth|acquisition|meta ads|google ads/i.test(t) }
+    ]
+  },
+  {
+    category: "tech",
+    categoryLabel: "Tech & No-Code",
+    subs: [
+      { key: "nocode", label: "No-Code & Automatisation", class: "tag-nocode", test: (t) => /no-code|nocode|webflow|framer|bubble|make|zapier|airtable/i.test(t) },
+      { key: "dev", label: "Développement Web & Mobile", class: "tag-nocode", test: (t) => /d[eé]veloppe(ur|use)|developer|front-?end|back-?end|fullstack|react|vue|node|python|javascript|typescript|flutter|ios|android/i.test(t) }
+    ]
+  },
+  {
+    category: "vente",
+    categoryLabel: "Commerce & Vente",
+    subs: [
+      { key: "boutique", label: "Vente en boutique & Luxe", class: "tag-general", test: (t) => /conseill(er|ère)\s+(?:de\s+)?vente|vendeu(r|se)|boutique|showroom|vendeur\s*en\s*magasin|pr[eê]t-[aà]-porter/i.test(t) },
+      { key: "commercial", label: "Commercial B2B & Terrain", class: "tag-general", test: (t) => /commercial|business develop|itin[eé]rant|n[eé]gociat(eur|rice)|\bvrp\b|prospection commerciale|charg[eé](e)? d'affaires/i.test(t) },
+      { key: "distribution", label: "Caisse & Grande Distribution", class: "tag-general", test: (t) => /h[oô]te(?:sse)?\s*(?:d'accueil|de\s*caisse)|employ[eé]\s*commercial|rayon|eldph|caisse|mise en rayon/i.test(t) }
+    ]
+  },
+  {
+    category: "bouche",
+    categoryLabel: "Restauration & Métiers de bouche",
+    subs: [
+      { key: "boulangerie", label: "Boulangerie & Pâtisserie", class: "tag-general", test: (t) => /boulanger(ie)?|p[aâ]tissier|p[aâ]tisserie|employ[eé]\s*polyvalent\s*en\s*boulangerie|tourier/i.test(t) },
+      { key: "restauration", label: "Service & Hôtellerie", class: "tag-general", test: (t) => /serveu(r|se)|barman|barista|chef de rang|cuisine|cuisinier|commis|plongeur|h[oô]tell|r[eé]ceptionniste/i.test(t) }
+    ]
+  },
+  {
+    category: "aeroport",
+    categoryLabel: "Aéroport, Transport & Logistique",
+    subs: [
+      { key: "aeroport", label: "Aéroport (Escale & Piste)", class: "tag-general", test: (t) => /a[eé]roport|agent d'escale|agent de piste|bagagiste|aviapartner|alyzia|swissport|handling/i.test(t) },
+      { key: "surete", label: "Sûreté & Sécurité", class: "tag-general", test: (t) => /s[uû]ret[eé]\s*a[eé]roportuaire|cqp\s*asa|filtrage|agent de s[eé]curit[eé]|vigile/i.test(t) },
+      { key: "transport", label: "Transport & Préparation de commandes", class: "tag-general", test: (t) => /chauffeur|livreu(r|se)|cariste|logistique|magasinier|pr[eé]parat(eur|rice) de commandes|manutention/i.test(t) }
+    ]
+  },
+  {
+    category: "sante_services",
+    categoryLabel: "Santé, Soins & Services",
+    subs: [
+      { key: "medical", label: "Médical & Soins", class: "tag-general", test: (t) => /infirmi(er|ère)|m[eé]decin|aide-soignant|soignant|clinique|h[oô]pital|dentaire|pr[eé]vention/i.test(t) },
+      { key: "esthetique", label: "Artisanat & Coiffure", class: "tag-general", test: (t) => /fleuriste|coiff(eur|euse)|esth[eé]ti(cien|cienne)|cosm[eé]tique/i.test(t) },
+      { key: "services", label: "Services à la personne & Cours", class: "tag-general", test: (t) => /aide [aà] domicile|garde d'enfants|petite enfance|auxiliaire de vie|professeur|cours|animation|sport/i.test(t) }
+    ]
+  }
+];
+
 function getOfferTags(o) {
   const title = o.title || "";
   const summary = o.summary || "";
@@ -552,37 +643,29 @@ function getOfferTags(o) {
   const remote = o.remote || "";
   const text = `${title} ${summary} ${metier} ${contract} ${remote}`.toLowerCase();
 
-  // 1. Métiers
-  const metierTags = [];
-  if (/cr[eé]ati|direction artistique|directeur artistique|directrice artistique|\bda\b|creative strategist|strat[eé]g(ie|e) cr[eé]at|growth creative|brand content|cr[eé]at(eur|rice) de contenu|content creator|\bugc\b|motion|graphi/i.test(text)) {
-    metierTags.push({ key: "creatif", label: "Créatif & DA", class: "tag-creatif" });
-  }
-  if (/product design|designer produit|design system|lead designer/i.test(text)) {
-    metierTags.push({ key: "product", label: "Product Design", class: "tag-product" });
-  }
-  if (/ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|ergonom|wireframe|figma|maquett/i.test(text)) {
-    metierTags.push({ key: "uiux", label: "UI/UX", class: "tag-uiux" });
-  }
-  if (/shopify|e-commerce|ecommerce|conversion|\bcro\b|boutique/i.test(text)) {
-    metierTags.push({ key: "ecom", label: "E-commerce & CRO", class: "tag-ecom" });
-  }
-  if (/social media|community manag|influence|tiktok|instagram|r[eé]seaux sociaux|social ads|meta ads/i.test(text)) {
-    metierTags.push({ key: "social", label: "Social & Influence", class: "tag-social" });
-  }
-  if (/copywrit|ux writ|r[eé]dact|concepteur.r[eé]dacteur|storytelling|content/i.test(text)) {
-    metierTags.push({ key: "copy", label: "Copywriting", class: "tag-copy" });
-  }
-  if (/no-code|nocode|webflow|framer|bubble|make|zapier|airtable/i.test(text)) {
-    metierTags.push({ key: "nocode", label: "No-Code & Tech", class: "tag-nocode" });
+  // 1. Détection hiérarchique : Catégories et Sous-catégories
+  const matchedCategories = new Set();
+  const matchedSubs = [];
+
+  for (const cat of JOB_TAXONOMY) {
+    for (const sub of cat.subs) {
+      if (sub.test(text)) {
+        matchedCategories.add(cat.category);
+        matchedSubs.push({
+          key: sub.key,
+          label: sub.label,
+          category: cat.category,
+          categoryLabel: cat.categoryLabel,
+          class: sub.class
+        });
+      }
+    }
   }
 
-  // Fallback if none matched
-  if (metierTags.length === 0) {
-    if (metier) {
-      metierTags.push({ key: "other", label: metier, class: "tag-general" });
-    } else {
-      metierTags.push({ key: "other", label: "Digital", class: "tag-general" });
-    }
+  // Fallback si aucun métier typé n'est reconnu
+  if (matchedSubs.length === 0) {
+    const lbl = metier || "Généraliste";
+    matchedSubs.push({ key: "other", label: lbl, category: "autre", categoryLabel: "Autres opportunités", class: "tag-general" });
   }
 
   // 2. Écran (Avec écran vs Sans écran)
@@ -593,56 +676,49 @@ function getOfferTags(o) {
 
   let screenTag;
   if (isPhysicalWork && !isScreenWork) {
-    screenTag = { key: "noscreen", label: "💡 Sans écran", class: "tag-noscreen" };
+    screenTag = { key: "noscreen", label: "Sans écran", class: "tag-noscreen" };
   } else if (isPhysicalWork && isScreenWork) {
     const isDigitalTitle = /design|cr[eé]ati|graphi|motion|web|social|video|vid[eé]o|content|ugc|ui|ux|copy|r[eé]dac/i.test(title);
     screenTag = isDigitalTitle
-      ? { key: "screen", label: "🖥️ Avec écran", class: "tag-screen" }
-      : { key: "noscreen", label: "💡 Sans écran", class: "tag-noscreen" };
+      ? { key: "screen", label: "Avec écran", class: "tag-screen" }
+      : { key: "noscreen", label: "Sans écran", class: "tag-noscreen" };
   } else {
-    screenTag = { key: "screen", label: "🖥️ Avec écran", class: "tag-screen" };
+    screenTag = { key: "screen", label: "Avec écran", class: "tag-screen" };
   }
 
-  // 3. Exigences discriminantes uniquement (Zéro bruit / Zéro étiquette passive par défaut)
+  // 3. Exigences discriminantes uniquement (Zéro bruit / Zéro étiquette passive par défaut, sans emojis)
   const reqTags = [];
   let diplomaKey = "neutral";
   if (/bac\s*\+\s*[345]|master|licence|dipl[oô]me|ing[eé]nieur|[eé]cole de (commerce|design|web)|formation sup[eé]rieure/i.test(text)) {
     diplomaKey = "required";
-    reqTags.push({ key: "diploma_req", label: "🎓 Diplôme requis", class: "tag-req" });
+    reqTags.push({ key: "diploma_req", label: "Diplôme requis", class: "tag-req" });
   } else if (/portfolio|book/i.test(text)) {
     diplomaKey = "nobook";
-    reqTags.push({ key: "diploma_book", label: "🎨 Book requis", class: "tag-req-free" });
+    reqTags.push({ key: "diploma_book", label: "Book requis", class: "tag-req-free" });
   }
 
   let langKey = "fr";
   if (/anglais|english|fluent|bilingue|international|toeic|toefl|\bus\b|\buk\b|qu[eé]bec/i.test(text)) {
     langKey = "en";
-    reqTags.push({ key: "lang_en", label: "🇬🇧 Anglais requis", class: "tag-lang" });
+    reqTags.push({ key: "lang_en", label: "Anglais requis", class: "tag-lang" });
   }
 
   let licenseKey = "no";
   if (/permis b|permis obligatoire|v[eé]hicul[eé]|d[eé]placements? (fr[eé]quents?|r[eé]guliers?|quotidiens?)/i.test(text)) {
     licenseKey = "required";
-    reqTags.push({ key: "license_req", label: "🚗 Permis B requis", class: "tag-license" });
+    reqTags.push({ key: "license_req", label: "Permis B requis", class: "tag-license" });
   }
 
   const isNight = isNightOrShiftWork(o);
   if (isNight) {
-    reqTags.push({ key: "night", label: "🌙 Nuit / Décalé", class: "tag-night" });
+    reqTags.push({ key: "night", label: "Nuit / Décalé", class: "tag-night" });
   }
 
-  // Dé-duplication des métiers pour l'affichage : le tag principal le plus représentatif
-  let primaryMetierTag = metierTags[0] || null;
-  const metierOrder = ["product", "uiux", "ecom", "nocode", "social", "copy", "creatif"];
-  for (const k of metierOrder) {
-    const found = metierTags.find(m => m.key === k);
-    if (found) {
-      primaryMetierTag = found;
-      break;
-    }
-  }
+  // Tag principal le plus représentatif et ensemble des tags métiers / sous-catégories
+  const metierTags = matchedSubs;
+  const primaryMetierTag = matchedSubs[0] || null;
 
-  return { metierTags, primaryMetierTag, screenTag, reqTags, diplomaKey, langKey, licenseKey, isNight };
+  return { metierTags, primaryMetierTag, matchedCategories: Array.from(matchedCategories), screenTag, reqTags, diplomaKey, langKey, licenseKey, isNight };
 }
 
 function getOfferExperience(o) {

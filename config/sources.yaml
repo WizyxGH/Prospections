@@ -1,0 +1,399 @@
+# ==============================================================================
+# CATALOGUE DES SOURCES & SITES D'ANNONCES
+# ==============================================================================
+# Chaque plateforme est configurée avec son URL, sa catégorie, et une règle
+# stricte de quota mensuel pour empêcher tout blocage ou dépassement de quota.
+# ==============================================================================
+
+generalistes:
+  - id: francetravail
+    name: "France Travail"
+    url: "https://www.francetravail.fr"
+    search_url: "https://candidat.francetravail.fr/offres/recherche?lieux=06088&rayon=10"
+    quota_monthly: 200
+  - id: indeed
+    name: "Indeed"
+    url: "https://fr.indeed.com"
+    search_url: "https://fr.indeed.com/emplois?l=Nice+%2806%29"
+    quota_monthly: 100
+  - id: hellowork
+    name: "HelloWork"
+    url: "https://www.hellowork.com"
+    search_url: "https://www.hellowork.com/fr-fr/emploi/ville_nice.html"
+    quota_monthly: 150
+  - id: meteojob
+    name: "Meteojob"
+    url: "https://www.meteojob.com"
+    search_url: "https://www.meteojob.com/recherche-emploi?where=Nice"
+    quota_monthly: 150
+  - id: leboncoin
+    name: "Leboncoin Emploi"
+    url: "https://www.leboncoin.fr/recherche?category=33"
+    search_url: "https://www.leboncoin.fr/recherche?category=33&locations=Nice_06000"
+    quota_monthly: 80
+  - id: optioncarriere
+    name: "Optioncarriere"
+    url: "https://www.optioncarriere.com"
+    search_url: "https://www.optioncarriere.com/emploi-nice.html"
+    quota_monthly: 100
+  - id: jooble
+    name: "Jooble"
+    url: "https://fr.jooble.org"
+    search_url: "https://fr.jooble.org/SearchResult?rgns=Nice"
+    quota_monthly: 100
+  - id: talent
+    name: "Talent.com"
+    url: "https://fr.talent.com"
+    search_url: "https://fr.talent.com/jobs?l=Nice"
+    quota_monthly: 100
+  - id: jobijoba
+    name: "Jobijoba"
+    url: "https://www.jobijoba.com"
+    search_url: "https://www.jobijoba.com/fr/emploi/Nice-06"
+    quota_monthly: 100
+  - id: glassdoor
+    name: "Glassdoor"
+    url: "https://www.glassdoor.fr"
+    search_url: "https://www.glassdoor.fr/Emploi/nice-emplois-SRCH_IL.0,4_IC2475994.htm"
+    quota_monthly: 80
+  - id: gralon
+    name: "Gralon"
+    url: "https://www.gralon.net"
+    search_url: "https://www.gralon.net/offres-emploi/nice-06000.htm"
+    quota_monthly: 50
+  - id: symbiose
+    name: "Symbiose Emploi"
+    url: "https://www.symbiose-emploi.com"
+    search_url: "https://www.symbiose-emploi.com/emploi/nice"
+    quota_monthly: 100
+
+commerce_distribution:
+  - id: unjobenville
+    name: "Un Job en Ville"
+    url: "https://www.unjobenville.com"
+    quota_monthly: 50
+  - id: distrijob
+    name: "Distrijob"
+    url: "https://www.distrijob.fr"
+    quota_monthly: 50
+  - id: fashionjobs
+    name: "FashionJobs"
+    url: "https://fr.fashionjobs.com"
+    quota_monthly: 50
+  - id: emploistore
+    name: "Emploi Store"
+    url: "https://www.emploi-store.fr"
+    quota_monthly: 50
+
+boulangerie_bouche:
+  - id: emploiboulangerie
+    name: "Emploi Boulangerie"
+    url: "https://emploiboulangerie.fr"
+    quota_monthly: 50
+  - id: franceboulangerie
+    name: "France Boulangerie"
+    url: "https://www.franceboulangerie.fr/offres-demploi"
+    quota_monthly: 50
+
+restauration_hotellerie:
+  - id: lhotellerierestauration
+    name: "L'Hôtellerie-Restauration"
+    url: "https://www.lhotellerie-restauration.fr"
+    quota_monthly: 50
+  - id: clicandtour
+    name: "Clicandtour"
+    url: "https://www.clicandtour.fr"
+    quota_monthly: 50
+  - id: seasonjobs
+    name: "SeasonJobs"
+    url: "https://www.seasonjobs.io"
+    quota_monthly: 50
+  - id: seasona
+    name: "Seasona"
+    url: "https://seasona.fr"
+    quota_monthly: 50
+  - id: flashstaffpaca
+    name: "FlashStaff PACA"
+    url: "https://www.flashstaffpaca.fr"
+    quota_monthly: 50
+  - id: emploichr
+    name: "Emploi CHR"
+    url: "https://www.emploi-chr.com"
+    quota_monthly: 50
+
+coiffure_esthetique:
+  - id: coiffureemploi
+    name: "Coiffure Emploi"
+    url: "https://coiffure-emploi.fr"
+    quota_monthly: 40
+  - id: beautyjob
+    name: "Beauty Job"
+    url: "https://www.beautyjob.fr"
+    quota_monthly: 40
+
+btp_artisanat:
+  - id: batiactuemploi
+    name: "Batiactu Emploi"
+    url: "https://www.batiactuemploi.com"
+    quota_monthly: 50
+  - id: actionbtp
+    name: "Action BTP"
+    url: "https://www.actionbtp.com"
+    quota_monthly: 50
+  - id: compagnonsbtp
+    name: "CompagnonsBTP"
+    url: "https://www.compagnonsbtp.com"
+    quota_monthly: 50
+  - id: jobartisans
+    name: "JobArtisans"
+    url: "https://www.jobartisans.com"
+    quota_monthly: 50
+
+sante_medical:
+  - id: dentalemploi
+    name: "Dentalemploi"
+    url: "https://www.dentalemploi.com"
+    quota_monthly: 40
+  - id: lecluster
+    name: "Le Cluster"
+    url: "https://le-cluster.fr"
+    quota_monthly: 40
+  - id: appelmedical
+    name: "Appel Médical"
+    url: "https://www.appelmedical.com"
+    quota_monthly: 50
+  - id: staffsante
+    name: "Staffsanté"
+    url: "https://www.staffsante.fr"
+    quota_monthly: 50
+  - id: jobvitae
+    name: "Jobvitae"
+    url: "https://www.jobvitae.fr"
+    quota_monthly: 50
+
+services_personne:
+  - id: franceemploidomicile
+    name: "France Emploi Domicile"
+    url: "https://www.franceemploidomicile.fr"
+    quota_monthly: 40
+  - id: domicea
+    name: "Domicéa"
+    url: "https://www.domicea.fr/recrutement-et-offres-d-emploi-w1"
+    quota_monthly: 40
+
+agriculture_espacesverts:
+  - id: anefa
+    name: "ANEFA"
+    url: "https://www.anefa.org"
+    quota_monthly: 40
+
+transport_logistique:
+  - id: jobtransport
+    name: "Jobtransport"
+    url: "https://www.jobtransport.com"
+    quota_monthly: 50
+
+animation_sport:
+  - id: planetanim
+    name: "Planet'Anim"
+    url: "https://www.planetanim.fr"
+    quota_monthly: 40
+  - id: professionsportloisirs
+    name: "Profession Sport & Loisirs"
+    url: "https://www.profession-sport-loisirs.fr"
+    quota_monthly: 40
+
+immobilier:
+  - id: recrutimmo
+    name: "Recrutimmo"
+    url: "https://www.recrutimmo.com"
+    quota_monthly: 40
+
+interim_generaliste:
+  - id: adecco
+    name: "Adecco"
+    url: "https://www.adecco.fr"
+    search_url: "https://www.adecco.fr/jobs?location=Nice"
+    quota_monthly: 100
+  - id: manpower
+    name: "Manpower"
+    url: "https://www.manpower.fr"
+    search_url: "https://www.manpower.fr/candidats/offres-d-emploi/nice"
+    quota_monthly: 100
+  - id: randstad
+    name: "Randstad"
+    url: "https://www.randstad.fr"
+    search_url: "https://www.randstad.fr/offres-emploi/nice/"
+    quota_monthly: 100
+  - id: synergie
+    name: "Synergie"
+    url: "https://www.synergie.fr"
+    search_url: "https://www.synergie.fr/nos-offres-d-emploi?lieu=Nice"
+    quota_monthly: 80
+  - id: crit
+    name: "Crit"
+    url: "https://www.crit-job.com"
+    search_url: "https://www.crit-job.com/recherche?lieu=Nice"
+    quota_monthly: 80
+  - id: actual
+    name: "Actual"
+    url: "https://www.groupeactual.eu"
+    search_url: "https://www.groupeactual.eu/offres?lieu=Nice"
+    quota_monthly: 80
+  - id: proman
+    name: "Proman"
+    url: "https://www.proman-emploi.fr"
+    search_url: "https://www.proman-emploi.fr/offres-emploi?lieu=Nice"
+    quota_monthly: 80
+  - id: partnaire
+    name: "Partnaire"
+    url: "https://www.partnaire.fr"
+    quota_monthly: 60
+  - id: startpeople
+    name: "Start People"
+    url: "https://www.startpeople.fr"
+    quota_monthly: 60
+  - id: samsic
+    name: "Samsic Emploi"
+    url: "https://www.samsic-emploi.fr"
+    quota_monthly: 60
+  - id: rasinterim
+    name: "R.A.S Intérim"
+    url: "https://www.ras-interim.fr"
+    quota_monthly: 60
+  - id: interaction
+    name: "Interaction"
+    url: "https://www.interaction-interim.com"
+    quota_monthly: 50
+  - id: triangle
+    name: "Triangle Intérim"
+    url: "https://www.triangle.fr"
+    quota_monthly: 50
+  - id: supplay
+    name: "Supplay"
+    url: "https://www.supplay.fr"
+    quota_monthly: 50
+  - id: morganservices
+    name: "Groupe Morgan Services"
+    url: "https://www.groupe-morgan-services.fr"
+    quota_monthly: 50
+  - id: temporis
+    name: "Temporis"
+    url: "https://www.temporis-franchise.fr"
+    quota_monthly: 50
+  - id: groupelip
+    name: "Groupe LIP"
+    url: "https://www.groupelip.com"
+    quota_monthly: 50
+  - id: jubil
+    name: "Jubil Intérim"
+    url: "https://www.jubil.fr"
+    quota_monthly: 40
+  - id: tomainterim
+    name: "Toma Intérim"
+    url: "https://www.toma-interim.com"
+    quota_monthly: 40
+  - id: networkinterim
+    name: "NETWORK Intérim"
+    url: "https://www.network-interim.fr"
+    quota_monthly: 50
+  - id: dominorh
+    name: "Domino RH"
+    url: "https://www.dominointerim.com"
+    quota_monthly: 40
+  - id: jobbox
+    name: "Job&Box"
+    url: "https://www.job-box.fr"
+    quota_monthly: 40
+  - id: aquilarh
+    name: "Aquila RH"
+    url: "https://www.aquila-rh.com"
+    quota_monthly: 50
+  - id: iziwork
+    name: "Iziwork"
+    url: "https://www.iziwork.com"
+    quota_monthly: 60
+  - id: mistertemp
+    name: "Mistertemp'"
+    url: "https://www.mistertemp.com"
+    quota_monthly: 60
+  - id: staffmatch
+    name: "Staffmatch"
+    url: "https://staffmatch.com"
+    quota_monthly: 60
+  - id: side
+    name: "Side"
+    url: "https://www.side.co"
+    quota_monthly: 50
+  - id: gojob
+    name: "Gojob"
+    url: "https://www.gojob.com"
+    quota_monthly: 50
+
+interim_specialise_hcr:
+  - id: bruce
+    name: "Bruce"
+    url: "https://www.bruce.work"
+    quota_monthly: 40
+  - id: extracadabra
+    name: "Extracadabra"
+    url: "https://www.extracadabra.com"
+    quota_monthly: 40
+  - id: staffme
+    name: "StaffMe"
+    url: "https://staffme.fr"
+    quota_monthly: 40
+  - id: ras_hcr
+    name: "R.A.S Intérim Hôtellerie-Restauration"
+    url: "https://www.ras-interim.fr"
+    quota_monthly: 40
+  - id: samsic_hcr
+    name: "Samsic Emploi Hôtellerie-Restauration"
+    url: "https://www.samsic-emploi.fr"
+    quota_monthly: 40
+  - id: adaptel
+    name: "Adaptel"
+    url: "https://www.adaptel.fr"
+    quota_monthly: 40
+  - id: eventsone
+    name: "Events One"
+    url: "https://www.events-one.com"
+    quota_monthly: 40
+  - id: interimnation
+    name: "Interim Nation"
+    url: "https://www.interim-nation.fr"
+    quota_monthly: 40
+  - id: thedra
+    name: "Thedra"
+    url: "https://www.thedra.fr"
+    quota_monthly: 40
+
+interim_local_nice:
+  - id: advanceemploi
+    name: "Advance Emploi Nice"
+    url: "https://www.advance-emploi.com"
+    quota_monthly: 50
+  - id: interima
+    name: "Interima Nice"
+    url: "https://www.interima.com"
+    quota_monthly: 50
+  - id: forceinterim
+    name: "FORCE INTERIM"
+    url: "https://www.force-interim.com"
+    quota_monthly: 50
+  - id: tplus
+    name: "T'PLUS Nice"
+    url: "https://www.tplus.fr"
+    quota_monthly: 50
+  - id: solcis
+    name: "SOLCIS"
+    url: "https://www.solcis.fr"
+    quota_monthly: 50
+  - id: actualnice
+    name: "Actual Nice"
+    url: "https://www.groupeactual.eu"
+    quota_monthly: 50
+  - id: aquilarhnice
+    name: "Aquila RH Nice"
+    url: "https://www.aquila-rh.com"
+    quota_monthly: 50

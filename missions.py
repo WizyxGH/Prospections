@@ -1197,6 +1197,21 @@ def score_mission(mission: dict, city: str, full_remote_only: bool = False) -> i
     return max(0, min(score, 100))
 
 
+def _format_french_date(iso_str: str) -> str:
+    if not iso_str:
+        return ""
+    try:
+        parts = iso_str[:10].split("-")
+        if len(parts) == 3:
+            y, m, d = parts[0], int(parts[1]), int(parts[2])
+            months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+            m_str = months[m - 1] if 1 <= m <= 12 else parts[1]
+            return f"{d} {m_str} {y}"
+    except Exception:
+        pass
+    return iso_str[:10]
+
+
 def describe(mission: dict, city: str) -> str:
     where = "Full remote" if mission["remote"] == "full" else mission["location"] or "Lieu non précisé"
     if mission["remote"] == "partial":
@@ -1207,7 +1222,7 @@ def describe(mission: dict, city: str) -> str:
     if mission["applicants"] is not None:
         parts.append("≤ 25 candidats" if mission["applicants"] <= 25 else f"{mission['applicants']} candidats")
     if mission["published"]:
-        parts.append(f"publiée le {mission['published'][:10]}")
+        parts.append(f"publiée le {_format_french_date(mission['published'])}")
     return " · ".join(p for p in parts if p)
 
 

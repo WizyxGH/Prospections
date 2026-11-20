@@ -192,6 +192,8 @@ def get_stored_offers(
         if status:
             clauses.append("status = ?")
             params.append(status)
+        else:
+            clauses.append("status != 'expiré'")
         if metier:
             clauses.append("metier LIKE ?")
             params.append(f"%{metier}%")
@@ -588,11 +590,11 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 min_score = 0
             try:
-                limit = int(params.get("limit", "300"))
+                limit = int(params.get("limit", "1000"))
             except ValueError:
-                limit = 300
+                limit = 1000
             stored = get_stored_offers(q=q, contract=contract, remote=remote, status=status, metier=metier, min_score=min_score, limit=limit)
-            counts = {"nouveau": 0, "sauvegardé": 0, "postulé": 0, "archivé": 0}
+            counts = {"nouveau": 0, "sauvegardé": 0, "postulé": 0, "archivé": 0, "expiré": 0}
             if PROSPECTS_DB.exists():
                 try:
                     c = get_db(PROSPECTS_DB)
