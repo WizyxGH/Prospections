@@ -286,33 +286,33 @@ async function saveNotificationsSettings() {
   }
 }
 
-function sendTestNotification() {
+async function sendTestNotification() {
   if (!("Notification" in window)) {
     showToast("Ce navigateur ne prend pas en charge les notifications.", false);
     return;
   }
   if (Notification.permission !== "granted") {
-    requestPushPermission().then(granted => {
-      if (granted) triggerTestNotification();
-    });
+    const granted = await requestPushPermission();
+    if (granted) await triggerTestNotification();
   } else {
-    triggerTestNotification();
+    await triggerTestNotification();
   }
 }
 
-function triggerTestNotification() {
-  try {
-    const n = new Notification("Nouvelle opportunité qualifiée (Score 94/100)", {
-      body: "Product Designer Senior · Nice (CDI / Hybride)\nDétectée à l'instant sur le marché.",
-      icon: "/favicon.ico",
-      tag: "radar-test"
-    });
-    n.onclick = () => {
-      window.focus();
-      n.close();
-    };
+async function triggerTestNotification() {
+  const title = "Nouvelle opportunité qualifiée (Score 94/100)";
+  const options = {
+    body: "Product Designer Senior · Nice (CDI / Hybride)\nDétectée à l'instant sur le marché.",
+    icon: "/favicon.ico",
+    badge: "/favicon.ico",
+    tag: "radar-test",
+    data: { url: "/" }
+  };
+
+  const sent = await sendSystemNotification(title, options);
+  if (sent) {
     showToast("Notification de test envoyée !");
-  } catch (e) {
-    showToast("Impossible d'afficher la notification", false);
+  } else {
+    showToast("Impossible d'afficher la notification système. Vérifiez les autorisations.", false);
   }
 }

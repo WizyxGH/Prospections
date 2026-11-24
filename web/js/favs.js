@@ -1,67 +1,131 @@
 /**
  * RADAR — GESTION DES FAVORIS (ANNONCES & ENTREPRISES)
+ * Architecture robuste et maintenable : identifiant universel pour entreprises cibles et réseau ESN.
  */
 
 let favsActiveSubfilter = "all"; // 'all', 'offers', 'crm'
 
-function getStarredProspectsSet() {
+/**
+ * Extrait une clé unique et pérenne pour tout type de prospect ou contact réseau.
+ * Fonctionne avec siren (entreprises cibles), linkedin_url (contacts ESN), id, ou nom formaté.
+ */
+function getProspectKey(itemOrKey) {
+  if (!itemOrKey) return "";
+  if (typeof itemOrKey === "string" || typeof itemOrKey === "number") {
+    return String(itemOrKey).trim();
+  }
+  if (typeof itemOrKey === "object" && itemOrKey !== null) {
+    const raw = itemOrKey.siren || itemOrKey.id || itemOrKey.linkedin_url || (itemOrKey.name ? itemOrKey.name.toLowerCase().trim() : "");
+    return String(raw).trim();
+  }
+  return "";
+}
+
+/**
+ * Récupère le dictionnaire des entreprises favorites stockées localement.
+ * Conserve un snapshot des métadonnées pour affichage instantané même hors recherche.
+ */
+function getStarredProspectsMap() {
   try {
-    const raw = localStorage.getItem("radar_starred_prospects");
-    if (raw) return new Set(JSON.parse(raw));
+    const raw = localStorage.getItem("radar_starred_prospects_map");
+    if (raw) return JSON.parse(raw);
   } catch (e) {
     console.warn("Erreur lecture favoris CRM:", e);
   }
-  return new Set();
+
+  // Rétrocompatibilité : migration transparente de l'ancien format Set/Array
+  try {
+    const oldRaw = localStorage.getItem("radar_starred_prospects");
+    if (oldRaw) {
+      const arr = JSON.parse(oldRaw);
+      const map = {};
+      if (Array.isArray(arr)) {
+        arr.forEach(k => { if (k) map[String(k)] = { key: String(k) }; });
+        return map;
+      }
+    }
+  } catch (_) {}
+
+  return {};
 }
 
-function saveStarredProspectsSet(set) {
+/**
+ * Sauvegarde le dictionnaire et maintient la clé rétrocompatible
+ */
+function saveStarredProspectsMap(map) {
   try {
-    localStorage.setItem("radar_starred_prospects", JSON.stringify(Array.from(set)));
+    localStorage.setItem("radar_starred_prospects_map", JSON.stringify(map));
+    localStorage.setItem("radar_starred_prospects", JSON.stringify(Object.keys(map)));
   } catch (e) {
     console.warn("Erreur sauvegarde favoris CRM:", e);
   }
 }
 
-function isProspectStarred(siren, itemStatus = "") {
-  if (!siren) return false;
-  const set = getStarredProspectsSet();
-  if (set.has(String(siren))) return true;
-  const s = (itemStatus || "").toLowerCase();
-  return s === "intéressé" || s === "client";
+/**
+ * Vérifie si un prospect est favori (étoilé ou statut actif)
+ */
+function isProspectStarred(itemOrKey, itemStatus = "") {
+  const key = getProspectKey(itemOrKey);
+  if (!key) return false;
+
+  const map = getStarredProspectsMap();
+  if (map[key]) return true;
+
+  const s = (typeof itemOrKey === "object" && itemOrKey !== null)
+    ? (itemOrKey.status || itemStatus || "")
+    : itemStatus;
+  const statusLower = String(s).toLowerCase();
+  return statusLower === "intéressé" || statusLower === "client";
 }
 
-function toggleStarProspect(siren, item = null) {
-  if (!siren) return;
-  const set = getStarredProspectsSet();
-  const sSiren = String(siren);
-  let nowStarred = false;
-  if (set.has(sSiren)) {
-    set.delete(sSiren);
-    nowStarred = false;
+/**
+ * Ajoute ou retire un prospect des favoris avec persistance locale et rafraîchissement UI
+ */
+function toggleStarProspect(itemOrKey, itemObj = null) {
+  const item = (typeof itemOrKey === "object" && itemOrKey !== null)
+    ? itemOrKey
+    : (itemObj || { siren: itemOrKey, name: "Entreprise" });
+
+  const key = getProspectKey(item);
+  if (!key) return;
+
+  const map = getStarredProspectsMap();
+
+  if (map[key]) {
+    delete map[key];
     showToast("Entreprise retirée des favoris");
   } else {
-    set.add(sSiren);
-    nowStarred = true;
+    map[key] = {
+      key: key,
+      siren: item.siren || "",
+      name: item.name || "Entreprise",
+      sector: item.sector || "",
+      city: item.city || "",
+      address: item.address || "",
+      website: item.website || "",
+      status: item.status || "En favori",
+      _kind: item._kind || "client"
+    };
     showToast("Entreprise ajoutée aux favoris ★");
   }
-  saveStarredProspectsSet(set);
+
+  saveStarredProspectsMap(map);
   updateFavsCounts();
   if (typeof renderCRMResults === "function") renderCRMResults();
   if (typeof renderFavsView === "function") renderFavsView();
 }
 
+/**
+ * Met à jour tous les badges et compteurs de favoris de l'interface
+ */
 function updateFavsCounts() {
   const savedOffers = (typeof marketOffers !== "undefined" && Array.isArray(marketOffers))
     ? marketOffers.filter(o => o.status === "sauvegardé")
     : [];
 
-  const starredSet = getStarredProspectsSet();
-  const starredCrm = (typeof crmProspects !== "undefined" && Array.isArray(crmProspects))
-    ? crmProspects.filter(p => isProspectStarred(p.siren, p.status))
-    : [];
-
+  const map = getStarredProspectsMap();
+  const totalCrm = Object.keys(map).length;
   const totalOffers = savedOffers.length;
-  const totalCrm = starredCrm.length;
   const totalFavs = totalOffers + totalCrm;
 
   const bTotal = $("b-total-favs");
@@ -113,9 +177,21 @@ function renderFavsView() {
     ? marketOffers.filter(o => o.status === "sauvegardé")
     : [];
 
-  const starredCrm = (typeof crmProspects !== "undefined" && Array.isArray(crmProspects))
-    ? crmProspects.filter(p => isProspectStarred(p.siren, p.status))
-    : [];
+  const map = getStarredProspectsMap();
+  const starredKeys = Object.keys(map);
+
+  // Recherche des fiches complètes dans crmProspects ou crmNetwork, sinon repli sur le snapshot sauvegardé
+  const starredCrm = starredKeys.map(key => {
+    if (typeof crmProspects !== "undefined" && Array.isArray(crmProspects)) {
+      const foundP = crmProspects.find(p => getProspectKey(p) === key);
+      if (foundP) return foundP;
+    }
+    if (typeof crmNetwork !== "undefined" && Array.isArray(crmNetwork)) {
+      const foundN = crmNetwork.find(n => getProspectKey(n) === key);
+      if (foundN) return foundN;
+    }
+    return map[key];
+  });
 
   updateFavsCounts();
 
@@ -203,7 +279,7 @@ function renderFavsView() {
     if (favsActiveSubfilter === "all") {
       container.append(
         el("div", { class: "favs-section-header", style: "margin-top: 20px;" },
-          el("span", { style: "font-weight: 600; font-size: 14px; color: var(--text);" }, `Entreprises favorites du CRM (${starredCrm.length})`)
+          el("span", { style: "font-weight: 600; font-size: 14px; color: var(--text);" }, `Entreprises favorites (${starredCrm.length})`)
         )
       );
     }
@@ -215,11 +291,11 @@ function renderFavsView() {
             createAvatarNode(p, false),
             el("div", { class: "summary-main" },
               el("div", { class: "summary-title-row" },
-                el("span", { class: "company-title" }, p.name),
+                el("span", { class: "company-title" }, p.name || "Entreprise"),
                 el("span", { class: "tag-pill good" }, p.status || "En favori")
               ),
               el("div", { class: "summary-meta" },
-                el("span", {}, p.sector || "Secteur"),
+                el("span", {}, p.sector || "Secteur non renseigné"),
                 el("span", {}, "·"),
                 el("span", {}, p.city ? formatCity(p.city) : "France"),
                 p.website ? el("a", {
@@ -239,7 +315,7 @@ function renderFavsView() {
               title: "Retirer des favoris",
               onclick: (e) => {
                 e.stopPropagation();
-                toggleStarProspect(p.siren, p);
+                toggleStarProspect(p);
               }
             }, svgIcon("star"))
           )

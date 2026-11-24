@@ -236,12 +236,12 @@ function renderCRMResults() {
       ),
       el("div", { class: "card-right" },
         el("button", {
-          class: `btn-fav-star ${(typeof isProspectStarred === "function" && isProspectStarred(item.siren, item.status)) ? "active" : ""}`,
+          class: `btn-fav-star ${(typeof isProspectStarred === "function" && isProspectStarred(item)) ? "active" : ""}`,
           style: "width: 32px; height: 32px; margin-right: 2px;",
-          title: (typeof isProspectStarred === "function" && isProspectStarred(item.siren, item.status)) ? "Retirer des favoris" : "Ajouter aux favoris",
+          title: (typeof isProspectStarred === "function" && isProspectStarred(item)) ? "Retirer des favoris" : "Ajouter aux favoris",
           onclick: (e) => {
             e.stopPropagation();
-            if (typeof toggleStarProspect === "function") toggleStarProspect(item.siren, item);
+            if (typeof toggleStarProspect === "function") toggleStarProspect(item);
           }
         }, svgIcon("star")),
         (item.status && item.status !== "à contacter" && item.updated_at)

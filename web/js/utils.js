@@ -948,7 +948,28 @@ document.addEventListener("click", () => {
   });
 });
 
-// Notifications Push Navigateur (Native Web Push Notifications)
+// ==========================================
+// NOTIFICATIONS PUSH & SERVICE WORKER NATIVES
+// ==========================================
+
+/**
+ * Enregistrement du Service Worker conforme aux standards W3C
+ * Indispensable pour l'affichage des notifications sur smartphones (Android, iOS PWA)
+ */
+function initServiceWorker() {
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((err) => {
+        console.warn("[SW] Enregistrement Service Worker ignoré ou échoué:", err);
+      });
+    });
+  }
+}
+initServiceWorker();
+
+/**
+ * Demande de permission pour les notifications natives
+ */
 async function requestPushPermission() {
   if (!("Notification" in window)) {
     showToast("Ce navigateur ne supporte pas les notifications push", false);
@@ -962,7 +983,10 @@ async function requestPushPermission() {
     const res = await Notification.requestPermission();
     if (res === "granted") {
       showToast("🔔 Notifications push activées !");
-      sendPushNotification("Prospections", "Notifications push configurées avec succès ! Vous recevrez les alertes des nouvelles offres et relances.");
+      await sendSystemNotification("Prospections", {
+        body: "Notifications push configurées avec succès ! Vous recevrez les alertes des nouvelles offres et relances.",
+        data: { url: "/" }
+      });
       updateNotifButtonState();
       return true;
     } else {
@@ -970,27 +994,69 @@ async function requestPushPermission() {
       return false;
     }
   } catch (e) {
-    console.warn("Permission error:", e);
+    console.warn("[Notifications] Erreur permission:", e);
     return false;
   }
 }
 
+/**
+ * Envoi d'une notification système native (Desktop & Mobile)
+ * Utilise ServiceWorkerRegistration.showNotification en priorité (requis sur smartphone),
+ * avec repli gracieux sur l'API Notification standard pour desktop.
+ */
+async function sendSystemNotification(title, options = {}) {
+  const mergedOptions = {
+    icon: "/favicon.ico",
+    badge: "/favicon.ico",
+    tag: options.tag || "radar-notice",
+    ...options
+  };
+
+  // 1. Priorité au Service Worker (obligatoire sur mobile Chrome / Safari iOS)
+  if ("serviceWorker" in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      if (reg && typeof reg.showNotification === "function") {
+        await reg.showNotification(title, mergedOptions);
+        if ("vibrate" in navigator) {
+          try { navigator.vibrate([80, 40, 80]); } catch (_) {}
+        }
+        return true;
+      }
+    } catch (swErr) {
+      console.warn("[Notifications] Erreur SW showNotification:", swErr);
+    }
+  }
+
+  // 2. Repli sur le constructeur standard Notification (desktop)
+  if ("Notification" in window && Notification.permission === "granted") {
+    try {
+      const notif = new Notification(title, mergedOptions);
+      if (mergedOptions.data && mergedOptions.data.url) {
+        notif.onclick = () => {
+          window.focus();
+          window.open(mergedOptions.data.url, "_blank");
+          notif.close();
+        };
+      }
+      return true;
+    } catch (winErr) {
+      console.warn("[Notifications] Constructeur Notification standard indisponible:", winErr);
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Helper rétrocompatible pour l'envoi de push
+ */
 function sendPushNotification(title, body, url = "/") {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
-  try {
-    const notif = new Notification(title, {
-      body: body,
-      icon: "https://www.google.com/s2/favicons?domain=wizyx.me&sz=128",
-      badge: "https://www.google.com/s2/favicons?domain=wizyx.me&sz=128"
-    });
-    notif.onclick = () => {
-      window.focus();
-      if (url && url !== "/") window.open(url, "_blank");
-      notif.close();
-    };
-  } catch (e) {
-    console.warn("Notification error:", e);
-  }
+  sendSystemNotification(title, {
+    body: body,
+    data: { url: url }
+  });
 }
 
 function updateNotifButtonState() {
@@ -1006,5 +1072,6 @@ function updateNotifButtonState() {
     btn.title = "Cliquer pour activer les notifications push du navigateur";
   }
 }
+
 
 
