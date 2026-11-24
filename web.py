@@ -48,6 +48,29 @@ def get_db(path: Path) -> sqlite3.Connection:
     return conn
 
 
+def extract_domain_root(url_or_domain: str) -> str:
+    """Extrait la racine d'un nom de domaine pour matching (ex: app-basta.com -> basta, artich.io -> artich)."""
+    if not url_or_domain:
+        return ""
+    d = re.sub(r"^https?://", "", url_or_domain.lower().strip()).split("/")[0].split("?")[0].split(":")[0]
+    d = re.sub(r"^www\.", "", d)
+    d = re.sub(r"\.(com|fr|io|org|net|co|app|dev|eu|ai|tech|agency)$", "", d)
+    d = re.sub(r"^(app-|get-|my-)", "", d)
+    return re.sub(r"[^a-z0-9]", "", d)
+
+
+def normalize_brand(name: str) -> str:
+    """Normalise un nom de marque pour réconcilier annonces et prospects."""
+    if not name:
+        return ""
+    n = re.sub(r"\([^)]*\)", "", name.lower().strip())
+    n = re.sub(r"\[[^\]]*\]", "", n)
+    n = re.sub(r"\.(com|fr|io|org|net|co|app|dev|eu|ai|tech)", "", n)
+    stopwords = {"sas", "sarl", "sa", "sasu", "eurl", "app", "site", "agence", "groupe", "group", "france", "rh", "recrutement"}
+    tokens = [w for w in re.split(r"[^a-z0-9]+", n) if w and w not in stopwords]
+    return "".join(tokens)
+
+
 def ensure_offers_table(conn: sqlite3.Connection):
     """Garantit l'existence de la table de stockage persistant des offres."""
     conn.execute("""
@@ -207,7 +230,41 @@ def get_stored_offers(
         sql = f"SELECT * FROM offers {where_sql} ORDER BY score DESC, last_seen_at DESC LIMIT ?"
         params.append(limit)
         rows = conn.execute(sql, params).fetchall()
-        return [dict(r) for r in rows]
+
+        # Réconciliation avec les entreprises du CRM
+        prospects_lookup = []
+        try:
+            for p_row in conn.execute("SELECT siren, name, website, status, score FROM prospects").fetchall():
+                p_siren, p_name, p_web, p_st, p_sc = p_row
+                prospects_lookup.append({
+                    "siren": p_siren,
+                    "name": p_name,
+                    "website": p_web,
+                    "status": p_st,
+                    "score": p_sc,
+                    "brand": normalize_brand(p_name),
+                    "domain": extract_domain_root(p_web),
+                })
+        except Exception:
+            pass
+
+        results = []
+        for r in rows:
+            o = dict(r)
+            o_brand = normalize_brand(o.get("company", ""))
+            o_dom = extract_domain_root(o.get("url", ""))
+            p_match = None
+            for p in prospects_lookup:
+                if p["domain"] and len(p["domain"]) >= 3 and (p["domain"] == o_dom or p["domain"] == o_brand):
+                    p_match = {"siren": p["siren"], "name": p["name"], "status": p["status"], "website": p["website"], "score": p["score"]}
+                    break
+                elif p["brand"] and len(p["brand"]) >= 3 and (p["brand"] == o_brand or p["brand"] == o_dom):
+                    p_match = {"siren": p["siren"], "name": p["name"], "status": p["status"], "website": p["website"], "score": p["score"]}
+                    break
+            o["prospect_match"] = p_match
+            o = recommendations.apply_recommendations_to_offer(o)
+            results.append(o)
+        return results
     finally:
         conn.close()
 
@@ -397,26 +454,38 @@ def get_prospects(
         rows = conn.execute(query, params).fetchall()
         net_contacts = get_all_network_contacts()
 
-        offers_map = {}
+        offers_lookup = []
         try:
-            for o_comp, o_title, o_url in conn.execute("SELECT company, title, url FROM offers WHERE status != 'archivé'").fetchall():
-                if o_comp:
-                    offers_map[o_comp.lower().strip()] = {"title": o_title, "url": o_url}
+            for o_row in conn.execute("SELECT company, title, url, source, score FROM offers WHERE status NOT IN ('expiré', 'rejeté')").fetchall():
+                o_comp, o_title, o_url, o_src, o_sc = o_row
+                offers_lookup.append({
+                    "company": o_comp,
+                    "title": o_title,
+                    "url": o_url,
+                    "source": o_src,
+                    "score": o_sc,
+                    "brand": normalize_brand(o_comp),
+                    "domain": extract_domain_root(o_url),
+                })
         except Exception:
             pass
 
         results = []
         for r in rows:
             p = dict(r)
-            p_name = (p.get("name") or "").lower().strip()
-            active = offers_map.get(p_name)
-            if not active:
-                for comp_k, off_v in offers_map.items():
-                    if len(comp_k) >= 4 and (comp_k in p_name or p_name in comp_k):
-                        active = off_v
-                        break
-            p["active_offer"] = active
+            p_brand = normalize_brand(p.get("name", ""))
+            p_dom = extract_domain_root(p.get("website", ""))
+            active_offer = None
+            for o in offers_lookup:
+                if p_dom and len(p_dom) >= 3 and (p_dom == o["domain"] or p_dom == o["brand"]):
+                    active_offer = {"title": o["title"], "url": o["url"], "company": o["company"], "source": o["source"], "score": o["score"]}
+                    break
+                elif p_brand and len(p_brand) >= 3 and (p_brand == o["brand"] or p_brand == o["domain"]):
+                    active_offer = {"title": o["title"], "url": o["url"], "company": o["company"], "source": o["source"], "score": o["score"]}
+                    break
+            p["active_offer"] = active_offer
             p["network_connections"] = find_network_matches(p.get("name", ""), net_contacts)
+            p = recommendations.apply_recommendations_to_prospect(p)
             results.append(p)
         return results
     except Exception:

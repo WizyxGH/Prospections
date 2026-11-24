@@ -61,8 +61,71 @@ def save_recommendations(data: Dict[str, Any]):
         pass
 
 
+def compute_penalty(company: str = "", title: str = "", metier: str = "", summary: str = "") -> int:
+    """Calcule la pénalité de score (0-100) selon les entreprises et critères exclus."""
+    data = get_recommendations()
+    penalty = 0
+    clean_comp = (company or "").strip().lower()
+
+    if clean_comp and clean_comp not in ("entreprise", "confidentiel"):
+        for dc in data.get("disliked_companies", []):
+            dc_clean = dc.strip().lower()
+            if dc_clean and (dc_clean == clean_comp or dc_clean in clean_comp or clean_comp in dc_clean):
+                penalty += 45
+                break
+
+    clean_cat = (metier or "").strip().lower()
+    if clean_cat:
+        for cat in data.get("disliked_categories", []):
+            if cat and cat.lower() in clean_cat:
+                penalty += 25
+                break
+
+    text = f"{title} {summary}".lower()
+    kw_penalty = 0
+    for kw in data.get("disliked_keywords", []):
+        kw_clean = kw.strip().lower()
+        if kw_clean and kw_clean in text:
+            kw_penalty += 15
+    penalty += min(kw_penalty, 40)
+
+    return penalty
+
+
+def apply_recommendations_to_offer(offer: dict) -> dict:
+    """Ajuste dynamiquement le score d'une offre selon les exclusions et préférences utilisateur."""
+    penalty = compute_penalty(
+        company=offer.get("company", ""),
+        title=offer.get("title", ""),
+        metier=offer.get("metier", ""),
+        summary=offer.get("summary", "")
+    )
+    if penalty > 0:
+        base_score = offer.get("score", 0)
+        offer["score"] = max(0, min(100, base_score - penalty))
+        offer["score_penalty"] = penalty
+    return offer
+
+
+def apply_recommendations_to_prospect(prospect: dict) -> dict:
+    """Ajuste le score d'un prospect si l'entreprise a été marquée comme non souhaitée."""
+    data = get_recommendations()
+    clean_name = (prospect.get("name", "") or "").strip().lower()
+    penalty = 0
+    for dc in data.get("disliked_companies", []):
+        dc_clean = dc.strip().lower()
+        if dc_clean and (dc_clean == clean_name or dc_clean in clean_name or clean_name in dc_clean):
+            penalty += 35
+            break
+    if penalty > 0:
+        base_score = prospect.get("score", 0)
+        prospect["score"] = max(0, min(100, base_score - penalty))
+        prospect["score_penalty"] = penalty
+    return prospect
+
+
 def dismiss_offer(url: str, title: str = "", company: str = "", category: str = "", keyword: str = "") -> bool:
-    """Marque une offre comme non souhaitée et enrichit les critères de recommandation."""
+    """Marque une offre comme non souhaitée, écarte l'offre et pénalise les profils similaires."""
     data = get_recommendations()
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -90,11 +153,23 @@ def dismiss_offer(url: str, title: str = "", company: str = "", category: str = 
 
     save_recommendations(data)
 
-    # Mettre à jour le statut dans prospects.db
-    if PROSPECTS_DB.exists() and url:
+    # Mettre à jour le statut et pénaliser les scores dans prospects.db
+    if PROSPECTS_DB.exists():
         try:
             conn = sqlite3.connect(PROSPECTS_DB)
-            conn.execute("UPDATE offers SET status = 'rejeté' WHERE url = ?", (url,))
+            if url:
+                conn.execute("UPDATE offers SET status = 'rejeté', score = 0 WHERE url = ?", (url,))
+            if clean_comp and clean_comp.lower() not in ("entreprise", "confidentiel", "recrutement"):
+                # Pénaliser les autres offres de la même entreprise (-45 points)
+                conn.execute(
+                    "UPDATE offers SET score = MAX(0, score - 45) WHERE LOWER(company) = LOWER(?) AND status != 'rejeté'",
+                    (clean_comp,)
+                )
+                # Pénaliser également l'entreprise correspondante dans le CRM (-35 points)
+                conn.execute(
+                    "UPDATE prospects SET score = MAX(0, score - 35) WHERE LOWER(name) LIKE ? OR LOWER(name) = LOWER(?)",
+                    (f"%{clean_comp}%", clean_comp)
+                )
             conn.commit()
             conn.close()
         except Exception:
@@ -112,7 +187,7 @@ def restore_offer(url: str) -> bool:
     if PROSPECTS_DB.exists() and url:
         try:
             conn = sqlite3.connect(PROSPECTS_DB)
-            conn.execute("UPDATE offers SET status = 'nouveau' WHERE url = ?", (url,))
+            conn.execute("UPDATE offers SET status = 'nouveau', score = 65 WHERE url = ?", (url,))
             conn.commit()
             conn.close()
         except Exception:
@@ -125,6 +200,24 @@ def unblock_company(company: str) -> bool:
     data = get_recommendations()
     data["disliked_companies"] = [c for c in data.get("disliked_companies", []) if c.lower() != company.lower()]
     save_recommendations(data)
+
+    # Restaurer le score de base pour l'entreprise
+    if PROSPECTS_DB.exists() and company:
+        try:
+            conn = sqlite3.connect(PROSPECTS_DB)
+            conn.execute(
+                "UPDATE offers SET score = MIN(100, score + 45) WHERE LOWER(company) = LOWER(?) AND status != 'rejeté'",
+                (company.strip(),)
+            )
+            conn.execute(
+                "UPDATE prospects SET score = MIN(100, score + 35) WHERE LOWER(name) LIKE ? OR LOWER(name) = LOWER(?)",
+                (f"%{company.strip()}%", company.strip())
+            )
+            conn.commit()
+            conn.close()
+        except Exception:
+            pass
+
     return True
 
 

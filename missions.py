@@ -1194,6 +1194,20 @@ def score_mission(mission: dict, city: str, full_remote_only: bool = False) -> i
         score += 5
     if not is_intermediary(mission):
         score += 5  # client direct : offre moins relayée qu'une annonce de cabinet / ESN
+
+    # Pénalité critères non souhaités / "Je ne suis pas intéressé"
+    try:
+        import recommendations
+        penalty = recommendations.compute_penalty(
+            company=mission.get("company", ""),
+            title=mission.get("title", ""),
+            metier=mission.get("metier", {}).nom if hasattr(mission.get("metier"), "nom") else str(mission.get("metier") or ""),
+            summary=mission.get("summary", "")
+        )
+        score -= penalty
+    except Exception:
+        pass
+
     return max(0, min(score, 100))
 
 

@@ -56,12 +56,11 @@ async function loadStoredOffers() {
         ...o,
         offer_type: o.contract || o.offer_type || "cdi"
       }));
-      if (res.counts) {
-        const totalActive = (res.counts.nouveau || 0) + (res.counts.sauvegardé || 0) + (res.counts.postulé || 0);
-        if ($("count-market-all")) $("count-market-all").textContent = totalActive || res.offers.length;
-        if ($("count-market-new")) $("count-market-new").textContent = res.counts.nouveau || 0;
-        if ($("count-market-fav")) $("count-market-fav").textContent = res.counts["sauvegardé"] || 0;
-      }
+      const totalActive = res.counts ? ((res.counts.nouveau || 0) + (res.counts.sauvegardé || 0) + (res.counts.postulé || 0)) : (res.total || res.offers.length);
+      if ($("b-total-offers")) $("b-total-offers").textContent = totalActive || res.offers.length;
+      if ($("count-market-all")) $("count-market-all").textContent = totalActive || res.offers.length;
+      if ($("count-market-new")) $("count-market-new").textContent = res.counts ? (res.counts.nouveau || 0) : 0;
+      if ($("count-market-fav")) $("count-market-fav").textContent = res.counts ? (res.counts["sauvegardé"] || 0) : 0;
       populateSourceDropdown();
       renderMarketResults(false);
     }
@@ -107,15 +106,41 @@ async function updateOfferStatus(offer, newStatus) {
   }
 }
 
-async function dismissOffer(offer) {
-  const idx = marketOffers.indexOf(offer);
-  if (idx !== -1) {
-    marketOffers.splice(idx, 1);
+async function dismissOffer(offer, event) {
+  if (event) {
+    event.stopPropagation();
+    event.preventDefault();
   }
+
+  // 1. Retrait immédiat de la collection active
+  marketOffers = marketOffers.filter(o => o.url !== offer.url && o !== offer);
   offer.status = "rejeté";
+
+  // 2. Ajustement dynamique du scoring pour les offres similaires de la même entreprise
+  const dismissedCompany = (offer.company || "").trim().toLowerCase();
+  let similarPenalized = 0;
+  if (dismissedCompany && dismissedCompany !== "entreprise" && dismissedCompany !== "confidentiel") {
+    marketOffers.forEach(o => {
+      const c = (o.company || "").trim().toLowerCase();
+      if (c === dismissedCompany || (c && (c.includes(dismissedCompany) || dismissedCompany.includes(c)))) {
+        o.score = Math.max(0, (o.score || 0) - 45);
+        similarPenalized++;
+      }
+    });
+  }
+
+  // 3. Re-tri par score si le tri actif est 'score'
+  if (marketSortBy === "score") {
+    marketOffers.sort((a, b) => (b.score || 0) - (a.score || 0));
+  }
+
   renderMarketResults(false);
   if (typeof updateFavsCounts === "function") updateFavsCounts();
-  showToast("Offre écartée. Critères ajustés dans Paramètres > Recommandations");
+
+  const msg = similarPenalized > 0
+    ? `Offre écartée. Scoring réajusté (-45 pts pour ${similarPenalized} annonce(s) de ${offer.company})`
+    : `Offre écartée. Entreprise "${offer.company || "cible"}" pénalisée dans l'algorithme.`;
+  showToast(msg);
 
   try {
     await fetch("/api/offers/dismiss", {
@@ -336,6 +361,7 @@ function renderMarketResults(isLoading = false) {
   }
 
   updateActiveFilterCount(filtered.length);
+  if ($("b-total-offers")) $("b-total-offers").textContent = filtered.length;
 
   // Rendu de l'état vide
   if (!filtered.length) {
@@ -445,14 +471,17 @@ function renderMarketResults(isLoading = false) {
 
         el("button", {
           class: "btn-dismiss-offer",
-          title: "Je ne suis pas intéressé (affiner les recommandations)",
-          onclick: () => dismissOffer(o)
+          title: "Je ne suis pas intéressé (écarter l'offre et pénaliser ce profil dans le scoring)",
+          onclick: (e) => dismissOffer(o, e)
         }, svgIcon("eyeOff")),
 
         el("button", {
           class: `btn-fav-star ${isFav ? "active" : ""}`,
           title: isFav ? "Retirer des favoris" : "Ajouter aux favoris",
-          onclick: () => updateOfferStatus(o, "sauvegardé")
+          onclick: (e) => {
+            if (e) e.stopPropagation();
+            updateOfferStatus(o, "sauvegardé");
+          }
         }, svgIcon("star"))
       )
     );
@@ -462,6 +491,14 @@ function renderMarketResults(isLoading = false) {
       el("span", { class: `tag-pill ${contractClass}` }, contractLabel),
       el("span", { class: `tag-pill ${modeClass}` }, modeLabel)
     ];
+
+    if (o.prospect_match) {
+      tagElements.push(el("span", {
+        class: "tag-pill tag-crm-match",
+        style: "background: #f0fdf4; color: #15803d; border-color: #bbf7d0; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;",
+        title: `Entreprise répertoriée dans votre CRM : ${o.prospect_match.name} (Statut : ${o.prospect_match.status || 'Nouveau'})`
+      }, svgIcon("users"), document.createTextNode(` Dans votre CRM (${o.prospect_match.name})`)));
+    }
 
     if (mode !== "remote" && address) {
       tagElements.push(el("span", {
