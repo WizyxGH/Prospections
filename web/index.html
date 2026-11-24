@@ -19,24 +19,15 @@
       Prospections
     </div>
 
-    <!-- Navigation principale : 4 espaces (Entreprises, Annonces, Favoris, Paramètres) -->
+    <!-- Navigation principale épurée : Recherche, Favoris, Paramètres -->
     <nav class="nav-tabs">
-      <button class="nav-tab active" id="tab-btn-crm">
+      <button class="nav-tab active" id="tab-btn-search">
         <span class="icon">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
           </svg>
         </span>
-        Entreprises <span class="pill-count" id="b-total-targets">0</span>
-      </button>
-
-      <button class="nav-tab" id="tab-btn-market">
-        <span class="icon">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
-          </svg>
-        </span>
-        Annonces <span class="pill-count" id="b-total-offers">0</span>
+        Recherche
       </button>
 
       <button class="nav-tab" id="tab-btn-favs">
@@ -63,33 +54,33 @@
 <div class="main-container">
 
   <!-- ======================================================== -->
-  <!-- UNIVERS 1 : PROSPECTION & CONTACTS (BASE LOCALE CRM) -->
+  <!-- RECHERCHE & EXPLORATION UNIFIÉE (ENTREPRISES & ANNONCES) -->
   <!-- ======================================================== -->
-  <div class="view-panel active" id="view-crm">
+  <div class="view-panel active" id="view-search">
     <div class="hero-search-card">
       <div class="hero-search-row">
-        <!-- Recherche mot-clé -->
+        <!-- Recherche mot-clé unifiée -->
         <div class="input-with-icon">
           <span class="input-icon icon">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
             </svg>
           </span>
-          <input type="search" class="hero-input" id="crm-search" placeholder="Rechercher une entreprise, contact, compétence, secteur...">
+          <input type="search" class="hero-input" id="search-q" placeholder="Rechercher une entreprise, métier, compétence, secteur...">
         </div>
 
-        <!-- Champ Lieu -->
+        <!-- Champ Lieu unifié -->
         <div class="input-with-icon">
           <span class="input-icon icon">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 21s-8-7.5-8-12a8 8 0 1 1 16 0c0 4.5-8 12-8 12z"/><circle cx="12" cy="9" r="3"/>
             </svg>
           </span>
-          <input type="search" class="hero-input" id="crm-location" value="Nice" placeholder="Ville ou région">
+          <input type="search" class="hero-input" id="search-location" value="Nice" placeholder="Ville ou région">
         </div>
 
-        <!-- Rayon de recherche -->
-        <select class="hero-radius-select" id="crm-radius" title="Rayon de recherche">
+        <!-- Rayon de recherche unifié -->
+        <select class="hero-radius-select" id="search-radius" title="Rayon de recherche">
           <option value="exact" selected>Ville exacte</option>
           <option value="10">+ 10 km</option>
           <option value="25">+ 25 km</option>
@@ -98,13 +89,61 @@
           <option value="all">Toute la France</option>
         </select>
 
-        <button class="btn-action-primary" id="crm-refresh-btn" type="button">
-          Filtrer
+        <button class="btn-action-primary" id="search-go-btn" type="button">
+          Rechercher
         </button>
       </div>
 
-      <!-- Filtres intégrés au formulaire -->
-      <div class="hero-filter-row">
+      <!-- SOUS LA SEARCH BAR : LES 2 TABS ENTREPRISES ET ANNONCES (UX OPTIMALE) -->
+      <div class="search-scope-bar">
+        <div class="search-scope-tabs">
+          <button type="button" class="search-scope-tab active" id="scope-tab-crm" data-scope="crm">
+            <span class="icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+              </svg>
+            </span>
+            <span>Entreprises cibles</span>
+            <span class="pill-count" id="b-total-targets">0</span>
+          </button>
+
+          <button type="button" class="search-scope-tab" id="scope-tab-market" data-scope="market">
+            <span class="icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+              </svg>
+            </span>
+            <span>Annonces d'emploi</span>
+            <span class="pill-count" id="b-total-offers">0</span>
+          </button>
+        </div>
+
+        <!-- Actions rapides de droite pour Market -->
+        <div class="scope-actions-market" id="market-quick-actions" style="display: none;">
+          <button type="button" class="btn-filter-toggle" id="market-filter-toggle" aria-expanded="false" title="Afficher ou masquer les filtres complets">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+            </svg>
+            <span>Filtres</span>
+            <span class="filter-count-badge" id="market-filter-badge" style="display: none;">0</span>
+            <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+
+          <select class="filter-select" id="market-sort" style="height: 34px;" title="Trier les annonces">
+            <option value="score" selected>Pertinence</option>
+            <option value="recent">Plus récent</option>
+            <option value="rate">Rémunération</option>
+          </select>
+
+          <button type="button" class="btn-reset-filters" id="btn-reset-filters-quick" style="display: none;" title="Réinitialiser tous les filtres">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>Effacer filtres</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Filtres intégrés au formulaire (CRM) -->
+      <div class="hero-filter-row" id="filters-row-crm">
         <!-- Menu déroulant : Type de cible -->
         <label>Cibles :
           <select class="filter-select" id="crm-type">
@@ -182,77 +221,6 @@
             <option value="80">80+ (Top cible)</option>
           </select>
         </label>
-      </div>
-    </div>
-
-    <div class="results-header">
-      <div>Cibles qualifiées : <span class="results-count" id="crm-results-count">0</span></div>
-    </div>
-
-    <!-- Résultats sous la barre de recherche -->
-    <div class="results-stack" id="crm-results"></div>
-  </div>
-
-  <!-- ======================================================== -->
-  <!-- UNIVERS 2 : RECHERCHE D'OFFRES (MARCHÉ EN DIRECT) -->
-  <!-- ======================================================== -->
-  <div class="view-panel" id="view-market">
-    <div class="hero-search-card">
-      <div class="hero-search-row">
-        <!-- Recherche mot-clé -->
-        <div class="input-with-icon">
-          <span class="input-icon icon">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
-            </svg>
-          </span>
-          <input type="search" class="hero-input" id="market-q" placeholder="Product Designer, UX UI, Design System, Lead UX...">
-        </div>
-
-        <!-- Champ Lieu -->
-        <div class="input-with-icon">
-          <span class="input-icon icon">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 21s-8-7.5-8-12a8 8 0 1 1 16 0c0 4.5-8 12-8 12z"/><circle cx="12" cy="9" r="3"/>
-            </svg>
-          </span>
-          <input type="text" class="hero-input" id="market-city" value="Nice" placeholder="Ville ou région">
-        </div>
-
-        <!-- Rayon de recherche (Ville exacte par défaut) -->
-        <select class="hero-radius-select" id="market-radius" title="Rayon de recherche">
-          <option value="exact" selected>Ville exacte</option>
-          <option value="25">+ 25 km</option>
-          <option value="50">+ 50 km</option>
-          <option value="all">France entière</option>
-        </select>
-
-        <button class="btn-action-primary" id="market-go" type="button" style="background: var(--accent);">
-          Rechercher
-        </button>
-
-        <!-- Bouton Filtres avec badge dynamique -->
-        <button type="button" class="btn-filter-toggle" id="market-filter-toggle" aria-expanded="false" title="Afficher ou masquer les filtres complets">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
-          </svg>
-          <span>Filtres</span>
-          <span class="filter-count-badge" id="market-filter-badge" style="display: none;">0</span>
-          <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-
-        <!-- Tri rapide -->
-        <select class="filter-select" id="market-sort" style="height: 34px;" title="Trier les résultats">
-          <option value="score" selected>Pertinence</option>
-          <option value="recent">Plus récent</option>
-          <option value="rate">Rémunération</option>
-        </select>
-
-        <!-- Bouton reset rapide si filtres actifs -->
-        <button type="button" class="btn-reset-filters" id="btn-reset-filters-quick" style="display: none;" title="Réinitialiser tous les filtres">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-          <span>Effacer filtres</span>
-        </button>
       </div>
 
       <!-- Tiroir de filtres unifiés complets (UX Accordéon / Drawer) -->
@@ -514,14 +482,23 @@
           </button>
         </div>
       </div>
+    </div><!-- .hero-search-card -->
+
+    <!-- RÉSULTATS SECTION 1 : ENTREPRISES (CRM) -->
+    <div class="scope-results-panel active" id="results-panel-crm">
+      <div class="results-header">
+        <div>Cibles qualifiées : <span class="results-count" id="crm-results-count">0</span></div>
+      </div>
+      <div class="results-stack" id="crm-results"></div>
     </div>
 
-    <div class="results-header" style="flex-wrap: wrap; gap: 10px;">
-      <div id="market-status">Prêt. Filtrage en temps réel.</div>
+    <!-- RÉSULTATS SECTION 2 : ANNONCES D'EMPLOI -->
+    <div class="scope-results-panel" id="results-panel-market" style="display: none;">
+      <div class="results-header" style="flex-wrap: wrap; gap: 10px;">
+        <div id="market-status">Prêt. Filtrage en temps réel.</div>
+      </div>
+      <div class="results-stack" id="market-results"></div>
     </div>
-
-    <!-- Résultats d'offres sous la barre -->
-    <div class="results-stack" id="market-results"></div>
   </div>
 
   <!-- ======================================================== -->

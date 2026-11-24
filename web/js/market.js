@@ -138,9 +138,13 @@ function renderMarketResults(isLoading = false) {
   const container = $("market-results");
   container.replaceChildren();
 
-  const q = $("market-q") ? $("market-q").value.toLowerCase().trim() : "";
-  const cityInput = $("market-city") ? $("market-city").value.toLowerCase().trim() : "nice";
-  const radiusSelect = $("market-radius") ? $("market-radius").value : "exact";
+  const searchInput = $("search-q") || $("market-q") || { value: "" };
+  const locInput = $("search-location") || $("market-city") || { value: "nice" };
+  const radSelect = $("search-radius") || $("market-radius") || { value: "exact" };
+
+  const q = searchInput.value.toLowerCase().trim();
+  const cityInput = locInput.value.toLowerCase().trim();
+  const radiusSelect = radSelect.value;
 
   // Déduplication par URL & Empreinte Titre + Entreprise
   const seenUrls = new Set();
@@ -631,6 +635,7 @@ function resetAllFilters() {
   resetSelect("market-worktime", "all");
 
   renderMarketResults(false);
+  if (typeof clearFilterCache === "function") clearFilterCache();
   showToast("Filtres réinitialisés");
 }
 
@@ -654,6 +659,7 @@ function initMarket() {
   if (mSort) {
     mSort.addEventListener("change", (e) => {
       marketSortBy = e.target.value;
+      if (typeof saveFilterCache === "function") saveFilterCache({ market_sort: marketSortBy });
       renderMarketResults(false);
     });
   }
@@ -665,6 +671,7 @@ function initMarket() {
     scoreSlider.addEventListener("input", (e) => {
       marketScoreMin = parseInt(e.target.value, 10);
       if (scoreVal) scoreVal.textContent = `${marketScoreMin}+`;
+      if (typeof saveFilterCache === "function") saveFilterCache({ market_score_min: marketScoreMin });
       renderMarketResults(false);
     });
   }
@@ -676,6 +683,34 @@ function initMarket() {
     tjmSlider.addEventListener("input", (e) => {
       marketTjmMin = parseInt(e.target.value, 10);
       if (tjmVal) tjmVal.textContent = marketTjmMin > 0 ? `${marketTjmMin} €/j` : "Tous";
+      if (typeof saveFilterCache === "function") saveFilterCache({ market_tjm_min: marketTjmMin });
+      renderMarketResults(false);
+    });
+  }
+
+  const statusFilterSelect = $("market-status-filter");
+  if (statusFilterSelect) {
+    statusFilterSelect.addEventListener("change", (e) => {
+      marketStatusFilter = e.target.value;
+      if (typeof saveFilterCache === "function") saveFilterCache({ market_status: marketStatusFilter });
+      renderMarketResults(false);
+    });
+  }
+
+  const freshSelect = $("market-freshness");
+  if (freshSelect) {
+    freshSelect.addEventListener("change", (e) => {
+      marketDatePosted = e.target.value;
+      if (typeof saveFilterCache === "function") saveFilterCache({ market_freshness: marketDatePosted });
+      renderMarketResults(false);
+    });
+  }
+
+  const salarySelect = $("market-salary");
+  if (salarySelect) {
+    salarySelect.addEventListener("change", (e) => {
+      marketSalaryMin = e.target.value === "with_salary" ? "with_salary" : Number(e.target.value);
+      if (typeof saveFilterCache === "function") saveFilterCache({ market_salary: marketSalaryMin });
       renderMarketResults(false);
     });
   }

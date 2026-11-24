@@ -31,13 +31,17 @@ async function loadCRMData() {
   if (crmAbort) crmAbort.abort();
   crmAbort = new AbortController();
 
-  const q = $("crm-search").value.trim();
-  const loc = $("crm-location").value.trim();
-  const radius = $("crm-radius").value;
-  const status = $("crm-status").value;
-  const size = $("crm-size").value;
-  const minScore = $("crm-minscore").value;
-  const hasEmail = $("crm-email").checked ? "1" : "0";
+  const searchInput = $("search-q") || $("crm-search") || { value: "" };
+  const locInput = $("search-location") || $("crm-location") || { value: "Nice" };
+  const radSelect = $("search-radius") || $("crm-radius") || { value: "exact" };
+
+  const q = searchInput.value.trim();
+  const loc = locInput.value.trim();
+  const radius = radSelect.value;
+  const status = $("crm-status") ? $("crm-status").value : "";
+  const size = $("crm-size") ? $("crm-size").value : "";
+  const minScore = $("crm-minscore") ? $("crm-minscore").value : "0";
+  const hasEmail = ($("crm-email") && $("crm-email").checked) ? "1" : "0";
 
   const paramsP = new URLSearchParams({
     q, loc, radius, status, size, min_score: minScore, has_email: hasEmail
@@ -172,6 +176,7 @@ function renderCRMResults() {
     const fit = getContractFit(item, isClient);
     const careersAction = isClient ? getCareersAction(item) : null;
     const hasLiveOffer = Boolean(careersAction && careersAction.isLive);
+    const preciseAddress = formatDetailedAddress(item.address, item.city);
 
     const summaryRow = el("div", { class: "card-summary-row" },
       el("div", { class: "card-left" },
@@ -204,7 +209,10 @@ function renderCRMResults() {
               ? el("span", { style: "font-weight: 500;" }, item.sector || "Secteur non renseigné")
               : el("strong", { style: "color: #0284c7;" }, item.name + (item.title ? " · " + item.title : "")),
             el("span", {}, "·"),
-            el("span", {}, item.city ? formatCity(item.city) : "France"),
+            el("span", { class: "market-address-text", title: item.address ? `Adresse : ${preciseAddress}` : "Localisation" },
+              svgIcon("mapPin"),
+              document.createTextNode(" " + preciseAddress)
+            ),
             isClient && item.size ? el("span", {
               style: (item.size.includes("1-2") || item.size.includes("seul"))
                 ? "color: var(--text-faint); font-size: 11.5px;"
@@ -478,15 +486,25 @@ function initCRM() {
   const crmRad = $("crm-radius");
   if (crmRad) crmRad.addEventListener("change", loadCRMData);
   const crmStatus = $("crm-status");
-  if (crmStatus) crmStatus.addEventListener("change", loadCRMData);
+  if (crmStatus) crmStatus.addEventListener("change", () => {
+    if (typeof saveFilterCache === "function") saveFilterCache({ crm_status: crmStatus.value });
+    loadCRMData();
+  });
   const crmSize = $("crm-size");
-  if (crmSize) crmSize.addEventListener("change", loadCRMData);
+  if (crmSize) crmSize.addEventListener("change", () => {
+    if (typeof saveFilterCache === "function") saveFilterCache({ crm_size: crmSize.value });
+    loadCRMData();
+  });
   const crmEmail = $("crm-email");
-  if (crmEmail) crmEmail.addEventListener("change", loadCRMData);
+  if (crmEmail) crmEmail.addEventListener("change", () => {
+    if (typeof saveFilterCache === "function") saveFilterCache({ crm_email: crmEmail.checked });
+    loadCRMData();
+  });
   const crmMinScore = $("crm-minscore");
   if (crmMinScore) {
     const handleScore = (e) => {
       if ($("crm-score-val")) $("crm-score-val").textContent = e.target.value;
+      if (typeof saveFilterCache === "function") saveFilterCache({ crm_minscore: e.target.value });
       debouncedLoadCRM();
     };
     crmMinScore.addEventListener("input", handleScore);
@@ -513,6 +531,7 @@ function initCRM() {
       const names = { freelance: "Freelance", cdi: "CDI", cdd: "CDD" };
       crmContractLabel.textContent = "Objectifs : " + crmSelectedContracts.map(c => names[c] || c).join(", ");
     }
+    if (typeof saveFilterCache === "function") saveFilterCache({ crm_contracts: crmSelectedContracts });
     renderCRMResults();
   }
 

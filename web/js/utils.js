@@ -580,25 +580,125 @@ function getOfferAddress(offer) {
   let loc = (offer.location || "").trim();
   const city = (offer.city || "").trim();
   const summary = offer.summary || "";
+  const title = offer.title || "";
+  const company = offer.company || "";
+  const full = `${loc} ${summary} ${title} ${company}`;
 
-  // Extraction d'adresse ou code postal précis dans le texte si location est vague
-  if (!loc || loc.toLowerCase() === "france" || loc.toLowerCase() === "télétravail" || loc.toLowerCase() === "remote") {
-    const cpMatch = summary.match(/\b(06\d{3}|83\d{3}|98000)\s+([A-Za-zÀ-ÿ\- ]+)/i);
-    if (cpMatch) {
-      loc = cpMatch[0].trim();
-    } else {
-      const aeroMatch = summary.match(/a[eé]roport(?:\s+nice)?(?:\s+c[oô]te d'azur)?/i);
-      if (aeroMatch) {
-        loc = "Aéroport Nice Côte d'Azur";
-      } else if (city) {
-        loc = city;
-      }
+  // 1. Détection zone Aéroport Nice Côte d'Azur
+  if (/a[eé]roport(?:\s+nice)?(?:\s+c[oô]te d'azur)?/i.test(full)) {
+    if (/terminal\s*1/i.test(full)) return "Aéroport Nice Côte d'Azur - Terminal 1 (06200 Nice)";
+    if (/terminal\s*2/i.test(full)) return "Aéroport Nice Côte d'Azur - Terminal 2 (06200 Nice)";
+    return "Aéroport Nice Côte d'Azur (06200 Nice)";
+  }
+
+  // 2. Détection Sophia Antipolis / Valbonne / Biot
+  if (/sophia[\s\-]?antipolis/i.test(full)) {
+    return "Sophia Antipolis (06560 Valbonne)";
+  }
+
+  // 3. Détection quartier niçois précis ou zone d'activité
+  const districtMatch = full.match(/\b(Ar[eé]nas|M[eé]ridia|Plaine du Var|Lingosti[eè]re|Riquier|Lib[eé]ration|Port de Nice|Promenade des Anglais|Cimiez|Pasteur|Saint-Roch|Carras|Nice Est|Nice Ouest|Nice Nord|Nice Centre|Vieux Nice|Garibaldi)\b/i);
+  const district = districtMatch ? districtMatch[1] : null;
+
+  // 4. Code postal présent dans location ou summary
+  const cpMatch = full.match(/\b(06\d{3}|83\d{3}|98000)\b(?:\s+([A-Za-zÀ-ÿ\- ]+))?/i);
+  if (cpMatch) {
+    const cp = cpMatch[1];
+    let cityName = cpMatch[2] ? cpMatch[2].trim() : (city || "Nice");
+    cityName = cityName.split(/[\s·,;]/)[0];
+    const formattedTown = formatCity(cityName);
+    if (district) {
+      return `${cp} ${formattedTown} (${district})`;
+    }
+    return `${cp} ${formattedTown}`;
+  }
+
+  // 5. Cas Nice (06), Beaulieu-sur-Mer (06), Valbonne (06)
+  const dptMatch = loc.match(/^([A-Za-zÀ-ÿ\- ]+)\s*\((06|83|98)\)$/i);
+  if (dptMatch) {
+    const cName = formatCity(dptMatch[1].trim());
+    const cp = dptMatch[2] === "06" ? (cName.toLowerCase() === "nice" ? "06000" : "06") : dptMatch[2];
+    if (district) return `${cp} ${cName} (${district})`;
+    return cp === "06000" ? "06000 Nice" : `${cName} (${cp})`;
+  }
+
+  // 6. Quartier sans CP strict
+  if (district && city) {
+    const cName = formatCity(city);
+    return `${cName.toLowerCase() === "nice" ? "06000 Nice" : cName} (${district})`;
+  }
+
+  // 7. Location textuelle propre
+  if (loc && loc.toLowerCase() !== "france" && loc.toLowerCase() !== "télétravail" && loc.toLowerCase() !== "remote") {
+    return formatCity(loc.replace(/\s+/g, " ").replace(/\s*,\s*france$/i, "").trim());
+  }
+
+  return city ? (city.toLowerCase() === "nice" ? "06000 Nice" : formatCity(city)) : "06000 Nice";
+}
+
+function formatDetailedAddress(raw, defaultCity = "Nice") {
+  if (!raw && !defaultCity) return "";
+  let text = (raw || "").trim();
+  if (!text) return formatCity(defaultCity);
+
+  function toNaturalCase(str) {
+    const minorWords = new Set(["de", "des", "du", "la", "le", "les", "et", "en", "sur", "sous", "aux", "au", "d'", "l'"]);
+    return str.toLowerCase().split(/(\s+|-|\/)/).map((w, idx) => {
+      if (idx > 0 && minorWords.has(w)) return w;
+      if (/^\d+[a-z]?$/i.test(w)) return w.toUpperCase();
+      if (/^(sas|sarl|sa|bat|imm|za|zi|wtc|wtc2|bp)$/i.test(w)) return w.toUpperCase();
+      return w.charAt(0).toUpperCase() + w.slice(1);
+    }).join("");
+  }
+
+  text = text.replace(/,\s*France$/i, "").replace(/\s*-\s*France$/i, "").replace(/,\s*FR$/i, "").trim();
+
+  const cpMatch = text.match(/\b(06\d{3}|83\d{3}|98000|\d{5})\b/);
+  if (cpMatch) {
+    const cp = cpMatch[1];
+    const parts = text.split(cp);
+    let street = parts[0].trim().replace(/,\s*$/, "").replace(/;\s*$/, "");
+    let town = (parts[1] || "").trim().replace(/^,\s*/, "").replace(/^-\s*/, "");
+    if (!town && defaultCity) town = defaultCity;
+
+    if (street && town) {
+      return `${toNaturalCase(street)}, ${cp} ${toNaturalCase(town)}`;
+    } else if (town) {
+      return `${cp} ${toNaturalCase(town)}`;
     }
   }
 
-  // Nettoyage esthétique
-  loc = loc.replace(/\s+/g, " ").replace(/\s*,\s*france$/i, "").trim();
-  return loc || city || "Nice";
+  return toNaturalCase(text);
+}
+
+const FILTER_STORAGE_KEY = "radar_filters_cache_v2";
+
+function saveFilterCache(data) {
+  try {
+    const current = getFilterCache();
+    const updated = { ...current, ...data, updated_at: Date.now() };
+    localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(updated));
+  } catch (e) {
+    console.warn("Erreur sauvegarde cache filtres:", e);
+  }
+}
+
+function getFilterCache() {
+  try {
+    const raw = localStorage.getItem(FILTER_STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {
+    console.warn("Erreur lecture cache filtres:", e);
+  }
+  return {};
+}
+
+function clearFilterCache() {
+  try {
+    localStorage.removeItem(FILTER_STORAGE_KEY);
+  } catch (e) {
+    console.warn("Erreur nettoyage cache filtres:", e);
+  }
 }
 
 const JOB_TAXONOMY = [
