@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prospections</title>
-<link rel="stylesheet" href="/css/style.css?v=20261124_2">
+<link rel="stylesheet" href="/css/style.css?v=20261124_3">
 </head>
 <body>
 
@@ -118,113 +118,139 @@
           </button>
         </div>
 
-        <!-- Actions rapides de droite pour Market -->
-        <div class="scope-actions-market" id="market-quick-actions" style="display: none;">
-          <button type="button" class="btn-filter-toggle" id="market-filter-toggle" aria-expanded="false" title="Afficher ou masquer les filtres complets">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
-            </svg>
-            <span>Filtres</span>
-            <span class="filter-count-badge" id="market-filter-badge" style="display: none;">0</span>
-            <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
+        <!-- BARRE DE CONTRÔLE HARMONISÉE : FILTRES & TRI -->
+        <div class="scope-toolbar" id="scope-toolbar">
+          <div class="toolbar-left">
+            <!-- Bouton Filtres Harmonisé (ouvre/ferme le tiroir de filtres du scope actif) -->
+            <button type="button" class="btn-filter-toggle" id="filter-toggle-btn" aria-expanded="false" title="Afficher ou masquer les filtres complets">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+              </svg>
+              <span>Filtres</span>
+              <span class="filter-count-badge" id="crm-filter-badge" style="display: none;">0</span>
+              <span class="filter-count-badge" id="market-filter-badge" style="display: none;">0</span>
+              <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
 
-          <select class="filter-select" id="market-sort" style="height: 34px;" title="Trier les annonces">
-            <option value="score" selected>Pertinence</option>
-            <option value="recent">Plus récent</option>
-            <option value="rate">Rémunération</option>
-          </select>
+            <!-- Bouton Effacer Filtres Harmonisé -->
+            <button type="button" class="btn-reset-filters" id="btn-reset-filters-unified" style="display: none;" title="Réinitialiser tous les filtres">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              <span>Effacer filtres</span>
+            </button>
+          </div>
 
-          <button type="button" class="btn-reset-filters" id="btn-reset-filters-quick" style="display: none;" title="Réinitialiser tous les filtres">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-            <span>Effacer filtres</span>
-          </button>
+          <div class="toolbar-right">
+            <!-- Tri harmonisé CRM -->
+            <div class="toolbar-sort-wrap" id="crm-sort-wrap">
+              <span class="sort-caption">Trier par :</span>
+              <select class="filter-select toolbar-sort-select" id="crm-sort" title="Trier les entreprises">
+                <option value="score" selected>Pertinence (Score)</option>
+                <option value="recent">Dernière action</option>
+                <option value="name">Nom (A → Z)</option>
+              </select>
+            </div>
+
+            <!-- Tri harmonisé Market -->
+            <div class="toolbar-sort-wrap" id="market-sort-wrap" style="display: none;">
+              <span class="sort-caption">Trier par :</span>
+              <select class="filter-select toolbar-sort-select" id="market-sort" title="Trier les annonces">
+                <option value="score" selected>Pertinence</option>
+                <option value="recent">Plus récent</option>
+                <option value="rate">Rémunération</option>
+                <option value="name">Entreprise (A → Z)</option>
+              </select>
+            </div>
+          </div>
         </div>
       </div>
 
-      <!-- Filtres intégrés au formulaire (CRM) -->
-      <div class="hero-filter-row" id="filters-row-crm">
-        <!-- Menu déroulant : Type de cible -->
-        <label>Cibles :
-          <select class="filter-select" id="crm-type">
-            <option value="all" id="crm-opt-all" selected>Toutes les cibles</option>
-            <option value="clients" id="crm-opt-clients">Entreprises directes</option>
-            <option value="esn" id="crm-opt-esn">Réseau ESN & Cabinets</option>
-          </select>
-        </label>
+      <!-- TIROIR DE FILTRES HARMONISÉ : CRM (ENTREPRISES) -->
+      <div class="scope-filter-drawer" id="crm-filter-drawer" style="display: none;">
+        <div class="drawer-grid">
+          <!-- Carte 1 : Cibles & Statut commercial -->
+          <div class="drawer-card">
+            <div class="drawer-card-title">Cibles & Statut commercial</div>
+            <div class="drawer-fields">
+              <label>Type de cibles :
+                <select class="filter-select" id="crm-type">
+                  <option value="all" id="crm-opt-all" selected>Toutes les cibles</option>
+                  <option value="clients" id="crm-opt-clients">Entreprises directes</option>
+                  <option value="esn" id="crm-opt-esn">Réseau ESN & Cabinets</option>
+                </select>
+              </label>
 
-        <!-- Filtre Statut -->
-        <label>Statut :
-          <select class="filter-select" id="crm-status">
-            <option value="">Tous les statuts</option>
-            <option value="actifs">✨ Cibles actives</option>
-            <option value="à contacter">À contacter</option>
-            <option value="prise de contact">Prise de contact</option>
-            <option value="email envoyé">Email envoyé</option>
-            <option value="relance 1">Relance 1</option>
-            <option value="relance 2">Relance 2</option>
-            <option value="a répondu">A répondu</option>
-            <option value="en discussion">En discussion</option>
-            <option value="intéressé">Intéressé</option>
-            <option value="rendez-vous">Rendez-vous</option>
-            <option value="devis envoyé">Devis envoyé</option>
-            <option value="client">Client signé</option>
-            <option value="en veille">En veille</option>
-            <option value="ne recrute pas">Ne recrute pas</option>
-            <option value="pas intéressé">Pas intéressé</option>
-            <option value="blacklisté">Blacklisté</option>
-            <option value="archivé">Archivé</option>
-          </select>
-        </label>
+              <label>Statut :
+                <select class="filter-select" id="crm-status">
+                  <option value="">Tous les statuts</option>
+                  <option value="actifs">✨ Cibles actives</option>
+                  <option value="à contacter">À contacter</option>
+                  <option value="prise de contact">Prise de contact</option>
+                  <option value="email envoyé">Email envoyé</option>
+                  <option value="relance 1">Relance 1</option>
+                  <option value="relance 2">Relance 2</option>
+                  <option value="a répondu">A répondu</option>
+                  <option value="en discussion">En discussion</option>
+                  <option value="intéressé">Intéressé</option>
+                  <option value="rendez-vous">Rendez-vous</option>
+                  <option value="devis envoyé">Devis envoyé</option>
+                  <option value="client">Client signé</option>
+                  <option value="en veille">En veille</option>
+                  <option value="ne recrute pas">Ne recrute pas</option>
+                  <option value="pas intéressé">Pas intéressé</option>
+                  <option value="blacklisté">Blacklisté</option>
+                  <option value="archivé">Archivé</option>
+                </select>
+              </label>
 
-        <!-- Filtre Effectif / Taille -->
-        <label>Taille :
-          <select class="filter-select" id="crm-size">
-            <option value="">Toutes les tailles</option>
-            <option value="micro">1 à 9 sal. (Micro / Studios)</option>
-            <option value="pme">10 à 49 sal. (PME / Startups)</option>
-            <option value="eti">50+ sal. (Scale-ups)</option>
-          </select>
-        </label>
+              <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--text); padding-top: 4px;">
+                <input type="checkbox" id="crm-email" style="accent-color: var(--accent); width: 16px; height: 16px;">
+                <span>Contact direct email disponible</span>
+              </label>
+            </div>
+          </div>
 
-        <!-- Filtre Objectifs Contrats : Choix multiple (Freelance, CDI, CDD) -->
-        <div class="multiselect-container" id="crm-multiselect-contract">
-          <button type="button" class="multiselect-trigger" id="crm-contract-btn" aria-haspopup="true" aria-expanded="false" title="Filtrer les objectifs de contrat (choix multiple)">
-            <span id="crm-contract-label">Objectifs : Tous (3)</span>
-            <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
-          <div class="multiselect-dropdown" id="crm-contract-dropdown">
-            <label class="multiselect-option">
-              <input type="checkbox" value="freelance" checked>
-              <span>Freelance</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="cdi" checked>
-              <span>CDI</span>
-            </label>
-            <label class="multiselect-option">
-              <input type="checkbox" value="cdd" checked>
-              <span>CDD</span>
-            </label>
+          <!-- Carte 2 : Profil de l'entreprise & Objectifs -->
+          <div class="drawer-card">
+            <div class="drawer-card-title">Profil & Objectifs</div>
+            <div class="drawer-fields">
+              <label>Taille d'entreprise :
+                <select class="filter-select" id="crm-size">
+                  <option value="">Toutes les tailles</option>
+                  <option value="micro">1 à 9 sal. (Micro / Studios)</option>
+                  <option value="pme">10 à 49 sal. (PME / Startups)</option>
+                  <option value="eti">50+ sal. (Scale-ups / ETI)</option>
+                </select>
+              </label>
+
+              <label>Objectifs de contrat :
+                <div class="multiselect-container" id="crm-multiselect-contract" style="width: 100%;">
+                  <button type="button" class="multiselect-trigger" id="crm-contract-btn" aria-haspopup="true" aria-expanded="false" title="Filtrer les objectifs de contrat">
+                    <span id="crm-contract-label">Objectifs : Tous (3)</span>
+                    <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="multiselect-dropdown" id="crm-contract-dropdown">
+                    <label class="multiselect-option"><input type="checkbox" value="freelance" checked><span>Freelance</span></label>
+                    <label class="multiselect-option"><input type="checkbox" value="cdi" checked><span>CDI</span></label>
+                    <label class="multiselect-option"><input type="checkbox" value="cdd" checked><span>CDD</span></label>
+                  </div>
+                </div>
+              </label>
+
+              <label>Score d'affinité min :
+                <select class="filter-select" id="crm-minscore">
+                  <option value="0" selected>Tous les scores (0+)</option>
+                  <option value="50">50+ (Pertinent)</option>
+                  <option value="70">70+ (Élevé)</option>
+                  <option value="80">80+ (Top cible)</option>
+                </select>
+              </label>
+            </div>
           </div>
         </div>
-
-        <label style="cursor: pointer; display: flex; align-items: center; gap: 5px;">
-          <input type="checkbox" id="crm-email" style="accent-color: var(--accent);"> Contact direct dispo
-        </label>
-
-        <label>Score min :
-          <select class="filter-select" id="crm-minscore">
-            <option value="0" selected>Tous les scores (0+)</option>
-            <option value="50">50+ (Pertinent)</option>
-            <option value="70">70+ (Élevé)</option>
-            <option value="80">80+ (Top cible)</option>
-          </select>
-        </label>
       </div>
 
       <!-- Tiroir de filtres unifiés complets (UX Accordéon / Drawer) -->
-      <div class="market-filter-drawer" id="market-filter-drawer" style="display: none;">
+      <div class="scope-filter-drawer" id="market-filter-drawer" style="display: none;">
         <div class="drawer-grid">
           
           <!-- 1. Contrats & Rythme -->
@@ -671,36 +697,18 @@
 
 </div>
 
-<!-- Navigation Mobile Moderne en Bas de l'écran (Bottom Navigation Bar) -->
-<nav class="mobile-bottom-nav">
-  <button type="button" class="mobile-nav-btn active" id="mnav-crm">
+<!-- Navigation Mobile Flottante Moderne (Style Beeper Floating Pill) -->
+<nav class="mobile-bottom-nav" id="mobile-floating-bar">
+  <button type="button" class="mobile-nav-btn active" id="mnav-search" title="Recherche">
     <span class="icon">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
-      </svg>
-    </span>
-    <span>Entreprises</span>
-  </button>
-
-  <button type="button" class="mobile-nav-btn" id="mnav-market">
-    <span class="icon">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
-      </svg>
-    </span>
-    <span>Annonces</span>
-  </button>
-
-  <button type="button" class="mobile-nav-btn mobile-search-fab" id="mobile-search-trigger" title="Recherche rapide">
-    <span class="icon">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
       </svg>
     </span>
-    <span style="display: none;">Recherche</span>
+    <span>Recherche</span>
   </button>
 
-  <button type="button" class="mobile-nav-btn" id="mnav-favs">
+  <button type="button" class="mobile-nav-btn" id="mnav-favs" title="Favoris">
     <span class="icon" style="position: relative;">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
@@ -710,7 +718,7 @@
     <span>Favoris</span>
   </button>
 
-  <button type="button" class="mobile-nav-btn" id="mnav-settings">
+  <button type="button" class="mobile-nav-btn" id="mnav-settings" title="Paramètres">
     <span class="icon">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>

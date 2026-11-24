@@ -5,6 +5,7 @@
 let crmProspects = [];
 let crmNetwork = [];
 let crmTargetType = "all"; // 'all', 'clients', 'esn'
+let crmSortBy = "score";   // 'score', 'recent', 'name'
 let crmAbort = null;
 let crmSelectedContracts = ["freelance", "cdi", "cdd"];
 
@@ -138,16 +139,25 @@ function renderCRMResults() {
     combined = dedupedAll;
   }
 
-  // Tri par score décroissant (les cibles blacklistées/archivées passent en fin de liste)
+  // Tri harmonisé pour les entreprises (score, date de contact/action, alphabétique)
   combined.sort((a, b) => {
     const aMuted = !isNotMuted(a);
     const bMuted = !isNotMuted(b);
     if (aMuted !== bMuted) return aMuted ? 1 : -1;
+    if (crmSortBy === "name") {
+      return (a.name || "").localeCompare(b.name || "", "fr", { sensitivity: "base" });
+    }
+    if (crmSortBy === "recent") {
+      const dateA = a.updated_at || a.first_seen_at || "";
+      const dateB = b.updated_at || b.first_seen_at || "";
+      return dateB.localeCompare(dateA);
+    }
     return (b.score || 0) - (a.score || 0);
   });
 
   const activeCount = isExplicitArchiveFilter ? combined.length : combined.filter(isNotMuted).length;
   $("crm-results-count").textContent = activeCount;
+  updateCRMFilterBadge();
 
   if (!combined.length) {
     container.append(el("div", { class: "placeholder-box" }, "Aucune cible ne correspond à ces critères."));
@@ -558,16 +568,76 @@ function initCRM() {
   if (crmTypeSelect) {
     crmTypeSelect.addEventListener("change", (e) => {
       crmTargetType = e.target.value;
+      if (typeof saveFilterCache === "function") saveFilterCache({ crm_type: crmTargetType });
+      updateCRMFilterBadge();
       renderCRMResults();
     });
   }
 
-  document.querySelectorAll("#crm-seg-type .seg-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#crm-seg-type .seg-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      crmTargetType = btn.dataset.type;
+  const crmSortSelect = $("crm-sort");
+  if (crmSortSelect) {
+    crmSortSelect.addEventListener("change", (e) => {
+      crmSortBy = e.target.value;
+      if (typeof saveFilterCache === "function") saveFilterCache({ crm_sort: crmSortBy });
       renderCRMResults();
     });
-  });
+  }
+
+  updateCRMFilterBadge();
+}
+
+function updateCRMFilterBadge() {
+  let count = 0;
+  if ($("crm-type") && $("crm-type").value !== "all") count++;
+  if ($("crm-status") && $("crm-status").value !== "") count++;
+  if ($("crm-size") && $("crm-size").value !== "") count++;
+  if (crmSelectedContracts && crmSelectedContracts.length < 3) count++;
+  if ($("crm-email") && $("crm-email").checked) count++;
+  if ($("crm-minscore") && $("crm-minscore").value !== "0") count++;
+
+  const badge = $("crm-filter-badge");
+  if (badge) {
+    if (count > 0) {
+      badge.textContent = String(count);
+      badge.style.display = "inline-block";
+    } else {
+      badge.style.display = "none";
+    }
+  }
+
+  if (typeof activeScope !== "undefined" && activeScope === "crm") {
+    const btnReset = $("btn-reset-filters-unified");
+    if (btnReset) btnReset.style.display = count > 0 ? "inline-flex" : "none";
+  }
+}
+
+function resetCRMFilters() {
+  if ($("crm-type")) $("crm-type").value = "all";
+  crmTargetType = "all";
+  if ($("crm-status")) $("crm-status").value = "";
+  if ($("crm-size")) $("crm-size").value = "";
+  if ($("crm-email")) $("crm-email").checked = false;
+  if ($("crm-minscore")) $("crm-minscore").value = "0";
+  if ($("crm-sort")) $("crm-sort").value = "score";
+  crmSortBy = "score";
+
+  crmSelectedContracts = ["freelance", "cdi", "cdd"];
+  document.querySelectorAll("#crm-contract-dropdown input[type='checkbox']").forEach(cb => cb.checked = true);
+  if ($("crm-contract-label")) $("crm-contract-label").textContent = "Objectifs : Tous (3)";
+
+  if (typeof saveFilterCache === "function") {
+    saveFilterCache({
+      crm_type: "all",
+      crm_status: "",
+      crm_size: "",
+      crm_email: false,
+      crm_minscore: "0",
+      crm_contracts: ["freelance", "cdi", "cdd"],
+      crm_sort: "score"
+    });
+  }
+
+  updateCRMFilterBadge();
+  loadCRMData();
+  showToast("Filtres Entreprises réinitialisés");
 }

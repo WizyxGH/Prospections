@@ -16,28 +16,18 @@ function switchView(targetView) {
     if (desktopTab) desktopTab.classList.toggle("active", v === targetView);
   });
 
-  // Mise à jour de la barre mobile en bas
-  const mCrm = $("mnav-crm");
-  const mMarket = $("mnav-market");
+  // Mise à jour de la barre mobile flottante en bas (Style Beeper)
+  const mSearch = $("mnav-search");
   const mFavs = $("mnav-favs");
   const mSettings = $("mnav-settings");
 
-  if (targetView === "search") {
-    if (mCrm) mCrm.classList.toggle("active", activeScope === "crm");
-    if (mMarket) mMarket.classList.toggle("active", activeScope === "market");
-    if (mFavs) mFavs.classList.remove("active");
-    if (mSettings) mSettings.classList.remove("active");
-  } else if (targetView === "favs") {
-    if (mCrm) mCrm.classList.remove("active");
-    if (mMarket) mMarket.classList.remove("active");
-    if (mFavs) mFavs.classList.add("active");
-    if (mSettings) mSettings.classList.remove("active");
+  if (mSearch) mSearch.classList.toggle("active", targetView === "search");
+  if (mFavs) mFavs.classList.toggle("active", targetView === "favs");
+  if (mSettings) mSettings.classList.toggle("active", targetView === "settings");
+
+  if (targetView === "favs") {
     if (typeof renderFavsView === "function") renderFavsView();
   } else if (targetView === "settings") {
-    if (mCrm) mCrm.classList.remove("active");
-    if (mMarket) mMarket.classList.remove("active");
-    if (mFavs) mFavs.classList.remove("active");
-    if (mSettings) mSettings.classList.add("active");
     if (typeof loadRecommendationsSettings === "function") {
       loadRecommendationsSettings();
       loadNotificationsSettings();
@@ -58,11 +48,25 @@ function switchSearchScope(scope) {
   if (tabCRM) tabCRM.classList.toggle("active", scope === "crm");
   if (tabMarket) tabMarket.classList.toggle("active", scope === "market");
 
-  // 2. Filtres contextuels
-  const filtersCRM = $("filters-row-crm");
-  const quickActionsMarket = $("market-quick-actions");
-  if (filtersCRM) filtersCRM.style.display = scope === "crm" ? "flex" : "none";
-  if (quickActionsMarket) quickActionsMarket.style.display = scope === "market" ? "flex" : "none";
+  // 2. Contrôles harmonisés de tri et de filtres
+  const crmSortWrap = $("crm-sort-wrap");
+  const marketSortWrap = $("market-sort-wrap");
+  if (crmSortWrap) crmSortWrap.style.display = scope === "crm" ? "inline-flex" : "none";
+  if (marketSortWrap) marketSortWrap.style.display = scope === "market" ? "inline-flex" : "none";
+
+  // Tiroirs de filtres : fermer l'autre tiroir
+  const crmDrawer = $("crm-filter-drawer");
+  const marketDrawer = $("market-filter-drawer");
+  if (scope === "crm" && marketDrawer) marketDrawer.style.display = "none";
+  if (scope === "market" && crmDrawer) crmDrawer.style.display = "none";
+
+  const targetDrawer = scope === "crm" ? crmDrawer : marketDrawer;
+  const isOpen = targetDrawer && targetDrawer.style.display !== "none";
+  const toggleBtn = $("filter-toggle-btn");
+  if (toggleBtn) {
+    toggleBtn.classList.toggle("open", Boolean(isOpen));
+    toggleBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+  }
 
   // 3. Panneaux de résultats
   const panelCRM = $("results-panel-crm");
@@ -72,13 +76,13 @@ function switchSearchScope(scope) {
   if (panelMarket) panelMarket.classList.toggle("active", scope === "market");
   if (panelMarket) panelMarket.style.display = scope === "market" ? "block" : "none";
 
-  // 4. Synchronisation mobile bottom nav
-  const mCrm = $("mnav-crm");
-  const mMarket = $("mnav-market");
-  const viewSearch = $("view-search");
-  if (viewSearch && viewSearch.classList.contains("active")) {
-    if (mCrm) mCrm.classList.toggle("active", scope === "crm");
-    if (mMarket) mMarket.classList.toggle("active", scope === "market");
+  // 4. Badges de filtres et boutons de réinitialisation
+  if (scope === "crm") {
+    if (typeof updateCRMFilterBadge === "function") updateCRMFilterBadge();
+  } else {
+    if (typeof updateActiveFilterCount === "function" && typeof marketOffers !== "undefined") {
+      updateActiveFilterCount(marketOffers.length);
+    }
   }
 
   // 5. Rafraîchissement des données selon le scope
@@ -122,6 +126,10 @@ function restoreAllFiltersFromCache() {
   if (cache.crm_size && $("crm-size")) $("crm-size").value = cache.crm_size;
   if (cache.crm_minscore && $("crm-minscore")) $("crm-minscore").value = cache.crm_minscore;
   if (cache.crm_email !== undefined && $("crm-email")) $("crm-email").checked = Boolean(cache.crm_email);
+  if (cache.crm_sort && $("crm-sort")) {
+    $("crm-sort").value = cache.crm_sort;
+    if (typeof crmSortBy !== "undefined") crmSortBy = cache.crm_sort;
+  }
 
   // 5. Filtres Marché
   if (cache.market_status && $("market-status-filter")) $("market-status-filter").value = cache.market_status;
@@ -153,29 +161,40 @@ document.addEventListener("DOMContentLoaded", () => {
   if (scopeCRM) scopeCRM.addEventListener("click", () => switchSearchScope("crm"));
   if (scopeMarket) scopeMarket.addEventListener("click", () => switchSearchScope("market"));
 
-  // Navigation mobile en bas
-  const mnavCRM = $("mnav-crm");
-  const mnavMarket = $("mnav-market");
+  // Navigation mobile flottante (Style Beeper : Recherche, Favoris, Paramètres)
+  const mnavSearch = $("mnav-search");
   const mnavFavs = $("mnav-favs");
   const mnavSettings = $("mnav-settings");
 
-  if (mnavCRM) {
-    mnavCRM.addEventListener("click", () => {
-      switchView("search");
-      switchSearchScope("crm");
+  if (mnavSearch) mnavSearch.addEventListener("click", () => switchView("search"));
+  if (mnavFavs) mnavFavs.addEventListener("click", () => switchView("favs"));
+  if (mnavSettings) mnavSettings.addEventListener("click", () => switchView("settings"));
+
+  // Bouton Filtres unifié (ouvre/ferme le tiroir du scope actif : CRM ou Market)
+  const filterToggleBtn = $("filter-toggle-btn") || $("market-filter-toggle");
+  if (filterToggleBtn) {
+    filterToggleBtn.addEventListener("click", () => {
+      const isCrm = activeScope === "crm";
+      const targetDrawer = isCrm ? $("crm-filter-drawer") : $("market-filter-drawer");
+      if (!targetDrawer) return;
+
+      const willOpen = targetDrawer.style.display === "none";
+      targetDrawer.style.display = willOpen ? "flex" : "none";
+      filterToggleBtn.classList.toggle("open", willOpen);
+      filterToggleBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
     });
   }
-  if (mnavMarket) {
-    mnavMarket.addEventListener("click", () => {
-      switchView("search");
-      switchSearchScope("market");
+
+  // Bouton Effacer Filtres unifié
+  const btnResetUnified = $("btn-reset-filters-unified");
+  if (btnResetUnified) {
+    btnResetUnified.addEventListener("click", () => {
+      if (activeScope === "crm") {
+        if (typeof resetCRMFilters === "function") resetCRMFilters();
+      } else {
+        if (typeof resetAllFilters === "function") resetAllFilters();
+      }
     });
-  }
-  if (mnavFavs) {
-    mnavFavs.addEventListener("click", () => switchView("favs"));
-  }
-  if (mnavSettings) {
-    mnavSettings.addEventListener("click", () => switchView("settings"));
   }
 
   // Bouton de recherche rapide mobile (FAB au pouce)

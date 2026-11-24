@@ -328,6 +328,8 @@ function renderMarketResults(isLoading = false) {
       const valB = compB ? (compB.annual || (compB.hourly ? compB.hourly * 1820 : 0)) : 0;
       return valB - valA;
     });
+  } else if (marketSortBy === "name") {
+    filtered.sort((a, b) => (a.company || "").localeCompare(b.company || "", "fr", { sensitivity: "base" }));
   } else {
     // Par défaut : score d'affinité
     filtered.sort((a, b) => (b.score || 0) - (a.score || 0));
@@ -560,9 +562,11 @@ function updateActiveFilterCount(filteredCount) {
     }
   }
 
-  const btnResetQuick = $("btn-reset-filters-quick");
+  const btnResetQuick = $("btn-reset-filters-quick") || $("btn-reset-filters-unified");
   if (btnResetQuick) {
-    btnResetQuick.style.display = count > 0 ? "inline-flex" : "none";
+    if (typeof activeScope === "undefined" || activeScope === "market") {
+      btnResetQuick.style.display = count > 0 ? "inline-flex" : "none";
+    }
   }
 
   const drawerCount = $("drawer-match-count");
