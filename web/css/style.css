@@ -1138,50 +1138,60 @@
   }
 }
 
-/* Barre de sous-onglets Entreprises & Annonces sous la recherche */
+/* Barre de sous-onglets Entreprises & Annonces sous la recherche (Plein conteneur) */
 .search-scope-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding-top: 10px;
+  flex-direction: column;
+  width: 100%;
+  gap: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--border-subtle);
 }
 
 .search-scope-tabs {
-  display: inline-flex;
+  display: flex;
+  width: 100%;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 3px;
-  gap: 3px;
+  padding: 4px;
+  gap: 4px;
+  box-sizing: border-box;
 }
 
 .search-scope-tab {
+  flex: 1;
   border: none;
   background: transparent;
-  padding: 6px 16px;
+  padding: 9px 16px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--text-muted);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   transition: all 0.15s ease;
+  text-align: center;
 }
 
 .search-scope-tab:hover {
   color: var(--text);
+  background: rgba(0, 0, 0, 0.02);
 }
 
 .search-scope-tab.active {
   background: var(--surface);
   color: var(--text);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.07);
+}
+
+.search-scope-tab .pill-count {
+  margin-left: 2px;
+  transition: all 0.15s ease;
 }
 
 .search-scope-tab.active .pill-count {
@@ -1193,7 +1203,10 @@
 .scope-actions-market {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  width: 100%;
+  flex-wrap: wrap;
 }
 
 .scope-results-panel {
