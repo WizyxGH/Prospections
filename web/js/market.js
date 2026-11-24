@@ -91,6 +91,7 @@ async function updateOfferStatus(offer, newStatus) {
   const prev = offer.status;
   offer.status = (offer.status === newStatus) ? "nouveau" : newStatus;
   renderMarketResults(false);
+  if (typeof updateFavsCounts === "function") updateFavsCounts();
 
   try {
     await fetch("/api/offers/update", {
@@ -101,7 +102,35 @@ async function updateOfferStatus(offer, newStatus) {
   } catch (e) {
     offer.status = prev;
     renderMarketResults(false);
+    if (typeof updateFavsCounts === "function") updateFavsCounts();
     showToast("Erreur lors de la mise à jour");
+  }
+}
+
+async function dismissOffer(offer) {
+  const idx = marketOffers.indexOf(offer);
+  if (idx !== -1) {
+    marketOffers.splice(idx, 1);
+  }
+  offer.status = "rejeté";
+  renderMarketResults(false);
+  if (typeof updateFavsCounts === "function") updateFavsCounts();
+  showToast("Offre écartée. Critères ajustés dans Paramètres > Recommandations");
+
+  try {
+    await fetch("/api/offers/dismiss", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: offer.url,
+        title: offer.title,
+        company: offer.company,
+        category: offer.metier || "",
+        keyword: ""
+      })
+    });
+  } catch (e) {
+    console.error("Erreur exclusion offre:", e);
   }
 }
 
@@ -375,9 +404,10 @@ function renderMarketResults(isLoading = false) {
     else if (srcLow.includes("france travail")) srcClass = "francetravail";
     else if (srcLow.includes("symbiose")) srcClass = "symbiose";
 
+    const address = getOfferAddress(o);
     const card = el("div", { class: `market-offer-card ${isFav ? "highlight" : ""}` });
 
-    // 1. TOP ROW : Identité & Actions directes (Score + Fav)
+    // 1. TOP ROW : Identité & Actions directes (Score + Dismiss + Fav)
     const topRow = el("div", { class: "market-card-top" },
       el("div", { class: "market-card-identity" },
         createAvatarNode({ name: cleanCompany || "Entreprise", company: cleanCompany }, true),
@@ -385,7 +415,12 @@ function renderMarketResults(isLoading = false) {
           el("div", { class: "market-company-line" },
             el("span", { class: "market-company-name" }, cleanCompany || "Entreprise"),
             el("span", {}, "·"),
-            el("span", {}, o.location || "Nice"),
+            mode !== "remote"
+              ? el("span", { class: "market-address-text", title: "Lieu de travail physique" },
+                  svgIcon("mapPin"),
+                  document.createTextNode(" " + address)
+                )
+              : el("span", {}, o.location || "Full Remote"),
             el("span", { class: `tag-source ${srcClass}` }, o.source || "Annonce"),
             timeAgo ? el("span", { style: "color: var(--text-faint); font-size: 11.5px;" }, `· Découverte ${timeAgo}`) : null,
             isFresh ? el("span", { class: "tag-pill is-new", style: "font-size: 11px; padding: 1px 7px;" }, "Nouveau") : null
@@ -403,6 +438,12 @@ function renderMarketResults(isLoading = false) {
         }, String(o.score || 0)),
 
         el("button", {
+          class: "btn-dismiss-offer",
+          title: "Je ne suis pas intéressé (affiner les recommandations)",
+          onclick: () => dismissOffer(o)
+        }, svgIcon("eyeOff")),
+
+        el("button", {
           class: `btn-fav-star ${isFav ? "active" : ""}`,
           title: isFav ? "Retirer des favoris" : "Ajouter aux favoris",
           onclick: () => updateOfferStatus(o, "sauvegardé")
@@ -415,6 +456,13 @@ function renderMarketResults(isLoading = false) {
       el("span", { class: `tag-pill ${contractClass}` }, contractLabel),
       el("span", { class: `tag-pill ${modeClass}` }, modeLabel)
     ];
+
+    if (mode !== "remote" && address) {
+      tagElements.push(el("span", {
+        class: "tag-pill tag-location",
+        title: "Adresse ou localisation du poste sur site"
+      }, svgIcon("mapPin"), document.createTextNode(" " + address)));
+    }
 
     if (tagsInfo.primaryMetierTag) {
       tagElements.push(el("span", { class: `tag-pill ${tagsInfo.primaryMetierTag.class}` }, tagsInfo.primaryMetierTag.label));

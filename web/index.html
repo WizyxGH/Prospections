@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prospections</title>
-<link rel="stylesheet" href="/css/style.css?v=20261120_8">
+<link rel="stylesheet" href="/css/style.css?v=20261120_9">
 </head>
 <body>
 
@@ -19,7 +19,7 @@
       Prospections
     </div>
 
-    <!-- Navigation en 2 espaces limpides : Entreprises & Annonces -->
+    <!-- Navigation principale : 4 espaces (Entreprises, Annonces, Favoris, Paramètres) -->
     <nav class="nav-tabs">
       <button class="nav-tab active" id="tab-btn-crm">
         <span class="icon">
@@ -36,15 +36,27 @@
             <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
           </svg>
         </span>
-        Annonces
+        Annonces <span class="pill-count" id="b-total-offers">0</span>
+      </button>
+
+      <button class="nav-tab" id="tab-btn-favs">
+        <span class="icon">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+          </svg>
+        </span>
+        Favoris <span class="pill-count" id="b-total-favs">0</span>
+      </button>
+
+      <button class="nav-tab" id="tab-btn-settings">
+        <span class="icon">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </span>
+        Paramètres
       </button>
     </nav>
-
-    <div style="display: flex; align-items: center; gap: 8px;">
-      <button type="button" class="btn-copy" id="btn-toggle-notifs" style="height: 32px; padding: 0 10px; font-size: 12px; gap: 5px; display: inline-flex; align-items: center; border-radius: 6px; cursor: pointer;" title="Activer les notifications push du navigateur">
-        🔔 <span class="notif-label">Notifs Push</span>
-      </button>
-    </div>
   </div>
 </header>
 
@@ -512,13 +524,232 @@
     <div class="results-stack" id="market-results"></div>
   </div>
 
+  <!-- ======================================================== -->
+  <!-- UNIVERS 3 : MES FAVORIS (OFFRES & ENTREPRISES SAUVEGARDÉES) -->
+  <!-- ======================================================== -->
+  <div class="view-panel" id="view-favs">
+    <div class="settings-header-card">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+        <div>
+          <h2 style="font-size: 18px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 8px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b" stroke="#f59e0b" stroke-width="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            Mes Favoris
+          </h2>
+          <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">
+            Retrouvez vos annonces sauvegardées et vos cibles d'entreprises prioritaires du CRM en un coup d'œil.
+          </p>
+        </div>
+        <div class="seg-control">
+          <button type="button" class="seg-btn active" id="favs-subfilter-all">
+            Tous (<span id="favs-count-all">0</span>)
+          </button>
+          <button type="button" class="seg-btn" id="favs-subfilter-offers">
+            Annonces (<span id="favs-count-offers">0</span>)
+          </button>
+          <button type="button" class="seg-btn" id="favs-subfilter-crm">
+            Entreprises (<span id="favs-count-crm">0</span>)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Conteneur des résultats favoris -->
+    <div class="results-stack" id="favs-results" style="margin-top: 16px;"></div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- UNIVERS 4 : PARAMÈTRES & PRÉFÉRENCES (RECOMMANDATIONS & NOTIFS) -->
+  <!-- ======================================================== -->
+  <div class="view-panel" id="view-settings">
+    <div class="settings-header-card">
+      <div>
+        <h2 style="font-size: 18px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Paramètres & Préférences
+        </h2>
+        <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">
+          Affinez l'algorithme de recommandation, vos exclusions de critères et le déclenchement des alertes push.
+        </p>
+      </div>
+
+      <!-- Sous-onglets Recommandations / Notifications -->
+      <div class="seg-control" style="margin-top: 14px;">
+        <button type="button" class="seg-btn active" id="subtab-btn-recs">
+          Recommandations
+        </button>
+        <button type="button" class="seg-btn" id="subtab-btn-notifs">
+          Notifications
+        </button>
+      </div>
+    </div>
+
+    <!-- SOUS-PANNEAU 1 : RECOMMANDATIONS & EXCLUSIONS -->
+    <div class="settings-subpanel active" id="settings-panel-recs">
+      <div class="settings-grid">
+        <!-- Carte Explications Recommandation -->
+        <div class="settings-card highlight">
+          <div class="settings-card-header">
+            <h3>Système de recommandation personnalisé</h3>
+          </div>
+          <p style="font-size: 13px; color: var(--text-muted); line-height: 1.6;">
+            Lorsque vous cliquez sur le bouton <strong>« Je ne suis pas intéressé »</strong> sur une offre, l'entreprise et les caractéristiques associées sont enregistrées. Les offres correspondantes sont immédiatement écartées de votre flux et le calcul d'affinité pénalise les profils similaires.
+          </p>
+          <div style="margin-top: 12px; display: flex; justify-content: flex-end;">
+            <button type="button" class="btn-copy" id="btn-reset-recs" style="font-size: 12px; color: #dc2626;">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              <span>Réinitialiser toutes les exclusions</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Carte Entreprises exclues -->
+        <div class="settings-card">
+          <div class="settings-card-header">
+            <h3>Entreprises masquées / exclues</h3>
+            <span style="font-size: 12px; color: var(--text-muted);">Cliquez sur × pour autoriser à nouveau</span>
+          </div>
+          <div class="settings-pills-wrap" id="recs-companies-container">
+            <span class="settings-empty-hint">Chargement des préférences...</span>
+          </div>
+        </div>
+
+        <!-- Carte Critères & Mots-clés pénalisés -->
+        <div class="settings-card">
+          <div class="settings-card-header">
+            <h3>Mots-clés & Métiers écartés</h3>
+            <span style="font-size: 12px; color: var(--text-muted);">Critères retirés du scoring</span>
+          </div>
+          <div class="settings-pills-wrap" id="recs-keywords-container">
+            <span class="settings-empty-hint">Chargement...</span>
+          </div>
+        </div>
+
+        <!-- Carte Annonces rejetées (avec bouton de restauration) -->
+        <div class="settings-card" style="grid-column: 1 / -1;">
+          <div class="settings-card-header">
+            <h3>Historique des annonces écartées (<span id="recs-dismissed-count">0</span>)</h3>
+            <span style="font-size: 12px; color: var(--text-muted);">Vous pouvez restaurer une annonce à tout moment</span>
+          </div>
+          <div id="recs-dismissed-container" class="dismissed-offers-stack">
+            <span class="settings-empty-hint">Aucune annonce écartée.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SOUS-PANNEAU 2 : NOTIFICATIONS PUSH -->
+    <div class="settings-subpanel" id="settings-panel-notifs">
+      <div class="settings-grid">
+        <div class="settings-card">
+          <div class="settings-card-header">
+            <h3>Alertes Push Navigateur & Mobile</h3>
+          </div>
+          
+          <div class="settings-row" style="margin-top: 14px;">
+            <div>
+              <div style="font-weight: 600; font-size: 13.5px; color: var(--text);">Activer les notifications push</div>
+              <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Recevez une notification instantanée lorsqu'une offre hautement qualifiée apparaît.</div>
+            </div>
+            <label class="switch-control">
+              <input type="checkbox" id="notif-push-toggle">
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div class="settings-row" style="margin-top: 18px;">
+            <div>
+              <div style="font-weight: 600; font-size: 13.5px; color: var(--text);">Seuil de score minimum d'alerte</div>
+              <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Ne notifier que les opportunités dont l'affinité dépasse ce niveau.</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <input type="range" id="notif-score-slider" min="50" max="95" step="5" value="70" style="width: 130px;">
+              <span id="notif-score-val" style="font-weight: 700; color: var(--accent); min-width: 32px;">70+</span>
+            </div>
+          </div>
+
+          <div class="settings-row" style="margin-top: 18px;">
+            <div>
+              <div style="font-weight: 600; font-size: 13.5px; color: var(--text);">Signal sonore discret</div>
+              <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Émettre un son lors de la réception d'une alerte pertinente.</div>
+            </div>
+            <label class="switch-control">
+              <input type="checkbox" id="notif-sound-toggle" checked>
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <button type="button" class="btn-copy" id="btn-test-notif" style="height: 34px; padding: 0 14px;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span>Envoyer une notification test</span>
+            </button>
+            <button type="button" class="btn-action-primary" id="btn-save-notifs" style="height: 34px; padding: 0 16px;">
+              <span>Enregistrer les préférences</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
 </div>
+
+<!-- Navigation Mobile Moderne en Bas de l'écran (Bottom Navigation Bar) -->
+<nav class="mobile-bottom-nav">
+  <button type="button" class="mobile-nav-btn active" id="mnav-crm">
+    <span class="icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+      </svg>
+    </span>
+    <span>Entreprises</span>
+  </button>
+
+  <button type="button" class="mobile-nav-btn" id="mnav-market">
+    <span class="icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+      </svg>
+    </span>
+    <span>Annonces</span>
+  </button>
+
+  <button type="button" class="mobile-nav-btn mobile-search-fab" id="mobile-search-trigger" title="Recherche rapide">
+    <span class="icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      </svg>
+    </span>
+    <span style="display: none;">Recherche</span>
+  </button>
+
+  <button type="button" class="mobile-nav-btn" id="mnav-favs">
+    <span class="icon" style="position: relative;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+      </svg>
+      <span class="mobile-badge" id="m-total-favs" style="display: none;">0</span>
+    </span>
+    <span>Favoris</span>
+  </button>
+
+  <button type="button" class="mobile-nav-btn" id="mnav-settings">
+    <span class="icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+    </span>
+    <span>Paramètres</span>
+  </button>
+</nav>
 
 <div class="toast-container" id="toast-container"></div>
 
-<script src="/js/utils.js?v=20261120_8"></script>
-<script src="/js/crm.js?v=20261120_8"></script>
-<script src="/js/market.js?v=20261120_8"></script>
-<script src="/js/app.js?v=20261120_8"></script>
+<script src="/js/utils.js?v=20261120_9"></script>
+<script src="/js/crm.js?v=20261120_9"></script>
+<script src="/js/market.js?v=20261120_9"></script>
+<script src="/js/favs.js?v=20261120_9"></script>
+<script src="/js/settings.js?v=20261120_9"></script>
+<script src="/js/app.js?v=20261120_9"></script>
 </body>
 </html>

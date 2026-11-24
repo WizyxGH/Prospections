@@ -28,6 +28,7 @@ from urllib.parse import parse_qs, urlparse
 import followup
 import missions
 import recherche
+import recommendations
 from geo import build_geo_condition
 
 PAGE = Path(__file__).with_name("web") / "index.html"
@@ -193,7 +194,7 @@ def get_stored_offers(
             clauses.append("status = ?")
             params.append(status)
         else:
-            clauses.append("status != 'expiré'")
+            clauses.append("status NOT IN ('expiré', 'rejeté')")
         if metier:
             clauses.append("metier LIKE ?")
             params.append(f"%{metier}%")
@@ -606,6 +607,10 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     pass
             self._json({"offers": stored, "total": len(stored), "counts": counts})
+        elif url.path == "/api/recommendations":
+            self._json(recommendations.get_recommendations())
+        elif url.path == "/api/settings":
+            self._json(recommendations.get_user_settings())
         elif url.path == "/api/search":
             types = [t for t in params.get("types", "").split(",") if t in SEARCH_TYPES]
             city = params.get("city", "").strip() or recherche.DEFAULT_CITY
@@ -656,6 +661,39 @@ class Handler(BaseHTTPRequestHandler):
                 return
             ok = update_offer(offer_url, status=data.get("status"), notes=data.get("notes"))
             self._json({"ok": ok})
+        elif url.path == "/api/offers/dismiss":
+            url_str = data.get("url")
+            if not url_str:
+                self._json({"error": "url requise"}, 400)
+                return
+            title = data.get("title", "")
+            company = data.get("company", "")
+            category = data.get("category", "")
+            keyword = data.get("keyword", "")
+            ok = recommendations.dismiss_offer(url_str, title=title, company=company, category=category, keyword=keyword)
+            self._json({"ok": ok})
+        elif url.path == "/api/recommendations/restore":
+            url_str = data.get("url")
+            ok = recommendations.restore_offer(url_str)
+            self._json({"ok": ok})
+        elif url.path == "/api/recommendations/unblock-company":
+            company = data.get("company", "")
+            ok = recommendations.unblock_company(company)
+            self._json({"ok": ok})
+        elif url.path == "/api/recommendations/unblock-keyword":
+            keyword = data.get("keyword", "")
+            ok = recommendations.unblock_keyword(keyword)
+            self._json({"ok": ok})
+        elif url.path == "/api/recommendations/reset":
+            ok = recommendations.reset_recommendations()
+            self._json({"ok": ok})
+        elif url.path == "/api/settings/notifications":
+            current = recommendations.get_user_settings()
+            if "notifications" not in current:
+                current["notifications"] = {}
+            current["notifications"].update(data.get("notifications", {}))
+            ok = recommendations.save_user_settings(current)
+            self._json({"ok": ok, "settings": current})
         elif url.path == "/api/prospects/update":
             siren = data.get("siren")
             if not siren:

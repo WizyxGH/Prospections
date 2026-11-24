@@ -60,6 +60,7 @@ async function loadCRMData() {
     crmNetwork = dataN.network || [];
 
     renderCRMResults();
+    if (typeof updateFavsCounts === "function") updateFavsCounts();
   } catch (e) {
     if (e.name !== "AbortError") console.error("Erreur chargement CRM:", e);
   }
@@ -226,6 +227,15 @@ function renderCRMResults() {
         )
       ),
       el("div", { class: "card-right" },
+        el("button", {
+          class: `btn-fav-star ${(typeof isProspectStarred === "function" && isProspectStarred(item.siren, item.status)) ? "active" : ""}`,
+          style: "width: 32px; height: 32px; margin-right: 2px;",
+          title: (typeof isProspectStarred === "function" && isProspectStarred(item.siren, item.status)) ? "Retirer des favoris" : "Ajouter aux favoris",
+          onclick: (e) => {
+            e.stopPropagation();
+            if (typeof toggleStarProspect === "function") toggleStarProspect(item.siren, item);
+          }
+        }, svgIcon("star")),
         (item.status && item.status !== "à contacter" && item.updated_at)
           ? el("div", { style: "font-size: 11px; color: #b45309; font-weight: 500; white-space: nowrap;" }, `Contact : ${formatTimeAgo(item.updated_at)}`)
           : null,
