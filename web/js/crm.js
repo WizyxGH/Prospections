@@ -265,6 +265,31 @@ function renderCRMResults() {
     // Volet détaillé
     const fold = el("div", { class: "card-detail-fold" });
 
+    // Annonce active sur le marché (si liée)
+    if (item.active_offer && item.active_offer.url) {
+      const offBox = el("div", {
+        style: "display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; font-size: 13px;"
+      },
+        el("div", { style: "display: flex; align-items: center; gap: 8px;" },
+          el("span", { style: "color: #dc2626; display: flex;" }, svgIcon("fire")),
+          el("div", {},
+            el("strong", { style: "color: #991b1b;" }, "Offre active sur le marché : "),
+            el("span", { style: "color: #1e293b; font-weight: 500;" }, item.active_offer.title),
+            item.active_offer.contract ? el("span", { class: "tag-pill cdi", style: "margin-left: 8px; font-size: 11px;" }, item.active_offer.contract.toUpperCase()) : null,
+            item.active_offer.source ? el("span", { style: "color: var(--text-faint); font-size: 11.5px; margin-left: 6px;" }, `· Source : ${item.active_offer.source}`) : null
+          )
+        ),
+        el("a", {
+          href: item.active_offer.url,
+          target: "_blank",
+          rel: "noopener",
+          class: "btn-copy",
+          style: "text-decoration: none; color: #dc2626; border-color: #fca5a5; background: #fff; font-weight: 600; font-size: 12px; white-space: nowrap;"
+        }, svgIcon("external"), document.createTextNode(" Voir l'offre ↗"))
+      );
+      fold.append(offBox);
+    }
+
     if (item.network_connections && item.network_connections.length > 0) {
       const netBox = el("div", {
         style: "display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; font-size: 13px;"

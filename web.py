@@ -234,14 +234,17 @@ def get_stored_offers(
         # Réconciliation avec les entreprises du CRM
         prospects_lookup = []
         try:
-            for p_row in conn.execute("SELECT siren, name, website, status, score FROM prospects").fetchall():
-                p_siren, p_name, p_web, p_st, p_sc = p_row
+            for p_row in conn.execute("SELECT siren, name, website, status, score, sector, size, decision_makers FROM prospects").fetchall():
+                p_siren, p_name, p_web, p_st, p_sc, p_sec, p_sz, p_dm = p_row
                 prospects_lookup.append({
                     "siren": p_siren,
                     "name": p_name,
                     "website": p_web,
                     "status": p_st,
                     "score": p_sc,
+                    "sector": p_sec or "",
+                    "size": p_sz or "",
+                    "decision_makers": p_dm or "",
                     "brand": normalize_brand(p_name),
                     "domain": extract_domain_root(p_web),
                 })
@@ -256,10 +259,28 @@ def get_stored_offers(
             p_match = None
             for p in prospects_lookup:
                 if p["domain"] and len(p["domain"]) >= 3 and (p["domain"] == o_dom or p["domain"] == o_brand):
-                    p_match = {"siren": p["siren"], "name": p["name"], "status": p["status"], "website": p["website"], "score": p["score"]}
+                    p_match = {
+                        "siren": p["siren"],
+                        "name": p["name"],
+                        "status": p["status"],
+                        "website": p["website"],
+                        "score": p["score"],
+                        "sector": p["sector"],
+                        "size": p["size"],
+                        "decision_makers": p["decision_makers"]
+                    }
                     break
                 elif p["brand"] and len(p["brand"]) >= 3 and (p["brand"] == o_brand or p["brand"] == o_dom):
-                    p_match = {"siren": p["siren"], "name": p["name"], "status": p["status"], "website": p["website"], "score": p["score"]}
+                    p_match = {
+                        "siren": p["siren"],
+                        "name": p["name"],
+                        "status": p["status"],
+                        "website": p["website"],
+                        "score": p["score"],
+                        "sector": p["sector"],
+                        "size": p["size"],
+                        "decision_makers": p["decision_makers"]
+                    }
                     break
             o["prospect_match"] = p_match
             o = recommendations.apply_recommendations_to_offer(o)
@@ -456,14 +477,18 @@ def get_prospects(
 
         offers_lookup = []
         try:
-            for o_row in conn.execute("SELECT company, title, url, source, score FROM offers WHERE status NOT IN ('expiré', 'rejeté')").fetchall():
-                o_comp, o_title, o_url, o_src, o_sc = o_row
+            for o_row in conn.execute("SELECT company, title, url, source, score, contract, remote, rate, summary FROM offers WHERE status NOT IN ('expiré', 'rejeté')").fetchall():
+                o_comp, o_title, o_url, o_src, o_sc, o_ct, o_rm, o_rt, o_sm = o_row
                 offers_lookup.append({
                     "company": o_comp,
                     "title": o_title,
                     "url": o_url,
                     "source": o_src,
                     "score": o_sc,
+                    "contract": o_ct or "",
+                    "remote": o_rm or "",
+                    "rate": o_rt or "",
+                    "summary": o_sm or "",
                     "brand": normalize_brand(o_comp),
                     "domain": extract_domain_root(o_url),
                 })
@@ -478,10 +503,30 @@ def get_prospects(
             active_offer = None
             for o in offers_lookup:
                 if p_dom and len(p_dom) >= 3 and (p_dom == o["domain"] or p_dom == o["brand"]):
-                    active_offer = {"title": o["title"], "url": o["url"], "company": o["company"], "source": o["source"], "score": o["score"]}
+                    active_offer = {
+                        "title": o["title"],
+                        "url": o["url"],
+                        "company": o["company"],
+                        "source": o["source"],
+                        "score": o["score"],
+                        "contract": o["contract"],
+                        "remote": o["remote"],
+                        "rate": o["rate"],
+                        "summary": o["summary"],
+                    }
                     break
                 elif p_brand and len(p_brand) >= 3 and (p_brand == o["brand"] or p_brand == o["domain"]):
-                    active_offer = {"title": o["title"], "url": o["url"], "company": o["company"], "source": o["source"], "score": o["score"]}
+                    active_offer = {
+                        "title": o["title"],
+                        "url": o["url"],
+                        "company": o["company"],
+                        "source": o["source"],
+                        "score": o["score"],
+                        "contract": o["contract"],
+                        "remote": o["remote"],
+                        "rate": o["rate"],
+                        "summary": o["summary"],
+                    }
                     break
             p["active_offer"] = active_offer
             p["network_connections"] = find_network_matches(p.get("name", ""), net_contacts)

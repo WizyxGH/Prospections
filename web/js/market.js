@@ -442,10 +442,20 @@ function renderMarketResults(isLoading = false) {
     // 1. TOP ROW : Identité & Actions directes (Score + Dismiss + Fav)
     const topRow = el("div", { class: "market-card-top" },
       el("div", { class: "market-card-identity" },
-        createAvatarNode({ name: cleanCompany || "Entreprise", company: cleanCompany }, true),
+        createAvatarNode({ name: (o.prospect_match && o.prospect_match.name) ? o.prospect_match.name : (cleanCompany || "Entreprise"), company: cleanCompany }, true),
         el("div", { class: "market-card-info" },
           el("div", { class: "market-company-line" },
-            el("span", { class: "market-company-name" }, cleanCompany || "Entreprise"),
+            el("span", { class: "market-company-name" }, (o.prospect_match && o.prospect_match.name) ? o.prospect_match.name : (cleanCompany || "Entreprise")),
+            (o.prospect_match && o.prospect_match.website) ? el("a", {
+              href: o.prospect_match.website.startsWith("http") ? o.prospect_match.website : `https://${o.prospect_match.website}`,
+              target: "_blank",
+              rel: "noopener",
+              style: "color: var(--text-faint); margin-left: 3px; display: inline-flex; align-items: center;",
+              title: `Site web officiel : ${o.prospect_match.website}`,
+              onclick: (e) => e.stopPropagation()
+            }, svgIcon("external")) : null,
+            (o.prospect_match && o.prospect_match.sector) ? el("span", { style: "color: var(--text-muted); font-size: 12px;" }, `· ${o.prospect_match.sector}`) : null,
+            (o.prospect_match && o.prospect_match.size) ? el("span", { style: "color: var(--text-faint); font-size: 11.5px;" }, `· ${o.prospect_match.size}`) : null,
             el("span", {}, "·"),
             mode !== "remote"
               ? el("span", { class: "market-address-text", title: "Lieu de travail physique" },
@@ -496,8 +506,16 @@ function renderMarketResults(isLoading = false) {
       tagElements.push(el("span", {
         class: "tag-pill tag-crm-match",
         style: "background: #f0fdf4; color: #15803d; border-color: #bbf7d0; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;",
-        title: `Entreprise répertoriée dans votre CRM : ${o.prospect_match.name} (Statut : ${o.prospect_match.status || 'Nouveau'})`
-      }, svgIcon("users"), document.createTextNode(` Dans votre CRM (${o.prospect_match.name})`)));
+        title: `Entreprise répertoriée dans votre CRM : ${o.prospect_match.name} · Statut : ${o.prospect_match.status || 'à contacter'}`
+      }, svgIcon("users"), document.createTextNode(` CRM : ${o.prospect_match.status || 'À contacter'}`)));
+
+      if (o.prospect_match.decision_makers && o.prospect_match.decision_makers !== "—") {
+        tagElements.push(el("span", {
+          class: "tag-pill",
+          style: "background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; font-size: 11.5px;",
+          title: `Contact / Décideur CRM : ${o.prospect_match.decision_makers}`
+        }, svgIcon("users"), document.createTextNode(` ${o.prospect_match.decision_makers}`)));
+      }
     }
 
     if (mode !== "remote" && address) {

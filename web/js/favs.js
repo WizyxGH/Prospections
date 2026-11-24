@@ -231,7 +231,15 @@ function renderFavsView() {
             createAvatarNode({ name: cleanCompany || "Entreprise", company: cleanCompany }, true),
             el("div", { class: "market-card-info" },
               el("div", { class: "market-company-line" },
-                el("span", { class: "market-company-name" }, cleanCompany || "Entreprise"),
+                el("span", { class: "market-company-name" }, (o.prospect_match && o.prospect_match.name) ? o.prospect_match.name : (cleanCompany || "Entreprise")),
+                (o.prospect_match && o.prospect_match.website) ? el("a", {
+                  href: o.prospect_match.website.startsWith("http") ? o.prospect_match.website : `https://${o.prospect_match.website}`,
+                  target: "_blank",
+                  rel: "noopener",
+                  style: "color: var(--text-faint); margin-left: 3px; display: inline-flex; align-items: center;",
+                  title: `Site web officiel : ${o.prospect_match.website}`,
+                  onclick: (e) => e.stopPropagation()
+                }, svgIcon("external")) : null,
                 el("span", {}, "·"),
                 el("span", {}, o.location || "Nice"),
                 el("span", { class: "tag-source" }, o.source || "Annonce")
@@ -259,6 +267,11 @@ function renderFavsView() {
         ),
         el("div", { class: "market-card-footer", style: "margin-top: 10px;" },
           el("div", { class: "market-footer-left" },
+            o.prospect_match ? el("span", {
+              class: "tag-pill tag-crm-match",
+              style: "background: #f0fdf4; color: #15803d; border-color: #bbf7d0; font-weight: 600;",
+              title: `CRM : ${o.prospect_match.name} · Statut : ${o.prospect_match.status || 'à contacter'}`
+            }, `CRM : ${o.prospect_match.status || 'À contacter'}`) : null,
             o.rate ? el("span", { class: "tag-pill", style: "background: #ecfdf5; color: #047857; font-weight: 600;" }, o.rate) : null,
             el("span", { class: "tag-pill cdi" }, o.contract || "CDI")
           ),
@@ -292,6 +305,11 @@ function renderFavsView() {
             el("div", { class: "summary-main" },
               el("div", { class: "summary-title-row" },
                 el("span", { class: "company-title" }, p.name || "Entreprise"),
+                p.active_offer ? el("span", {
+                  class: "tag-pill is-new",
+                  style: "background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; font-weight: 600;",
+                  title: `Offre active : ${p.active_offer.title}`
+                }, svgIcon("fire"), el("span", {}, "Offre en cours")) : null,
                 el("span", { class: "tag-pill good" }, p.status || "En favori")
               ),
               el("div", { class: "summary-meta" },
