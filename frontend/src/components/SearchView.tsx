@@ -106,6 +106,7 @@ const ALL_COMPANY_TYPES = ["startup", "agence", "grand_groupe", "pme"];
 
 export function SearchView(props: SearchViewProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [cityDropdownOpen, setCityDropdownOpen] = useState(false);
 
   // CRM local filters
   const [crmSelectedContracts, setCrmSelectedContracts] = useState<string[]>(["freelance", "cdi", "cdd"]);
@@ -212,6 +213,47 @@ export function SearchView(props: SearchViewProps) {
     });
     return Array.from(s).sort();
   }, [props.offers]);
+
+  // Cities with active offers for autocomplete
+  const availableCities = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+    const ignored = new Set(["france", "remote", "télétravail", "full remote", "non précisé", "partout"]);
+
+    for (const o of props.offers) {
+      if (o.status === "rejeté" || o.status === "expiré") continue;
+      const raw = (o.location || o.city || "").trim();
+      if (!raw) continue;
+      let clean = raw
+        .replace(/,\s*france$/i, "")
+        .replace(/\b\d{5}\b/g, "")
+        .replace(/\(\s*\d{2,5}\s*\)/g, "")
+        .split(/[-–·,/]/)[0]
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!clean || clean.length < 2 || ignored.has(clean.toLowerCase())) {
+        const fallbackCity = (o.city || "").trim();
+        if (!fallbackCity || ignored.has(fallbackCity.toLowerCase())) continue;
+        clean = fallbackCity;
+      }
+      const key = clean.toLowerCase();
+      const existing = counts.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        const formatted = clean.charAt(0).toUpperCase() + clean.slice(1);
+        counts.set(key, { label: formatted, count: 1 });
+      }
+    }
+    return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [props.offers]);
+
+  const citySuggestions = useMemo(() => {
+    const term = props.searchLocation.trim().toLowerCase();
+    if (!term) return availableCities.slice(0, 12);
+    return availableCities
+      .filter((c) => c.label.toLowerCase().includes(term))
+      .slice(0, 12);
+  }, [availableCities, props.searchLocation]);
 
   // Market Filtering & Sorting
   const filteredOffers = useMemo(() => {
@@ -503,11 +545,48 @@ export function SearchView(props: SearchViewProps) {
             <Input
               type="search"
               value={props.searchLocation}
-              onChange={(e) => props.onSearchLocationChange(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && props.onTriggerSearch()}
+              onFocus={() => setCityDropdownOpen(true)}
+              onBlur={() => setTimeout(() => setCityDropdownOpen(false), 150)}
+              onChange={(e) => {
+                props.onSearchLocationChange(e.target.value);
+                setCityDropdownOpen(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  setCityDropdownOpen(false);
+                  props.onTriggerSearch();
+                } else if (e.key === "Escape") {
+                  setCityDropdownOpen(false);
+                }
+              }}
               placeholder="Ville ou région"
               className="h-10 pl-9 text-sm"
+              autoComplete="off"
             />
+            {cityDropdownOpen && citySuggestions.length > 0 && (
+              <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border bg-popover p-1 shadow-lg">
+                {citySuggestions.map((c) => (
+                  <button
+                    key={c.label}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      props.onSearchLocationChange(c.label);
+                      setCityDropdownOpen(false);
+                    }}
+                    className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-accent hover:text-accent-foreground"
+                  >
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
+                      {c.label}
+                    </span>
+                    <Badge variant="secondary" className="h-4 px-1.5 text-[10px] tabular-nums">
+                      {c.count}
+                    </Badge>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <select
