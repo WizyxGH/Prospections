@@ -880,6 +880,40 @@ def get_local_ip() -> str:
         return "127.0.0.1"
 
 
+def _daily_scrape_loop():
+    """Tâche de fond quotidienne : récupère automatiquement les nouvelles annonces chaque jour."""
+    state_file = Path(__file__).resolve().parent / "data" / "last_auto_scrape.json"
+    cities = ["Nice", "Pons"]
+    while True:
+        try:
+            should_run = False
+            now = time.time()
+            if state_file.exists():
+                try:
+                    data = json.loads(state_file.read_text(encoding="utf-8"))
+                    if now - float(data.get("last_run_ts", 0)) >= 86400:
+                        should_run = True
+                except Exception:
+                    should_run = True
+            else:
+                should_run = True
+
+            if should_run:
+                for city in cities:
+                    try:
+                        run_search(["freelance", "cdi", "cdd", "local"], city, False, force=True)
+                    except Exception:
+                        pass
+                state_file.parent.mkdir(parents=True, exist_ok=True)
+                state_file.write_text(
+                    json.dumps({"last_run_ts": now, "last_run_iso": datetime.now().isoformat(timespec="seconds"), "cities": cities}, indent=2),
+                    encoding="utf-8",
+                )
+        except Exception:
+            pass
+        time.sleep(3600)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Interface locale de recherche d'offres")
     parser.add_argument("--host", type=str, default=os.getenv("WEB_HOST", "0.0.0.0"), help="Adresse d'écoute (0.0.0.0 pour accès réseau local / mobile)")
@@ -900,6 +934,7 @@ def main():
 
     if not args.no_browser:
         threading.Timer(0.5, webbrowser.open, [local_url]).start()
+    threading.Thread(target=_daily_scrape_loop, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -236,52 +236,40 @@ export function SearchView(props: SearchViewProps) {
       }
 
       const mode = getOfferMode(o);
-      const locText = `${o.location || ""} ${o.city || ""} ${o.summary || ""}`.toLowerCase();
-      if (cityInput) {
-        if (radiusSelect === "exact") {
-          if (cityInput === "nice") {
-            const isNice = /nice|06000|06100|06200|06300|a[eé]roport/i.test(locText);
-            if (!isNice && mode !== "remote") return false;
-          } else if (cityInput === "pons") {
-            const isPons = /\bpons\b|17800/i.test(locText);
-            if (!isPons && mode !== "remote") return false;
-          } else if (!locText.includes(cityInput) && mode !== "remote") {
-            return false;
-          }
-        } else if (radiusSelect === "10") {
-          if (cityInput === "nice") {
-            const isNice10 = /nice|saint[- ]laurent|cagnes|villefranche|beaulieu|eze|carros|06000|06100|06200|06300/i.test(locText);
-            if (!isNice10 && mode !== "remote") return false;
-          } else if (cityInput === "pons") {
-            const isPons10 = /\bpons\b|17800|jazennes|bougneau|biron|marignac|mosnac|saint[- ]l[eé]ger|fl[eé]ac/i.test(locText);
-            if (!isPons10 && mode !== "remote") return false;
-          } else if (!locText.includes(cityInput) && mode !== "remote") {
-            return false;
-          }
-        } else if (radiusSelect === "25") {
-          if (cityInput === "nice") {
-            const isBassin06 = /nice|cannes|antibes|grasse|monaco|menton|cagnes|saint-laurent|valbonne|sophia|biot|mougins|villeneuve/i.test(locText);
-            if (!isBassin06 && mode !== "remote") return false;
-          } else if (cityInput === "pons") {
-            const isPons25 = /\bpons\b|17800|saintes|17100|cognac|16100|jonzac|17500|g[eé]mozac|17260|p[eé]rignac|archiac|ch[aâ]teaubernard/i.test(locText);
-            if (!isPons25 && mode !== "remote") return false;
-          } else if (!locText.includes(cityInput) && mode !== "remote") {
-            return false;
-          }
-        } else if (radiusSelect === "50") {
-          if (cityInput === "nice") {
-            const isNice50 = /nice|cannes|antibes|grasse|monaco|menton|06\d{3}/i.test(locText);
-            if (!isNice50 && mode !== "remote") return false;
-          } else if (cityInput === "pons") {
-            const isPons50 = /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|barbezieux|saujon|17\d{3}|16\d{3}/i.test(locText);
-            if (!isPons50 && mode !== "remote") return false;
-          } else if (!locText.includes(cityInput) && mode !== "remote") {
-            return false;
-          }
-        } else if (radiusSelect === "100") {
-          if (cityInput === "pons") {
-            const isPons100 = /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|la rochelle|niort|bordeaux|17\d{3}|16\d{3}|charente/i.test(locText);
-            if (!isPons100 && mode !== "remote") return false;
+      const rawLoc = (o.location || "").trim();
+      const isGenericLoc = !rawLoc || ["france", "remote", "télétravail", "full remote"].includes(rawLoc.toLowerCase());
+      const primaryLoc = (isGenericLoc ? (o.city || rawLoc) : rawLoc).toLowerCase();
+      const fullGeoText = `${primaryLoc} ${o.title || ""}`.toLowerCase();
+
+      if (cityInput && radiusSelect !== "all") {
+        if (cityInput === "nice" || cityInput === "06000") {
+          const patterns: Record<string, RegExp> = {
+            exact: /\bnice\b|06000|06100|06200|06300|a[eé]roport\s*nice/i,
+            "10": /\bnice\b|saint[- ]laurent|cagnes|villefranche|beaulieu|\beze\b|carros|trinit[eé]|06000|06100|06200|06300/i,
+            "25": /\bnice\b|cannes|antibes|grasse|monaco|menton|cagnes|saint[- ]laurent|valbonne|sophia|biot|mougins|villeneuve|vence|vallauris|06\d{3}/i,
+            "50": /\bnice\b|cannes|antibes|grasse|monaco|menton|mandelieu|cagnes|valbonne|sophia|06\d{3}/i,
+            "100": /\bnice\b|cannes|antibes|monaco|toulon|fr[eé]jus|draguignan|hy[eè]res|06\d{3}|83\d{3}/i,
+          };
+          if (!(patterns[radiusSelect] || patterns.exact).test(fullGeoText)) return false;
+        } else if (cityInput === "pons" || cityInput === "17800") {
+          const patterns: Record<string, RegExp> = {
+            exact: /\bpons\b|17800/i,
+            "10": /\bpons\b|17800|jazennes|bougneau|biron|marignac|mosnac|saint[- ]l[eé]ger|fl[eé]ac/i,
+            "25": /\bpons\b|17800|saintes|17100|cognac|16100|jonzac|17500|g[eé]mozac|17260|p[eé]rignac|archiac|ch[aâ]teaubernard/i,
+            "50": /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|barbezieux|saujon|17\d{3}|16\d{3}/i,
+            "100": /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|la rochelle|niort|bordeaux|17\d{3}|16\d{3}|33\d{3}|79\d{3}|charente/i,
+          };
+          if (!(patterns[radiusSelect] || patterns.exact).test(fullGeoText)) return false;
+        } else {
+          // Toute autre ville saisie : filtrage réel par nom de ville (et département si rayon >= 50)
+          const matchesCity = fullGeoText.includes(cityInput);
+          if (!matchesCity) {
+            if (radiusSelect === "50" || radiusSelect === "100") {
+              const deptMatch = cityInput.match(/^(\d{2})/);
+              if (!deptMatch || !fullGeoText.includes(deptMatch[1])) return false;
+            } else {
+              return false;
+            }
           }
         }
       }
