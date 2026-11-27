@@ -163,10 +163,11 @@ export function SearchView(props: SearchViewProps) {
           : dedupedAll;
 
     const selectedSt = props.crmStatus.toLowerCase();
-    const isExplicitArchive = selectedSt.includes("blacklist") || selectedSt.includes("archiv");
+    const isExplicitArchive =
+      selectedSt.includes("blacklist") || selectedSt.includes("archiv") || selectedSt.includes("refus");
     const activeCount = dedupedAll.filter((it) => {
       const s = (it.status || "").toLowerCase();
-      return isExplicitArchive || (!s.includes("blacklist") && !s.includes("archiv"));
+      return isExplicitArchive || (!s.includes("blacklist") && !s.includes("archiv") && !s.includes("refus"));
     }).length;
 
     if (props.crmSortBy === "recent") {
@@ -241,6 +242,19 @@ export function SearchView(props: SearchViewProps) {
           if (cityInput === "nice") {
             const isNice = /nice|06000|06100|06200|06300|a[eé]roport/i.test(locText);
             if (!isNice && mode !== "remote") return false;
+          } else if (cityInput === "pons") {
+            const isPons = /\bpons\b|17800/i.test(locText);
+            if (!isPons && mode !== "remote") return false;
+          } else if (!locText.includes(cityInput) && mode !== "remote") {
+            return false;
+          }
+        } else if (radiusSelect === "10") {
+          if (cityInput === "nice") {
+            const isNice10 = /nice|saint[- ]laurent|cagnes|villefranche|beaulieu|eze|carros|06000|06100|06200|06300/i.test(locText);
+            if (!isNice10 && mode !== "remote") return false;
+          } else if (cityInput === "pons") {
+            const isPons10 = /\bpons\b|17800|jazennes|bougneau|biron|marignac|mosnac|saint[- ]l[eé]ger|fl[eé]ac/i.test(locText);
+            if (!isPons10 && mode !== "remote") return false;
           } else if (!locText.includes(cityInput) && mode !== "remote") {
             return false;
           }
@@ -248,8 +262,26 @@ export function SearchView(props: SearchViewProps) {
           if (cityInput === "nice") {
             const isBassin06 = /nice|cannes|antibes|grasse|monaco|menton|cagnes|saint-laurent|valbonne|sophia|biot|mougins|villeneuve/i.test(locText);
             if (!isBassin06 && mode !== "remote") return false;
+          } else if (cityInput === "pons") {
+            const isPons25 = /\bpons\b|17800|saintes|17100|cognac|16100|jonzac|17500|g[eé]mozac|17260|p[eé]rignac|archiac|ch[aâ]teaubernard/i.test(locText);
+            if (!isPons25 && mode !== "remote") return false;
           } else if (!locText.includes(cityInput) && mode !== "remote") {
             return false;
+          }
+        } else if (radiusSelect === "50") {
+          if (cityInput === "nice") {
+            const isNice50 = /nice|cannes|antibes|grasse|monaco|menton|06\d{3}/i.test(locText);
+            if (!isNice50 && mode !== "remote") return false;
+          } else if (cityInput === "pons") {
+            const isPons50 = /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|barbezieux|saujon|17\d{3}|16\d{3}/i.test(locText);
+            if (!isPons50 && mode !== "remote") return false;
+          } else if (!locText.includes(cityInput) && mode !== "remote") {
+            return false;
+          }
+        } else if (radiusSelect === "100") {
+          if (cityInput === "pons") {
+            const isPons100 = /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|la rochelle|niort|bordeaux|17\d{3}|16\d{3}|charente/i.test(locText);
+            if (!isPons100 && mode !== "remote") return false;
           }
         }
       }
@@ -452,7 +484,7 @@ export function SearchView(props: SearchViewProps) {
               onChange={(e) => props.onSearchQChange(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && props.onTriggerSearch()}
               placeholder="Rechercher une entreprise, métier, compétence, secteur..."
-              className="pl-9"
+              className="h-10 pl-9 text-sm"
             />
           </div>
 
@@ -464,7 +496,7 @@ export function SearchView(props: SearchViewProps) {
               onChange={(e) => props.onSearchLocationChange(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && props.onTriggerSearch()}
               placeholder="Ville ou région"
-              className="pl-9"
+              className="h-10 pl-9 text-sm"
             />
           </div>
 
@@ -472,7 +504,7 @@ export function SearchView(props: SearchViewProps) {
             value={props.searchRadius}
             onChange={(e) => props.onSearchRadiusChange(e.target.value)}
             title="Rayon de recherche"
-            className="h-9 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
+            className="h-10 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
           >
             <option value="exact">Ville exacte</option>
             <option value="10">+ 10 km</option>
@@ -482,7 +514,7 @@ export function SearchView(props: SearchViewProps) {
             <option value="all">Toute la France</option>
           </select>
 
-          <RippleButton type="button" onClick={props.onTriggerSearch} className="h-9 px-5">
+          <RippleButton type="button" onClick={props.onTriggerSearch} className="h-10 px-5 text-sm font-medium">
             Rechercher
             <RippleButtonRipples />
           </RippleButton>

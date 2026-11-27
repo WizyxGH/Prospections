@@ -149,6 +149,9 @@ export function App() {
       setProspects((prev) =>
         prev.map((p) => (p.siren === item.siren ? { ...p, status: newStatus } : p))
       );
+      if (newStatus.toLowerCase() === "refusé" || newStatus.toLowerCase() === "archivé") {
+        loadOffers();
+      }
     } else {
       await updateNetworkApi({ linkedin_url: item.linkedin_url, status: newStatus });
       setNetwork((prev) =>

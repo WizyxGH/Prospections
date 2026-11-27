@@ -69,7 +69,7 @@ function getStatusBadgeClass(statusText: string): string {
     return "bg-emerald-50 text-emerald-700 border-emerald-200";
   }
   if (statusText.includes("blacklist")) return "bg-zinc-900 text-zinc-100 border-zinc-800";
-  if (statusText.includes("ne recrute pas") || statusText.includes("pas intéressé")) {
+  if (statusText.includes("ne recrute pas") || statusText.includes("pas intéressé") || statusText.includes("refus")) {
     return "bg-red-50 text-red-700 border-red-200";
   }
   if (statusText.includes("veille")) return "bg-amber-50 text-amber-700 border-amber-200";
@@ -95,7 +95,7 @@ export function CrmCard({
 
   const statusText = (item.status || "à contacter").toLowerCase();
   const isBlacklisted = statusText.includes("blacklist");
-  const isArchived = statusText.includes("archivé") || statusText.includes("archive");
+  const isArchived = statusText.includes("archivé") || statusText.includes("archive") || statusText.includes("refus");
   const isMuted = isBlacklisted || isArchived;
 
   const liInfo = getLinkedInInfo(item, isClient);
@@ -215,9 +215,9 @@ export function CrmCard({
                   isClient={isClient}
                 />
 
-                <div className="min-w-0 space-y-1">
+                <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <h3 className="text-[15px] font-semibold text-foreground">{displayName}</h3>
+                    <h3 className="text-base font-semibold leading-snug text-foreground">{displayName}</h3>
 
                     {hasLiveOffer && (
                       <Badge
@@ -254,7 +254,7 @@ export function CrmCard({
                     </Badge>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
                     {isClient ? (
                       <span className="font-medium text-foreground/80">
                         {clientItem.sector || "Secteur non renseigné"}

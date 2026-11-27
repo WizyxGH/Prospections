@@ -45,8 +45,8 @@ export function FavsView({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold tracking-tight">Vos favoris</h2>
-          <p className="text-xs text-muted-foreground">
+          <h2 className="text-xl font-semibold tracking-tight">Vos favoris</h2>
+          <p className="text-sm text-muted-foreground">
             Opportunités sauvegardées et entreprises prioritaires du CRM
           </p>
         </div>

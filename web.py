@@ -440,7 +440,7 @@ def get_prospects(
 
         if status:
             if status == "actifs":
-                clauses.append("LOWER(status) NOT IN ('pas intéressé', 'ne recrute pas', 'blacklisté', 'archivé')")
+                clauses.append("LOWER(status) NOT IN ('pas intéressé', 'ne recrute pas', 'blacklisté', 'archivé', 'refusé')")
             else:
                 clauses.append("LOWER(status) = LOWER(?)")
                 params.append(status)
@@ -550,6 +550,8 @@ def update_prospect(siren: str, status: str = None, notes: str = None, next_acti
         if status is not None:
             updates.append("status = ?")
             params.append(status)
+            if status.lower() in ("refusé", "archivé", "blacklisté") and next_action_at is None:
+                updates.append("next_action_at = ''")
         if notes is not None:
             updates.append("notes = ?")
             params.append(notes)
@@ -563,6 +565,17 @@ def update_prospect(siren: str, status: str = None, notes: str = None, next_acti
             return False
         params.append(siren)
         conn.execute(f"UPDATE prospects SET {', '.join(updates)} WHERE siren = ?", params)
+        # Si le prospect est marqué "refusé" ou "archivé", archiver également ses offres actives associées
+        if status is not None and status.lower() in ("refusé", "archivé"):
+            row = conn.execute("SELECT name, website FROM prospects WHERE siren = ?", (siren,)).fetchone()
+            if row:
+                p_brand = normalize_brand(row["name"] or "")
+                p_dom = extract_domain_root(row["website"] or "")
+                for off in conn.execute("SELECT url, company FROM offers WHERE status NOT IN ('archivé', 'expiré', 'rejeté')").fetchall():
+                    o_brand = normalize_brand(off["company"] or "")
+                    o_dom = extract_domain_root(off["url"] or "")
+                    if (p_dom and len(p_dom) >= 3 and (p_dom == o_dom or p_dom == o_brand)) or (p_brand and len(p_brand) >= 3 and (p_brand == o_brand or p_brand == o_dom)):
+                        conn.execute("UPDATE offers SET status = 'archivé' WHERE url = ?", (off["url"],))
         conn.commit()
         return True
     finally:
@@ -622,7 +635,7 @@ def get_network(q: str = "", loc: str = "", radius: str = "all", status: str = "
             params.extend(geo_params)
         if status:
             if status == "actifs":
-                clauses.append("LOWER(status) NOT IN ('pas intéressé', 'ne recrute pas', 'blacklisté', 'archivé')")
+                clauses.append("LOWER(status) NOT IN ('pas intéressé', 'ne recrute pas', 'blacklisté', 'archivé', 'refusé')")
             else:
                 clauses.append("LOWER(status) = LOWER(?)")
                 params.append(status)

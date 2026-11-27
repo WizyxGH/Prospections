@@ -15,6 +15,7 @@ export const CRM_STATUS_LIST = [
   "en veille",
   "ne recrute pas",
   "pas intéressé",
+  "refusé",
   "blacklisté",
   "archivé",
 ];

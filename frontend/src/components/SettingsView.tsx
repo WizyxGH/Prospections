@@ -150,8 +150,8 @@ export function SettingsView({ onOffersChanged }: SettingsViewProps) {
       className="space-y-5"
     >
       <div>
-        <h2 className="text-lg font-semibold tracking-tight">Paramètres</h2>
-        <p className="text-xs text-muted-foreground">
+        <h2 className="text-xl font-semibold tracking-tight">Paramètres</h2>
+        <p className="text-sm text-muted-foreground">
           Affinez vos recommandations de scoring et vos alertes en temps réel.
         </p>
       </div>

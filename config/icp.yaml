@@ -75,3 +75,5 @@ relances:
     - "client"
     - "pas intéressé"
     - "pas maintenant"
+    - "refusé"
+    - "archivé"

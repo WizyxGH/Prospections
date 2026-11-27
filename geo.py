@@ -59,6 +59,13 @@ GEO_HUBS = {
         "50": ["06", "83", "nice", "monaco", "frejus", "saint-raphael", "menton"],
         "100": ["06", "83", "toulon", "nice", "draguignan"],
     },
+    "pons": {
+        "exact": ["pons", "17800"],
+        "10": ["pons", "17800", "jazennes", "bougneau", "biron", "avilly", "marignac", "mosnac", "saint-leger", "saint léger", "fleac-sur-seugne"],
+        "25": ["pons", "17800", "saintes", "17100", "cognac", "16100", "jonzac", "17500", "gemozac", "17260", "perignac", "archiac", "chateaubernard"],
+        "50": ["pons", "17800", "saintes", "17100", "cognac", "16100", "jonzac", "17500", "royan", "17200", "angouleme", "angoulême", "16000", "rochefort", "17300", "barbezieux", "saujon", "saint-jean-d-angely"],
+        "100": ["17", "16", "pons", "saintes", "cognac", "jonzac", "royan", "angouleme", "angoulême", "rochefort", "la rochelle", "17000", "niort", "bordeaux", "charente-maritime", "charente"],
+    },
 }
 
 
@@ -71,6 +78,8 @@ def detect_hub(loc_clean: str) -> str:
         return "sophia"
     if any(k in clean for k in ("cannes", "mandelieu", "cannet")):
         return "cannes"
+    if any(k in clean for k in ("pons", "17800", "saintes", "jonzac")):
+        return "pons"
     if "06" in clean or "paca" in clean:
         return "nice"
     return ""

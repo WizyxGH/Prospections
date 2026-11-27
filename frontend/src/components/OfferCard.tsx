@@ -74,9 +74,20 @@ export function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) 
               website={website}
               isClient={true}
             />
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                <span className="font-semibold text-foreground">{displayCompany}</span>
+            <div className="min-w-0 space-y-1.5">
+              <h3 className="text-base font-semibold leading-snug text-foreground">
+                <a
+                  href={offer.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-primary hover:underline"
+                >
+                  {offer.title}
+                </a>
+              </h3>
+
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+                <span className="font-semibold text-foreground/90">{displayCompany}</span>
                 {website && (
                   <a
                     href={website.startsWith("http") ? website : `https://${website}`}
@@ -86,7 +97,7 @@ export function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) 
                     title={`Site web officiel : ${website}`}
                     className="inline-flex items-center text-muted-foreground hover:text-primary"
                   >
-                    <ExternalLink className="h-3 w-3" />
+                    <ExternalLink className="h-3.5 w-3.5" />
                   </a>
                 )}
                 {offer.prospect_match?.sector && (
@@ -98,33 +109,22 @@ export function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) 
                 <span>·</span>
                 {mode !== "remote" ? (
                   <span className="inline-flex items-center gap-1" title="Lieu de travail physique">
-                    <MapPin className="h-3 w-3 shrink-0" />
+                    <MapPin className="h-3.5 w-3.5 shrink-0" />
                     {address}
                   </span>
                 ) : (
                   <span>{offer.location || "Full Remote"}</span>
                 )}
-                <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-medium">
+                <Badge variant="secondary" className="h-5 px-2 text-xs font-medium">
                   {offer.source || "Annonce"}
                 </Badge>
-                {timeAgo && <span>· Découverte {timeAgo}</span>}
+                {timeAgo && <span className="text-xs">· Découverte {timeAgo}</span>}
                 {isFresh && (
-                  <Badge className="h-5 border-emerald-200 bg-emerald-50 px-1.5 text-[11px] text-emerald-700 hover:bg-emerald-50">
+                  <Badge className="h-5 border-emerald-200 bg-emerald-50 px-2 text-xs text-emerald-700 hover:bg-emerald-50">
                     Nouveau
                   </Badge>
                 )}
               </div>
-
-              <h3 className="text-[15px] font-semibold leading-snug text-foreground">
-                <a
-                  href={offer.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-primary hover:underline"
-                >
-                  {offer.title}
-                </a>
-              </h3>
             </div>
           </div>
 
@@ -235,7 +235,7 @@ export function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) 
 
         {/* Summary */}
         {cleanedSummary && (
-          <p className="line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">
+          <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
             {cleanedSummary}
           </p>
         )}

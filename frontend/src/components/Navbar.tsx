@@ -20,7 +20,7 @@ export function Navbar({ activeView, onSelectView, totalFavs }: NavbarProps) {
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <Compass className="h-4 w-4" />
             </span>
-            <span className="text-[15px]">Prospections</span>
+            <span className="text-base">Prospections</span>
           </div>
 
           <nav className="hidden items-center gap-1 rounded-xl bg-muted/70 p-1 md:flex">
