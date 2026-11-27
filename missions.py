@@ -1461,7 +1461,14 @@ def search_local_jobs(city: str = "Nice", limit: int = 10) -> List[Offer]:
         family = local_family(job["title"])
         # Pour Nice, capture toutes les offres locales afin de laisser l'utilisateur filtrer côté interface
         if not family and is_local(job, city) and not is_abroad(job):
-            family = recherche.Metier(nom="Emploi Local", points=50, queries=[], regex=re.compile(r".*", re.I))
+            family = recherche.Metier(
+                nom="Emploi Local",
+                points=50,
+                requetes=(),
+                titres=re.compile(r".*", re.I),
+                exclure=None,
+                recherches=("locale",),
+            )
         if not family or not is_local(job, city) or is_abroad(job):
             continue
         key = (re.sub(r"\W+", "", job["title"].lower())[:40], re.sub(r"\W+", "", job["company"].lower())[:6])
