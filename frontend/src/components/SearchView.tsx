@@ -91,6 +91,14 @@ interface SearchViewProps {
 }
 
 const ALL_CONTRACTS = ["freelance", "cdi", "cdd", "interim", "alternance", "stage"];
+const CONTRACT_LABELS: Record<string, string> = {
+  freelance: "Freelance",
+  cdi: "CDI",
+  cdd: "CDD",
+  interim: "Intérim",
+  alternance: "Alternance",
+  stage: "Stage",
+};
 const ALL_MODES = ["remote", "hybrid", "onsite"];
 const ALL_EXPERIENCES = ["junior", "mid", "senior"];
 const ALL_COMPANY_TYPES = ["startup", "agence", "grand_groupe", "pme"];
@@ -655,14 +663,14 @@ export function SearchView(props: SearchViewProps) {
                   />
                   <div className="flex flex-wrap gap-2 pt-2">
                     {["freelance", "cdi", "cdd"].map((ct) => (
-                      <label key={ct} className="flex cursor-pointer items-center gap-1.5 capitalize">
+                      <label key={ct} className="flex cursor-pointer items-center gap-1.5">
                         <Checkbox
                           checked={crmSelectedContracts.includes(ct)}
                           onCheckedChange={() =>
                             toggleArrayItem(crmSelectedContracts, ct, setCrmSelectedContracts)
                           }
                         />
-                        <span>{ct}</span>
+                        <span>{CONTRACT_LABELS[ct] ?? ct}</span>
                       </label>
                     ))}
                   </div>
@@ -674,14 +682,14 @@ export function SearchView(props: SearchViewProps) {
                   <div className="font-semibold text-foreground">Contrats & Présence</div>
                   <div className="flex flex-wrap gap-2">
                     {ALL_CONTRACTS.map((ct) => (
-                      <label key={ct} className="flex cursor-pointer items-center gap-1.5 capitalize">
+                      <label key={ct} className="flex cursor-pointer items-center gap-1.5">
                         <Checkbox
                           checked={marketContracts.includes(ct)}
                           onCheckedChange={() =>
                             toggleArrayItem(marketContracts, ct, setMarketContracts)
                           }
                         />
-                        <span>{ct}</span>
+                        <span>{CONTRACT_LABELS[ct] ?? ct}</span>
                       </label>
                     ))}
                   </div>
