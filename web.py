@@ -885,6 +885,21 @@ class Handler(BaseHTTPRequestHandler):
             current["notifications"].update(data.get("notifications", {}))
             ok = recommendations.save_user_settings(current)
             self._json({"ok": ok, "settings": current})
+        elif url.path == "/api/settings/profile":
+            current = recommendations.get_user_settings()
+            profile = current.get("profile") or {}
+            profile.update(data.get("profile", {}))
+            current["profile"] = profile
+            ok = recommendations.save_user_settings(current)
+            rescored = recommendations.rescore_offers_from_profile(profile) if ok else 0
+            self._json({"ok": ok, "settings": current, "rescored": rescored})
+        elif url.path == "/api/settings/alerts":
+            current = recommendations.get_user_settings()
+            alerts = data.get("alerts", [])
+            if isinstance(alerts, list):
+                current["alerts"] = alerts
+            ok = recommendations.save_user_settings(current)
+            self._json({"ok": ok, "settings": current})
         elif url.path == "/api/prospects/update":
             siren = data.get("siren")
             if not siren:

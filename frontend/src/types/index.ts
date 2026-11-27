@@ -135,8 +135,37 @@ export interface NotificationSettings {
   sound_enabled: boolean;
 }
 
+export interface UserProfile {
+  target_roles: string[];
+  skills: string[];
+  excluded_keywords: string[];
+  experience_years: number;
+  experience_level: "junior" | "mid" | "senior";
+  preferred_cities: string[];
+  preferred_contracts: string[];
+  preferred_modes: string[];
+  target_tjm: number;
+  target_salary: number;
+  pitch: string;
+}
+
+export interface SearchAlert {
+  id: string;
+  name: string;
+  query: string;
+  city: string;
+  radius: string;
+  contracts: string[];
+  min_score: number;
+  frequency: "instant" | "daily" | "weekly";
+  enabled: boolean;
+  created_at?: string;
+}
+
 export interface UserSettings {
   notifications: NotificationSettings;
+  profile?: UserProfile;
+  alerts?: SearchAlert[];
 }
 
 export type MainView = "search" | "favs" | "settings";

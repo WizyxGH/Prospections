@@ -250,13 +250,42 @@ def reset_recommendations() -> bool:
     return True
 
 
+DEFAULT_PROFILE: Dict[str, Any] = {
+    "target_roles": ["Product Designer", "UI/UX Designer", "Copywriter", "Social Media Manager"],
+    "skills": ["Figma", "Design System", "UX Research", "Prototyping", "Copywriting"],
+    "excluded_keywords": [],
+    "experience_years": 4,
+    "experience_level": "mid",
+    "preferred_cities": ["Nice", "Pons", "Remote"],
+    "preferred_contracts": ["freelance", "cdi"],
+    "preferred_modes": ["remote", "hybrid", "onsite"],
+    "target_tjm": 450,
+    "target_salary": 42000,
+    "pitch": "",
+}
+
+
 def get_user_settings() -> Dict[str, Any]:
     _ensure_files()
+    default_payload: Dict[str, Any] = {
+        "notifications": {"push_enabled": False, "min_score": 70, "alert_frequency": "instant", "sound_enabled": True},
+        "profile": dict(DEFAULT_PROFILE),
+        "alerts": [],
+    }
     try:
         with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return default_payload
+        data.setdefault("notifications", default_payload["notifications"])
+        profile = dict(DEFAULT_PROFILE)
+        profile.update(data.get("profile") or {})
+        data["profile"] = profile
+        if not isinstance(data.get("alerts"), list):
+            data["alerts"] = []
+        return data
     except Exception:
-        return {"notifications": {"push_enabled": False, "min_score": 70, "alert_frequency": "instant", "sound_enabled": True}}
+        return default_payload
 
 
 def save_user_settings(settings: Dict[str, Any]) -> bool:
@@ -267,3 +296,85 @@ def save_user_settings(settings: Dict[str, Any]) -> bool:
         return True
     except Exception:
         return False
+
+
+def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
+    """Recalcule la pertinence des offres en base selon le profil utilisateur sans dérive."""
+    if not PROSPECTS_DB.exists():
+        return 0
+
+    roles = [r.strip().lower() for r in (profile.get("target_roles") or []) if str(r).strip()]
+    skills = [s.strip().lower() for s in (profile.get("skills") or []) if str(s).strip()]
+    excluded = [x.strip().lower() for x in (profile.get("excluded_keywords") or []) if str(x).strip()]
+    cities = [c.strip().lower() for c in (profile.get("preferred_cities") or []) if str(c).strip()]
+    contracts = [c.strip().lower() for c in (profile.get("preferred_contracts") or []) if str(c).strip()]
+    modes = [m.strip().lower() for m in (profile.get("preferred_modes") or []) if str(m).strip()]
+
+    recs = get_recommendations()
+    disliked_companies = {c.lower() for c in recs.get("disliked_companies", []) if c}
+
+    updated = 0
+    try:
+        conn = sqlite3.connect(PROSPECTS_DB)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("ALTER TABLE offers ADD COLUMN base_score INTEGER")
+        except Exception:
+            pass
+        conn.execute("UPDATE offers SET base_score = score WHERE base_score IS NULL")
+
+        rows = conn.execute(
+            "SELECT url, title, company, location, remote, contract, offer_type, summary, base_score, status FROM offers WHERE status != 'rejeté'"
+        ).fetchall()
+        for row in rows:
+            base = row["base_score"] if row["base_score"] is not None else 50
+            title = (row["title"] or "").lower()
+            summary = (row["summary"] or "").lower()
+            text = f"{title} {summary}"
+            loc = (row["location"] or "").lower()
+            comp = (row["company"] or "").lower()
+            contract = (row["contract"] or row["offer_type"] or "").lower()
+            remote = (row["remote"] or "").lower()
+
+            delta = 0
+            if roles:
+                if any(r in title for r in roles):
+                    delta += 14
+                elif any(r in summary for r in roles):
+                    delta += 6
+            if skills:
+                matched_skills = sum(1 for s in skills if s in text)
+                delta += min(matched_skills * 4, 16)
+            if excluded and any(ex in text for ex in excluded):
+                delta -= 35
+            if cities:
+                wants_remote = "remote" in cities or "télétravail" in cities
+                if any(c in loc or c in title for c in cities if c not in ("remote", "télétravail")):
+                    delta += 8
+                elif wants_remote and ("full" in remote or "remote" in text or "télétravail" in text):
+                    delta += 8
+            if contracts:
+                if any(ct in contract or ct in title for ct in contracts):
+                    delta += 6
+                else:
+                    delta -= 8
+            if modes:
+                is_rem = "full" in remote or "full remote" in text or "100% remote" in text
+                is_hyb = "partial" in remote or "hybride" in text
+                offer_mode = "remote" if is_rem else "hybrid" if is_hyb else "onsite"
+                if offer_mode in modes:
+                    delta += 4
+                else:
+                    delta -= 8
+            if comp in disliked_companies:
+                delta -= 45
+
+            new_score = max(0, min(100, int(base) + delta))
+            conn.execute("UPDATE offers SET score = ? WHERE url = ?", (new_score, row["url"]))
+            updated += 1
+
+        conn.commit()
+        conn.close()
+    except Exception:
+        return updated
+    return updated

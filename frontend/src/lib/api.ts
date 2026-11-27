@@ -4,6 +4,8 @@ import type {
   OfferCounts,
   Prospect,
   RecommendationsData,
+  SearchAlert,
+  UserProfile,
   UserSettings,
 } from "@/types";
 
@@ -149,6 +151,24 @@ export async function saveNotificationSettingsApi(settings: UserSettings) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(settings),
+  });
+  return res.json();
+}
+
+export async function saveProfileSettingsApi(profile: UserProfile) {
+  const res = await fetch("/api/settings/profile", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ profile }),
+  });
+  return res.json();
+}
+
+export async function saveSearchAlertsApi(alerts: SearchAlert[]) {
+  const res = await fetch("/api/settings/alerts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ alerts }),
   });
   return res.json();
 }
