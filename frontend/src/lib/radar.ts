@@ -456,7 +456,15 @@ export const JOB_TAXONOMY = [
     categoryLabel: "Design & Produit",
     subs: [
       { key: "uiux", label: "UI/UX & Product Design", test: (t: string) => /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product design|designer produit|design system|figma|wireframe|ergonom|maquett/i.test(t) },
-      { key: "da", label: "Direction Artistique & Graphisme", test: (t: string) => /direction artistique|directeur artistique|directrice artistique|\bda\b|graphi|motion|brand design|identit[eé] visuelle|\b3d\b/i.test(t) },
+      { key: "da", label: "Direction Artistique & Graphisme", test: (t: string) => /direction artistique|directeur artistique|directrice artistique|\bda\b|graphi|brand design|identit[eé] visuelle|\b3d\b/i.test(t) },
+      { key: "video", label: "Vidéo, Montage & Motion", test: (t: string) => /monteur|montage vid[eé]o|motion design|audiovisuel|cadreur|vid[eé]aste|after effects|premiere pro/i.test(t) },
+    ],
+  },
+  {
+    category: "product",
+    categoryLabel: "Produit & Gestion de projet",
+    subs: [
+      { key: "pm", label: "Product Manager / Owner & Chef de projet", test: (t: string) => /product manager|product owner|\bpo\b|chef de projet (digital|web|it|produit|num[eé]rique)|scrum master|agile/i.test(t) },
     ],
   },
   {
@@ -474,6 +482,7 @@ export const JOB_TAXONOMY = [
     subs: [
       { key: "nocode", label: "No-Code & Automatisation", test: (t: string) => /no-code|nocode|webflow|framer|bubble|make|zapier|airtable/i.test(t) },
       { key: "dev", label: "Développement Web & Mobile", test: (t: string) => /d[eé]veloppe(ur|use)|developer|front-?end|back-?end|fullstack|react|vue|node|python|javascript|typescript|flutter|ios|android/i.test(t) },
+      { key: "data", label: "Data, IA & BI", test: (t: string) => /data analyst|data scientist|data engineer|business intelligence|\bbi\b|machine learning|intelligence artificielle|\bia\b|power bi|tableau/i.test(t) },
     ],
   },
   {
@@ -509,6 +518,37 @@ export const JOB_TAXONOMY = [
       { key: "medical", label: "Médical & Soins", test: (t: string) => /infirmi(er|ère)|m[eé]decin|aide-soignant|soignant|clinique|h[oô]pital|dentaire|pr[eé]vention/i.test(t) },
       { key: "esthetique", label: "Artisanat & Coiffure", test: (t: string) => /fleuriste|coiff(eur|euse)|esth[eé]ti(cien|cienne)|cosm[eé]tique/i.test(t) },
       { key: "services", label: "Services à la personne & Cours", test: (t: string) => /aide [aà] domicile|garde d'enfants|petite enfance|auxiliaire de vie|professeur|cours|animation|sport/i.test(t) },
+    ],
+  },
+  {
+    category: "admin_rh",
+    categoryLabel: "Admin, Finance & RH",
+    subs: [
+      { key: "admin", label: "Administration, Gestion & Compta", test: (t: string) => /assistant(e)? (administratif|administrative|de direction|de gestion)|secr[eé]taire|comptable|comptabilit[eé]|contr[oô]le de gestion|facturation|paie/i.test(t) },
+      { key: "rh", label: "RH & Recrutement", test: (t: string) => /ressources humaines|\brh\b|charg[eé](e)? de recrutement|talent acquisition|gestionnaire paie/i.test(t) },
+    ],
+  },
+  {
+    category: "immo_banque",
+    categoryLabel: "Immobilier, Banque & Assurance",
+    subs: [
+      { key: "immo", label: "Immobilier & Gestion locative", test: (t: string) => /immobilier|n[eé]gociat(eur|rice) immo|agent immobilier|gestionnaire locatif|syndic|mandataire/i.test(t) },
+      { key: "banque", label: "Banque, Assurance & Finance", test: (t: string) => /conseiller client[eè]le|banque|assurance|gestion de patrimoine|courtier|charg[eé] de client[eè]le/i.test(t) },
+    ],
+  },
+  {
+    category: "btp_industrie",
+    categoryLabel: "BTP, Artisanat & Industrie",
+    subs: [
+      { key: "btp", label: "BTP, Chantier & Second œuvre", test: (t: string) => /\bbtp\b|ma[çc]on|plombier|[eé]lectricien|menuisier|peintre en b[aâ]timent|chef de chantier|conducteur de travaux|charpentier/i.test(t) },
+      { key: "industrie", label: "Industrie, Maintenance & Production", test: (t: string) => /technicien de maintenance|maintenance industrielle|op[eé]rateur de production|usinage|soudeur|[eé]lectrom[eé]canicien|qualit[eé] industrielle/i.test(t) },
+    ],
+  },
+  {
+    category: "tourisme",
+    categoryLabel: "Tourisme, Événementiel & Culture",
+    subs: [
+      { key: "event", label: "Tourisme, Événementiel & Accueil", test: (t: string) => /tourisme|agence de voyage|[eé]v[eé]nementiel|billetterie|mus[eé]e|exposition|charg[eé] d'accueil|conciergerie/i.test(t) },
     ],
   },
 ];
@@ -588,6 +628,18 @@ export function getOfferExperience(o: Offer): "senior" | "junior" | "mid" | "all
 export function getOfferWorkTime(o: Offer): "parttime" | "fulltime" {
   const text = `${o.title || ""} ${o.summary || ""}`.toLowerCase();
   return /temps partiel|mi-temps|part-?time|partiel|\b17h|\b20h|\b24h|\b28h|mi temps/i.test(text) ? "parttime" : "fulltime";
+}
+
+export function getOfferWeeklyHours(o: Offer): number | null {
+  const text = `${o.title || ""} ${o.summary || ""} ${o.rate || ""}`.toLowerCase();
+  const explicitMatch = text.match(/\b(\d{1,2})\s*(?:h|heures?)(?:\s*(?:\/|\s*par\s*)\s*sem(?:aine)?|\b)/i);
+  if (explicitMatch) {
+    const h = parseInt(explicitMatch[1], 10);
+    if (h >= 5 && h <= 60) return h;
+  }
+  if (/temps plein|full[- ]?time/i.test(text)) return 35;
+  if (/mi-temps|mi temps/i.test(text)) return 18;
+  return null;
 }
 
 export function getOfferCompanyType(o: Offer): "startup" | "agence" | "grand_groupe" | "pme" {

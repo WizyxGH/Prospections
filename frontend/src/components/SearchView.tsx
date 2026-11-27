@@ -34,6 +34,7 @@ import {
   getOfferExperience,
   getOfferMode,
   getOfferTags,
+  getOfferWeeklyHours,
   getOfferWorkTime,
   JOB_TAXONOMY,
   parseCompensation,
@@ -127,6 +128,7 @@ export function SearchView(props: SearchViewProps) {
   const [marketStatus, setMarketStatus] = useState("all");
   const [marketDatePosted, setMarketDatePosted] = useState("all");
   const [marketWorkTime, setMarketWorkTime] = useState("all");
+  const [marketWeeklyHours, setMarketWeeklyHours] = useState("all");
 
   const toggleArrayItem = (arr: string[], item: string, setter: (next: string[]) => void) => {
     setter(arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item]);
@@ -329,6 +331,14 @@ export function SearchView(props: SearchViewProps) {
         if (ageDays !== null && ageDays > maxDays) return false;
       }
       if (marketWorkTime !== "all" && getOfferWorkTime(o) !== marketWorkTime) return false;
+      if (marketWeeklyHours !== "all") {
+        const hrs = getOfferWeeklyHours(o);
+        if (hrs === null) return false;
+        if (marketWeeklyHours === "lte20" && hrs > 20) return false;
+        if (marketWeeklyHours === "21_30" && (hrs < 21 || hrs > 30)) return false;
+        if (marketWeeklyHours === "35" && (hrs < 31 || hrs > 38)) return false;
+        if (marketWeeklyHours === "gte39" && hrs < 39) return false;
+      }
 
       if (q) {
         const hay = `${o.title || ""} ${o.company || ""} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""}`.toLowerCase();
@@ -380,6 +390,7 @@ export function SearchView(props: SearchViewProps) {
     marketSource,
     marketDatePosted,
     marketWorkTime,
+    marketWeeklyHours,
   ]);
 
   // Active filter count for the active scope
@@ -413,6 +424,7 @@ export function SearchView(props: SearchViewProps) {
     if (marketStatus !== "all") c++;
     if (marketDatePosted !== "all") c++;
     if (marketWorkTime !== "all") c++;
+    if (marketWeeklyHours !== "all") c++;
     return c;
   }, [
     marketContracts,
@@ -432,6 +444,7 @@ export function SearchView(props: SearchViewProps) {
     marketStatus,
     marketDatePosted,
     marketWorkTime,
+    marketWeeklyHours,
   ]);
 
   const activeFilterCount = props.scope === "crm" ? crmFilterCount : marketFilterCount;
@@ -463,6 +476,7 @@ export function SearchView(props: SearchViewProps) {
       setMarketStatus("all");
       setMarketDatePosted("all");
       setMarketWorkTime("all");
+      setMarketWeeklyHours("all");
       props.onMarketSortByChange("score");
     }
   };
@@ -801,6 +815,74 @@ export function SearchView(props: SearchViewProps) {
                       <option value="1">24 dernières heures</option>
                       <option value="7">7 derniers jours</option>
                       <option value="30">30 derniers jours</option>
+                    </select>
+                    <select
+                      value={marketWorkTime}
+                      onChange={(e) => setMarketWorkTime(e.target.value)}
+                      className="h-7 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value="all">Temps : Tous</option>
+                      <option value="fulltime">Temps plein</option>
+                      <option value="parttime">Temps partiel</option>
+                    </select>
+                    <select
+                      value={marketWeeklyHours}
+                      onChange={(e) => setMarketWeeklyHours(e.target.value)}
+                      className="h-7 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value="all">Heures/sem : Toutes</option>
+                      <option value="lte20">≤ 20h / sem</option>
+                      <option value="21_30">21h – 30h / sem</option>
+                      <option value="35">35h / sem</option>
+                      <option value="gte39">≥ 39h / sem</option>
+                    </select>
+                    <select
+                      value={marketSalaryMin}
+                      onChange={(e) => setMarketSalaryMin(Number(e.target.value))}
+                      className="h-7 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value={0}>Salaire : Tous</option>
+                      <option value={30000}>≥ 30k € / an</option>
+                      <option value={40000}>≥ 40k € / an</option>
+                      <option value={50000}>≥ 50k € / an</option>
+                      <option value={60000}>≥ 60k € / an</option>
+                    </select>
+                    <select
+                      value={marketShiftType}
+                      onChange={(e) => setMarketShiftType(e.target.value)}
+                      className="h-7 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value="all">Horaires : Tous</option>
+                      <option value="day">Journée</option>
+                      <option value="night">Nuit / Décalés</option>
+                    </select>
+                    <select
+                      value={marketDiploma}
+                      onChange={(e) => setMarketDiploma(e.target.value)}
+                      className="h-7 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value="all">Diplôme : Tous</option>
+                      <option value="required">Diplôme requis</option>
+                      <option value="nobook">Book / Portfolio</option>
+                      <option value="neutral">Non précisé</option>
+                    </select>
+                    <select
+                      value={marketLang}
+                      onChange={(e) => setMarketLang(e.target.value)}
+                      className="h-7 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value="all">Langue : Toutes</option>
+                      <option value="fr">Français</option>
+                      <option value="en">Anglais requis</option>
+                    </select>
+                    <select
+                      value={marketLicense}
+                      onChange={(e) => setMarketLicense(e.target.value)}
+                      className="col-span-2 h-7 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value="all">Permis B : Indifférent</option>
+                      <option value="required">Permis B requis</option>
+                      <option value="no">Sans permis exigé</option>
                     </select>
                   </div>
                 </div>
