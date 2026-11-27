@@ -592,7 +592,7 @@ export function SearchView(props: SearchViewProps) {
                 onChange={(e) => props.onCrmSortByChange(e.target.value as CrmSortBy)}
                 className="h-8 rounded-md border bg-background px-2.5 text-xs font-medium outline-none focus:ring-2 focus:ring-ring"
               >
-                <option value="score">Score d&apos;adéquation</option>
+                <option value="score">Pertinence</option>
                 <option value="recent">Dernière action</option>
                 <option value="name">Nom (A-Z)</option>
               </select>
@@ -602,7 +602,7 @@ export function SearchView(props: SearchViewProps) {
                 onChange={(e) => props.onMarketSortByChange(e.target.value as MarketSortBy)}
                 className="h-8 rounded-md border bg-background px-2.5 text-xs font-medium outline-none focus:ring-2 focus:ring-ring"
               >
-                <option value="score">Score d&apos;affinité</option>
+                <option value="score">Pertinence</option>
                 <option value="recent">Plus récentes</option>
                 <option value="rate">Rémunération / TJM</option>
                 <option value="name">Entreprise (A-Z)</option>

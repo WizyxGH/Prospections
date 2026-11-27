@@ -132,7 +132,7 @@ export function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) 
           <div className="flex shrink-0 items-center gap-1.5">
             <ScoreBadge
               score={offer.score}
-              title={`Score d'affinité offre : ${offer.score || 0}/100`}
+              title={`Pertinence offre : ${offer.score || 0}/100`}
             />
 
             <Button
