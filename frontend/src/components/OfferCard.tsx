@@ -1,0 +1,281 @@
+import { motion } from "motion/react";
+import { Check, ExternalLink, EyeOff, MapPin, Star, Users } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { RippleButton, RippleButtonRipples } from "@/components/animate-ui/components/buttons/ripple";
+import { EntityAvatar } from "@/components/EntityAvatar";
+import { ScoreBadge } from "@/components/ScoreBadge";
+import {
+  cleanCompanyName,
+  cleanOfferSummary,
+  formatTimeAgo,
+  getContractBadgeInfo,
+  getOfferAddress,
+  getOfferMode,
+  getOfferTags,
+  getRecruiterLinkedInUrl,
+} from "@/lib/radar";
+import { cn } from "@/lib/utils";
+import type { Offer } from "@/types";
+
+interface OfferCardProps {
+  offer: Offer;
+  onDismiss: (offer: Offer) => void;
+  onToggleStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
+}
+
+export function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) {
+  const tagsInfo = getOfferTags(offer);
+  const cleanCompany = cleanCompanyName(offer.company || "");
+  const displayCompany = offer.prospect_match?.name || cleanCompany || "Entreprise";
+  const website = offer.prospect_match?.website;
+  const recruiterUrl = getRecruiterLinkedInUrl(cleanCompany);
+
+  const isFav = offer.status === "sauvegardé";
+  const isApplied = offer.status === "postulé";
+  const isArchived = offer.status === "archivé" || offer.status === "expiré";
+  const isFresh = Boolean(offer.is_new_discovery || offer.status === "nouveau") && !isFav && !isApplied && !isArchived;
+  const timeAgo = offer.first_seen_at ? formatTimeAgo(offer.first_seen_at) : formatTimeAgo(offer.published);
+
+  const mode = getOfferMode(offer);
+  const modeLabel = mode === "remote" ? "Full Remote" : mode === "hybrid" ? "Hybride" : "Sur site";
+  const modeClass =
+    mode === "remote"
+      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+      : mode === "hybrid"
+        ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+        : "bg-slate-100 text-slate-700 border-slate-200";
+
+  const contractInfo = getContractBadgeInfo(offer);
+  const address = getOfferAddress(offer);
+  const cleanedSummary = cleanOfferSummary(offer.summary || "");
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.18 } }}
+      transition={{ duration: 0.2 }}
+    >
+      <Card
+        className={cn(
+          "gap-3 p-4 transition-shadow hover:shadow-md",
+          isFav && "border-amber-300 bg-amber-50/30"
+        )}
+      >
+        {/* Top Row */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-3">
+            <EntityAvatar
+              name={displayCompany}
+              company={cleanCompany}
+              website={website}
+              isClient={true}
+            />
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <span className="font-semibold text-foreground">{displayCompany}</span>
+                {website && (
+                  <a
+                    href={website.startsWith("http") ? website : `https://${website}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    title={`Site web officiel : ${website}`}
+                    className="inline-flex items-center text-muted-foreground hover:text-primary"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+                {offer.prospect_match?.sector && (
+                  <span>· {offer.prospect_match.sector}</span>
+                )}
+                {offer.prospect_match?.size && (
+                  <span className="text-muted-foreground/80">· {offer.prospect_match.size}</span>
+                )}
+                <span>·</span>
+                {mode !== "remote" ? (
+                  <span className="inline-flex items-center gap-1" title="Lieu de travail physique">
+                    <MapPin className="h-3 w-3 shrink-0" />
+                    {address}
+                  </span>
+                ) : (
+                  <span>{offer.location || "Full Remote"}</span>
+                )}
+                <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-medium">
+                  {offer.source || "Annonce"}
+                </Badge>
+                {timeAgo && <span>· Découverte {timeAgo}</span>}
+                {isFresh && (
+                  <Badge className="h-5 border-emerald-200 bg-emerald-50 px-1.5 text-[11px] text-emerald-700 hover:bg-emerald-50">
+                    Nouveau
+                  </Badge>
+                )}
+              </div>
+
+              <h3 className="text-[15px] font-semibold leading-snug text-foreground">
+                <a
+                  href={offer.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-primary hover:underline"
+                >
+                  {offer.title}
+                </a>
+              </h3>
+            </div>
+          </div>
+
+          {/* Top Actions */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <ScoreBadge
+              score={offer.score}
+              title={`Score d'affinité offre : ${offer.score || 0}/100`}
+            />
+
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="h-9 w-9 text-muted-foreground hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+              title="Je ne suis pas intéressé (écarter l'offre et pénaliser ce profil dans le scoring)"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDismiss(offer);
+              }}
+            >
+              <EyeOff className="h-4 w-4" />
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className={cn(
+                "h-9 w-9",
+                isFav
+                  ? "border-amber-300 bg-amber-50 text-amber-600 hover:bg-amber-100"
+                  : "text-muted-foreground hover:border-amber-200 hover:bg-amber-50 hover:text-amber-600"
+              )}
+              title={isFav ? "Retirer des favoris" : "Ajouter aux favoris"}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleStatus(offer, "sauvegardé");
+              }}
+            >
+              <Star className={cn("h-4 w-4", isFav && "fill-amber-500 text-amber-500")} />
+            </Button>
+          </div>
+        </div>
+
+        {/* Tags Row */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="outline" className={cn("font-medium", contractInfo.className)}>
+            {contractInfo.label}
+          </Badge>
+          <Badge variant="outline" className={cn("font-medium", modeClass)}>
+            {modeLabel}
+          </Badge>
+
+          {offer.prospect_match && (
+            <Badge
+              variant="outline"
+              className="gap-1 border-emerald-200 bg-emerald-50 font-semibold text-emerald-700"
+              title={`Entreprise répertoriée dans votre CRM : ${offer.prospect_match.name} · Statut : ${offer.prospect_match.status || "à contacter"}`}
+            >
+              <Users className="h-3 w-3" />
+              CRM : {offer.prospect_match.status || "À contacter"}
+            </Badge>
+          )}
+
+          {offer.prospect_match?.decision_makers && offer.prospect_match.decision_makers !== "—" && (
+            <Badge
+              variant="outline"
+              className="gap-1 border-blue-200 bg-blue-50 text-blue-700"
+              title={`Contact / Décideur CRM : ${offer.prospect_match.decision_makers}`}
+            >
+              <Users className="h-3 w-3" />
+              {offer.prospect_match.decision_makers}
+            </Badge>
+          )}
+
+          {mode !== "remote" && address && (
+            <Badge variant="outline" className="gap-1 text-muted-foreground">
+              <MapPin className="h-3 w-3" />
+              {address}
+            </Badge>
+          )}
+
+          {tagsInfo.primaryMetierTag && (
+            <Badge variant="secondary" className="font-normal">
+              {tagsInfo.primaryMetierTag.label}
+            </Badge>
+          )}
+
+          {offer.rate && (
+            <Badge variant="outline" className="border-emerald-200 bg-emerald-50 font-semibold text-emerald-700">
+              {offer.rate}
+            </Badge>
+          )}
+
+          {tagsInfo.screenKey === "noscreen" && (
+            <Badge variant="outline" className="border-orange-200 bg-orange-50 text-orange-700">
+              Sans écran
+            </Badge>
+          )}
+
+          {tagsInfo.reqTags.map((r) => (
+            <Badge key={r.key} variant="outline" className="text-muted-foreground">
+              {r.label}
+            </Badge>
+          ))}
+        </div>
+
+        {/* Summary */}
+        {cleanedSummary && (
+          <p className="line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">
+            {cleanedSummary}
+          </p>
+        )}
+
+        {/* Footer Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant={isApplied ? "secondary" : "outline"}
+              size="sm"
+              className={cn(
+                "h-8 gap-1.5 text-xs",
+                isApplied && "border-emerald-200 bg-emerald-50 font-semibold text-emerald-700 hover:bg-emerald-100"
+              )}
+              onClick={() => onToggleStatus(offer, "postulé")}
+            >
+              <Check className="h-3.5 w-3.5" />
+              {isApplied ? "Postulé" : "Postuler"}
+            </Button>
+
+            {recruiterUrl && (
+              <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" asChild>
+                <a href={recruiterUrl} target="_blank" rel="noopener noreferrer">
+                  <Users className="h-3.5 w-3.5" />
+                  Recruteurs
+                </a>
+              </Button>
+            )}
+          </div>
+
+          <RippleButton size="sm" className="h-8 gap-1.5 text-xs" asChild>
+            <a href={offer.url} target="_blank" rel="noopener noreferrer">
+              Consulter l&apos;offre
+              <ExternalLink className="h-3.5 w-3.5" />
+              <RippleButtonRipples />
+            </a>
+          </RippleButton>
+        </div>
+      </Card>
+    </motion.div>
+  );
+}

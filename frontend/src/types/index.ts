@@ -1,0 +1,146 @@
+export interface ActiveOfferSummary {
+  title: string;
+  url: string;
+  company?: string;
+  source?: string;
+  score?: number;
+  contract?: string;
+  remote?: string;
+  rate?: string;
+  summary?: string;
+}
+
+export interface ProspectMatchSummary {
+  siren: string;
+  name: string;
+  status?: string;
+  website?: string;
+  score?: number;
+  sector?: string;
+  size?: string;
+  decision_makers?: string;
+}
+
+export interface NetworkConnection {
+  name: string;
+  company?: string;
+  title?: string;
+  linkedin_url?: string;
+  connected_on?: string;
+}
+
+export interface Prospect {
+  siren: string;
+  name: string;
+  score: number;
+  sector?: string;
+  naf?: string;
+  size?: string;
+  size_code?: string;
+  city?: string;
+  departement?: string;
+  address?: string;
+  website?: string;
+  careers_url?: string;
+  linkedin?: string;
+  emails?: string;
+  phones?: string;
+  decision_makers?: string;
+  status?: string;
+  notes?: string;
+  relances?: number;
+  next_action_at?: string;
+  updated_at?: string;
+  email_subject?: string;
+  email_1?: string;
+  relance_1?: string;
+  linkedin_message?: string;
+  active_offer?: ActiveOfferSummary | null;
+  network_connections?: NetworkConnection[];
+  score_penalty?: number;
+}
+
+export interface NetworkContact {
+  linkedin_url: string;
+  name: string;
+  company?: string;
+  title?: string;
+  city?: string;
+  score: number;
+  status?: string;
+  notes?: string;
+  segment?: string;
+  connected_on?: string;
+  updated_at?: string;
+  next_action_at?: string;
+  photo_url?: string;
+  avatar_url?: string;
+  linkedin_message?: string;
+  email_1?: string;
+}
+
+export interface Offer {
+  id?: number;
+  url: string;
+  title: string;
+  company: string;
+  location?: string;
+  remote?: string;
+  contract?: string;
+  offer_type?: string;
+  source?: string;
+  rate?: string;
+  score: number;
+  summary?: string;
+  metier?: string;
+  city?: string;
+  published?: string;
+  first_seen_at?: string;
+  last_seen_at?: string;
+  created_at?: string;
+  status?: string;
+  notes?: string;
+  is_new_discovery?: boolean;
+  prospect_match?: ProspectMatchSummary | null;
+  score_penalty?: number;
+}
+
+export interface OfferCounts {
+  nouveau: number;
+  sauvegardé: number;
+  postulé: number;
+  archivé: number;
+  expiré: number;
+}
+
+export interface DismissedOffer {
+  url: string;
+  title: string;
+  company: string;
+  category?: string;
+  dismissed_at?: string;
+}
+
+export interface RecommendationsData {
+  disliked_companies: string[];
+  disliked_keywords: string[];
+  disliked_categories: string[];
+  dismissed_offers: DismissedOffer[];
+}
+
+export interface NotificationSettings {
+  push_enabled: boolean;
+  min_score: number;
+  alert_frequency?: string;
+  sound_enabled: boolean;
+}
+
+export interface UserSettings {
+  notifications: NotificationSettings;
+}
+
+export type MainView = "search" | "favs" | "settings";
+export type SearchScope = "crm" | "market";
+export type CrmSortBy = "score" | "recent" | "name";
+export type MarketSortBy = "score" | "recent" | "rate" | "name";
+export type CrmTargetType = "all" | "clients" | "esn";

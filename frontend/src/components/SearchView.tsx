@@ -1,0 +1,839 @@
+import { useMemo, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import {
+  Briefcase,
+  ChevronDown,
+  Filter,
+  MapPin,
+  RotateCcw,
+  Search,
+  Users,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Slider } from "@/components/ui/slider";
+import { Tabs, TabsList, TabsTrigger } from "@/components/animate-ui/components/animate/tabs";
+import {
+  Collapsible,
+  CollapsibleContent,
+} from "@/components/animate-ui/primitives/radix/collapsible";
+import { RippleButton, RippleButtonRipples } from "@/components/animate-ui/components/buttons/ripple";
+import { SlidingNumber } from "@/components/animate-ui/primitives/texts/sliding-number";
+import { CrmCard, type CrmItem } from "@/components/CrmCard";
+import { OfferCard } from "@/components/OfferCard";
+import {
+  ALL_METIER_KEYS,
+  CRM_STATUS_LIST,
+  getContractBadgeInfo,
+  getContractFit,
+  getOfferAgeDays,
+  getOfferCompanyType,
+  getOfferExperience,
+  getOfferMode,
+  getOfferTags,
+  getOfferWorkTime,
+  JOB_TAXONOMY,
+  parseCompensation,
+} from "@/lib/radar";
+import { cn } from "@/lib/utils";
+import type {
+  CrmSortBy,
+  CrmTargetType,
+  MarketSortBy,
+  NetworkContact,
+  Offer,
+  Prospect,
+  SearchScope,
+} from "@/types";
+
+interface SearchViewProps {
+  scope: SearchScope;
+  onScopeChange: (s: SearchScope) => void;
+  searchQ: string;
+  onSearchQChange: (v: string) => void;
+  searchLocation: string;
+  onSearchLocationChange: (v: string) => void;
+  searchRadius: string;
+  onSearchRadiusChange: (v: string) => void;
+  onTriggerSearch: () => void;
+
+  // CRM Data & Filters
+  prospects: Prospect[];
+  network: NetworkContact[];
+  crmStatus: string;
+  onCrmStatusChange: (v: string) => void;
+  crmSize: string;
+  onCrmSizeChange: (v: string) => void;
+  crmMinScore: number;
+  onCrmMinScoreChange: (v: number) => void;
+  crmHasEmail: boolean;
+  onCrmHasEmailChange: (v: boolean) => void;
+  crmTargetType: CrmTargetType;
+  onCrmTargetTypeChange: (v: CrmTargetType) => void;
+  crmSortBy: CrmSortBy;
+  onCrmSortByChange: (v: CrmSortBy) => void;
+  isStarred: (item: CrmItem) => boolean;
+  onToggleStar: (item: CrmItem) => void;
+  onCrmStatusUpdate: (item: CrmItem, st: string) => Promise<void>;
+  onCrmSaveNotes: (item: CrmItem, notes: string) => Promise<void>;
+  onCrmMarkSent: (item: CrmItem) => Promise<void>;
+
+  // Market Data & Actions
+  offers: Offer[];
+  totalOffersCount: number;
+  marketSortBy: MarketSortBy;
+  onMarketSortByChange: (v: MarketSortBy) => void;
+  onDismissOffer: (offer: Offer) => void;
+  onToggleOfferStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
+}
+
+const ALL_CONTRACTS = ["freelance", "cdi", "cdd", "interim", "alternance", "stage"];
+const ALL_MODES = ["remote", "hybrid", "onsite"];
+const ALL_EXPERIENCES = ["junior", "mid", "senior"];
+const ALL_COMPANY_TYPES = ["startup", "agence", "grand_groupe", "pme"];
+
+export function SearchView(props: SearchViewProps) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // CRM local filters
+  const [crmSelectedContracts, setCrmSelectedContracts] = useState<string[]>(["freelance", "cdi", "cdd"]);
+
+  // Market local filters
+  const [marketContracts, setMarketContracts] = useState<string[]>(ALL_CONTRACTS);
+  const [marketModes, setMarketModes] = useState<string[]>(ALL_MODES);
+  const [marketMetiers, setMarketMetiers] = useState<string[]>(ALL_METIER_KEYS);
+  const [marketExperiences, setMarketExperiences] = useState<string[]>(ALL_EXPERIENCES);
+  const [marketCompanyTypes, setMarketCompanyTypes] = useState<string[]>(ALL_COMPANY_TYPES);
+  const [marketScoreMin, setMarketScoreMin] = useState(0);
+  const [marketTjmMin, setMarketTjmMin] = useState(0);
+  const [marketScreenType, setMarketScreenType] = useState("all");
+  const [marketSalaryMin, setMarketSalaryMin] = useState(0);
+  const [marketShiftType, setMarketShiftType] = useState("all");
+  const [marketDiploma, setMarketDiploma] = useState("all");
+  const [marketLang, setMarketLang] = useState("all");
+  const [marketLicense, setMarketLicense] = useState("all");
+  const [marketSource, setMarketSource] = useState("all");
+  const [marketStatus, setMarketStatus] = useState("all");
+  const [marketDatePosted, setMarketDatePosted] = useState("all");
+  const [marketWorkTime, setMarketWorkTime] = useState("all");
+
+  const toggleArrayItem = (arr: string[], item: string, setter: (next: string[]) => void) => {
+    setter(arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item]);
+  };
+
+  // CRM Filtering & Sorting
+  const crmResults = useMemo(() => {
+    const matchingProspects = props.prospects.filter((item) => {
+      if (crmSelectedContracts.length === 0 || crmSelectedContracts.length === 3) return true;
+      const fit = getContractFit(item, true);
+      if (fit.label.includes("Poste")) {
+        return crmSelectedContracts.includes("freelance") || crmSelectedContracts.includes("cdi");
+      }
+      return crmSelectedContracts.includes(fit.type);
+    });
+
+    const matchingNetwork = props.network.filter(() => {
+      if (crmSelectedContracts.length === 0 || crmSelectedContracts.length === 3) return true;
+      return crmSelectedContracts.includes("freelance");
+    });
+
+    const seen = new Set<string>();
+    const dedupedAll: CrmItem[] = [];
+    for (const p of matchingProspects) {
+      const k = (p.siren || p.name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (k) seen.add(k);
+      dedupedAll.push({ ...p, _kind: "client" });
+    }
+    for (const n of matchingNetwork) {
+      const k = (n.company || n.name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (!seen.has(k)) {
+        if (k) seen.add(k);
+        dedupedAll.push({ ...n, _kind: "esn" });
+      }
+    }
+
+    let list: CrmItem[] =
+      props.crmTargetType === "clients"
+        ? matchingProspects.map((p) => ({ ...p, _kind: "client" }))
+        : props.crmTargetType === "esn"
+          ? matchingNetwork.map((n) => ({ ...n, _kind: "esn" }))
+          : dedupedAll;
+
+    const selectedSt = props.crmStatus.toLowerCase();
+    const isExplicitArchive = selectedSt.includes("blacklist") || selectedSt.includes("archiv");
+    const activeCount = dedupedAll.filter((it) => {
+      const s = (it.status || "").toLowerCase();
+      return isExplicitArchive || (!s.includes("blacklist") && !s.includes("archiv"));
+    }).length;
+
+    if (props.crmSortBy === "recent") {
+      list = [...list].sort((a, b) =>
+        (b.updated_at || "1970").localeCompare(a.updated_at || "1970")
+      );
+    } else if (props.crmSortBy === "name") {
+      list = [...list].sort((a, b) => {
+        const na = a._kind === "client" ? a.name : a.company || a.name;
+        const nb = b._kind === "client" ? b.name : b.company || b.name;
+        return (na || "").localeCompare(nb || "", "fr", { sensitivity: "base" });
+      });
+    } else {
+      list = [...list].sort((a, b) => (b.score || 0) - (a.score || 0));
+    }
+
+    return { list, activeCount };
+  }, [
+    props.prospects,
+    props.network,
+    crmSelectedContracts,
+    props.crmTargetType,
+    props.crmStatus,
+    props.crmSortBy,
+  ]);
+
+  // Unique sources from offers
+  const availableSources = useMemo(() => {
+    const s = new Set<string>();
+    props.offers.forEach((o) => {
+      if (o.source) s.add(o.source);
+    });
+    return Array.from(s).sort();
+  }, [props.offers]);
+
+  // Market Filtering & Sorting
+  const filteredOffers = useMemo(() => {
+    const q = props.searchQ.toLowerCase().trim();
+    const cityInput = props.searchLocation.toLowerCase().trim();
+    const radiusSelect = props.searchRadius;
+
+    const seenUrls = new Set<string>();
+    const seenFp = new Set<string>();
+    const unique: Offer[] = [];
+
+    for (const o of props.offers) {
+      if (seenUrls.has(o.url)) continue;
+      seenUrls.add(o.url);
+      const fp = `${(o.title || "").toLowerCase().replace(/[^a-z0-9]/g, "")}|${(o.company || "").toLowerCase().replace(/[^a-z0-9]/g, "")}`;
+      if (fp.length > 5 && seenFp.has(fp)) continue;
+      if (fp.length > 5) seenFp.add(fp);
+      unique.push(o);
+    }
+
+    const filtered = unique.filter((o) => {
+      const status = (o.status || "nouveau").toLowerCase();
+      const isExp = status === "expiré" || status === "archivé";
+      const ageDays = getOfferAgeDays(o);
+      const isAgeExp = ageDays !== null && ageDays > 45;
+
+      if (marketStatus === "expiré") {
+        if (!isExp && !isAgeExp) return false;
+      } else {
+        if (isExp || isAgeExp) return false;
+        if (marketStatus !== "all" && status !== marketStatus) return false;
+      }
+
+      const mode = getOfferMode(o);
+      const locText = `${o.location || ""} ${o.city || ""} ${o.summary || ""}`.toLowerCase();
+      if (cityInput) {
+        if (radiusSelect === "exact") {
+          if (cityInput === "nice") {
+            const isNice = /nice|06000|06100|06200|06300|a[eé]roport/i.test(locText);
+            if (!isNice && mode !== "remote") return false;
+          } else if (!locText.includes(cityInput) && mode !== "remote") {
+            return false;
+          }
+        } else if (radiusSelect === "25") {
+          if (cityInput === "nice") {
+            const isBassin06 = /nice|cannes|antibes|grasse|monaco|menton|cagnes|saint-laurent|valbonne|sophia|biot|mougins|villeneuve/i.test(locText);
+            if (!isBassin06 && mode !== "remote") return false;
+          } else if (!locText.includes(cityInput) && mode !== "remote") {
+            return false;
+          }
+        }
+      }
+
+      if ((o.score || 0) < marketScoreMin) return false;
+
+      const cInfo = getContractBadgeInfo(o);
+      if (marketContracts.length > 0 && marketContracts.length < ALL_CONTRACTS.length) {
+        if (!marketContracts.includes(cInfo.key)) return false;
+      }
+
+      if (marketModes.length > 0 && marketModes.length < ALL_MODES.length) {
+        if (!marketModes.includes(mode)) return false;
+      }
+
+      const tagsInfo = getOfferTags(o);
+      if (marketMetiers.length > 0 && marketMetiers.length < ALL_METIER_KEYS.length) {
+        if (!tagsInfo.metierTags.some((m) => marketMetiers.includes(m.key))) return false;
+      }
+
+      if (marketExperiences.length > 0 && marketExperiences.length < ALL_EXPERIENCES.length) {
+        const exp = getOfferExperience(o);
+        if (exp !== "all" && !marketExperiences.includes(exp)) return false;
+      }
+
+      if (marketCompanyTypes.length > 0 && marketCompanyTypes.length < ALL_COMPANY_TYPES.length) {
+        if (!marketCompanyTypes.includes(getOfferCompanyType(o))) return false;
+      }
+
+      if (marketScreenType !== "all" && tagsInfo.screenKey !== marketScreenType) return false;
+
+      const comp = parseCompensation(o.rate);
+      if (marketTjmMin > 0) {
+        if (!comp || (comp.tjm && comp.tjm < marketTjmMin)) return false;
+      }
+      if (marketSalaryMin > 0) {
+        if (!comp || !comp.annual || comp.annual < marketSalaryMin) return false;
+      }
+
+      if (marketShiftType === "day" && tagsInfo.isNight) return false;
+      if (marketShiftType === "night" && !tagsInfo.isNight) return false;
+      if (marketDiploma !== "all" && tagsInfo.diplomaKey !== marketDiploma) return false;
+      if (marketLang !== "all" && tagsInfo.langKey !== marketLang) return false;
+      if (marketLicense !== "all" && tagsInfo.licenseKey !== marketLicense) return false;
+      if (marketSource !== "all" && !(o.source || "").toLowerCase().includes(marketSource)) return false;
+
+      if (marketDatePosted !== "all") {
+        const maxDays = parseInt(marketDatePosted, 10);
+        if (ageDays !== null && ageDays > maxDays) return false;
+      }
+      if (marketWorkTime !== "all" && getOfferWorkTime(o) !== marketWorkTime) return false;
+
+      if (q) {
+        const hay = `${o.title || ""} ${o.company || ""} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""}`.toLowerCase();
+        if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
+      }
+
+      return true;
+    });
+
+    if (props.marketSortBy === "recent") {
+      filtered.sort((a, b) =>
+        (b.first_seen_at || b.published || "").localeCompare(a.first_seen_at || a.published || "")
+      );
+    } else if (props.marketSortBy === "rate") {
+      filtered.sort((a, b) => {
+        const ca = parseCompensation(a.rate);
+        const cb = parseCompensation(b.rate);
+        const va = ca ? ca.annual || (ca.hourly ? ca.hourly * 1820 : 0) : 0;
+        const vb = cb ? cb.annual || (cb.hourly ? cb.hourly * 1820 : 0) : 0;
+        return vb - va;
+      });
+    } else if (props.marketSortBy === "name") {
+      filtered.sort((a, b) => (a.company || "").localeCompare(b.company || "", "fr", { sensitivity: "base" }));
+    } else {
+      filtered.sort((a, b) => (b.score || 0) - (a.score || 0));
+    }
+
+    return filtered;
+  }, [
+    props.offers,
+    props.searchQ,
+    props.searchLocation,
+    props.searchRadius,
+    props.marketSortBy,
+    marketStatus,
+    marketScoreMin,
+    marketContracts,
+    marketModes,
+    marketMetiers,
+    marketExperiences,
+    marketCompanyTypes,
+    marketScreenType,
+    marketTjmMin,
+    marketSalaryMin,
+    marketShiftType,
+    marketDiploma,
+    marketLang,
+    marketLicense,
+    marketSource,
+    marketDatePosted,
+    marketWorkTime,
+  ]);
+
+  // Active filter count for the active scope
+  const crmFilterCount = useMemo(() => {
+    let c = 0;
+    if (props.crmStatus && props.crmStatus !== "actifs") c++;
+    if (props.crmSize) c++;
+    if (props.crmMinScore > 0) c++;
+    if (props.crmHasEmail) c++;
+    if (props.crmTargetType !== "all") c++;
+    if (crmSelectedContracts.length > 0 && crmSelectedContracts.length < 3) c++;
+    return c;
+  }, [props.crmStatus, props.crmSize, props.crmMinScore, props.crmHasEmail, props.crmTargetType, crmSelectedContracts]);
+
+  const marketFilterCount = useMemo(() => {
+    let c = 0;
+    if (marketContracts.length > 0 && marketContracts.length < ALL_CONTRACTS.length) c++;
+    if (marketModes.length > 0 && marketModes.length < ALL_MODES.length) c++;
+    if (marketMetiers.length > 0 && marketMetiers.length < ALL_METIER_KEYS.length) c++;
+    if (marketExperiences.length > 0 && marketExperiences.length < ALL_EXPERIENCES.length) c++;
+    if (marketCompanyTypes.length > 0 && marketCompanyTypes.length < ALL_COMPANY_TYPES.length) c++;
+    if (marketScoreMin > 0) c++;
+    if (marketTjmMin > 0) c++;
+    if (marketScreenType !== "all") c++;
+    if (marketSalaryMin > 0) c++;
+    if (marketShiftType !== "all") c++;
+    if (marketDiploma !== "all") c++;
+    if (marketLang !== "all") c++;
+    if (marketLicense !== "all") c++;
+    if (marketSource !== "all") c++;
+    if (marketStatus !== "all") c++;
+    if (marketDatePosted !== "all") c++;
+    if (marketWorkTime !== "all") c++;
+    return c;
+  }, [
+    marketContracts,
+    marketModes,
+    marketMetiers,
+    marketExperiences,
+    marketCompanyTypes,
+    marketScoreMin,
+    marketTjmMin,
+    marketScreenType,
+    marketSalaryMin,
+    marketShiftType,
+    marketDiploma,
+    marketLang,
+    marketLicense,
+    marketSource,
+    marketStatus,
+    marketDatePosted,
+    marketWorkTime,
+  ]);
+
+  const activeFilterCount = props.scope === "crm" ? crmFilterCount : marketFilterCount;
+
+  const resetActiveFilters = () => {
+    if (props.scope === "crm") {
+      props.onCrmStatusChange("");
+      props.onCrmSizeChange("");
+      props.onCrmMinScoreChange(0);
+      props.onCrmHasEmailChange(false);
+      props.onCrmTargetTypeChange("all");
+      props.onCrmSortByChange("score");
+      setCrmSelectedContracts(["freelance", "cdi", "cdd"]);
+    } else {
+      setMarketContracts(ALL_CONTRACTS);
+      setMarketModes(ALL_MODES);
+      setMarketMetiers(ALL_METIER_KEYS);
+      setMarketExperiences(ALL_EXPERIENCES);
+      setMarketCompanyTypes(ALL_COMPANY_TYPES);
+      setMarketScoreMin(0);
+      setMarketTjmMin(0);
+      setMarketScreenType("all");
+      setMarketSalaryMin(0);
+      setMarketShiftType("all");
+      setMarketDiploma("all");
+      setMarketLang("all");
+      setMarketLicense("all");
+      setMarketSource("all");
+      setMarketStatus("all");
+      setMarketDatePosted("all");
+      setMarketWorkTime("all");
+      props.onMarketSortByChange("score");
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Unified Hero Search Card */}
+      <Card className="gap-4 p-4 sm:p-5">
+        <div className="grid gap-2.5 md:grid-cols-[1.6fr_1fr_auto_auto]">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              value={props.searchQ}
+              onChange={(e) => props.onSearchQChange(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && props.onTriggerSearch()}
+              placeholder="Rechercher une entreprise, métier, compétence, secteur..."
+              className="pl-9"
+            />
+          </div>
+
+          <div className="relative">
+            <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              value={props.searchLocation}
+              onChange={(e) => props.onSearchLocationChange(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && props.onTriggerSearch()}
+              placeholder="Ville ou région"
+              className="pl-9"
+            />
+          </div>
+
+          <select
+            value={props.searchRadius}
+            onChange={(e) => props.onSearchRadiusChange(e.target.value)}
+            title="Rayon de recherche"
+            className="h-9 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
+          >
+            <option value="exact">Ville exacte</option>
+            <option value="10">+ 10 km</option>
+            <option value="25">+ 25 km</option>
+            <option value="50">+ 50 km</option>
+            <option value="100">+ 100 km</option>
+            <option value="all">Toute la France</option>
+          </select>
+
+          <RippleButton type="button" onClick={props.onTriggerSearch} className="h-9 px-5">
+            Rechercher
+            <RippleButtonRipples />
+          </RippleButton>
+        </div>
+
+        {/* Full-Container 50/50 Tabs (Entreprises & Annonces) */}
+        <Tabs value={props.scope} onValueChange={(v) => props.onScopeChange(v as SearchScope)}>
+          <TabsList className="grid h-11 w-full grid-cols-2 p-1">
+            <TabsTrigger value="crm" className="gap-2 text-sm font-medium">
+              <Users className="h-4 w-4" />
+              <span>Entreprises</span>
+              <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
+                <SlidingNumber number={crmResults.activeCount} />
+              </Badge>
+            </TabsTrigger>
+            <TabsTrigger value="market" className="gap-2 text-sm font-medium">
+              <Briefcase className="h-4 w-4" />
+              <span>Annonces</span>
+              <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
+                <SlidingNumber number={filteredOffers.length || props.totalOffersCount} />
+              </Badge>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        {/* Harmonized Scope Toolbar (Filters + Reset + Sort) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant={drawerOpen ? "secondary" : "outline"}
+              size="sm"
+              className="h-8 gap-2 text-xs"
+              onClick={() => setDrawerOpen((o) => !o)}
+            >
+              <Filter className="h-3.5 w-3.5" />
+              <span>Filtres</span>
+              {activeFilterCount > 0 && (
+                <Badge className="h-4 min-w-4 px-1 text-[10px]">{activeFilterCount}</Badge>
+              )}
+              <ChevronDown
+                className={cn("h-3.5 w-3.5 transition-transform", drawerOpen && "rotate-180")}
+              />
+            </Button>
+
+            {activeFilterCount > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                onClick={resetActiveFilters}
+              >
+                <RotateCcw className="h-3 w-3" />
+                Effacer filtres
+              </Button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-muted-foreground">Trier par :</span>
+            {props.scope === "crm" ? (
+              <select
+                value={props.crmSortBy}
+                onChange={(e) => props.onCrmSortByChange(e.target.value as CrmSortBy)}
+                className="h-8 rounded-md border bg-background px-2.5 text-xs font-medium outline-none focus:ring-2 focus:ring-ring"
+              >
+                <option value="score">Score d&apos;adéquation</option>
+                <option value="recent">Dernière action</option>
+                <option value="name">Nom (A-Z)</option>
+              </select>
+            ) : (
+              <select
+                value={props.marketSortBy}
+                onChange={(e) => props.onMarketSortByChange(e.target.value as MarketSortBy)}
+                className="h-8 rounded-md border bg-background px-2.5 text-xs font-medium outline-none focus:ring-2 focus:ring-ring"
+              >
+                <option value="score">Score d&apos;affinité</option>
+                <option value="recent">Plus récentes</option>
+                <option value="rate">Rémunération / TJM</option>
+                <option value="name">Entreprise (A-Z)</option>
+              </select>
+            )}
+          </div>
+        </div>
+
+        {/* Collapsible Filter Drawer */}
+        <Collapsible open={drawerOpen} onOpenChange={setDrawerOpen}>
+          <CollapsibleContent>
+            {props.scope === "crm" ? (
+              <div className="grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs">
+                  <div className="font-semibold text-foreground">Statut & Contact</div>
+                  <select
+                    value={props.crmStatus}
+                    onChange={(e) => props.onCrmStatusChange(e.target.value)}
+                    className="h-8 w-full rounded-md border bg-background px-2.5 text-xs"
+                  >
+                    <option value="">Tous les statuts</option>
+                    <option value="actifs">✨ Cibles actives</option>
+                    {CRM_STATUS_LIST.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                  <label className="flex cursor-pointer items-center gap-2 pt-1">
+                    <Checkbox
+                      checked={props.crmHasEmail}
+                      onCheckedChange={(v) => props.onCrmHasEmailChange(Boolean(v))}
+                    />
+                    <span>Contact direct email disponible</span>
+                  </label>
+                </div>
+
+                <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs">
+                  <div className="font-semibold text-foreground">Profil & Type de cible</div>
+                  <select
+                    value={props.crmSize}
+                    onChange={(e) => props.onCrmSizeChange(e.target.value)}
+                    className="h-8 w-full rounded-md border bg-background px-2.5 text-xs"
+                  >
+                    <option value="">Toutes les tailles</option>
+                    <option value="micro">1 à 9 sal. (Micro / Studios)</option>
+                    <option value="pme">10 à 49 sal. (PME / Startups)</option>
+                    <option value="eti">50+ sal. (Scale-ups / ETI)</option>
+                  </select>
+                  <select
+                    value={props.crmTargetType}
+                    onChange={(e) => props.onCrmTargetTypeChange(e.target.value as CrmTargetType)}
+                    className="h-8 w-full rounded-md border bg-background px-2.5 text-xs"
+                  >
+                    <option value="all">Toutes les cibles</option>
+                    <option value="clients">Entreprises directes</option>
+                    <option value="esn">ESN & Réseau</option>
+                  </select>
+                </div>
+
+                <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs">
+                  <div className="flex items-center justify-between font-semibold text-foreground">
+                    <span>Score minimum</span>
+                    <Badge variant="secondary">{props.crmMinScore}+</Badge>
+                  </div>
+                  <Slider
+                    min={0}
+                    max={95}
+                    step={5}
+                    value={[props.crmMinScore]}
+                    onValueChange={(v) => props.onCrmMinScoreChange(v[0] ?? 0)}
+                  />
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    {["freelance", "cdi", "cdd"].map((ct) => (
+                      <label key={ct} className="flex cursor-pointer items-center gap-1.5 capitalize">
+                        <Checkbox
+                          checked={crmSelectedContracts.includes(ct)}
+                          onCheckedChange={() =>
+                            toggleArrayItem(crmSelectedContracts, ct, setCrmSelectedContracts)
+                          }
+                        />
+                        <span>{ct}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="space-y-2 rounded-lg border bg-muted/30 p-3 text-xs">
+                  <div className="font-semibold text-foreground">Contrats & Présence</div>
+                  <div className="flex flex-wrap gap-2">
+                    {ALL_CONTRACTS.map((ct) => (
+                      <label key={ct} className="flex cursor-pointer items-center gap-1.5 capitalize">
+                        <Checkbox
+                          checked={marketContracts.includes(ct)}
+                          onCheckedChange={() =>
+                            toggleArrayItem(marketContracts, ct, setMarketContracts)
+                          }
+                        />
+                        <span>{ct}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-2 border-t pt-2">
+                    {[
+                      { k: "remote", l: "Full Remote" },
+                      { k: "hybrid", l: "Hybride" },
+                      { k: "onsite", l: "Sur site" },
+                    ].map((m) => (
+                      <label key={m.k} className="flex cursor-pointer items-center gap-1.5">
+                        <Checkbox
+                          checked={marketModes.includes(m.k)}
+                          onCheckedChange={() =>
+                            toggleArrayItem(marketModes, m.k, setMarketModes)
+                          }
+                        />
+                        <span>{m.l}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2 rounded-lg border bg-muted/30 p-3 text-xs">
+                  <div className="font-semibold text-foreground">Métiers & Catégories</div>
+                  <div className="max-h-36 space-y-2 overflow-y-auto pr-1">
+                    {JOB_TAXONOMY.map((cat) => (
+                      <div key={cat.category} className="space-y-1">
+                        <div className="text-[11px] font-semibold text-muted-foreground">
+                          {cat.categoryLabel}
+                        </div>
+                        <div className="flex flex-wrap gap-x-3 gap-y-1">
+                          {cat.subs.map((sub) => (
+                            <label key={sub.key} className="flex cursor-pointer items-center gap-1.5">
+                              <Checkbox
+                                checked={marketMetiers.includes(sub.key)}
+                                onCheckedChange={() =>
+                                  toggleArrayItem(marketMetiers, sub.key, setMarketMetiers)
+                                }
+                              />
+                              <span>{sub.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs">
+                  <div className="flex items-center justify-between font-semibold text-foreground">
+                    <span>Score min : {marketScoreMin}+</span>
+                    <span>TJM min : {marketTjmMin > 0 ? `${marketTjmMin}€` : "Tous"}</span>
+                  </div>
+                  <Slider
+                    min={0}
+                    max={95}
+                    step={5}
+                    value={[marketScoreMin]}
+                    onValueChange={(v) => setMarketScoreMin(v[0] ?? 0)}
+                  />
+                  <Slider
+                    min={0}
+                    max={900}
+                    step={50}
+                    value={[marketTjmMin]}
+                    onValueChange={(v) => setMarketTjmMin(v[0] ?? 0)}
+                  />
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <select
+                      value={marketStatus}
+                      onChange={(e) => setMarketStatus(e.target.value)}
+                      className="h-7 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value="all">Tous statuts</option>
+                      <option value="nouveau">Nouveau</option>
+                      <option value="sauvegardé">Favoris</option>
+                      <option value="postulé">Postulé</option>
+                      <option value="expiré">Expirées</option>
+                    </select>
+                    <select
+                      value={marketSource}
+                      onChange={(e) => setMarketSource(e.target.value)}
+                      className="h-7 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value="all">Toutes sources</option>
+                      {availableSources.map((src) => (
+                        <option key={src} value={src.toLowerCase()}>
+                          {src}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={marketScreenType}
+                      onChange={(e) => setMarketScreenType(e.target.value)}
+                      className="h-7 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value="all">Écran : Tous</option>
+                      <option value="screen">Avec écran</option>
+                      <option value="noscreen">Sans écran</option>
+                    </select>
+                    <select
+                      value={marketDatePosted}
+                      onChange={(e) => setMarketDatePosted(e.target.value)}
+                      className="h-7 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value="all">Toute date</option>
+                      <option value="1">24 dernières heures</option>
+                      <option value="7">7 derniers jours</option>
+                      <option value="30">30 derniers jours</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            )}
+          </CollapsibleContent>
+        </Collapsible>
+      </Card>
+
+      {/* Results List */}
+      <div className="space-y-3">
+        {props.scope === "crm" ? (
+          crmResults.list.length === 0 ? (
+            <Card className="p-8 text-center text-sm text-muted-foreground">
+              Aucune entreprise ne correspond à ces critères.
+            </Card>
+          ) : (
+            <AnimatePresence mode="popLayout">
+              {crmResults.list.map((item) => {
+                const key =
+                  item._kind === "client"
+                    ? `client-${item.siren}`
+                    : `esn-${item.linkedin_url || item.name}`;
+                return (
+                  <CrmCard
+                    key={key}
+                    item={item}
+                    isStarred={props.isStarred(item)}
+                    onToggleStar={props.onToggleStar}
+                    onStatusChange={props.onCrmStatusUpdate}
+                    onSaveNotes={props.onCrmSaveNotes}
+                    onMarkSent={props.onCrmMarkSent}
+                  />
+                );
+              })}
+            </AnimatePresence>
+          )
+        ) : filteredOffers.length === 0 ? (
+          <Card className="flex flex-col items-center gap-3 p-10 text-center">
+            <p className="text-sm font-semibold">Aucune offre ne correspond à ces critères.</p>
+            <p className="text-xs text-muted-foreground">
+              Conseil : élargissez le rayon géographique, réinitialisez les filtres ou assouplissez le
+              score min.
+            </p>
+            <Button type="button" size="sm" onClick={resetActiveFilters}>
+              Réinitialiser les critères
+            </Button>
+          </Card>
+        ) : (
+          <AnimatePresence mode="popLayout">
+            {filteredOffers.map((offer) => (
+              <OfferCard
+                key={offer.url}
+                offer={offer}
+                onDismiss={props.onDismissOffer}
+                onToggleStatus={props.onToggleOfferStatus}
+              />
+            ))}
+          </AnimatePresence>
+        )}
+      </div>
+    </div>
+  );
+}

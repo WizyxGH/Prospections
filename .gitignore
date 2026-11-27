@@ -9,3 +9,4 @@ linkedin_archive/
 scratch/
 cloudflared.exe
 *.log
+frontend/node_modules/

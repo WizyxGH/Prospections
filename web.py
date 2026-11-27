@@ -31,8 +31,10 @@ import recherche
 import recommendations
 from geo import build_geo_condition
 
-PAGE = Path(__file__).with_name("web") / "index.html"
-WEB_DIR = Path(__file__).with_name("web")
+_WEB_ROOT = Path(__file__).with_name("web")
+_WEB_DIST = _WEB_ROOT / "dist"
+WEB_DIR = _WEB_DIST if (_WEB_DIST / "index.html").exists() else _WEB_ROOT
+PAGE = WEB_DIR / "index.html"
 PROSPECTS_DB = Path("prospects.db")
 NETWORK_DB = Path("network.db")
 

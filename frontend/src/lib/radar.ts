@@ -1,0 +1,627 @@
+import type { NetworkContact, Offer, Prospect } from "@/types";
+
+export const CRM_STATUS_LIST = [
+  "à contacter",
+  "prise de contact",
+  "email envoyé",
+  "relance 1",
+  "relance 2",
+  "a répondu",
+  "en discussion",
+  "rendez-vous",
+  "intéressé",
+  "devis envoyé",
+  "client",
+  "en veille",
+  "ne recrute pas",
+  "pas intéressé",
+  "blacklisté",
+  "archivé",
+];
+
+export const FILTER_STORAGE_KEY = "radar_filters_v1";
+export const STARRED_PROSPECTS_KEY = "radar_starred_prospects_v1";
+
+export function getStarredProspects(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(STARRED_PROSPECTS_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+export function setStarredProspects(map: Record<string, boolean>) {
+  try {
+    localStorage.setItem(STARRED_PROSPECTS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isProspectStarred(item: Partial<Prospect & NetworkContact>, isClient = true): boolean {
+  const starred = getStarredProspects();
+  const key = isClient
+    ? item.siren || item.name || ""
+    : item.linkedin_url || item.name || "";
+  if (key && starred[key]) return true;
+  const s = String(item.status || "").toLowerCase();
+  return s === "intéressé" || s === "client";
+}
+
+export function toggleStarProspectInStorage(item: Partial<Prospect & NetworkContact>, isClient = true): boolean {
+  const starred = getStarredProspects();
+  const key = isClient
+    ? item.siren || item.name || ""
+    : item.linkedin_url || item.name || "";
+  if (!key) return false;
+  const next = !starred[key];
+  if (next) starred[key] = true;
+  else delete starred[key];
+  setStarredProspects(starred);
+  return next;
+}
+
+export function formatCompanyName(raw?: string): string {
+  if (!raw) return "Entreprise";
+  const clean = raw.replace(/(\([^)]*\))(\s*\1)+/g, "$1").trim();
+  const naturalCase = (str: string) =>
+    str
+      .split(/(\s+|[-/])/)
+      .map((w) => {
+        if (/^(sas|sarl|sa|sasu|eurl|sci)$/i.test(w)) return w.toUpperCase();
+        if (w.includes(".")) return w.toLowerCase();
+        if (w.length <= 1) return w.toUpperCase();
+        return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+      })
+      .join("");
+
+  const match = clean.match(/^(.*?)\s*\((.*?)\)(.*)$/);
+  if (match) {
+    const legal = match[1].trim();
+    const commercial = match[2].trim();
+    if (commercial && legal && commercial.toLowerCase() !== legal.toLowerCase()) {
+      return `${naturalCase(commercial)} (${naturalCase(legal)})`;
+    }
+    return naturalCase(commercial || legal);
+  }
+  return naturalCase(clean);
+}
+
+export function cleanCompanyName(name?: string): string {
+  if (!name) return "";
+  let s = name.replace(/\s*\(.*?\)\s*/g, "").trim();
+  s = s.replace(/\b(SAS|SASU|SARL|EURL|SA|SNC|GIE|INC|LTD|CORP|GROUP|GROUPE)\b/gi, "").trim();
+  return s.replace(/\s+/g, " ");
+}
+
+export function extractDomain(url?: string): string {
+  if (!url) return "";
+  try {
+    const u = new URL(url.startsWith("http") ? url : "https://" + url);
+    return u.hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+const IGNORED_FAVICON_HOSTS = [
+  "linkedin.com", "google.com", "forms.gle", "francetravail.fr", "pole-emploi.fr",
+  "indeed.com", "indeed.fr", "free-work.com", "welcometothejungle.com", "wttj.co",
+  "hellowork.com", "meteojob.com", "glassdoor.com", "glassdoor.fr", "malt.fr",
+  "malt.com", "apec.fr", "cadremploi.fr", "monster.fr", "notion.site", "typeform.com",
+  "tally.so", "bit.ly", "tinyurl.com",
+];
+
+function isIgnoredFaviconHost(d: string): boolean {
+  if (!d) return true;
+  const low = d.toLowerCase();
+  return IGNORED_FAVICON_HOSTS.some((h) => low === h || low.endsWith("." + h));
+}
+
+export function getEntityDomain(item: { website?: string; company?: string; name?: string; linkedin?: string; linkedin_url?: string }): string {
+  if (!item) return "";
+  if (item.website) {
+    const d = extractDomain(item.website);
+    if (d && !isIgnoredFaviconHost(d)) return d;
+  }
+  const comp = ((item.company || "") + " " + (item.name || "")).toLowerCase();
+  const li = (item.linkedin || item.linkedin_url || "").toLowerCase();
+  const known: [string, string][] = [
+    ["inetum", "inetum.com"], ["nyou", "nyou.tech"], ["symbiose", "symbiose-emploi.com"],
+    ["castorama", "castorama.fr"], ["leroy", "leroymerlin.fr"], ["lacoste", "lacoste.com"],
+    ["cabaia", "cabaia.com"], ["manpower", "manpower.fr"], ["adecco", "adecco.fr"],
+    ["randstad", "randstad.fr"], ["decathlon", "decathlon.fr"], ["monoprix", "monoprix.fr"],
+    ["shakebiz", "shakebiz.fr"], ["tendances", "tendances.group"], ["nice-matin", "nicematin.com"],
+    ["nice matin", "nicematin.com"], ["amadeus", "amadeus.com"], ["alten", "alten.com"],
+    ["capgemini", "capgemini.com"], ["sopra", "soprasteria.com"], ["davidson", "davidson.fr"],
+    ["extia", "extia.fr"], ["avisto", "avisto.com"], ["exalt", "exalt-company.com"],
+    ["smile", "smile.eu"], ["klanik", "klanik.com"], ["squad", "squad.fr"],
+    ["softeam", "softeam.fr"], ["youstock", "youstock.fr"], ["bodyguard", "bodyguard.ai"],
+    ["trainsweateat", "trainsweateat.com"], ["epicnpoc", "epicnpoc.com"], ["harissa", "harissastudio.com"],
+    ["artich", "artich.io"], ["basta", "app-basta.com"], ["onpush", "onpush.fr"],
+  ];
+  for (const [k, dom] of known) {
+    if (comp.includes(k) || li.includes(k)) return dom;
+  }
+  return "";
+}
+
+const AVATAR_PALETTES = [
+  { bg: "#eff6ff", text: "#1d4ed8", border: "#bfdbfe" },
+  { bg: "#f0fdf4", text: "#15803d", border: "#bbf7d0" },
+  { bg: "#fdf4ff", text: "#7e22ce", border: "#f5d0fe" },
+  { bg: "#fff7ed", text: "#c2410c", border: "#fed7aa" },
+  { bg: "#f0fdfa", text: "#0f766e", border: "#99f6e4" },
+  { bg: "#fef2f2", text: "#b91c1c", border: "#fecaca" },
+  { bg: "#f8fafc", text: "#334155", border: "#cbd5e1" },
+];
+
+export function getAvatarColors(name: string) {
+  let hash = 0;
+  for (let i = 0; i < (name || "").length; i++) {
+    hash = (hash << 5) - hash + name.charCodeAt(i);
+    hash |= 0;
+  }
+  return AVATAR_PALETTES[Math.abs(hash) % AVATAR_PALETTES.length];
+}
+
+export function getInitials(nameStr: string): string {
+  const words = nameStr.replace(/[^a-zA-Z0-9\s]/g, " ").trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  if (words.length === 1 && words[0].length >= 2) return words[0].substring(0, 2).toUpperCase();
+  if (words.length === 1) return words[0][0].toUpperCase();
+  return "EN";
+}
+
+export function formatCity(city?: string): string {
+  if (!city) return "France";
+  return city.toLowerCase().replace(/(^|[\s\-])([a-zà-ÿ])/g, (_, sep, ch) => sep + ch.toUpperCase());
+}
+
+export function formatDetailedAddress(raw?: string, defaultCity = "Nice"): string {
+  if (!raw && !defaultCity) return "";
+  const text = (raw || "").trim();
+  if (!text) return formatCity(defaultCity);
+  const minorWords = new Set(["de", "des", "du", "la", "le", "les", "et", "en", "sur", "sous", "aux", "au", "d'", "l'"]);
+  return text
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .split(" ")
+    .map((w, i) => {
+      if (/^\d{5}$/.test(w)) return w;
+      if (i > 0 && minorWords.has(w)) return w;
+      return w.charAt(0).toUpperCase() + w.slice(1);
+    })
+    .join(" ");
+}
+
+export function getScoreBadgeTone(score?: number): string {
+  const s = Number(score) || 0;
+  if (s >= 80) return "bg-emerald-50 text-emerald-700 border-emerald-200";
+  if (s >= 65) return "bg-blue-50 text-blue-700 border-blue-200";
+  if (s >= 50) return "bg-amber-50 text-amber-700 border-amber-200";
+  return "bg-slate-100 text-slate-600 border-slate-200";
+}
+
+export function getContractFit(item: Partial<Prospect>, isClient: boolean) {
+  if (!isClient) {
+    return {
+      type: "freelance",
+      label: "Freelance",
+      hint: "ESN / Réseau : missions de sous-traitance régie/forfait",
+    };
+  }
+  const naf = (item.naf || "").trim();
+  const size = (item.size || "").toLowerCase().trim();
+  const sector = (item.sector || "").toLowerCase().trim();
+  const isAgency =
+    naf.startsWith("73.11") ||
+    naf.startsWith("74.10") ||
+    naf.startsWith("70.21") ||
+    sector.includes("agence") ||
+    sector.includes("publicit") ||
+    sector.includes("design");
+
+  if (item.careers_url && isAgency) {
+    return { type: "freelance", label: "Freelance & Poste", hint: "Agence ouverte aux missions freelance ET ayant un poste ouvert" };
+  }
+  if (isAgency) {
+    return { type: "freelance", label: "Freelance", hint: "Agence / Studio : renfort de production sur projets clients" };
+  }
+  if (item.careers_url || size.includes("20 à") || size.includes("50+") || size.includes("50 à 99") || size.includes("100+") || size === "eti") {
+    return { type: "cdi", label: "CDI", hint: "Entreprise / Scale-up : recrutement CDI & équipe interne" };
+  }
+  return { type: "freelance", label: "Freelance", hint: "TPE / Startup : mission ponctuelle, MVP ou renfort agile" };
+}
+
+export function getCareersAction(item: Partial<Prospect>) {
+  if (!item) return null;
+  if (item.active_offer && item.active_offer.url) {
+    const rawTitle = item.active_offer.title || "";
+    const cleanTitle = rawTitle.replace(/^⚡\s*Post\s*LinkedIn\s*:\s*/i, "").slice(0, 28);
+    return {
+      url: item.active_offer.url,
+      label: `Voir l'offre en cours (${cleanTitle})`,
+      title: `Consulter l'offre active : ${rawTitle}`,
+      isLive: true,
+    };
+  }
+  const cur = (item.careers_url || "").trim();
+  if (cur && (cur.includes("/job/") || cur.includes("/jobs/"))) {
+    return {
+      url: cur,
+      label: "Voir l'offre en cours",
+      title: "Consulter l'offre active sur leur portail officiel",
+      isLive: true,
+    };
+  }
+  if (cur) {
+    return {
+      url: cur,
+      label: "Espace Carrières",
+      title: "Consulter la page carrières officielle",
+      isLive: false,
+    };
+  }
+  const rawName = formatCompanyName(item.name || "").replace(/\s*\(.*?\)\s*/g, "").trim();
+  if (rawName) {
+    return {
+      url: `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(rawName)}`,
+      label: "Rechercher offres (LinkedIn)",
+      title: `Rechercher les offres ouvertes de ${rawName} sur LinkedIn`,
+      isLive: false,
+      isFallback: true,
+    };
+  }
+  return null;
+}
+
+export function getLinkedInInfo(item: Partial<Prospect & NetworkContact>, isClient: boolean) {
+  const direct = (item.linkedin || item.linkedin_url || "").trim();
+  if (direct && (direct.includes("/in/") || direct.includes("/search/"))) {
+    const href = direct.startsWith("http") ? direct : `https://${direct}`;
+    return { url: href, isDirect: true, title: "Ouvrir le profil LinkedIn" };
+  }
+  if (direct && direct.includes("linkedin.com/company/")) {
+    const match = direct.match(/^https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/company\/([a-zA-Z0-9_\-]+)/);
+    if (match && match[1] && !["unavailable", "about"].includes(match[1])) {
+      return { url: `https://www.linkedin.com/company/${match[1]}/`, isDirect: true, title: "Ouvrir la page LinkedIn officielle" };
+    }
+  }
+  if (isClient) {
+    const rawName = (item.name || "").replace(/\s*\(.*?\)\s*/g, "").trim();
+    return {
+      url: `https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(rawName)}`,
+      isDirect: false,
+      title: `Rechercher ${rawName} sur LinkedIn`,
+    };
+  }
+  const query = [item.name || "", item.company || ""].filter(Boolean).join(" ");
+  return {
+    url: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(query)}`,
+    isDirect: false,
+    title: `Rechercher ${item.name || ""} sur LinkedIn`,
+  };
+}
+
+export function getPersonLinkedInUrl(personName: string, companyName: string): string {
+  const cleanComp = cleanCompanyName(companyName);
+  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(personName + (cleanComp ? ` "${cleanComp}"` : ""))}`;
+}
+
+export function getDesignersLinkedInUrl(companyName: string): string {
+  const clean = cleanCompanyName(companyName);
+  if (!clean) return "";
+  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(clean + ' "product designer" OR "ux designer" OR "ui designer"')}`;
+}
+
+export function getRecruiterLinkedInUrl(companyName: string): string {
+  const clean = cleanCompanyName(companyName);
+  if (!clean) return "";
+  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(clean + ' recruteur OR RH OR "talent acquisition"')}`;
+}
+
+export function formatTimeAgo(isoString?: string): string {
+  if (!isoString) return "";
+  try {
+    const d = new Date(isoString.replace(" ", "T"));
+    if (isNaN(d.getTime())) return "";
+    const diffDays = Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24));
+    const day = d.getDate();
+    const months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+    const monthStr = months[d.getMonth()] || "";
+    if (diffDays <= 0) return `aujourd'hui (${day} ${monthStr})`;
+    if (diffDays === 1) return `hier (${day} ${monthStr})`;
+    return `il y a ${diffDays} j (${day} ${monthStr})`;
+  } catch {
+    return "";
+  }
+}
+
+export function formatFrenchDate(dateStr?: string): string {
+  if (!dateStr) return "";
+  try {
+    const d = new Date(String(dateStr).replace(" ", "T"));
+    if (isNaN(d.getTime())) return dateStr;
+    const months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+    return `${d.getDate()} ${months[d.getMonth()] || ""} ${d.getFullYear()}`;
+  } catch {
+    return dateStr;
+  }
+}
+
+export function cleanOfferSummary(text?: string): string {
+  if (!text) return "";
+  return text.replace(/publi[ée]e?\s*le\s*(\d{4})-(\d{2})-(\d{2})/gi, (_, y, m, d) => {
+    const months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+    const monthStr = months[parseInt(m, 10) - 1] || m;
+    return `publiée le ${parseInt(d, 10)} ${monthStr} ${y}`;
+  });
+}
+
+export function parseCompensation(rateStr?: string) {
+  if (!rateStr) return null;
+  const s = rateStr.toLowerCase().replace(/\s+/g, " ").replace(/\u202f|\u00a0/g, "");
+  const tjmMatch =
+    s.match(/(?:tjm\s*|de\s*)?(\d{2,4})\s*(?:[€e]|eur)?\s*(?:[–\-àa]\s*(\d{2,4}))?\s*(?:€|eur)?\s*(?:\/|\s*par\s*)?(?:j|jour)/i) ||
+    s.match(/tjm\s*(\d{2,4})(?:\s*[–\-]\s*(\d{2,4}))?/i);
+  if (tjmMatch) {
+    const val = parseInt(tjmMatch[1], 10);
+    return { type: "tjm", tjm: val, hourly: Math.round(val / 7), annual: Math.round(val * 218) };
+  }
+  const hourMatch = s.match(/(\d+(?:[.,]\d+)?)\s*(?:€|eur)?\s*(?:\/|\s*par\s*)?h(?:eure)?/i);
+  if (hourMatch) {
+    const val = parseFloat(hourMatch[1].replace(",", "."));
+    return { type: "hourly", hourly: val, tjm: Math.round(val * 7), annual: Math.round(val * 1607) };
+  }
+  const monthMatch = s.match(/(\d[\d\s]*)\s*(?:€|eur)?\s*(?:\/|\s*par\s*)?mois/i);
+  if (monthMatch) {
+    const val = parseInt(monthMatch[1].replace(/\s/g, ""), 10);
+    return { type: "monthly", monthly: val, annual: val * 12, hourly: Math.round(val / 151.67), tjm: Math.round(val / 21) };
+  }
+  const kanMatch = s.match(/(\d{2,3})\s*(?:[–\-]\s*(\d{2,3}))?\s*k(?:€|eur)?(?:\/|\s*par\s*)?an/i);
+  if (kanMatch) {
+    const val = parseInt(kanMatch[1], 10) * 1000;
+    return { type: "annual", annual: val, hourly: Math.round(val / 1607), tjm: Math.round(val / 218) };
+  }
+  const anMatch = s.match(/(\d{4,6})\s*(?:€|eur)?\s*(?:\/|\s*par\s*)?an/i);
+  if (anMatch) {
+    const val = parseInt(anMatch[1], 10);
+    return { type: "annual", annual: val, hourly: Math.round(val / 1607), tjm: Math.round(val / 218) };
+  }
+  const genericMatch = s.match(/(\d{2,4})\s*(?:€|eur)/i);
+  if (genericMatch) {
+    const val = parseInt(genericMatch[1], 10);
+    if (val >= 200 && val <= 1800) {
+      return { type: "tjm", tjm: val, hourly: Math.round(val / 7), annual: Math.round(val * 218) };
+    }
+  }
+  return null;
+}
+
+export function isNightOrShiftWork(offer: Offer): boolean {
+  const text = `${offer.title || ""} ${offer.summary || ""} ${offer.notes || ""}`.toLowerCase();
+  return /travail de nuit|\bnuit\b|nocturne|nocturnes|horaires d[ée]cal[ée]s|soir[ée]e|astreinte|2x8|3x8|garde/i.test(text);
+}
+
+export function getOfferMode(offer: Offer): "remote" | "hybrid" | "onsite" {
+  const remote = (offer.remote || "").toLowerCase();
+  const text = `${offer.title || ""} ${offer.summary || ""} ${offer.location || ""}`.toLowerCase();
+  if (remote === "full" || /full remote|100%\s*remote|t[ée]l[ée]travail total|100%\s*t[ée]l[ée]travail/i.test(text)) {
+    return "remote";
+  }
+  if (remote === "partial" || /hybride|hybrid|mixte|t[ée]l[ée]travail partiel|[1-4]\s*jours? de t[ée]l[ée]travail|remote partiel/i.test(text)) {
+    return "hybrid";
+  }
+  return "onsite";
+}
+
+export function getOfferAddress(offer: Offer): string {
+  const loc = (offer.location || "").trim();
+  const city = (offer.city || "").trim();
+  const full = `${loc} ${offer.summary || ""} ${offer.title || ""} ${offer.company || ""}`;
+
+  if (/a[eé]roport(?:\s+nice)?(?:\s+c[oô]te d'azur)?/i.test(full)) {
+    if (/terminal\s*1/i.test(full)) return "Aéroport Nice Côte d'Azur - Terminal 1 (06200 Nice)";
+    if (/terminal\s*2/i.test(full)) return "Aéroport Nice Côte d'Azur - Terminal 2 (06200 Nice)";
+    return "Aéroport Nice Côte d'Azur (06200 Nice)";
+  }
+  if (/sophia[\s\-]?antipolis/i.test(full)) {
+    return "Sophia Antipolis (06560 Valbonne)";
+  }
+  const districtMatch = full.match(/\b(Ar[eé]nas|M[eé]ridia|Plaine du Var|Lingosti[eè]re|Riquier|Lib[eé]ration|Port de Nice|Promenade des Anglais|Cimiez|Pasteur|Saint-Roch|Carras|Nice Est|Nice Ouest|Nice Nord|Nice Centre|Vieux Nice|Garibaldi)\b/i);
+  const district = districtMatch ? districtMatch[1] : null;
+  const cpMatch = full.match(/\b(06\d{3}|83\d{3}|98000)\b(?:\s+([A-Za-zÀ-ÿ\- ]+))?/i);
+  if (cpMatch) {
+    const cp = cpMatch[1];
+    let cityName = cpMatch[2] ? cpMatch[2].trim() : city || "Nice";
+    cityName = cityName.split(/[\s·,;]/)[0];
+    const formattedTown = formatCity(cityName);
+    return district ? `${cp} ${formattedTown} (${district})` : `${cp} ${formattedTown}`;
+  }
+  if (loc && !["france", "télétravail", "remote"].includes(loc.toLowerCase())) {
+    return formatCity(loc.replace(/\s+/g, " ").replace(/\s*,\s*france$/i, "").trim());
+  }
+  return city ? (city.toLowerCase() === "nice" ? "06000 Nice" : formatCity(city)) : "06000 Nice";
+}
+
+export const JOB_TAXONOMY = [
+  {
+    category: "design",
+    categoryLabel: "Design & Produit",
+    subs: [
+      { key: "uiux", label: "UI/UX & Product Design", test: (t: string) => /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product design|designer produit|design system|figma|wireframe|ergonom|maquett/i.test(t) },
+      { key: "da", label: "Direction Artistique & Graphisme", test: (t: string) => /direction artistique|directeur artistique|directrice artistique|\bda\b|graphi|motion|brand design|identit[eé] visuelle|\b3d\b/i.test(t) },
+    ],
+  },
+  {
+    category: "marketing",
+    categoryLabel: "Marketing & Communication",
+    subs: [
+      { key: "social", label: "Social Media & Influence", test: (t: string) => /social media|community manag|influence|tiktok|instagram|r[eé]seaux sociaux|\bugc\b|content creator|cr[eé]at(eur|rice) de contenu/i.test(t) },
+      { key: "copy", label: "Copywriting & Rédaction", test: (t: string) => /copywrit|ux writ|r[eé]dact|concepteur.r[eé]dacteur|storytelling|content manager|content design/i.test(t) },
+      { key: "ecom", label: "E-Commerce & Acquisition", test: (t: string) => /shopify|e-commerce|ecommerce|conversion|\bcro\b|growth|acquisition|meta ads|google ads/i.test(t) },
+    ],
+  },
+  {
+    category: "tech",
+    categoryLabel: "Tech & No-Code",
+    subs: [
+      { key: "nocode", label: "No-Code & Automatisation", test: (t: string) => /no-code|nocode|webflow|framer|bubble|make|zapier|airtable/i.test(t) },
+      { key: "dev", label: "Développement Web & Mobile", test: (t: string) => /d[eé]veloppe(ur|use)|developer|front-?end|back-?end|fullstack|react|vue|node|python|javascript|typescript|flutter|ios|android/i.test(t) },
+    ],
+  },
+  {
+    category: "vente",
+    categoryLabel: "Commerce & Vente",
+    subs: [
+      { key: "boutique", label: "Vente en boutique & Luxe", test: (t: string) => /conseill(er|ère)\s+(?:de\s+)?vente|vendeu(r|se)|boutique|showroom|vendeur\s*en\s*magasin|pr[eê]t-[aà]-porter/i.test(t) },
+      { key: "commercial", label: "Commercial B2B & Terrain", test: (t: string) => /commercial|business develop|itin[eé]rant|n[eé]gociat(eur|rice)|\bvrp\b|prospection commerciale|charg[eé](e)? d'affaires/i.test(t) },
+      { key: "distribution", label: "Caisse & Grande Distribution", test: (t: string) => /h[oô]te(?:sse)?\s*(?:d'accueil|de\s*caisse)|employ[eé]\s*commercial|rayon|eldph|caisse|mise en rayon/i.test(t) },
+    ],
+  },
+  {
+    category: "bouche",
+    categoryLabel: "Restauration & Métiers de bouche",
+    subs: [
+      { key: "boulangerie", label: "Boulangerie & Pâtisserie", test: (t: string) => /boulanger(ie)?|p[aâ]tissier|p[aâ]tisserie|employ[eé]\s*polyvalent\s*en\s*boulangerie|tourier/i.test(t) },
+      { key: "restauration", label: "Service & Hôtellerie", test: (t: string) => /serveu(r|se)|barman|barista|chef de rang|cuisine|cuisinier|commis|plongeur|h[oô]tell|r[eé]ceptionniste/i.test(t) },
+    ],
+  },
+  {
+    category: "aeroport",
+    categoryLabel: "Aéroport, Transport & Logistique",
+    subs: [
+      { key: "aeroport", label: "Aéroport (Escale & Piste)", test: (t: string) => /a[eé]roport|agent d'escale|agent de piste|bagagiste|aviapartner|alyzia|swissport|handling/i.test(t) },
+      { key: "surete", label: "Sûreté & Sécurité", test: (t: string) => /s[uû]ret[eé]\s*a[eé]roportuaire|cqp\s*asa|filtrage|agent de s[eé]curit[eé]|vigile/i.test(t) },
+      { key: "transport", label: "Transport & Préparation de commandes", test: (t: string) => /chauffeur|livreu(r|se)|cariste|logistique|magasinier|pr[eé]parat(eur|rice) de commandes|manutention/i.test(t) },
+    ],
+  },
+  {
+    category: "sante_services",
+    categoryLabel: "Santé, Soins & Services",
+    subs: [
+      { key: "medical", label: "Médical & Soins", test: (t: string) => /infirmi(er|ère)|m[eé]decin|aide-soignant|soignant|clinique|h[oô]pital|dentaire|pr[eé]vention/i.test(t) },
+      { key: "esthetique", label: "Artisanat & Coiffure", test: (t: string) => /fleuriste|coiff(eur|euse)|esth[eé]ti(cien|cienne)|cosm[eé]tique/i.test(t) },
+      { key: "services", label: "Services à la personne & Cours", test: (t: string) => /aide [aà] domicile|garde d'enfants|petite enfance|auxiliaire de vie|professeur|cours|animation|sport/i.test(t) },
+    ],
+  },
+];
+
+export const ALL_METIER_KEYS = JOB_TAXONOMY.flatMap((c) => c.subs.map((s) => s.key));
+
+export function getOfferTags(o: Offer) {
+  const title = o.title || "";
+  const summary = o.summary || "";
+  const metier = o.metier || "";
+  const contract = (o.contract || o.offer_type || "").toLowerCase();
+  const text = `${title} ${summary} ${metier} ${contract} ${o.remote || ""}`.toLowerCase();
+
+  const matchedSubs: { key: string; label: string; category: string }[] = [];
+  for (const cat of JOB_TAXONOMY) {
+    for (const sub of cat.subs) {
+      if (sub.test(text)) {
+        matchedSubs.push({ key: sub.key, label: sub.label, category: cat.category });
+      }
+    }
+  }
+  if (matchedSubs.length === 0) {
+    matchedSubs.push({ key: "other", label: metier || "Généraliste", category: "autre" });
+  }
+
+  const isScreenWork = /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product|designer?|figma|maquette|wireframe|web|digital|social|commun|m[eé]dia|content|cr[eé]at|ugc|video|vid[eé]o|motion|graphi|direction artistique|\bda\b|copy|r[eé]dac|seo|e-?commerce|shopify|no-?code|dev|app\b|logiciel|saas|front-?end|informatique/i.test(text);
+  const isPhysicalWork = /\b(?:terrain|prospection terrain|magasin|boutique|showroom|point de vente|animateur\s*(?:commercial|des\s*ventes)|h[oô]te(?:sse)?\s*(?:d'accueil|de\s*caisse)|rayon|caisse|logistique|livreur|chauffeur|manutention|serveur|barman|restauration|boulangerie|m[ée]dical|soignant)\b/i.test(text);
+
+  let screenKey: "screen" | "noscreen" = "screen";
+  if (isPhysicalWork && !isScreenWork) screenKey = "noscreen";
+  else if (isPhysicalWork && isScreenWork) {
+    screenKey = /design|cr[eé]ati|graphi|motion|web|social|video|vid[eé]o|content|ugc|ui|ux|copy|r[eé]dac/i.test(title) ? "screen" : "noscreen";
+  }
+
+  const reqTags: { key: string; label: string }[] = [];
+  let diplomaKey = "neutral";
+  if (/bac\s*\+\s*[345]|master|licence|dipl[oô]me|ing[eé]nieur|[eé]cole de (commerce|design|web)|formation sup[eé]rieure/i.test(text)) {
+    diplomaKey = "required";
+    reqTags.push({ key: "diploma_req", label: "Diplôme requis" });
+  } else if (/portfolio|book/i.test(text)) {
+    diplomaKey = "nobook";
+    reqTags.push({ key: "diploma_book", label: "Book requis" });
+  }
+  let langKey = "fr";
+  if (/anglais|english|fluent|bilingue|international|toeic|toefl|\bus\b|\buk\b|qu[eé]bec/i.test(text)) {
+    langKey = "en";
+    reqTags.push({ key: "lang_en", label: "Anglais requis" });
+  }
+  let licenseKey = "no";
+  if (/permis b|permis obligatoire|v[eé]hicul[eé]|d[eé]placements? (fr[eé]quents?|r[eé]guliers?|quotidiens?)/i.test(text)) {
+    licenseKey = "required";
+    reqTags.push({ key: "license_req", label: "Permis B requis" });
+  }
+  const isNight = isNightOrShiftWork(o);
+  if (isNight) reqTags.push({ key: "night", label: "Nuit / Décalé" });
+
+  return {
+    metierTags: matchedSubs,
+    primaryMetierTag: matchedSubs[0] || null,
+    screenKey,
+    reqTags,
+    diplomaKey,
+    langKey,
+    licenseKey,
+    isNight,
+  };
+}
+
+export function getOfferExperience(o: Offer): "senior" | "junior" | "mid" | "all" {
+  const text = `${o.title || ""} ${o.summary || ""}`.toLowerCase();
+  if (/senior|lead|head of|directeur|directrice|expert|manager|principal|5\s*ans?\s*(?:d'exp|minimum)|\b5\+?\s*ans\b|\b[6-9]\s*ans\b|10\s*ans/i.test(text)) return "senior";
+  if (/junior|d[ée]butant|premi[eè]re exp[ée]rience|0[\s–\-]+2\s*ans|1\s*an\s*d'exp|sans exp[ée]rience|stage|alternance|apprentissage|sortie d'[ée]cole/i.test(text)) return "junior";
+  if (/confirm[ée]|interm[ée]diaire|2[\s–\-]+5\s*ans|[234]\s*ans\s*d'exp/i.test(text)) return "mid";
+  return "all";
+}
+
+export function getOfferWorkTime(o: Offer): "parttime" | "fulltime" {
+  const text = `${o.title || ""} ${o.summary || ""}`.toLowerCase();
+  return /temps partiel|mi-temps|part-?time|partiel|\b17h|\b20h|\b24h|\b28h|mi temps/i.test(text) ? "parttime" : "fulltime";
+}
+
+export function getOfferCompanyType(o: Offer): "startup" | "agence" | "grand_groupe" | "pme" {
+  const text = `${o.company || ""} ${o.title || ""} ${o.summary || ""} ${o.source || ""}`.toLowerCase();
+  if (/startup|start-up|scale-up|scaleup|wttj|welcome to the jungle|station f/i.test(text)) return "startup";
+  if (/agence|studio|conseil|agency|communication|digitale|consulting|cabinet/i.test(text)) return "agence";
+  if (/grand groupe|groupe|multinationale|esn|ssii|cac\s*40|amadeus|thales|inetum|capgemini|alten|sopra|orange/i.test(text)) return "grand_groupe";
+  return "pme";
+}
+
+export function getOfferAgeDays(o: Offer): number | null {
+  const dateStr = o.first_seen_at || o.created_at || o.published;
+  if (!dateStr) return null;
+  try {
+    const d = new Date(dateStr.replace(" ", "T"));
+    if (isNaN(d.getTime())) return null;
+    return (Date.now() - d.getTime()) / (1000 * 60 * 60 * 24);
+  } catch {
+    return null;
+  }
+}
+
+export function getContractBadgeInfo(o: Offer): { key: string; label: string; className: string } {
+  const raw = (o.contract || o.offer_type || "").toLowerCase();
+  const full = `${o.title || ""} ${o.summary || ""} ${raw}`.toLowerCase();
+  if (raw.includes("interim") || raw.includes("intérim") || /int[ée]rim/i.test(full)) {
+    return { key: "interim", label: "Intérim", className: "bg-amber-50 text-amber-700 border-amber-200" };
+  }
+  if (raw.includes("freelance")) {
+    return { key: "freelance", label: "Freelance", className: "bg-violet-50 text-violet-700 border-violet-200" };
+  }
+  if (raw.includes("alternan") || raw.includes("apprenti")) {
+    return { key: "alternance", label: "Alternance", className: "bg-purple-50 text-purple-700 border-purple-200" };
+  }
+  if (raw.includes("stage") || raw.includes("stagiaire") || raw.includes("intern")) {
+    return { key: "stage", label: "Stage", className: "bg-yellow-50 text-yellow-700 border-yellow-200" };
+  }
+  if (raw.includes("cdd") || raw.includes("temporaire")) {
+    return { key: "cdd", label: "CDD", className: "bg-sky-50 text-sky-700 border-sky-200" };
+  }
+  return { key: "cdi", label: "CDI", className: "bg-blue-50 text-blue-700 border-blue-200" };
+}
