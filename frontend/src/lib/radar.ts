@@ -144,6 +144,10 @@ export function getEntityDomain(item: { website?: string; company?: string; name
   for (const [k, dom] of known) {
     if (comp.includes(k) || li.includes(k)) return dom;
   }
+  const domainMatch = comp.match(/\b([a-z0-9-]+\.(?:com|fr|io|ai|eu|net|org|co|tech|app|dev))\b/i);
+  if (domainMatch && !isIgnoredFaviconHost(domainMatch[1])) {
+    return domainMatch[1].toLowerCase();
+  }
   return "";
 }
 

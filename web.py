@@ -23,7 +23,8 @@ from dataclasses import asdict
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
+import urllib.request
 
 import followup
 import missions
@@ -679,6 +680,56 @@ def update_network(linkedin_url: str, status: str = None, notes: str = None) -> 
         conn.close()
 
 
+_COMPANY_DOMAIN_CACHE: dict[str, str] = {}
+_COMPANY_DOMAIN_LOCK = threading.Lock()
+_COMPANY_DOMAIN_FILE = Path(__file__).resolve().parent / "data" / "company_domains.json"
+_IGNORED_LOGO_HOSTS = {
+    "linkedin.com", "indeed.com", "indeed.fr", "hellowork.com", "francetravail.fr",
+    "pole-emploi.fr", "glassdoor.com", "glassdoor.fr", "welcometothejungle.com",
+    "malt.fr", "malt.com", "free-work.com", "meteojob.com", "apec.fr", "cadremploi.fr",
+}
+
+
+def _resolve_company_domain(company_name: str) -> str:
+    """Résout le domaine web probable d'une entreprise avec cache disque."""
+    key = re.sub(r"\s+", " ", (company_name or "").strip().lower())
+    if not key or key in ("entreprise", "confidentiel", "anonyme", "non précisé", "client final", "—", "-"):
+        return ""
+    with _COMPANY_DOMAIN_LOCK:
+        if not _COMPANY_DOMAIN_CACHE and _COMPANY_DOMAIN_FILE.exists():
+            try:
+                _COMPANY_DOMAIN_CACHE.update(json.loads(_COMPANY_DOMAIN_FILE.read_text(encoding="utf-8")))
+            except Exception:
+                pass
+        if key in _COMPANY_DOMAIN_CACHE:
+            return _COMPANY_DOMAIN_CACHE[key]
+
+    domain = ""
+    try:
+        req = urllib.request.Request(
+            f"https://autocomplete.clearbit.com/v1/companies/suggest?query={quote(company_name.strip())}",
+            headers={"User-Agent": "Mozilla/5.0"},
+        )
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            items = json.loads(resp.read().decode("utf-8"))
+            for item in items or []:
+                d = (item.get("domain") or "").strip().lower()
+                if d and not any(d == h or d.endswith("." + h) for h in _IGNORED_LOGO_HOSTS):
+                    domain = d
+                    break
+    except Exception:
+        domain = ""
+
+    with _COMPANY_DOMAIN_LOCK:
+        _COMPANY_DOMAIN_CACHE[key] = domain
+        try:
+            _COMPANY_DOMAIN_FILE.parent.mkdir(parents=True, exist_ok=True)
+            _COMPANY_DOMAIN_FILE.write_text(json.dumps(_COMPANY_DOMAIN_CACHE, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+    return domain
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
@@ -691,6 +742,17 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
         elif url.path == "/api/config":
             self._json(config_payload())
+        elif url.path == "/api/company-logo":
+            name = params.get("name", "").strip()
+            domain = _resolve_company_domain(name) if name else ""
+            if domain:
+                self.send_response(302)
+                self.send_header("Location", f"https://www.google.com/s2/favicons?domain={quote(domain)}&sz=64")
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.end_headers()
+            else:
+                self.send_response(404)
+                self.end_headers()
         elif url.path == "/api/prospects":
             q = params.get("q", "")
             loc = params.get("loc", "")

@@ -25,19 +25,27 @@ export function EntityAvatar({
   isClient = true,
   className,
 }: EntityAvatarProps) {
-  const [imgError, setImgError] = useState(false);
+  const [candidateIdx, setCandidateIdx] = useState(0);
 
   const nameStr = isClient ? formatCompanyName(name || company) : name || company || "Contact";
   const initials = getInitials(nameStr);
   const colors = getAvatarColors(nameStr);
   const domain = getEntityDomain({ website, company, name, linkedin, linkedin_url });
 
-  const imgSrc =
-    !isClient && (photo_url || avatar_url)
-      ? photo_url || avatar_url
-      : domain
-        ? `https://unavatar.io/${encodeURIComponent(domain)}?fallback=https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}%26sz=64`
-        : null;
+  const candidates: string[] = [];
+  if (!isClient && (photo_url || avatar_url)) {
+    candidates.push((photo_url || avatar_url) as string);
+  } else if (domain) {
+    candidates.push(
+      `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`,
+      `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`,
+      `https://unavatar.io/${encodeURIComponent(domain)}`
+    );
+  } else if (isClient && nameStr && !["Entreprise", "Contact", "—", "-"].includes(nameStr)) {
+    candidates.push(`/api/company-logo?name=${encodeURIComponent(nameStr)}`);
+  }
+
+  const imgSrc = candidateIdx < candidates.length ? candidates[candidateIdx] : null;
 
   return (
     <div
@@ -47,17 +55,18 @@ export function EntityAvatar({
         className
       )}
       style={
-        !imgSrc || imgError
+        !imgSrc
           ? { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }
           : { backgroundColor: "#ffffff" }
       }
     >
-      {imgSrc && !imgError ? (
+      {imgSrc ? (
         <img
+          key={imgSrc}
           src={imgSrc}
           alt={nameStr}
           loading="lazy"
-          onError={() => setImgError(true)}
+          onError={() => setCandidateIdx((prev) => prev + 1)}
           className="h-full w-full object-contain p-1"
         />
       ) : (
