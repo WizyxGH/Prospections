@@ -70,6 +70,7 @@ Elle rassemble :
    - L'API publique d'État fournit les données légales certifiées (SIREN, forme juridique, NAF, adresse, effectifs et dirigeants).
    - **Important** : Le registre Sirene ne contient **aucun site web ni email**. 
    - La détection de sites web s'appuie sur une heuristique DNS/HTTPS automatisée. Si une entreprise opère sous un nom de domaine spécifique (ex. `.io`, `.ai`, `.studio`, `.app` ou nom de produit différent de la raison sociale), son site web peut ne pas être détecté automatiquement. Dans ce cas, le bouton **Lien rapide LinkedIn** permet d'accéder immédiatement à sa vitrine numérique et son équipe en 1 clic.
+   - Le cockpit complète aussi les sites et pages LinkedIn manquants par recherche web, à raison de 30 entreprises par cycle quotidien. Les liens déjà renseignés sont conservés. Pour lancer un lot manuellement : `python company_profiles.py --max 300`. Les résultats dépendent de leur disponibilité publique et peuvent nécessiter une vérification.
 2. **Sièges vs Établissements secondaires** :
    - De nombreuses entreprises tech et scale-ups ont leur siège social déclaré à Paris, Lyon ou Montpellier tout en disposant d'un **établissement secondaire physique** actif à Nice ou Sophia Antipolis (ex: pôle R&D, lab de développement, agence régionale). La recherche sur l'API nationale prend en compte les `matching_etablissements` situés dans le 06 pour ne pas écarter ces cibles stratégiques.
 

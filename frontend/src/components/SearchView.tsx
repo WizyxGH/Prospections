@@ -38,6 +38,8 @@ import {
   getOfferTags,
   getOfferWeeklyHours,
   getOfferWorkTime,
+  filterOffersByAlert,
+  offerMatchesLocation,
   JOB_TAXONOMY,
   parseCompensation,
 } from "@/lib/radar";
@@ -150,11 +152,14 @@ export function SearchView(props: SearchViewProps) {
   useEffect(() => {
     const al = props.appliedAlert;
     if (!al) return;
-    if (al.contracts?.length) setMarketContracts(al.contracts);
-    if (al.modes?.length) setMarketModes(al.modes);
-    if (al.metiers?.length) setMarketMetiers(al.metiers);
-    if (al.company_types?.length) setMarketCompanyTypes(al.company_types);
+    setMarketContracts(al.contracts?.length ? al.contracts : ALL_CONTRACTS);
+    setMarketModes(al.modes?.length ? al.modes : ALL_MODES);
+    setMarketMetiers(al.metiers?.length ? al.metiers : ALL_METIER_KEYS);
+    setMarketCompanyTypes(al.company_types?.length ? al.company_types : ALL_COMPANY_TYPES);
     setMarketMaxExpYears(al.max_exp_years ?? 10);
+    setMarketStatus("all");
+    setMarketSource("all");
+    setMarketDatePosted("all");
     setMarketTjmMin(al.min_tjm ?? 0);
     setMarketDiploma(al.diploma || "all");
     setMarketScreenType(al.screen_type || "all");
@@ -312,7 +317,42 @@ export function SearchView(props: SearchViewProps) {
       unique.push(o);
     }
 
-    const filtered = unique.filter((o) => {
+    const alertFilters: SearchAlert | null = props.appliedAlert
+      ? {
+          ...props.appliedAlert,
+          query: props.searchQ,
+          city: props.searchLocation,
+          radius: props.searchRadius,
+          contracts: marketContracts,
+          modes: marketModes,
+          metiers: marketMetiers,
+          company_types: marketCompanyTypes,
+          max_exp_years: marketMaxExpYears,
+          min_tjm: marketTjmMin,
+          diploma: marketDiploma as SearchAlert["diploma"],
+          screen_type: marketScreenType as SearchAlert["screen_type"],
+          work_time: marketWorkTime as SearchAlert["work_time"],
+          weekly_hours: marketWeeklyHours,
+          shift_type: marketShiftType as SearchAlert["shift_type"],
+          lang: marketLang as SearchAlert["lang"],
+          license: marketLicense as SearchAlert["license"],
+          min_salary: marketSalaryMin,
+          min_score: marketScoreMin,
+        }
+      : null;
+    const filtered = alertFilters
+      ? filterOffersByAlert(unique, alertFilters).filter((o) => {
+          const status = (o.status || "nouveau").toLowerCase();
+          const ageDays = getOfferAgeDays(o);
+          if (marketSource !== "all" && !(o.source || "").toLowerCase().includes(marketSource)) return false;
+          if (marketDatePosted !== "all") {
+            const maxDays = parseInt(marketDatePosted, 10);
+            if (ageDays === null || ageDays > maxDays) return false;
+          }
+          if (marketStatus !== "all" && status !== marketStatus) return false;
+          return true;
+        })
+      : unique.filter((o) => {
       const status = (o.status || "nouveau").toLowerCase();
       const isExp = status === "expiré" || status === "archivé";
       const ageDays = getOfferAgeDays(o);
@@ -326,53 +366,8 @@ export function SearchView(props: SearchViewProps) {
       }
 
       const mode = getOfferMode(o);
-      const rawLoc = (o.location || "").trim();
-      const isGenericLoc = !rawLoc || ["france", "remote", "télétravail", "full remote"].includes(rawLoc.toLowerCase());
-      const primaryLoc = (isGenericLoc ? (o.city || rawLoc) : rawLoc).toLowerCase();
-      const fullGeoText = `${primaryLoc} ${o.title || ""}`.toLowerCase();
 
-      if (cityInput && radiusSelect !== "all") {
-        if (cityInput === "nice" || cityInput === "06000") {
-          const patterns: Record<string, RegExp> = {
-            exact: /\bnice\b|06000|06100|06200|06300|a[eé]roport\s*nice/i,
-            "10": /\bnice\b|saint[- ]laurent|cagnes|villefranche|beaulieu|\beze\b|carros|trinit[eé]|06000|06100|06200|06300/i,
-            "25": /\bnice\b|cannes|antibes|grasse|monaco|menton|cagnes|saint[- ]laurent|valbonne|sophia|biot|mougins|villeneuve|vence|vallauris|06\d{3}/i,
-            "50": /\bnice\b|cannes|antibes|grasse|monaco|menton|mandelieu|cagnes|valbonne|sophia|06\d{3}/i,
-            "100": /\bnice\b|cannes|antibes|monaco|toulon|fr[eé]jus|draguignan|hy[eè]res|06\d{3}|83\d{3}/i,
-          };
-          if (!(patterns[radiusSelect] || patterns.exact).test(fullGeoText)) return false;
-        } else if (cityInput === "toulon" || cityInput === "83000") {
-          const patterns: Record<string, RegExp> = {
-            exact: /\btoulon\b|83000|83100|83200/i,
-            "10": /\btoulon\b|la seyne|valette|la garde|ollioules|six[- ]fours|pradet|revest|83000|83100|83200|83500|83130|83160/i,
-            "25": /\btoulon\b|la seyne|valette|la garde|ollioules|six[- ]fours|pradet|hy[eè]res|sanary|bandol|la crau|solli[eè]s|cuers|carqueiranne|farl[eè]de|83\d{3}/i,
-            "50": /\btoulon\b|hy[eè]res|la seyne|six[- ]fours|bandol|sanary|brignoles|saint[- ]cyr|la ciotat|aubagne|83\d{3}/i,
-            "100": /\btoulon\b|hy[eè]res|fr[eé]jus|draguignan|marseille|aix|nice|83\d{3}|13\d{3}/i,
-          };
-          if (!(patterns[radiusSelect] || patterns.exact).test(fullGeoText)) return false;
-        } else if (cityInput === "pons" || cityInput === "17800") {
-          if (radiusSelect === "exact" && /villars[- ]en[- ]pons/i.test(fullGeoText)) return false;
-          const patterns: Record<string, RegExp> = {
-            exact: /\bpons\b|17800/i,
-            "10": /\bpons\b|17800|villars[- ]en[- ]pons|jazennes|bougneau|biron|marignac|mosnac|saint[- ]l[eé]ger|fl[eé]ac/i,
-            "25": /\bpons\b|17800|villars[- ]en[- ]pons|saintes|17100|cognac|16100|jonzac|17500|g[eé]mozac|17260|p[eé]rignac|archiac|ch[aâ]teaubernard/i,
-            "50": /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|barbezieux|saujon|17\d{3}|16\d{3}/i,
-            "100": /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|la rochelle|niort|bordeaux|17\d{3}|16\d{3}|33\d{3}|79\d{3}|charente/i,
-          };
-          if (!(patterns[radiusSelect] || patterns.exact).test(fullGeoText)) return false;
-        } else {
-          // Toute autre ville saisie : filtrage réel par nom de ville (et département si rayon >= 50)
-          const matchesCity = fullGeoText.includes(cityInput);
-          if (!matchesCity) {
-            if (radiusSelect === "50" || radiusSelect === "100") {
-              const deptMatch = cityInput.match(/^(\d{2})/);
-              if (!deptMatch || !fullGeoText.includes(deptMatch[1])) return false;
-            } else {
-              return false;
-            }
-          }
-        }
-      }
+      if (!offerMatchesLocation(o, cityInput, radiusSelect)) return false;
 
       if ((o.score || 0) < marketScoreMin) return false;
 
@@ -462,6 +457,7 @@ export function SearchView(props: SearchViewProps) {
     props.searchQ,
     props.searchLocation,
     props.searchRadius,
+    props.appliedAlert,
     props.marketSortBy,
     marketStatus,
     marketScoreMin,

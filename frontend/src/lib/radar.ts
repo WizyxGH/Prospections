@@ -746,92 +746,138 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
   return { key: "cdi", label: "CDI", className: "bg-blue-50 text-blue-700 border-blue-200" };
 }
 
-export function countAlertMatches(offers: Offer[], alert: SearchAlert): number {
+export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: string): boolean {
+  if (!cityInput || radiusSelect === "all") return true;
+
+  const rawLoc = (o.location || "").trim();
+  const isGenericLoc = !rawLoc || ["france", "remote", "télétravail", "full remote"].includes(rawLoc.toLowerCase());
+  const primaryLoc = (isGenericLoc ? (o.city || rawLoc) : rawLoc).toLowerCase();
+  const fullGeoText = `${primaryLoc} ${o.title || ""}`.toLowerCase();
+
+  if (cityInput === "nice" || cityInput === "06000") {
+    const patterns: Record<string, RegExp> = {
+      exact: /\bnice\b|06000|06100|06200|06300|a[eé]roport\s*nice/i,
+      "10": /\bnice\b|saint[- ]laurent|cagnes|villefranche|beaulieu|\beze\b|carros|trinit[eé]|06000|06100|06200|06300/i,
+      "25": /\bnice\b|cannes|antibes|grasse|monaco|menton|cagnes|saint[- ]laurent|valbonne|sophia|biot|mougins|villeneuve|vence|vallauris|06\d{3}/i,
+      "50": /\bnice\b|cannes|antibes|grasse|monaco|menton|mandelieu|cagnes|valbonne|sophia|06\d{3}/i,
+      "100": /\bnice\b|cannes|antibes|monaco|toulon|fr[eé]jus|draguignan|hy[eè]res|06\d{3}|83\d{3}/i,
+    };
+    return (patterns[radiusSelect] || patterns.exact).test(fullGeoText);
+  }
+  if (cityInput === "toulon" || cityInput === "83000") {
+    const patterns: Record<string, RegExp> = {
+      exact: /\btoulon\b|83000|83100|83200/i,
+      "10": /\btoulon\b|la seyne|valette|la garde|ollioules|six[- ]fours|pradet|revest|83000|83100|83200|83500|83130|83160/i,
+      "25": /\btoulon\b|la seyne|valette|la garde|ollioules|six[- ]fours|pradet|hy[eè]res|sanary|bandol|la crau|solli[eè]s|cuers|carqueiranne|farl[eè]de|83\d{3}/i,
+      "50": /\btoulon\b|hy[eè]res|la seyne|six[- ]fours|bandol|sanary|brignoles|saint[- ]cyr|la ciotat|aubagne|83\d{3}/i,
+      "100": /\btoulon\b|hy[eè]res|fr[eé]jus|draguignan|marseille|aix|nice|83\d{3}|13\d{3}/i,
+    };
+    return (patterns[radiusSelect] || patterns.exact).test(fullGeoText);
+  }
+  if (cityInput === "pons" || cityInput === "17800") {
+    if (radiusSelect === "exact" && /villars[- ]en[- ]pons/i.test(fullGeoText)) return false;
+    const patterns: Record<string, RegExp> = {
+      exact: /\bpons\b|17800/i,
+      "10": /\bpons\b|17800|villars[- ]en[- ]pons|jazennes|bougneau|biron|marignac|mosnac|saint[- ]l[eé]ger|fl[eé]ac/i,
+      "25": /\bpons\b|17800|villars[- ]en[- ]pons|saintes|17100|cognac|16100|jonzac|17500|g[eé]mozac|17260|p[eé]rignac|archiac|ch[aâ]teaubernard/i,
+      "50": /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|barbezieux|saujon|17\d{3}|16\d{3}/i,
+      "100": /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|la rochelle|niort|bordeaux|17\d{3}|16\d{3}|33\d{3}|79\d{3}|charente/i,
+    };
+    return (patterns[radiusSelect] || patterns.exact).test(fullGeoText);
+  }
+
+  if (fullGeoText.includes(cityInput)) return true;
+  if (radiusSelect === "50" || radiusSelect === "100") {
+    const deptMatch = cityInput.match(/^(\d{2})/);
+    return Boolean(deptMatch && fullGeoText.includes(deptMatch[1]));
+  }
+  return false;
+}
+
+export function filterOffersByAlert(offers: Offer[], alert: SearchAlert): Offer[] {
   const seenUrls = new Set<string>();
-  const qTokens = (alert.query || "")
+  const seenFingerprints = new Set<string>();
+  const unique: Offer[] = [];
+  for (const offer of offers) {
+    if (!offer.url || seenUrls.has(offer.url)) continue;
+    seenUrls.add(offer.url);
+    const fingerprint = `${(offer.title || "").toLowerCase().replace(/[^a-z0-9]/g, "")}|${(offer.company || "").toLowerCase().replace(/[^a-z0-9]/g, "")}`;
+    if (fingerprint.length > 5 && seenFingerprints.has(fingerprint)) continue;
+    if (fingerprint.length > 5) seenFingerprints.add(fingerprint);
+    unique.push(offer);
+  }
+
+  const queryTerms = (alert.query || "")
     .split(/[,;\n]+/)
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
   const cityInput = (alert.city || "").trim().toLowerCase();
   const radius = alert.radius || "25";
 
-  let count = 0;
-  for (const o of offers) {
-    if (!o.url || seenUrls.has(o.url)) continue;
-    seenUrls.add(o.url);
-
+  return unique.filter((o) => {
     const status = (o.status || "nouveau").toLowerCase();
     const ageDays = getOfferAgeDays(o);
-    if (status === "expiré" || status === "archivé" || (ageDays !== null && ageDays > 45)) continue;
+    if (status === "expiré" || status === "archivé" || (ageDays !== null && ageDays > 45)) return false;
 
-    if ((o.score || 0) < (alert.min_score || 0)) continue;
+    if ((o.score || 0) < (alert.min_score || 0)) return false;
 
-    if (cityInput && radius !== "all") {
-      const locText = `${o.location || ""} ${o.city || ""} ${o.title || ""}`.toLowerCase();
-      if (!locText.includes(cityInput)) {
-        if (radius === "25" && cityInput === "nice") {
-          if (!/\bnice\b|cannes|antibes|valbonne|sophia|biot|cagnes|mougins|06\d{3}/i.test(locText)) continue;
-        } else if (radius === "50" || radius === "100") {
-          const deptMatch = cityInput.match(/^(\d{2})/);
-          if (!deptMatch || !locText.includes(deptMatch[1])) continue;
-        } else {
-          continue;
-        }
-      }
-    }
+    if (!offerMatchesLocation(o, cityInput, radius)) return false;
 
-    if (qTokens.length > 0) {
-      const hay = `${o.title || ""} ${o.company || ""} ${o.metier || ""} ${o.summary || ""} ${o.skills_req || ""} ${o.details_snippet || ""}`.toLowerCase();
-      if (!qTokens.some((tok) => hay.includes(tok))) continue;
+    if (queryTerms.length > 0) {
+      const hay = `${o.title || ""} ${o.company || ""} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""} ${o.details_snippet || ""} ${o.skills_req || ""} ${o.education || ""} ${o.experience_req || ""} ${o.certifications || ""} ${o.notes || ""}`.toLowerCase();
+      if (!queryTerms.some((term) => hay.includes(term))) return false;
     }
 
     const cInfo = getContractBadgeInfo(o);
-    if (alert.contracts?.length && !alert.contracts.includes(cInfo.key)) continue;
+    if (alert.contracts?.length && alert.contracts.length < 6 && !alert.contracts.includes(cInfo.key)) return false;
 
     const mode = getOfferMode(o);
-    if (alert.modes?.length && !alert.modes.includes(mode)) continue;
+    if (alert.modes?.length && alert.modes.length < 3 && !alert.modes.includes(mode)) return false;
 
     const tags = getOfferTags(o);
     if (alert.metiers?.length && alert.metiers.length < ALL_METIER_KEYS.length) {
-      if (!tags.metierTags.some((m) => alert.metiers!.includes(m.key))) continue;
+      if (!tags.metierTags.some((m) => alert.metiers!.includes(m.key))) return false;
     }
 
     if (alert.max_exp_years !== undefined && alert.max_exp_years < 10) {
       const minYrs = getOfferMinExperienceYears(o);
-      if (minYrs !== null && minYrs > alert.max_exp_years) continue;
+      if (minYrs !== null && minYrs > alert.max_exp_years) return false;
     }
 
     if (alert.company_types?.length && alert.company_types.length < 4) {
-      if (!alert.company_types.includes(getOfferCompanyType(o))) continue;
+      if (!alert.company_types.includes(getOfferCompanyType(o))) return false;
     }
 
-    if (alert.screen_type && alert.screen_type !== "all" && tags.screenKey !== alert.screen_type) continue;
+    if (alert.screen_type && alert.screen_type !== "all" && tags.screenKey !== alert.screen_type) return false;
 
     const comp = parseCompensation(o.rate);
     if (alert.min_tjm && alert.min_tjm > 0) {
-      if (!comp || (comp.tjm && comp.tjm < alert.min_tjm)) continue;
+      if (!comp?.tjm || comp.tjm < alert.min_tjm) return false;
     }
     if (alert.min_salary && alert.min_salary > 0) {
-      if (!comp || !comp.annual || comp.annual < alert.min_salary) continue;
+      if (!comp || !comp.annual || comp.annual < alert.min_salary) return false;
     }
 
-    if (alert.shift_type === "day" && tags.isNight) continue;
-    if (alert.shift_type === "night" && !tags.isNight) continue;
-    if (alert.diploma && alert.diploma !== "all" && tags.diplomaKey !== alert.diploma) continue;
-    if (alert.lang && alert.lang !== "all" && tags.langKey !== alert.lang) continue;
-    if (alert.license && alert.license !== "all" && tags.licenseKey !== alert.license) continue;
-    if (alert.work_time && alert.work_time !== "all" && getOfferWorkTime(o) !== alert.work_time) continue;
+    if (alert.shift_type === "day" && tags.isNight) return false;
+    if (alert.shift_type === "night" && !tags.isNight) return false;
+    if (alert.diploma && alert.diploma !== "all" && tags.diplomaKey !== alert.diploma) return false;
+    if (alert.lang && alert.lang !== "all" && tags.langKey !== alert.lang) return false;
+    if (alert.license && alert.license !== "all" && tags.licenseKey !== alert.license) return false;
+    if (alert.work_time && alert.work_time !== "all" && getOfferWorkTime(o) !== alert.work_time) return false;
 
     if (alert.weekly_hours && alert.weekly_hours !== "all") {
       const hrs = getOfferWeeklyHours(o);
-      if (hrs === null) continue;
-      if (alert.weekly_hours === "lte20" && hrs > 20) continue;
-      if (alert.weekly_hours === "21_30" && (hrs < 21 || hrs > 30)) continue;
-      if (alert.weekly_hours === "35" && (hrs < 34 || hrs > 36)) continue;
-      if (alert.weekly_hours === "gte39" && hrs < 39) continue;
+      if (hrs === null) return false;
+      if (alert.weekly_hours === "lte20" && hrs > 20) return false;
+      if (alert.weekly_hours === "21_30" && (hrs < 21 || hrs > 30)) return false;
+      if (alert.weekly_hours === "35" && (hrs < 34 || hrs > 36)) return false;
+      if (alert.weekly_hours === "gte39" && hrs < 39) return false;
     }
 
-    count++;
-  }
-  return count;
+    return true;
+  });
+}
+
+export function countAlertMatches(offers: Offer[], alert: SearchAlert): number {
+  return filterOffersByAlert(offers, alert).length;
 }

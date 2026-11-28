@@ -28,6 +28,7 @@ from urllib.parse import parse_qs, quote, urlparse
 import urllib.request
 
 import company_sync
+import company_profiles
 import followup
 import missions
 import recherche
@@ -1142,8 +1143,20 @@ def _daily_scrape_loop():
                     added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=80)
                     if added_companies > 0:
                         _bump_db_version()
-                except Exception:
-                    pass
+                    profile_updates = company_profiles.enrich_missing_companies(
+                        PROSPECTS_DB, max_companies=30
+                    )
+                    if profile_updates["websites_added"] or profile_updates["linkedin_added"]:
+                        _bump_db_version()
+                    if profile_updates["attempted"]:
+                        print(
+                            "Enrichissement entreprises : "
+                            f"{profile_updates['attempted']} recherchées, "
+                            f"{profile_updates['websites_added']} sites et "
+                            f"{profile_updates['linkedin_added']} LinkedIn ajoutés."
+                        )
+                except Exception as exc:
+                    print(f"Erreur de synchronisation/enrichissement des entreprises : {exc}")
                 alerts = [a for a in (recommendations.get_user_settings().get("alerts") or []) if a.get("enabled")]
                 state_file.parent.mkdir(parents=True, exist_ok=True)
                 state_file.write_text(

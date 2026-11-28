@@ -64,7 +64,7 @@ export const OfferCard = memo(function OfferCard({ offer, onSelectOffer, onDismi
       <Card
         onClick={() => onSelectOffer?.(offer)}
         className={cn(
-          "gap-3 p-4 transition-shadow hover:shadow-md",
+          "min-w-0 max-w-full gap-3 overflow-hidden p-4 [overflow-wrap:anywhere] transition-shadow hover:shadow-md",
           onSelectOffer && "cursor-pointer",
           isFav && "border-amber-300 bg-amber-50/30"
         )}
@@ -72,20 +72,20 @@ export const OfferCard = memo(function OfferCard({ offer, onSelectOffer, onDismi
         {/* Top Row */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1.5">
-            <h3 className="text-base font-semibold leading-snug text-foreground">
+            <h3 className="min-w-0 break-words text-base font-semibold leading-snug text-foreground">
               <a
                 href={offer.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
-                className="hover:text-primary hover:underline"
+                className="break-words hover:text-primary hover:underline"
               >
                 {offer.title}
               </a>
             </h3>
 
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+              <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
                 <EntityAvatar
                   name={displayCompany}
                   company={cleanCompany}
@@ -93,7 +93,7 @@ export const OfferCard = memo(function OfferCard({ offer, onSelectOffer, onDismi
                   isClient={true}
                   className="h-6 w-6 rounded-md p-0.5 text-[10px]"
                 />
-                <span className="font-semibold text-foreground/90">{displayCompany}</span>
+                <span className="min-w-0 break-words font-semibold text-foreground/90">{displayCompany}</span>
               </span>
                 {website && (
                   <a
