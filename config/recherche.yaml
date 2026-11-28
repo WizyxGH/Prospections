@@ -103,3 +103,11 @@ metiers:
               'pharmac', 'opticien', 'pièces', 'mécani']
     recherches: [locale]
     actif: true                   # piste secondaire : passer à false pour la couper
+
+  - nom: Tourisme / Voyage
+    points: 20
+    requetes: ['conseiller voyages', 'agent de voyages', 'tourisme', 'forfaitiste', 'agent de comptoir', 'billetterie']
+    titres: ['voyage', 'touris', 'forfaitiste', 'billetterie', 'r[eé]ceptionniste', 'concierge', 'croisi[eè]re', 'tour[- ]op[eé]rateur', 'hospitalit[eé]', 'escale', 'h[oô]tel']
+    exclure: ['directeur', 'directrice']
+    recherches: [principale, locale]
+    actif: true

@@ -324,7 +324,7 @@ class WebLogicTest(unittest.TestCase):
     def test_rescore_offers_from_profile(self):
         import recommendations
 
-        with patch.object(web, "PROSPECTS_DB", self.db_path), patch.object(recommendations, "PROSPECTS_DB", self.db_path):
+        with patch.object(web, "PROSPECTS_DB", self.db_path), patch.object(recommendations, "PROSPECTS_DB", self.db_path), patch.object(web, "_COMPANY_DOMAIN_FILE", self.db_path.parent / "domains.json"):
             web.store_offers([
                 {
                     "title": "Designer UI/UX",
