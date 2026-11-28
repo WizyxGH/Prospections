@@ -43,11 +43,20 @@ def _ensure_files():
             json.dump(initial_settings, f, indent=2, ensure_ascii=False)
 
 
+_REC_CACHE: Dict[str, Any] = {"mtime": -1, "data": None}
+
+
 def get_recommendations() -> Dict[str, Any]:
     _ensure_files()
     try:
+        mtime = REC_FILE.stat().st_mtime_ns
+        if _REC_CACHE["data"] is not None and _REC_CACHE["mtime"] == mtime:
+            return dict(_REC_CACHE["data"])
         with open(REC_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+        _REC_CACHE["mtime"] = mtime
+        _REC_CACHE["data"] = data
+        return dict(data)
     except Exception:
         return {"disliked_companies": [], "disliked_keywords": [], "disliked_categories": [], "dismissed_offers": []}
 
@@ -57,8 +66,11 @@ def save_recommendations(data: Dict[str, Any]):
     try:
         with open(REC_FILE, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2, ensure_ascii=False)
+        _REC_CACHE["mtime"] = REC_FILE.stat().st_mtime_ns
+        _REC_CACHE["data"] = data
     except Exception:
-        pass
+        _REC_CACHE["mtime"] = -1
+        _REC_CACHE["data"] = None
 
 
 def compute_penalty(company: str = "", title: str = "", metier: str = "", summary: str = "") -> int:
@@ -251,16 +263,16 @@ def reset_recommendations() -> bool:
 
 
 DEFAULT_PROFILE: Dict[str, Any] = {
-    "target_roles": ["Product Designer", "UI/UX Designer", "Copywriter", "Social Media Manager"],
-    "skills": ["Figma", "Design System", "UX Research", "Prototyping", "Copywriting"],
+    "education_level": "bac_3",
+    "diplomas": [],
+    "licenses": [],
+    "languages": ["Français"],
+    "skills": [],
+    "certifications": [],
+    "has_portfolio": False,
     "excluded_keywords": [],
-    "experience_years": 4,
+    "experience_years": 0,
     "experience_level": "mid",
-    "preferred_cities": ["Nice", "Pons", "Remote"],
-    "preferred_contracts": ["freelance", "cdi"],
-    "preferred_modes": ["remote", "hybrid", "onsite"],
-    "target_tjm": 450,
-    "target_salary": 42000,
     "pitch": "",
 }
 
@@ -299,16 +311,21 @@ def save_user_settings(settings: Dict[str, Any]) -> bool:
 
 
 def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
-    """Recalcule la pertinence des offres en base selon le profil utilisateur sans dérive."""
+    """Recalcule la pertinence des offres selon les diplômes, permis, langues et compétences du profil."""
     if not PROSPECTS_DB.exists():
         return 0
 
-    roles = [r.strip().lower() for r in (profile.get("target_roles") or []) if str(r).strip()]
+    edu_rank = {"sans_diplome": 0, "cap_bep": 1, "bac": 2, "bac_2": 3, "bac_3": 4, "bac_5": 5}
+    user_edu = edu_rank.get(str(profile.get("education_level") or "bac_3"), 4)
+    diplomas = [d.strip().lower() for d in (profile.get("diplomas") or []) if str(d).strip()]
+    licenses = [l.strip().lower() for l in (profile.get("licenses") or []) if str(l).strip()]
+    languages = [lg.strip().lower() for lg in (profile.get("languages") or []) if str(lg).strip()]
     skills = [s.strip().lower() for s in (profile.get("skills") or []) if str(s).strip()]
+    certs = [c.strip().lower() for c in (profile.get("certifications") or []) if str(c).strip()]
     excluded = [x.strip().lower() for x in (profile.get("excluded_keywords") or []) if str(x).strip()]
-    cities = [c.strip().lower() for c in (profile.get("preferred_cities") or []) if str(c).strip()]
-    contracts = [c.strip().lower() for c in (profile.get("preferred_contracts") or []) if str(c).strip()]
-    modes = [m.strip().lower() for m in (profile.get("preferred_modes") or []) if str(m).strip()]
+    has_portfolio = bool(profile.get("has_portfolio", True))
+    has_permis_b = any("permis b" in l or "véhicul" in l or "vehicul" in l for l in licenses)
+    speaks_english = any("anglais" in lg or "english" in lg for lg in languages)
 
     recs = get_recommendations()
     disliked_companies = {c.lower() for c in recs.get("disliked_companies", []) if c}
@@ -324,48 +341,54 @@ def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
         conn.execute("UPDATE offers SET base_score = score WHERE base_score IS NULL")
 
         rows = conn.execute(
-            "SELECT url, title, company, location, remote, contract, offer_type, summary, base_score, status FROM offers WHERE status != 'rejeté'"
+            "SELECT url, title, company, summary, education, certifications, experience_req, skills_req, details_snippet, base_score, status FROM offers WHERE status != 'rejeté'"
         ).fetchall()
         for row in rows:
             base = row["base_score"] if row["base_score"] is not None else 50
             title = (row["title"] or "").lower()
             summary = (row["summary"] or "").lower()
-            text = f"{title} {summary}"
-            loc = (row["location"] or "").lower()
+            text = " ".join([
+                title,
+                summary,
+                (row["education"] or "").lower(),
+                (row["certifications"] or "").lower(),
+                (row["experience_req"] or "").lower(),
+                (row["skills_req"] or "").lower(),
+                (row["details_snippet"] or "").lower(),
+            ])
             comp = (row["company"] or "").lower()
-            contract = (row["contract"] or row["offer_type"] or "").lower()
-            remote = (row["remote"] or "").lower()
 
             delta = 0
-            if roles:
-                if any(r in title for r in roles):
-                    delta += 14
-                elif any(r in summary for r in roles):
-                    delta += 6
-            if skills:
-                matched_skills = sum(1 for s in skills if s in text)
-                delta += min(matched_skills * 4, 16)
+            # Compétences, diplômes, certifications
+            all_keywords = skills + diplomas + certs
+            if all_keywords:
+                matched = sum(1 for kw in all_keywords if kw in text)
+                delta += min(matched * 4, 16)
+
+            # Exclusions
             if excluded and any(ex in text for ex in excluded):
                 delta -= 35
-            if cities:
-                wants_remote = "remote" in cities or "télétravail" in cities
-                if any(c in loc or c in title for c in cities if c not in ("remote", "télétravail")):
-                    delta += 8
-                elif wants_remote and ("full" in remote or "remote" in text or "télétravail" in text):
-                    delta += 8
-            if contracts:
-                if any(ct in contract or ct in title for ct in contracts):
-                    delta += 6
-                else:
-                    delta -= 8
-            if modes:
-                is_rem = "full" in remote or "full remote" in text or "100% remote" in text
-                is_hyb = "partial" in remote or "hybride" in text
-                offer_mode = "remote" if is_rem else "hybrid" if is_hyb else "onsite"
-                if offer_mode in modes:
-                    delta += 4
-                else:
-                    delta -= 8
+
+            # Permis B / Véhicule
+            if re.search(r"permis\s*b|permis\s*obligatoire|v[eé]hicul[eé]", text):
+                delta += 5 if has_permis_b else -25
+
+            # Langue anglaise
+            if re.search(r"anglais|english|fluent|bilingue|toeic|toefl", text):
+                delta += 6 if speaks_english else -20
+
+            # Niveau d'études
+            if re.search(r"bac\s*\+\s*5|master|ing[eé]nieur", text):
+                delta += 5 if user_edu >= 5 else -15
+            elif re.search(r"bac\s*\+\s*[34]|licence|bachelor", text):
+                delta += 4 if user_edu >= 4 else -12
+            elif re.search(r"bac\s*\+\s*2|bts|dut", text):
+                delta += 3 if user_edu >= 3 else -10
+
+            # Portfolio / Book
+            if has_portfolio and re.search(r"portfolio|book", text):
+                delta += 5
+
             if comp in disliked_companies:
                 delta -= 45
 

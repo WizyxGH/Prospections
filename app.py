@@ -31,6 +31,11 @@ class Offer:
     remote: str = ""  # "full", "partial" ou "" (sur place / non précisé)
     rate: str = ""
     published: str = ""
+    education: str = ""
+    certifications: str = ""
+    experience_req: str = ""
+    skills_req: str = ""
+    details_snippet: str = ""
 
     def to_row(self):
         return asdict(self)

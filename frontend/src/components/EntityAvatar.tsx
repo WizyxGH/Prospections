@@ -51,6 +51,7 @@ export function EntityAvatar({
     <div
       className={cn(
         "relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden border text-xs font-semibold shadow-2xs",
+        imgSrc && "p-1.5",
         isClient ? "rounded-lg" : "rounded-full",
         className
       )}
@@ -67,7 +68,7 @@ export function EntityAvatar({
           alt={nameStr}
           loading="lazy"
           onError={() => setCandidateIdx((prev) => prev + 1)}
-          className="h-full w-full object-contain p-1"
+          className="max-h-full max-w-full rounded-xs object-contain"
         />
       ) : (
         <span>{initials}</span>

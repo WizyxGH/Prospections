@@ -48,6 +48,11 @@ export interface Prospect {
   decision_makers?: string;
   status?: string;
   notes?: string;
+  education?: string;
+  certifications?: string;
+  experience_req?: string;
+  skills_req?: string;
+  details_snippet?: string;
   relances?: number;
   next_action_at?: string;
   updated_at?: string;
@@ -69,6 +74,11 @@ export interface NetworkContact {
   score: number;
   status?: string;
   notes?: string;
+  education?: string;
+  certifications?: string;
+  experience_req?: string;
+  skills_req?: string;
+  details_snippet?: string;
   segment?: string;
   connected_on?: string;
   updated_at?: string;
@@ -100,6 +110,11 @@ export interface Offer {
   created_at?: string;
   status?: string;
   notes?: string;
+  education?: string;
+  certifications?: string;
+  experience_req?: string;
+  skills_req?: string;
+  details_snippet?: string;
   is_new_discovery?: boolean;
   prospect_match?: ProspectMatchSummary | null;
   score_penalty?: number;
@@ -136,16 +151,16 @@ export interface NotificationSettings {
 }
 
 export interface UserProfile {
-  target_roles: string[];
+  education_level: "sans_diplome" | "cap_bep" | "bac" | "bac_2" | "bac_3" | "bac_5";
+  diplomas: string[];
+  licenses: string[];
+  languages: string[];
   skills: string[];
+  certifications: string[];
+  has_portfolio: boolean;
   excluded_keywords: string[];
   experience_years: number;
   experience_level: "junior" | "mid" | "senior";
-  preferred_cities: string[];
-  preferred_contracts: string[];
-  preferred_modes: string[];
-  target_tjm: number;
-  target_salary: number;
   pitch: string;
 }
 
@@ -156,6 +171,14 @@ export interface SearchAlert {
   city: string;
   radius: string;
   contracts: string[];
+  modes?: string[];
+  screen_type?: "all" | "screen" | "noscreen";
+  work_time?: "all" | "fulltime" | "parttime";
+  weekly_hours?: string;
+  shift_type?: "all" | "day" | "night";
+  lang?: "all" | "fr" | "en";
+  license?: "all" | "required" | "no";
+  min_salary?: number;
   min_score: number;
   frequency: "instant" | "daily" | "weekly";
   enabled: boolean;
@@ -168,7 +191,7 @@ export interface UserSettings {
   alerts?: SearchAlert[];
 }
 
-export type MainView = "search" | "favs" | "settings";
+export type MainView = "search" | "favs" | "settings" | "profile" | "alerts" | "notifications";
 export type SearchScope = "crm" | "market";
 export type CrmSortBy = "score" | "recent" | "name";
 export type MarketSortBy = "score" | "recent" | "rate" | "name";

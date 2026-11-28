@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Check, ExternalLink, EyeOff, MapPin, Star, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ interface OfferCardProps {
   onToggleStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
 }
 
-export function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) {
+export const OfferCard = memo(function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) {
   const tagsInfo = getOfferTags(offer);
   const cleanCompany = cleanCompanyName(offer.company || "");
   const displayCompany = offer.prospect_match?.name || cleanCompany || "Entreprise";
@@ -48,7 +49,14 @@ export function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) 
 
   const contractInfo = getContractBadgeInfo(offer);
   const address = getOfferAddress(offer);
-  const cleanedSummary = cleanOfferSummary(offer.summary || "");
+  const cleanedSummary = cleanOfferSummary(offer.summary || "", {
+    company: displayCompany,
+    location: offer.location,
+    city: offer.city,
+    rate: offer.rate,
+    metier: offer.metier,
+  });
+  const descriptionText = offer.details_snippet || cleanedSummary;
 
   return (
     <div>
@@ -219,6 +227,24 @@ export function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) 
             </Badge>
           )}
 
+          {offer.education && (
+            <Badge variant="outline" className="border-indigo-200 bg-indigo-50 text-indigo-700">
+              {offer.education}
+            </Badge>
+          )}
+
+          {offer.experience_req && (
+            <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-700">
+              {offer.experience_req}
+            </Badge>
+          )}
+
+          {offer.certifications && (
+            <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">
+              {offer.certifications}
+            </Badge>
+          )}
+
           {tagsInfo.reqTags.map((r) => (
             <Badge key={r.key} variant="outline" className="text-muted-foreground">
               {r.label}
@@ -227,9 +253,9 @@ export function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) 
         </div>
 
         {/* Summary */}
-        {cleanedSummary && (
+        {descriptionText && (
           <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
-            {cleanedSummary}
+            {descriptionText}
           </p>
         )}
 
@@ -271,4 +297,4 @@ export function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) 
       </Card>
     </div>
   );
-}
+});

@@ -11,6 +11,11 @@ interface NavbarProps {
 }
 
 export function Navbar({ activeView, onSelectView, totalFavs }: NavbarProps) {
+  const isSettingsActive =
+    activeView === "settings" ||
+    activeView === "profile" ||
+    activeView === "alerts" ||
+    activeView === "notifications";
   return (
     <>
       {/* Desktop Top Header */}
@@ -82,10 +87,10 @@ export function Navbar({ activeView, onSelectView, totalFavs }: NavbarProps) {
               onClick={() => onSelectView("settings")}
               className={cn(
                 "relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
-                activeView === "settings" ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                isSettingsActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
               )}
             >
-              {activeView === "settings" && (
+              {isSettingsActive && (
                 <motion.span
                   layoutId="desktop-nav-pill"
                   transition={{ type: "spring", stiffness: 420, damping: 32 }}
@@ -165,10 +170,10 @@ export function Navbar({ activeView, onSelectView, totalFavs }: NavbarProps) {
           onClick={() => onSelectView("settings")}
           className={cn(
             "relative flex h-9 w-9 items-center justify-center rounded-full transition-colors",
-            activeView === "settings" ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+            isSettingsActive ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
           )}
         >
-          {activeView === "settings" && (
+          {isSettingsActive && (
             <motion.span
               layoutId="mobile-nav-pill"
               transition={{ type: "spring", stiffness: 420, damping: 32 }}

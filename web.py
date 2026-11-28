@@ -10,6 +10,7 @@
 Écoute uniquement sur 127.0.0.1 : l'interface n'est pas exposée au réseau.
 """
 import argparse
+import gzip
 import json
 import os
 import re
@@ -31,6 +32,7 @@ import missions
 import recherche
 import recommendations
 from geo import build_geo_condition
+from scraper_guard import quota_guard
 
 _WEB_ROOT = Path(__file__).with_name("web")
 _WEB_DIST = _WEB_ROOT / "dist"
@@ -95,9 +97,19 @@ def ensure_offers_table(conn: sqlite3.Connection):
             first_seen_at TEXT,
             last_seen_at TEXT,
             status TEXT DEFAULT 'nouveau',
-            notes TEXT DEFAULT ''
+            notes TEXT DEFAULT '',
+            education TEXT DEFAULT '',
+            certifications TEXT DEFAULT '',
+            experience_req TEXT DEFAULT '',
+            skills_req TEXT DEFAULT '',
+            details_snippet TEXT DEFAULT ''
         )
     """)
+    for col in ("education", "certifications", "experience_req", "skills_req", "details_snippet"):
+        try:
+            conn.execute(f"ALTER TABLE offers ADD COLUMN {col} TEXT DEFAULT ''")
+        except Exception:
+            pass
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_url ON offers(url)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_contract ON offers(contract)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_score ON offers(score DESC)")
@@ -139,6 +151,7 @@ def store_offers(offers: list) -> int:
     conn = get_db(PROSPECTS_DB)
     try:
         ensure_offers_table(conn)
+        rows = []
         for o in offers:
             url = (o.get("url") or "").strip()
             if not url:
@@ -149,26 +162,7 @@ def store_offers(offers: list) -> int:
                 o.get("contract") or o.get("offer_type") or ""
             )
             score = int(o.get("score") or 0)
-            conn.execute("""
-                INSERT INTO offers (
-                    url, title, company, location, remote, contract, source,
-                    rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nouveau', '')
-                ON CONFLICT(url) DO UPDATE SET
-                    title = excluded.title,
-                    company = excluded.company,
-                    location = excluded.location,
-                    remote = excluded.remote,
-                    contract = excluded.contract,
-                    source = excluded.source,
-                    rate = excluded.rate,
-                    score = excluded.score,
-                    summary = excluded.summary,
-                    metier = excluded.metier,
-                    city = excluded.city,
-                    published = COALESCE(excluded.published, offers.published),
-                    last_seen_at = excluded.last_seen_at
-            """, (
+            rows.append((
                 url,
                 o.get("title") or "",
                 o.get("company") or "",
@@ -184,10 +178,41 @@ def store_offers(offers: list) -> int:
                 o.get("published") or "",
                 now,
                 now,
+                o.get("education") or "",
+                o.get("certifications") or "",
+                o.get("experience_req") or "",
+                o.get("skills_req") or "",
+                o.get("details_snippet") or "",
             ))
-            saved += 1
-        conn.commit()
-        return saved
+        if rows:
+            conn.executemany("""
+                INSERT INTO offers (
+                    url, title, company, location, remote, contract, source,
+                    rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes,
+                    education, certifications, experience_req, skills_req, details_snippet
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nouveau', '', ?, ?, ?, ?, ?)
+                ON CONFLICT(url) DO UPDATE SET
+                    title = excluded.title,
+                    company = excluded.company,
+                    location = excluded.location,
+                    remote = excluded.remote,
+                    contract = excluded.contract,
+                    source = excluded.source,
+                    rate = excluded.rate,
+                    score = excluded.score,
+                    summary = excluded.summary,
+                    metier = excluded.metier,
+                    city = excluded.city,
+                    published = COALESCE(excluded.published, offers.published),
+                    last_seen_at = excluded.last_seen_at,
+                    education = CASE WHEN excluded.education != '' THEN excluded.education ELSE offers.education END,
+                    certifications = CASE WHEN excluded.certifications != '' THEN excluded.certifications ELSE offers.certifications END,
+                    experience_req = CASE WHEN excluded.experience_req != '' THEN excluded.experience_req ELSE offers.experience_req END,
+                    skills_req = CASE WHEN excluded.skills_req != '' THEN excluded.skills_req ELSE offers.skills_req END,
+                    details_snippet = CASE WHEN excluded.details_snippet != '' THEN excluded.details_snippet ELSE offers.details_snippet END
+            """, rows)
+            conn.commit()
+        return len(rows)
     finally:
         conn.close()
 
@@ -234,23 +259,28 @@ def get_stored_offers(
         params.append(limit)
         rows = conn.execute(sql, params).fetchall()
 
-        # Réconciliation avec les entreprises du CRM
-        prospects_lookup = []
+        # Réconciliation O(1) avec les entreprises du CRM
+        domain_map: dict = {}
+        brand_map: dict = {}
         try:
             for p_row in conn.execute("SELECT siren, name, website, status, score, sector, size, decision_makers FROM prospects").fetchall():
                 p_siren, p_name, p_web, p_st, p_sc, p_sec, p_sz, p_dm = p_row
-                prospects_lookup.append({
+                match_obj = {
                     "siren": p_siren,
                     "name": p_name,
-                    "website": p_web,
                     "status": p_st,
+                    "website": p_web,
                     "score": p_sc,
                     "sector": p_sec or "",
                     "size": p_sz or "",
                     "decision_makers": p_dm or "",
-                    "brand": normalize_brand(p_name),
-                    "domain": extract_domain_root(p_web),
-                })
+                }
+                dom = extract_domain_root(p_web)
+                brand = normalize_brand(p_name)
+                if dom and len(dom) >= 3 and dom not in domain_map:
+                    domain_map[dom] = match_obj
+                if brand and len(brand) >= 3 and brand not in brand_map:
+                    brand_map[brand] = match_obj
         except Exception:
             pass
 
@@ -259,32 +289,12 @@ def get_stored_offers(
             o = dict(r)
             o_brand = normalize_brand(o.get("company", ""))
             o_dom = extract_domain_root(o.get("url", ""))
-            p_match = None
-            for p in prospects_lookup:
-                if p["domain"] and len(p["domain"]) >= 3 and (p["domain"] == o_dom or p["domain"] == o_brand):
-                    p_match = {
-                        "siren": p["siren"],
-                        "name": p["name"],
-                        "status": p["status"],
-                        "website": p["website"],
-                        "score": p["score"],
-                        "sector": p["sector"],
-                        "size": p["size"],
-                        "decision_makers": p["decision_makers"]
-                    }
-                    break
-                elif p["brand"] and len(p["brand"]) >= 3 and (p["brand"] == o_brand or p["brand"] == o_dom):
-                    p_match = {
-                        "siren": p["siren"],
-                        "name": p["name"],
-                        "status": p["status"],
-                        "website": p["website"],
-                        "score": p["score"],
-                        "sector": p["sector"],
-                        "size": p["size"],
-                        "decision_makers": p["decision_makers"]
-                    }
-                    break
+            p_match = (
+                domain_map.get(o_dom)
+                or domain_map.get(o_brand)
+                or brand_map.get(o_brand)
+                or brand_map.get(o_dom)
+            )
             o["prospect_match"] = p_match
             o = recommendations.apply_recommendations_to_offer(o)
             results.append(o)
@@ -323,7 +333,7 @@ SEARCH_TYPES = {
     "cdd": lambda city, remote: missions.search_missions("cdd", city, RESULT_LIMIT, full_remote_only=remote),
     "local": lambda city, remote: [] if remote else missions.search_local_jobs(city, RESULT_LIMIT),
 }
-RESULT_LIMIT = int(os.getenv("WEB_RESULT_LIMIT", "500"))
+RESULT_LIMIT = int(os.getenv("WEB_RESULT_LIMIT", "1500"))
 CACHE_SECONDS = int(os.getenv("WEB_CACHE_SECONDS", "1800"))
 _cache: dict = {}
 _cache_lock = threading.Lock()
@@ -829,10 +839,14 @@ class Handler(BaseHTTPRequestHandler):
                             ".html": "text/html; charset=utf-8",
                         }
                         content_type = mime_map.get(ext, "application/octet-stream")
-                        self._send(200, file_path.read_bytes(), content_type)
+                        cache_hdr = "public, max-age=31536000, immutable" if clean_path.startswith("assets/") else "no-store"
+                        self._send(200, file_path.read_bytes(), content_type, cache_control=cache_hdr)
                         return
                 except Exception:
                     pass
+                if Path(clean_path).suffix == "":
+                    self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+                    return
             self._send(404, b"introuvable", "text/plain; charset=utf-8")
 
     def do_POST(self):
@@ -933,13 +947,19 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, payload: dict, status: int = 200):
         self._send(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
-    def _send(self, status: int, body: bytes, content_type: str):
+    def _send(self, status: int, body: bytes, content_type: str, cache_control: str = "no-store"):
+        accept_enc = (self.headers.get("Accept-Encoding") or "").lower()
+        use_gzip = "gzip" in accept_enc and len(body) > 1024
+        payload = gzip.compress(body, compresslevel=5) if use_gzip else body
         self.send_response(status)
         self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", cache_control)
         self.end_headers()
-        self.wfile.write(body)
+        self.wfile.write(payload)
 
     def log_message(self, format, *args):
         pass
@@ -960,7 +980,7 @@ def get_local_ip() -> str:
 def _daily_scrape_loop():
     """Tâche de fond quotidienne : récupère automatiquement les nouvelles annonces chaque jour."""
     state_file = Path(__file__).resolve().parent / "data" / "last_auto_scrape.json"
-    cities = ["Nice", "Pons"]
+    cities = ["Nice", "Pons", "Saintes"]
     while True:
         try:
             should_run = False
@@ -977,8 +997,13 @@ def _daily_scrape_loop():
 
             if should_run:
                 for city in cities:
+                    quota_key = f"daily_scrape_{city.lower()}"
+                    if not quota_guard.can_scrape(quota_key, monthly_limit=35):
+                        continue
                     try:
+                        # Mise à jour quotidienne légère : on cible les nouveautés sans saturer les quotas
                         run_search(["freelance", "cdi", "cdd", "local"], city, False, force=True)
+                        quota_guard.record_request(quota_key)
                     except Exception:
                         pass
                 state_file.parent.mkdir(parents=True, exist_ok=True)

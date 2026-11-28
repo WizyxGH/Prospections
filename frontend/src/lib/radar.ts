@@ -332,12 +332,9 @@ export function formatTimeAgo(isoString?: string): string {
     const d = new Date(isoString.replace(" ", "T"));
     if (isNaN(d.getTime())) return "";
     const diffDays = Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24));
-    const day = d.getDate();
-    const months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
-    const monthStr = months[d.getMonth()] || "";
-    if (diffDays <= 0) return `aujourd'hui (${day} ${monthStr})`;
-    if (diffDays === 1) return `hier (${day} ${monthStr})`;
-    return `il y a ${diffDays} j (${day} ${monthStr})`;
+    if (diffDays <= 0) return "aujourd'hui";
+    if (diffDays === 1) return "hier";
+    return `il y a ${diffDays} j`;
   } catch {
     return "";
   }
@@ -355,13 +352,42 @@ export function formatFrenchDate(dateStr?: string): string {
   }
 }
 
-export function cleanOfferSummary(text?: string): string {
+export function cleanOfferSummary(
+  text?: string,
+  dedupe?: { company?: string; location?: string; city?: string; rate?: string; metier?: string }
+): string {
   if (!text) return "";
-  return text.replace(/publi[ée]e?\s*le\s*(\d{4})-(\d{2})-(\d{2})/gi, (_, y, m, d) => {
+  let formatted = text.replace(/publi[ée]e?\s*le\s*(\d{4})-(\d{2})-(\d{2})/gi, (_, y, m, d) => {
     const months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
     const monthStr = months[parseInt(m, 10) - 1] || m;
     return `publiée le ${parseInt(d, 10)} ${monthStr} ${y}`;
   });
+  if (!dedupe) return formatted;
+
+  const redundant = [
+    dedupe.company,
+    dedupe.location,
+    dedupe.city,
+    dedupe.rate,
+    dedupe.metier,
+    "emploi local",
+    "full remote",
+    "remote partiel",
+    "lieu non précisé",
+  ]
+    .filter((v): v is string => Boolean(v && v.trim()))
+    .map((v) => v.trim().toLowerCase());
+
+  const kept = formatted
+    .split("·")
+    .map((part) => part.trim())
+    .filter((part) => {
+      if (!part) return false;
+      const low = part.toLowerCase();
+      return !redundant.some((r) => low === r);
+    });
+
+  return kept.join(" · ");
 }
 
 export function parseCompensation(rateStr?: string) {

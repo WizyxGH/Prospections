@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -76,7 +76,7 @@ function getStatusBadgeClass(statusText: string): string {
   return "bg-slate-50 text-slate-700 border-slate-200";
 }
 
-export function CrmCard({
+export const CrmCard = memo(function CrmCard({
   item,
   isStarred,
   onToggleStar,
@@ -605,4 +605,4 @@ export function CrmCard({
       </Card>
     </div>
   );
-}
+});

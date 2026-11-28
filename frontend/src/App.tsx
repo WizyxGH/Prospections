@@ -29,9 +29,40 @@ import type {
   SearchScope,
 } from "@/types";
 
+const VIEW_PATHS: Record<MainView, string> = {
+  search: "/",
+  favs: "/favoris",
+  settings: "/parametres",
+  profile: "/parametres/profil",
+  alerts: "/parametres/alertes",
+  notifications: "/parametres/notifications",
+};
+
+function viewFromPath(pathname: string): MainView {
+  const clean = pathname.replace(/\/+$/, "") || "/";
+  for (const [view, path] of Object.entries(VIEW_PATHS) as [MainView, string][]) {
+    if (path === clean) return view;
+  }
+  return "search";
+}
+
 export function App() {
-  const [activeView, setActiveView] = useState<MainView>("search");
+  const [activeView, setActiveView] = useState<MainView>(() => viewFromPath(window.location.pathname));
   const [scope, setScope] = useState<SearchScope>("crm");
+
+  const navigateView = useCallback((view: MainView) => {
+    setActiveView(view);
+    const target = VIEW_PATHS[view] || "/";
+    if (window.location.pathname !== target) {
+      window.history.pushState(null, "", target);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => setActiveView(viewFromPath(window.location.pathname));
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   // Search bar state
   const [searchQ, setSearchQ] = useState("");
@@ -96,7 +127,7 @@ export function App() {
 
   const loadOffers = useCallback(async () => {
     try {
-      const res = await fetchOffers(1000);
+      const res = await fetchOffers(2000);
       if (res && res.offers) {
         setOffers(
           res.offers.map((o) => ({
@@ -251,7 +282,7 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-background pb-24 md:pb-10">
-      <Navbar activeView={activeView} onSelectView={setActiveView} totalFavs={totalFavs} />
+      <Navbar activeView={activeView} onSelectView={navigateView} totalFavs={totalFavs} />
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <div className={activeView === "search" ? "block" : "hidden"}>
@@ -303,7 +334,9 @@ export function App() {
           />
         )}
 
-        {activeView === "settings" && <SettingsView onOffersChanged={loadOffers} />}
+        {(activeView === "settings" || activeView === "profile" || activeView === "alerts" || activeView === "notifications") && (
+          <SettingsView page={activeView} onNavigate={navigateView} onOffersChanged={loadOffers} />
+        )}
       </main>
 
       <Toaster position="bottom-right" richColors />

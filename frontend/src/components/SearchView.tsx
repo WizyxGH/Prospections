@@ -215,34 +215,47 @@ export function SearchView(props: SearchViewProps) {
     return Array.from(s).sort();
   }, [props.offers]);
 
-  // Cities with active offers for autocomplete
+  // Cities with active offers for autocomplete (strictly real cities/addresses)
   const availableCities = useMemo(() => {
     const counts = new Map<string, { label: string; count: number }>();
-    const ignored = new Set(["france", "remote", "télétravail", "full remote", "non précisé", "partout"]);
+    const ignored = new Set([
+      "france", "remote", "télétravail", "teletravail", "full remote", "non précisé",
+      "partout", "emea", "apac", "worldwide", "europe", "maroc", "tunisie", "brésil", "indonésie", "ukraine",
+    ]);
+    const junkRe = /\b(designer|product|ux|ui|manager|senior|junior|level|ajouter|favoris|candidature|recruteur|cdi|cdd|freelance|t[eé]l[eé]travail|remote|mission|worldwide|emea|apac|offre|suivi|paywalls|growth|brand|visual|connect)\b|[€%@]|[\u{1F300}-\u{1FAFF}]/iu;
+    const validCityRe = /^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-\s]{1,30}$/;
+
+    const toTitleCity = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/(^|[\s\-'])([a-zà-ÿ])/g, (_, sep, ch) => sep + ch.toUpperCase())
+        .replace(/\b(Sur|Du|De|Des|La|Le|Les|En)\b/g, (w) => w.toLowerCase());
 
     for (const o of props.offers) {
       if (o.status === "rejeté" || o.status === "expiré") continue;
       const raw = (o.location || o.city || "").trim();
-      if (!raw) continue;
+      if (!raw || raw.length > 60 || junkRe.test(raw)) continue;
+
       let clean = raw
         .replace(/,\s*france$/i, "")
+        .replace(/\([^)]*\)/g, "")
         .replace(/\b\d{5}\b/g, "")
-        .replace(/\(\s*\d{2,5}\s*\)/g, "")
-        .split(/[-–·,/]/)[0]
+        .split(/[,·/]|\s+[–-]\s+/)[0]
         .replace(/\s+/g, " ")
         .trim();
-      if (!clean || clean.length < 2 || ignored.has(clean.toLowerCase())) {
+
+      if (!clean || !validCityRe.test(clean) || ignored.has(clean.toLowerCase()) || junkRe.test(clean)) {
         const fallbackCity = (o.city || "").trim();
-        if (!fallbackCity || ignored.has(fallbackCity.toLowerCase())) continue;
+        if (!fallbackCity || !validCityRe.test(fallbackCity) || ignored.has(fallbackCity.toLowerCase())) continue;
         clean = fallbackCity;
       }
+
       const key = clean.toLowerCase();
       const existing = counts.get(key);
       if (existing) {
         existing.count += 1;
       } else {
-        const formatted = clean.charAt(0).toUpperCase() + clean.slice(1);
-        counts.set(key, { label: formatted, count: 1 });
+        counts.set(key, { label: toTitleCity(clean), count: 1 });
       }
     }
     return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
@@ -305,10 +318,11 @@ export function SearchView(props: SearchViewProps) {
           };
           if (!(patterns[radiusSelect] || patterns.exact).test(fullGeoText)) return false;
         } else if (cityInput === "pons" || cityInput === "17800") {
+          if (radiusSelect === "exact" && /villars[- ]en[- ]pons/i.test(fullGeoText)) return false;
           const patterns: Record<string, RegExp> = {
             exact: /\bpons\b|17800/i,
-            "10": /\bpons\b|17800|jazennes|bougneau|biron|marignac|mosnac|saint[- ]l[eé]ger|fl[eé]ac/i,
-            "25": /\bpons\b|17800|saintes|17100|cognac|16100|jonzac|17500|g[eé]mozac|17260|p[eé]rignac|archiac|ch[aâ]teaubernard/i,
+            "10": /\bpons\b|17800|villars[- ]en[- ]pons|jazennes|bougneau|biron|marignac|mosnac|saint[- ]l[eé]ger|fl[eé]ac/i,
+            "25": /\bpons\b|17800|villars[- ]en[- ]pons|saintes|17100|cognac|16100|jonzac|17500|g[eé]mozac|17260|p[eé]rignac|archiac|ch[aâ]teaubernard/i,
             "50": /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|barbezieux|saujon|17\d{3}|16\d{3}/i,
             "100": /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|la rochelle|niort|bordeaux|17\d{3}|16\d{3}|33\d{3}|79\d{3}|charente/i,
           };
@@ -528,7 +542,7 @@ export function SearchView(props: SearchViewProps) {
     <div className="space-y-5">
       {/* Unified Hero Search Card */}
       <Card className="gap-4 p-4 sm:p-5">
-        <div className="grid gap-2.5 md:grid-cols-[1.6fr_1fr_auto_auto]">
+        <div className="grid gap-2.5 md:grid-cols-[1.5fr_1.15fr_auto]">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -542,28 +556,45 @@ export function SearchView(props: SearchViewProps) {
           </div>
 
           <div className="relative">
-            <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              value={props.searchLocation}
-              onFocus={() => setCityDropdownOpen(true)}
-              onBlur={() => setTimeout(() => setCityDropdownOpen(false), 150)}
-              onChange={(e) => {
-                props.onSearchLocationChange(e.target.value);
-                setCityDropdownOpen(true);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  setCityDropdownOpen(false);
-                  props.onTriggerSearch();
-                } else if (e.key === "Escape") {
-                  setCityDropdownOpen(false);
-                }
-              }}
-              placeholder="Ville ou région"
-              className="h-10 pl-9 text-sm"
-              autoComplete="off"
-            />
+            <div className="flex h-10 items-center rounded-md border border-input bg-background shadow-2xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
+              <MapPin className="ml-3 h-4 w-4 shrink-0 text-muted-foreground" />
+              <input
+                type="search"
+                value={props.searchLocation}
+                onFocus={() => setCityDropdownOpen(true)}
+                onBlur={() => setTimeout(() => setCityDropdownOpen(false), 150)}
+                onChange={(e) => {
+                  props.onSearchLocationChange(e.target.value);
+                  setCityDropdownOpen(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    setCityDropdownOpen(false);
+                    props.onTriggerSearch();
+                  } else if (e.key === "Escape") {
+                    setCityDropdownOpen(false);
+                  }
+                }}
+                placeholder="Ville ou région"
+                className="min-w-0 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
+                autoComplete="off"
+              />
+              <span className="h-5 w-px shrink-0 bg-border" />
+              <select
+                value={props.searchRadius}
+                onChange={(e) => props.onSearchRadiusChange(e.target.value)}
+                title="Rayon de recherche"
+                aria-label="Rayon de recherche"
+                className="h-full shrink-0 cursor-pointer rounded-r-md bg-transparent px-2.5 text-xs font-medium text-muted-foreground outline-none hover:text-foreground"
+              >
+                <option value="exact">Ville exacte</option>
+                <option value="10">+ 10 km</option>
+                <option value="25">+ 25 km</option>
+                <option value="50">+ 50 km</option>
+                <option value="100">+ 100 km</option>
+                <option value="all">Toute la France</option>
+              </select>
+            </div>
             {cityDropdownOpen && citySuggestions.length > 0 && (
               <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border bg-popover p-1 shadow-lg">
                 {citySuggestions.map((c) => (
@@ -589,20 +620,6 @@ export function SearchView(props: SearchViewProps) {
               </div>
             )}
           </div>
-
-          <select
-            value={props.searchRadius}
-            onChange={(e) => props.onSearchRadiusChange(e.target.value)}
-            title="Rayon de recherche"
-            className="h-10 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
-          >
-            <option value="exact">Ville exacte</option>
-            <option value="10">+ 10 km</option>
-            <option value="25">+ 25 km</option>
-            <option value="50">+ 50 km</option>
-            <option value="100">+ 100 km</option>
-            <option value="all">Toute la France</option>
-          </select>
 
           <RippleButton type="button" onClick={props.onTriggerSearch} className="h-10 px-5 text-sm font-medium">
             Rechercher

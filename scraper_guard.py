@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import threading
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
@@ -54,6 +55,7 @@ class ScrapingQuotaGuard:
 
     def __init__(self, quota_path: Path = QUOTA_FILE):
         self.quota_path = quota_path
+        self._lock = threading.Lock()
         self._ensure_quota_file()
 
     def _ensure_quota_file(self):
@@ -84,17 +86,19 @@ class ScrapingQuotaGuard:
 
     def can_scrape(self, source_id: str, monthly_limit: int = 50) -> bool:
         """Vérifie si la source a encore du quota ce mois-ci."""
-        data = self._load()
-        usage = data.get("usage", {}).get(source_id, 0)
-        return usage < monthly_limit
+        with self._lock:
+            data = self._load()
+            usage = data.get("usage", {}).get(source_id, 0)
+            return usage < monthly_limit
 
     def record_request(self, source_id: str):
         """Incrémente le compteur d'utilisation mensuel."""
-        data = self._load()
-        if "usage" not in data:
-            data["usage"] = {}
-        data["usage"][source_id] = data["usage"].get(source_id, 0) + 1
-        self._save(data)
+        with self._lock:
+            data = self._load()
+            if "usage" not in data:
+                data["usage"] = {}
+            data["usage"][source_id] = data["usage"].get(source_id, 0) + 1
+            self._save(data)
 
     def get_remaining_quota(self, source_id: str, monthly_limit: int = 50) -> int:
         data = self._load()

@@ -695,43 +695,71 @@ def france_travail(kind: str, city: str) -> List[dict]:
     return list(seen.values())
 
 
+_FT_CITY_CODES = {
+    "nice": "06088",
+    "pons": "17283",
+    "saintes": "17415",
+    "cognac": "16102",
+    "paris": "75056",
+    "lyon": "69123",
+    "marseille": "13055",
+    "bordeaux": "33063",
+    "toulouse": "31555",
+    "nantes": "44109",
+}
+
+
 def _france_travail(query: str, kind: str, city: str, radius: int = 30) -> List[dict]:
-    params = {"motsCles": query, "tri": 0}
-    if city.lower() != "france":
-        # 06088 : code commune de Nice (sauf en recherche France entière / full remote)
-        params["lieux"] = "06088"
-        params["rayon"] = radius
+    base_params: dict = {"tri": 0}
+    if query:
+        base_params["motsCles"] = query
+    city_key = (city or "").strip().lower()
+    if city_key and city_key != "france":
+        code = _FT_CITY_CODES.get(city_key)
+        if code:
+            base_params["lieux"] = code
+            base_params["rayon"] = radius
 
     if kind == "cdd":
-        params["typeContrat"] = "CDD"
-    elif kind == "cdi":
-        params["typeContrat"] = "CDI"
+        base_params["typeContrat"] = "CDD"
+    elif kind == "cdi" and query:
+        base_params["typeContrat"] = "CDI"
 
-    response = _get("https://candidat.francetravail.fr/offres/recherche", params=params)
-    if not response:
-        return []
     results = []
-    for card in BeautifulSoup(response.text, "html.parser").select("li.result"):
-        offer_id = card.get("data-id-offre")
-        if not offer_id:
-            continue
-        subtext = _text(card.select_one("p.subtext"))
-        company, _, location = subtext.partition(" - ")
-        title = _text(card.select_one("h2")).replace("(déjà vu)", "").strip()
-        desc = _text(card.select_one("p.description"))
-        full_text = f"{title} {desc}".lower()
-        remote = "full" if any(k in full_text for k in ("full remote", "100% télétravail", "télétravail total", "remote")) else ""
-        mission = _mission(
-            title,
-            f"https://candidat.francetravail.fr/offres/recherche/detail/{offer_id}",
-            "France Travail",
-            company=company.strip(),
-            location=(location or city).strip(),
-            remote=remote,
-            contract=kind,
-        )
-        mission["details"] = full_text
-        results.append(mission)
+    seen_ids = set()
+    max_start = 280 if not query else 80
+    for start in range(0, max_start + 1, 20):
+        params = {**base_params, "range": f"{start}-{start + 19}"}
+        response = _get("https://candidat.francetravail.fr/offres/recherche", params=params)
+        if not response:
+            break
+        cards = BeautifulSoup(response.text, "html.parser").select("li.result")
+        if not cards:
+            break
+        for card in cards:
+            offer_id = card.get("data-id-offre")
+            if not offer_id or offer_id in seen_ids:
+                continue
+            seen_ids.add(offer_id)
+            subtext = _text(card.select_one("p.subtext"))
+            company, _, location = subtext.partition(" - ")
+            title = _text(card.select_one("h2")).replace("(déjà vu)", "").strip()
+            desc = _text(card.select_one("p.description"))
+            full_text = f"{title} {desc}".lower()
+            remote = "full" if any(k in full_text for k in ("full remote", "100% télétravail", "télétravail total", "remote")) else ""
+            mission = _mission(
+                title,
+                f"https://candidat.francetravail.fr/offres/recherche/detail/{offer_id}",
+                "France Travail",
+                company=company.strip(),
+                location=(location or city).strip(),
+                remote=remote,
+                contract=kind,
+            )
+            mission["details"] = full_text
+            results.append(mission)
+        if len(cards) < 15:
+            break
     return results
 
 
@@ -1226,6 +1254,81 @@ def _format_french_date(iso_str: str) -> str:
     return iso_str[:10]
 
 
+_EDU_PATTERNS = [
+    (r"\b(?:bac\s*\+\s*5|master|m2|ing[eé]nieur|école\s+d'ing[eé]nieur|école\s+de\s+commerce)\b", "Bac+5 / Master"),
+    (r"\b(?:bac\s*\+\s*[34]|licence|bachelor|m1|but)\b", "Bac+3 / Licence"),
+    (r"\b(?:bac\s*\+\s*2|bts|dut|deust)\b", "Bac+2 / BTS-DUT"),
+    (r"\b(?:cap|bep|titre\s+professionnel)\b", "CAP / BEP"),
+    (r"\b(?:baccalaur[eé]at|niveau\s+bac|\bbac\b)\b", "Bac"),
+]
+
+_CERT_PATTERNS = [
+    (r"\bcqp\s*asa\b", "CQP ASA"),
+    (r"\bsst\b|sauveteur\s+secouriste", "SST"),
+    (r"\btoeic\b", "TOEIC"),
+    (r"\btoefl\b", "TOEFL"),
+    (r"\bcaces\b", "CACES"),
+    (r"\bhabilitation\s+[eé]lectrique\b", "Habilitation électrique"),
+    (r"\bbafa\b", "BAFA"),
+    (r"\bbnssa\b", "BNSSA"),
+    (r"\bps[ce]1\b", "PSC1"),
+    (r"\bpermis\s*b\b|permis\s*obligatoire|v[eé]hicul[eé]", "Permis B"),
+    (r"\bportfolio\b|\bbook\b", "Portfolio / Book"),
+]
+
+_SKILL_PATTERNS = [
+    "Figma", "Design System", "Adobe XD", "Sketch", "Photoshop", "Illustrator",
+    "InDesign", "After Effects", "Premiere Pro", "Canva", "Webflow", "Framer",
+    "Shopify", "WordPress", "React", "TypeScript", "JavaScript", "Python",
+    "HTML", "CSS", "SEO", "SEA", "Google Ads", "Meta Ads", "Notion", "Excel",
+    "Pack Office", "HubSpot", "Salesforce", "Anglais", "Copywriting", "UX Research",
+]
+
+
+def extract_requirements(mission: dict) -> dict:
+    """Extrait les prérequis structurés (diplômes, certifications, expérience, compétences) depuis l'annonce."""
+    title = mission.get("title") or ""
+    details = mission.get("details") or ""
+    text = f"{title} {details}".lower()
+
+    education = []
+    for pat, label in _EDU_PATTERNS:
+        if re.search(pat, text, re.I) and label not in education:
+            education.append(label)
+
+    certifications = []
+    for pat, label in _CERT_PATTERNS:
+        if re.search(pat, text, re.I) and label not in certifications:
+            certifications.append(label)
+
+    experience_req = ""
+    req_years = mission.get("required_years")
+    if req_years:
+        experience_req = f"{req_years}+ ans d'exp."
+    elif re.search(r"d[eé]butant\s+accept[eé]|sans\s+exp[eé]rience|0[\s\-]+2\s*ans", text, re.I):
+        experience_req = "Junior / Débutant accepté"
+    elif re.search(r"\bsenior\b|\bs[eé]nior\b|\b(?:5|6|7|8|10)\+?\s*ans\b", text, re.I):
+        experience_req = "Senior (5+ ans)"
+    elif re.search(r"\bconfirm[eé]\b|\binterm[eé]diaire\b|\b[234]\s*ans\b", text, re.I):
+        experience_req = "Confirmé (2-5 ans)"
+    elif re.search(r"\bjunior\b", text, re.I):
+        experience_req = "Junior"
+
+    skills = [
+        sk for sk in _SKILL_PATTERNS
+        if re.search(rf"(?<!\w){re.escape(sk.lower())}(?!\w)", text)
+    ]
+
+    snippet = re.sub(r"\s+", " ", details).strip()[:400]
+    return {
+        "education": ", ".join(education[:2]),
+        "certifications": ", ".join(certifications[:4]),
+        "experience_req": experience_req,
+        "skills_req": ", ".join(skills[:8]),
+        "details_snippet": snippet,
+    }
+
+
 def describe(mission: dict, city: str) -> str:
     where = "Full remote" if mission["remote"] == "full" else mission["location"] or "Lieu non précisé"
     if mission["remote"] == "partial":
@@ -1296,28 +1399,29 @@ def normalize_text(text: str) -> str:
 
 
 def to_offers(scored: List[tuple], kind: str, city: str, limit: int) -> List[Offer]:
-    """(mission, score, résumé) -> offres triées, une seule par entreprise (filiales et agences regroupées)."""
-    best, others = {}, {}
-    for mission, score, summary in sorted(scored, key=lambda item: item[1], reverse=True):
-        group = company_group(mission["company"]) or f"__{id(mission)}"  # entreprise inconnue : pas de regroupement
-        if group in best:
-            others[group] += 1
-        else:
-            best[group], others[group] = (mission, score, summary), 0
-
+    """(mission, score, résumé) -> offres triées et dédoublonnées par URL / intitulé+entreprise."""
+    seen = set()
     now = datetime.now().isoformat(timespec="seconds")
     offers = []
-    for group, (mission, score, summary) in best.items():
-        if others[group]:
-            plural = "s" if others[group] > 1 else ""
-            summary += f" · + {others[group]} autre{plural} offre{plural} chez {mission['company']}"
+    for mission, score, summary in sorted(scored, key=lambda item: item[1], reverse=True):
+        url = (mission.get("url") or "").strip()
+        dedupe_key = url or (re.sub(r"\W+", "", mission["title"].lower())[:40], company_group(mission["company"]))
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
         metier = mission.get("metier") or mission.get("family")  # recherche principale ou locale
         detected_contract = detect_contract(mission["title"], mission.get("details", ""), mission.get("contract") or kind)
+        reqs = extract_requirements(mission)
         offers.append(Offer(
-            title=mission["title"], url=mission["url"], source=mission["source"], summary=summary,
+            title=mission["title"], url=url, source=mission["source"], summary=summary,
             offer_type=detected_contract, city=city, score=score, searched_at=now,
             metier=metier.nom if metier else "", company=mission["company"], location=mission["location"],
             remote=mission["remote"], rate=mission["rate"], published=str(mission["published"] or ""),
+            education=reqs["education"],
+            certifications=reqs["certifications"],
+            experience_req=reqs["experience_req"],
+            skills_req=reqs["skills_req"],
+            details_snippet=reqs["details_snippet"],
         ))
     return offers[:limit]
 
@@ -1331,16 +1435,32 @@ def local_family(title: str) -> Optional["recherche.Metier"]:
 
 
 def _local_hellowork(query: str, city: str) -> List[dict]:
-    response = _get("https://www.hellowork.com/fr-fr/emploi/recherche.html", params={"k": query, "l": city, "c": "CDI"})
-    if not response:
-        return []
     results = []
-    for link in BeautifulSoup(response.text, "html.parser").select("a[href*='/fr-fr/emplois/']"):
-        parts = (link.get("title") or "").rsplit(" - ", 1)
-        results.append(_mission(
-            parts[0] or _text(link), "https://www.hellowork.com" + link["href"].split("?")[0], "HelloWork",
-            company=parts[1] if len(parts) > 1 else "", location=city, contract="cdi",
-        ))
+    seen_urls = set()
+    max_page = 8 if not query else 4
+    for page in range(1, max_page + 1):
+        params: dict = {"l": city, "p": page}
+        if query:
+            params["k"] = query
+            params["c"] = "CDI"
+        response = _get("https://www.hellowork.com/fr-fr/emploi/recherche.html", params=params)
+        if not response:
+            break
+        links = BeautifulSoup(response.text, "html.parser").select("a[href*='/fr-fr/emplois/']")
+        if not links:
+            break
+        for link in links:
+            href = "https://www.hellowork.com" + link["href"].split("?")[0]
+            if href in seen_urls:
+                continue
+            seen_urls.add(href)
+            parts = (link.get("title") or "").rsplit(" - ", 1)
+            results.append(_mission(
+                parts[0] or _text(link), href, "HelloWork",
+                company=parts[1] if len(parts) > 1 else "", location=city, contract="cdi",
+            ))
+        if len(links) < 15:
+            break
     return results
 
 
@@ -1449,9 +1569,10 @@ LOCAL_SOURCES = [
 ]
 
 
-def search_local_jobs(city: str = "Nice", limit: int = 10) -> List[Offer]:
-    """CDI sur site autour de la ville, pour les métiers « locale » de config/recherche.yaml."""
-    tasks = [(source, query) for query in recherche.queries("locale") for source in LOCAL_SOURCES]
+def search_local_jobs(city: str = "Nice", limit: int = 1500) -> List[Offer]:
+    """Toutes offres autour de la ville (tous domaines pro + métiers « locale » de config/recherche.yaml)."""
+    local_queries = [""] + list(recherche.queries("locale"))
+    tasks = [(source, query) for query in local_queries for source in LOCAL_SOURCES]
     with ThreadPoolExecutor(max_workers=12) as pool:
         batches = pool.map(lambda task: task[0](task[1], city), tasks)
         jobs = [job for batch in batches for job in batch]
@@ -1463,7 +1584,7 @@ def search_local_jobs(city: str = "Nice", limit: int = 10) -> List[Offer]:
         if not family and is_local(job, city) and not is_abroad(job):
             family = recherche.Metier(
                 nom="Emploi Local",
-                points=50,
+                points=10,
                 requetes=(),
                 titres=re.compile(r".*", re.I),
                 exclure=None,
