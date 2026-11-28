@@ -341,6 +341,15 @@ export function SearchView(props: SearchViewProps) {
             "100": /\bnice\b|cannes|antibes|monaco|toulon|fr[eé]jus|draguignan|hy[eè]res|06\d{3}|83\d{3}/i,
           };
           if (!(patterns[radiusSelect] || patterns.exact).test(fullGeoText)) return false;
+        } else if (cityInput === "toulon" || cityInput === "83000") {
+          const patterns: Record<string, RegExp> = {
+            exact: /\btoulon\b|83000|83100|83200/i,
+            "10": /\btoulon\b|la seyne|valette|la garde|ollioules|six[- ]fours|pradet|revest|83000|83100|83200|83500|83130|83160/i,
+            "25": /\btoulon\b|la seyne|valette|la garde|ollioules|six[- ]fours|pradet|hy[eè]res|sanary|bandol|la crau|solli[eè]s|cuers|carqueiranne|farl[eè]de|83\d{3}/i,
+            "50": /\btoulon\b|hy[eè]res|la seyne|six[- ]fours|bandol|sanary|brignoles|saint[- ]cyr|la ciotat|aubagne|83\d{3}/i,
+            "100": /\btoulon\b|hy[eè]res|fr[eé]jus|draguignan|marseille|aix|nice|83\d{3}|13\d{3}/i,
+          };
+          if (!(patterns[radiusSelect] || patterns.exact).test(fullGeoText)) return false;
         } else if (cityInput === "pons" || cityInput === "17800") {
           if (radiusSelect === "exact" && /villars[- ]en[- ]pons/i.test(fullGeoText)) return false;
           const patterns: Record<string, RegExp> = {
@@ -409,7 +418,7 @@ export function SearchView(props: SearchViewProps) {
 
       if (marketDatePosted !== "all") {
         const maxDays = parseInt(marketDatePosted, 10);
-        if (ageDays !== null && ageDays > maxDays) return false;
+        if (ageDays === null || ageDays > maxDays) return false;
       }
       if (marketWorkTime !== "all" && getOfferWorkTime(o) !== marketWorkTime) return false;
       if (marketWeeklyHours !== "all") {
@@ -422,7 +431,7 @@ export function SearchView(props: SearchViewProps) {
       }
 
       if (q) {
-        const hay = `${o.title || ""} ${o.company || ""} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""}`.toLowerCase();
+        const hay = `${o.title || ""} ${o.company || ""} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""} ${o.details_snippet || ""} ${o.skills_req || ""} ${o.education || ""} ${o.experience_req || ""} ${o.certifications || ""} ${o.notes || ""}`.toLowerCase();
         if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
       }
 

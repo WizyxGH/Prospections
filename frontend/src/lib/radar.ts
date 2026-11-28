@@ -714,7 +714,7 @@ export function getOfferCompanyType(o: Offer): "startup" | "agence" | "grand_gro
 }
 
 export function getOfferAgeDays(o: Offer): number | null {
-  const dateStr = o.first_seen_at || o.created_at || o.published;
+  const dateStr = o.published || o.first_seen_at || o.created_at;
   if (!dateStr) return null;
   try {
     const d = new Date(dateStr.replace(" ", "T"));

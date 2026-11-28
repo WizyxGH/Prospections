@@ -780,6 +780,7 @@ def france_travail(kind: str, city: str) -> List[dict]:
 
 _FT_CITY_CODES = {
     "nice": "06088",
+    "toulon": "83137",
     "pons": "17283",
     "saintes": "17415",
     "cognac": "16102",

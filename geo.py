@@ -66,6 +66,13 @@ GEO_HUBS = {
         "50": ["pons", "17800", "saintes", "17100", "cognac", "16100", "jonzac", "17500", "royan", "17200", "angouleme", "angoulême", "16000", "rochefort", "17300", "barbezieux", "saujon", "saint-jean-d-angely"],
         "100": ["17", "16", "pons", "saintes", "cognac", "jonzac", "royan", "angouleme", "angoulême", "rochefort", "la rochelle", "17000", "niort", "bordeaux", "charente-maritime", "charente"],
     },
+    "toulon": {
+        "exact": ["toulon", "83000", "83100", "83200"],
+        "10": ["toulon", "83000", "83100", "83200", "la seyne", "seyne-sur-mer", "la valette", "valette-du-var", "la garde", "ollioules", "six-fours", "le pradet", "le revest"],
+        "25": ["toulon", "la seyne", "seyne-sur-mer", "la valette", "la garde", "ollioules", "six-fours", "le pradet", "hyeres", "hyères", "sanary", "bandol", "la crau", "sollies", "solliès", "cuers", "carqueiranne", "la farlede", "la farlède", "le beausset"],
+        "50": ["toulon", "83", "hyeres", "hyères", "la seyne", "six-fours", "bandol", "sanary", "brignoles", "saint-cyr", "saint-maximin", "la ciotat", "aubagne", "var"],
+        "100": ["83", "13", "06", "toulon", "hyeres", "hyères", "frejus", "fréjus", "saint-raphael", "draguignan", "marseille", "aix", "aubagne", "var"],
+    },
 }
 
 
@@ -74,12 +81,16 @@ def detect_hub(loc_clean: str) -> str:
     clean = (loc_clean or "").strip().lower()
     if any(k in clean for k in ("nice", "06000", "06100", "06200", "06300")):
         return "nice"
+    if any(k in clean for k in ("toulon", "83000", "83100", "83200", "hyeres", "hyères", "la seyne")):
+        return "toulon"
     if any(k in clean for k in ("sophia", "valbonne", "biot", "antibes", "vallauris")):
         return "sophia"
     if any(k in clean for k in ("cannes", "mandelieu", "cannet")):
         return "cannes"
     if any(k in clean for k in ("pons", "17800", "saintes", "jonzac")):
         return "pons"
+    if "83" in clean or "var" in clean:
+        return "toulon"
     if "06" in clean or "paca" in clean:
         return "nice"
     return ""

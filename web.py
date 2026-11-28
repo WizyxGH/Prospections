@@ -27,6 +27,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 import urllib.request
 
+import company_sync
 import followup
 import missions
 import recherche
@@ -252,9 +253,12 @@ def get_stored_offers(
             params.append(f"%{metier}%")
         if q.strip():
             for word in q.strip().split():
-                clauses.append("(title LIKE ? OR company LIKE ? OR summary LIKE ? OR notes LIKE ?)")
+                clauses.append(
+                    "(title LIKE ? OR company LIKE ? OR summary LIKE ? OR notes LIKE ? "
+                    "OR details_snippet LIKE ? OR skills_req LIKE ? OR education LIKE ? OR experience_req LIKE ?)"
+                )
                 pat = f"%{word}%"
-                params.extend([pat, pat, pat, pat])
+                params.extend([pat] * 8)
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         sql = f"SELECT * FROM offers {where_sql} ORDER BY score DESC, last_seen_at DESC LIMIT ?"
         params.append(limit)
@@ -1106,7 +1110,7 @@ def get_local_ip() -> str:
 def _daily_scrape_loop():
     """Tâche de fond quotidienne : récupère automatiquement les nouvelles annonces chaque jour."""
     state_file = Path(__file__).resolve().parent / "data" / "last_auto_scrape.json"
-    cities = ["Nice", "Pons", "Saintes"]
+    cities = ["Nice", "Toulon", "Pons", "Saintes"]
     while True:
         try:
             should_run = False
@@ -1134,6 +1138,12 @@ def _daily_scrape_loop():
                         total_alert_hits += len(res.get("offers") or [])
                     except Exception:
                         pass
+                try:
+                    added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=80)
+                    if added_companies > 0:
+                        _bump_db_version()
+                except Exception:
+                    pass
                 alerts = [a for a in (recommendations.get_user_settings().get("alerts") or []) if a.get("enabled")]
                 state_file.parent.mkdir(parents=True, exist_ok=True)
                 state_file.write_text(
