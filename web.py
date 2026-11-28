@@ -996,19 +996,28 @@ def _daily_scrape_loop():
                 should_run = True
 
             if should_run:
+                total_alert_hits = 0
                 for city in cities:
                     quota_key = f"daily_scrape_{city.lower()}"
                     if not quota_guard.can_scrape(quota_key, monthly_limit=35):
                         continue
                     try:
                         # Mise à jour quotidienne légère : on cible les nouveautés sans saturer les quotas
-                        run_search(["freelance", "cdi", "cdd", "local"], city, False, force=True)
+                        res = run_search(["freelance", "cdi", "cdd", "local"], city, False, force=True)
                         quota_guard.record_request(quota_key)
+                        total_alert_hits += len(res.get("offers") or [])
                     except Exception:
                         pass
+                alerts = [a for a in (recommendations.get_user_settings().get("alerts") or []) if a.get("enabled")]
                 state_file.parent.mkdir(parents=True, exist_ok=True)
                 state_file.write_text(
-                    json.dumps({"last_run_ts": now, "last_run_iso": datetime.now().isoformat(timespec="seconds"), "cities": cities}, indent=2),
+                    json.dumps({
+                        "last_run_ts": now,
+                        "last_run_iso": datetime.now().isoformat(timespec="seconds"),
+                        "cities": cities,
+                        "active_alerts": len(alerts),
+                        "offers_processed": total_alert_hits,
+                    }, indent=2),
                     encoding="utf-8",
                 )
         except Exception:

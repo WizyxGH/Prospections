@@ -157,6 +157,60 @@ class WebLogicTest(unittest.TestCase):
             self.assertEqual(preserved[0]["status"], "postulé")
             self.assertEqual(preserved[0]["notes"], "Candidature envoyée au BM")
 
+    def test_extract_requirements_and_quota_guard(self):
+        import missions
+        import scraper_guard
+
+        reqs = missions.extract_requirements({
+            "title": "Product Designer Senior H/F",
+            "details": "Master design, Figma, Design System, Anglais courant, Permis B obligatoire, CQP ASA.",
+            "required_years": 5,
+        })
+        self.assertIn("Master", reqs["education"])
+        self.assertIn("CQP ASA", reqs["certifications"])
+        self.assertIn("Permis B", reqs["certifications"])
+        self.assertEqual(reqs["experience_req"], "5+ ans d'exp.")
+        self.assertIn("Figma", reqs["skills_req"])
+
+        quota_path = Path(self.tmp_dir.name) / "quota.json"
+        guard = scraper_guard.ScrapingQuotaGuard(quota_path=quota_path)
+        self.assertTrue(guard.can_scrape("daily_nice", monthly_limit=2))
+        guard.record_request("daily_nice")
+        guard.record_request("daily_nice")
+        self.assertFalse(guard.can_scrape("daily_nice", monthly_limit=2))
+
+    def test_rescore_offers_from_profile(self):
+        import recommendations
+
+        with patch.object(web, "PROSPECTS_DB", self.db_path), patch.object(recommendations, "PROSPECTS_DB", self.db_path):
+            web.store_offers([
+                {
+                    "title": "Designer UI/UX",
+                    "url": "https://example.com/job/profile-1",
+                    "source": "Indeed",
+                    "company": "TestCorp",
+                    "location": "Nice",
+                    "score": 60,
+                    "contract": "cdi",
+                    "education": "Bac+5 / Master",
+                    "certifications": "Permis B",
+                    "skills_req": "Figma, Anglais",
+                }
+            ])
+            updated = recommendations.rescore_offers_from_profile({
+                "education_level": "bac_5",
+                "diplomas": [],
+                "licenses": ["Permis B"],
+                "languages": ["Français", "Anglais"],
+                "skills": ["Figma"],
+                "certifications": [],
+                "has_portfolio": True,
+                "excluded_keywords": [],
+            })
+            self.assertEqual(updated, 1)
+            offers = web.get_stored_offers()
+            self.assertGreater(offers[0]["score"], 60)
+
 
 if __name__ == "__main__":
     unittest.main()

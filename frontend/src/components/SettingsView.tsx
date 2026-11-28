@@ -15,6 +15,7 @@ interface SettingsViewProps {
   page: SettingsPage;
   onNavigate: (view: MainView) => void;
   onOffersChanged: () => void;
+  onApplyAlert?: (alert: SearchAlert) => void;
 }
 
 const PAGE_META: Record<SettingsPage, { title: string; subtitle: string }> = {
@@ -36,7 +37,7 @@ const PAGE_META: Record<SettingsPage, { title: string; subtitle: string }> = {
   },
 };
 
-export function SettingsView({ page, onNavigate, onOffersChanged }: SettingsViewProps) {
+export function SettingsView({ page, onNavigate, onOffersChanged, onApplyAlert }: SettingsViewProps) {
   const [loaded, setLoaded] = useState(false);
   const [recs, setRecs] = useState<RecommendationsData>({
     disliked_companies: [],
@@ -177,7 +178,7 @@ export function SettingsView({ page, onNavigate, onOffersChanged }: SettingsView
       )}
 
       {loaded && page === "alerts" && (
-        <AlertsSettingsPage alerts={alerts} onAlertsChange={setAlerts} />
+        <AlertsSettingsPage alerts={alerts} onAlertsChange={setAlerts} onApplyAlert={onApplyAlert} />
       )}
 
       {loaded && page === "notifications" && (

@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import { Navbar } from "@/components/Navbar";
 import { SearchView } from "@/components/SearchView";
-import { FavsView } from "@/components/FavsView";
-import { SettingsView } from "@/components/SettingsView";
 import type { CrmItem } from "@/components/CrmCard";
+
+const FavsView = lazy(() => import("@/components/FavsView").then((m) => ({ default: m.FavsView })));
+const SettingsView = lazy(() => import("@/components/SettingsView").then((m) => ({ default: m.SettingsView })));
 import {
   dismissOfferApi,
   fetchNetwork,
@@ -26,6 +27,7 @@ import type {
   NetworkContact,
   Offer,
   Prospect,
+  SearchAlert,
   SearchScope,
 } from "@/types";
 
@@ -84,6 +86,20 @@ export function App() {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [totalOffersCount, setTotalOffersCount] = useState(0);
   const [marketSortBy, setMarketSortBy] = useState<MarketSortBy>("score");
+  const [appliedAlert, setAppliedAlert] = useState<SearchAlert | null>(null);
+
+  const handleApplyAlert = useCallback(
+    (alert: SearchAlert) => {
+      setSearchQ(alert.query || "");
+      setSearchLocation(alert.city || "");
+      setSearchRadius(alert.radius || "25");
+      setScope("market");
+      setAppliedAlert(alert);
+      navigateView("search");
+      toast.success(`Alerte « ${alert.name} » appliquée`);
+    },
+    [navigateView]
+  );
 
   const crmAbortRef = useRef<AbortController | null>(null);
 
@@ -319,24 +335,36 @@ export function App() {
             totalOffersCount={totalOffersCount}
             marketSortBy={marketSortBy}
             onMarketSortByChange={setMarketSortBy}
+            appliedAlert={appliedAlert}
             onDismissOffer={handleDismissOffer}
             onToggleOfferStatus={handleToggleOfferStatus}
           />
         </div>
 
-        {activeView === "favs" && (
-          <FavsView
-            offers={offers}
-            prospects={prospects}
-            isStarred={checkStarred}
-            onToggleOfferFav={(o) => handleToggleOfferStatus(o, "sauvegardé")}
-            onToggleProspectStar={handleToggleStar}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div className="py-12 text-center text-sm text-muted-foreground">Chargement...</div>
+          }
+        >
+          {activeView === "favs" && (
+            <FavsView
+              offers={offers}
+              prospects={prospects}
+              isStarred={checkStarred}
+              onToggleOfferFav={(o) => handleToggleOfferStatus(o, "sauvegardé")}
+              onToggleProspectStar={handleToggleStar}
+            />
+          )}
 
-        {(activeView === "settings" || activeView === "profile" || activeView === "alerts" || activeView === "notifications") && (
-          <SettingsView page={activeView} onNavigate={navigateView} onOffersChanged={loadOffers} />
-        )}
+          {(activeView === "settings" || activeView === "profile" || activeView === "alerts" || activeView === "notifications") && (
+            <SettingsView
+              page={activeView}
+              onNavigate={navigateView}
+              onOffersChanged={loadOffers}
+              onApplyAlert={handleApplyAlert}
+            />
+          )}
+        </Suspense>
       </main>
 
       <Toaster position="bottom-right" richColors />

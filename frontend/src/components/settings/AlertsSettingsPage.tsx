@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { Copy, Pencil, Plus, Save, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -66,9 +66,10 @@ const EMPTY_FORM: AlertFormState = {
 interface AlertsSettingsPageProps {
   alerts: SearchAlert[];
   onAlertsChange: (next: SearchAlert[]) => void;
+  onApplyAlert?: (alert: SearchAlert) => void;
 }
 
-export function AlertsSettingsPage({ alerts, onAlertsChange }: AlertsSettingsPageProps) {
+export function AlertsSettingsPage({ alerts, onAlertsChange, onApplyAlert }: AlertsSettingsPageProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<AlertFormState>(EMPTY_FORM);
 
@@ -420,6 +421,19 @@ export function AlertsSettingsPage({ alerts, onAlertsChange }: AlertsSettingsPag
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
+                  {onApplyAlert && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 gap-1.5 text-xs"
+                      onClick={() => onApplyAlert(al)}
+                      title="Appliquer cette alerte dans la recherche"
+                    >
+                      <Search className="h-3.5 w-3.5" />
+                      Voir
+                    </Button>
+                  )}
                   <Switch checked={al.enabled} onCheckedChange={(checked) => handleToggle(al.id, checked)} />
                   <Button
                     type="button"

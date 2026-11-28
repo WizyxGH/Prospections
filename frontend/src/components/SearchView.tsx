@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  BellPlus,
   Briefcase,
   ChevronDown,
   Filter,
@@ -7,7 +8,9 @@ import {
   RotateCcw,
   Search,
   Users,
+  X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -39,6 +42,7 @@ import {
   parseCompensation,
 } from "@/lib/radar";
 import { cn } from "@/lib/utils";
+import { fetchUserSettings, saveSearchAlertsApi } from "@/lib/api";
 import type {
   CrmSortBy,
   CrmTargetType,
@@ -46,6 +50,7 @@ import type {
   NetworkContact,
   Offer,
   Prospect,
+  SearchAlert,
   SearchScope,
 } from "@/types";
 
@@ -86,6 +91,7 @@ interface SearchViewProps {
   totalOffersCount: number;
   marketSortBy: MarketSortBy;
   onMarketSortByChange: (v: MarketSortBy) => void;
+  appliedAlert?: SearchAlert | null;
   onDismissOffer: (offer: Offer) => void;
   onToggleOfferStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
 }
@@ -105,7 +111,17 @@ const ALL_COMPANY_TYPES = ["startup", "agence", "grand_groupe", "pme"];
 
 export function SearchView(props: SearchViewProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false
+  );
   const [cityDropdownOpen, setCityDropdownOpen] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
   const [crmLimit, setCrmLimit] = useState(40);
   const [marketLimit, setMarketLimit] = useState(40);
 
@@ -131,6 +147,56 @@ export function SearchView(props: SearchViewProps) {
   const [marketDatePosted, setMarketDatePosted] = useState("all");
   const [marketWorkTime, setMarketWorkTime] = useState("all");
   const [marketWeeklyHours, setMarketWeeklyHours] = useState("all");
+
+  useEffect(() => {
+    const al = props.appliedAlert;
+    if (!al) return;
+    if (al.contracts?.length) setMarketContracts(al.contracts);
+    if (al.modes?.length) setMarketModes(al.modes);
+    setMarketScreenType(al.screen_type || "all");
+    setMarketWorkTime(al.work_time || "all");
+    setMarketWeeklyHours(al.weekly_hours || "all");
+    setMarketShiftType(al.shift_type || "all");
+    setMarketLang(al.lang || "all");
+    setMarketLicense(al.license || "all");
+    setMarketSalaryMin(al.min_salary ?? 0);
+    setMarketScoreMin(al.min_score ?? 0);
+  }, [props.appliedAlert]);
+
+  const handleSaveCurrentAlert = async () => {
+    const q = props.searchQ.trim();
+    const city = props.searchLocation.trim();
+    const name = `${q || "Toutes offres"} · ${city || "Partout"}`;
+    const newAlert: SearchAlert = {
+      id: `alert_${Date.now()}`,
+      name,
+      query: q,
+      city,
+      radius: props.searchRadius,
+      contracts: marketContracts,
+      modes: marketModes,
+      screen_type: marketScreenType as SearchAlert["screen_type"],
+      work_time: marketWorkTime as SearchAlert["work_time"],
+      weekly_hours: marketWeeklyHours,
+      shift_type: marketShiftType as SearchAlert["shift_type"],
+      lang: marketLang as SearchAlert["lang"],
+      license: marketLicense as SearchAlert["license"],
+      min_salary: marketSalaryMin,
+      min_score: marketScoreMin,
+      frequency: "daily",
+      enabled: true,
+      created_at: new Date().toISOString(),
+    };
+    try {
+      const settings = await fetchUserSettings();
+      const next = [newAlert, ...(settings?.alerts || [])];
+      const res = await saveSearchAlertsApi(next);
+      if (res?.ok) toast.success(`Alerte « ${name} » enregistrée !`);
+      else toast.error("Erreur lors de la sauvegarde de l'alerte");
+    } catch {
+      toast.error("Erreur lors de l'enregistrement de l'alerte");
+    }
+  };
 
   const toggleArrayItem = (arr: string[], item: string, setter: (next: string[]) => void) => {
     setter(arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item]);
@@ -621,10 +687,23 @@ export function SearchView(props: SearchViewProps) {
             )}
           </div>
 
-          <RippleButton type="button" onClick={props.onTriggerSearch} className="h-10 px-5 text-sm font-medium">
-            Rechercher
-            <RippleButtonRipples />
-          </RippleButton>
+          <div className="flex gap-2">
+            <RippleButton type="button" onClick={props.onTriggerSearch} className="h-10 flex-1 px-5 text-sm font-medium">
+              Rechercher
+              <RippleButtonRipples />
+            </RippleButton>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={handleSaveCurrentAlert}
+              title="Enregistrer cette recherche comme alerte"
+              aria-label="Enregistrer cette recherche comme alerte"
+              className="h-10 w-10 shrink-0"
+            >
+              <BellPlus className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
 
         {/* Full-Container 50/50 Tabs (Entreprises & Annonces) */}
@@ -682,7 +761,6 @@ export function SearchView(props: SearchViewProps) {
           </div>
 
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-muted-foreground">Trier par :</span>
             {props.scope === "crm" ? (
               <select
                 value={props.crmSortBy}
@@ -708,10 +786,46 @@ export function SearchView(props: SearchViewProps) {
           </div>
         </div>
 
-        {/* Collapsible Filter Drawer */}
-        <Collapsible open={drawerOpen} onOpenChange={setDrawerOpen}>
-          <CollapsibleContent>
-            {props.scope === "crm" ? (
+        {/* Filter Drawer (Desktop Collapsible / Mobile Bottom Sheet) */}
+        {isMobile ? (
+          drawerOpen && (
+            <div
+              className="fixed inset-0 z-50 flex flex-col justify-end bg-black/45 backdrop-blur-xs"
+              onClick={() => setDrawerOpen(false)}
+            >
+              <div
+                className="flex max-h-[85vh] flex-col rounded-t-2xl border-t bg-background shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex flex-col items-center border-b px-4 pb-3 pt-2.5">
+                  <span className="mb-2 h-1 w-10 rounded-full bg-muted-foreground/30" />
+                  <div className="flex w-full items-center justify-between">
+                    <span className="text-sm font-semibold">Filtres</span>
+                    <div className="flex items-center gap-2">
+                      {activeFilterCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={resetActiveFilters}
+                          className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                        >
+                          Réinitialiser
+                        </button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        onClick={() => setDrawerOpen(false)}
+                        aria-label="Fermer les filtres"
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+                <div className="overflow-y-auto px-4 py-3">
+                  {props.scope === "crm" ? (
               <div className="grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs">
                   <div className="font-semibold text-foreground">Statut & Contact</div>
@@ -985,8 +1099,248 @@ export function SearchView(props: SearchViewProps) {
                 </div>
               </div>
             )}
-          </CollapsibleContent>
-        </Collapsible>
+                </div>
+                <div className="border-t bg-background p-3">
+                  <Button type="button" className="w-full" onClick={() => setDrawerOpen(false)}>
+                    Voir les {props.scope === "crm" ? crmResults.list.length : filteredOffers.length} résultats
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )
+        ) : (
+          <Collapsible open={drawerOpen} onOpenChange={setDrawerOpen}>
+            <CollapsibleContent className="pt-3">
+              {props.scope === "crm" ? (
+                <div className="grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-muted-foreground">Type de cible</label>
+                    <select
+                      value={props.crmTargetType}
+                      onChange={(e) => props.onCrmTargetTypeChange(e.target.value as CrmTargetType)}
+                      className="h-9 w-full rounded-md border bg-background px-2.5 text-xs"
+                    >
+                      <option value="all">Tout afficher (Clients + ESN)</option>
+                      <option value="clients">Clients directs uniquement</option>
+                      <option value="esn">ESN &amp; Cabinets (Réseau)</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-muted-foreground">Statut de suivi</label>
+                    <select
+                      value={props.crmStatus}
+                      onChange={(e) => props.onCrmStatusChange(e.target.value)}
+                      className="h-9 w-full rounded-md border bg-background px-2.5 text-xs"
+                    >
+                      <option value="">Actifs (hors refusés / archivés)</option>
+                      {CRM_STATUS_LIST.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-muted-foreground">Taille d&apos;entreprise</label>
+                    <select
+                      value={props.crmSize}
+                      onChange={(e) => props.onCrmSizeChange(e.target.value)}
+                      className="h-9 w-full rounded-md border bg-background px-2.5 text-xs"
+                    >
+                      <option value="">Toutes tailles</option>
+                      <option value="PME">PME / Start-up (10-249)</option>
+                      <option value="ETI">ETI (250-4999)</option>
+                      <option value="GE">Grand Groupe (5000+)</option>
+                      <option value="TPE">TPE / Studio (&lt;10)</option>
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs font-medium">
+                      <span className="text-muted-foreground">Score min : {props.crmMinScore}+</span>
+                      <label className="flex cursor-pointer items-center gap-1.5">
+                        <Checkbox
+                          checked={props.crmHasEmail}
+                          onCheckedChange={(v) => props.onCrmHasEmailChange(Boolean(v))}
+                        />
+                        <span>E-mail requis</span>
+                      </label>
+                    </div>
+                    <Slider
+                      min={0}
+                      max={95}
+                      step={5}
+                      value={[props.crmMinScore]}
+                      onValueChange={(v) => props.onCrmMinScoreChange(v[0] ?? 0)}
+                    />
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      {["freelance", "cdi", "cdd"].map((ct) => (
+                        <label key={ct} className="flex cursor-pointer items-center gap-1.5">
+                          <Checkbox
+                            checked={crmSelectedContracts.includes(ct)}
+                            onCheckedChange={() =>
+                              toggleArrayItem(crmSelectedContracts, ct, setCrmSelectedContracts)
+                            }
+                          />
+                          <span>{CONTRACT_LABELS[ct] ?? ct}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="space-y-2 rounded-lg border bg-muted/30 p-3 text-xs">
+                    <div className="font-semibold text-foreground">Contrats &amp; Présence</div>
+                    <div className="flex flex-wrap gap-2">
+                      {ALL_CONTRACTS.map((ct) => (
+                        <label key={ct} className="flex cursor-pointer items-center gap-1.5">
+                          <Checkbox
+                            checked={marketContracts.includes(ct)}
+                            onCheckedChange={() =>
+                              toggleArrayItem(marketContracts, ct, setMarketContracts)
+                            }
+                          />
+                          <span>{CONTRACT_LABELS[ct] ?? ct}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap gap-2 border-t pt-2">
+                      {[
+                        { k: "remote", l: "Full Remote" },
+                        { k: "hybrid", l: "Hybride" },
+                        { k: "onsite", l: "Sur site" },
+                      ].map((m) => (
+                        <label key={m.k} className="flex cursor-pointer items-center gap-1.5">
+                          <Checkbox
+                            checked={marketModes.includes(m.k)}
+                            onCheckedChange={() => toggleArrayItem(marketModes, m.k, setMarketModes)}
+                          />
+                          <span>{m.l}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap gap-2 border-t pt-2">
+                      {[
+                        { k: "junior", l: "Junior" },
+                        { k: "mid", l: "Confirmé" },
+                        { k: "senior", l: "Senior" },
+                      ].map((ex) => (
+                        <label key={ex.k} className="flex cursor-pointer items-center gap-1.5">
+                          <Checkbox
+                            checked={marketExperiences.includes(ex.k)}
+                            onCheckedChange={() =>
+                              toggleArrayItem(marketExperiences, ex.k, setMarketExperiences)
+                            }
+                          />
+                          <span>{ex.l}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="max-h-56 space-y-2 overflow-y-auto rounded-lg border bg-muted/30 p-3 text-xs">
+                    <div className="font-semibold text-foreground">Métiers &amp; Catégories</div>
+                    {JOB_TAXONOMY.map((cat) => (
+                      <div key={cat.category} className="space-y-1">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          {cat.categoryLabel}
+                        </div>
+                        <div className="flex flex-wrap gap-x-3 gap-y-1">
+                          {cat.subs.map((sub) => (
+                            <label key={sub.key} className="flex cursor-pointer items-center gap-1.5">
+                              <Checkbox
+                                checked={marketMetiers.includes(sub.key)}
+                                onCheckedChange={() =>
+                                  toggleArrayItem(marketMetiers, sub.key, setMarketMetiers)
+                                }
+                              />
+                              <span>{sub.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs">
+                    <div className="flex items-center justify-between font-semibold text-foreground">
+                      <span>Score min : {marketScoreMin}+</span>
+                      <span>TJM min : {marketTjmMin > 0 ? `${marketTjmMin}€` : "Tous"}</span>
+                    </div>
+                    <Slider min={0} max={95} step={5} value={[marketScoreMin]} onValueChange={(v) => setMarketScoreMin(v[0] ?? 0)} />
+                    <Slider min={0} max={900} step={50} value={[marketTjmMin]} onValueChange={(v) => setMarketTjmMin(v[0] ?? 0)} />
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <select value={marketStatus} onChange={(e) => setMarketStatus(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Tous statuts</option>
+                        <option value="nouveau">Nouveau</option>
+                        <option value="sauvegardé">Favoris</option>
+                        <option value="postulé">Postulé</option>
+                        <option value="expiré">Expirées</option>
+                      </select>
+                      <select value={marketSource} onChange={(e) => setMarketSource(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Toutes sources</option>
+                        {availableSources.map((src) => (
+                          <option key={src} value={src.toLowerCase()}>{src}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <select value={marketScreenType} onChange={(e) => setMarketScreenType(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Écran : Tous</option>
+                        <option value="screen">Avec écran</option>
+                        <option value="noscreen">Sans écran</option>
+                      </select>
+                      <select value={marketDatePosted} onChange={(e) => setMarketDatePosted(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Toute date</option>
+                        <option value="1">24 dernières heures</option>
+                        <option value="7">7 derniers jours</option>
+                        <option value="30">30 derniers jours</option>
+                      </select>
+                      <select value={marketWorkTime} onChange={(e) => setMarketWorkTime(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Temps : Tous</option>
+                        <option value="fulltime">Temps plein</option>
+                        <option value="parttime">Temps partiel</option>
+                      </select>
+                      <select value={marketWeeklyHours} onChange={(e) => setMarketWeeklyHours(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Heures/sem : Toutes</option>
+                        <option value="lte20">≤ 20h / sem</option>
+                        <option value="21_30">21h – 30h / sem</option>
+                        <option value="35">35h / sem</option>
+                        <option value="gte39">≥ 39h / sem</option>
+                      </select>
+                      <select value={marketSalaryMin} onChange={(e) => setMarketSalaryMin(Number(e.target.value))} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value={0}>Salaire : Tous</option>
+                        <option value={30000}>≥ 30k € / an</option>
+                        <option value={40000}>≥ 40k € / an</option>
+                        <option value={50000}>≥ 50k € / an</option>
+                        <option value={60000}>≥ 60k € / an</option>
+                      </select>
+                      <select value={marketShiftType} onChange={(e) => setMarketShiftType(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Horaires : Tous</option>
+                        <option value="day">Journée</option>
+                        <option value="night">Nuit / Décalés</option>
+                      </select>
+                      <select value={marketDiploma} onChange={(e) => setMarketDiploma(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Diplôme : Tous</option>
+                        <option value="required">Diplôme requis</option>
+                        <option value="nobook">Book / Portfolio</option>
+                        <option value="neutral">Non précisé</option>
+                      </select>
+                      <select value={marketLang} onChange={(e) => setMarketLang(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Langue : Toutes</option>
+                        <option value="fr">Français</option>
+                        <option value="en">Anglais requis</option>
+                      </select>
+                      <select value={marketLicense} onChange={(e) => setMarketLicense(e.target.value)} className="col-span-2 h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Permis B : Indifférent</option>
+                        <option value="required">Permis B requis</option>
+                        <option value="no">Sans permis exigé</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </CollapsibleContent>
+          </Collapsible>
+        )}
       </Card>
 
       {/* Results List */}

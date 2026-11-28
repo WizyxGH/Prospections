@@ -7,6 +7,7 @@ Gère la persistance dans data/recommendations.json et la synchronisation avec S
 
 from __future__ import annotations
 import json
+import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -397,7 +398,11 @@ def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
             updated += 1
 
         conn.commit()
-        conn.close()
     except Exception:
         return updated
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
     return updated
