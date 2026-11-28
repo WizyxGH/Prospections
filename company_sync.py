@@ -10,7 +10,10 @@ from typing import Dict, List, Optional, Tuple
 
 import requests
 
-PROSPECTS_DB = Path(__file__).resolve().parent / "prospects.db"
+import geo
+import storage
+
+PROSPECTS_DB = storage.PROSPECTS_DB
 
 _INTERMEDIARY_RE = re.compile(
     r"\b(int[ée]rim|temporaire|manpower|adecco|randstad|start\s*people|adwork|actual\s*group|"
@@ -21,6 +24,30 @@ _INTERMEDIARY_RE = re.compile(
 )
 
 _GENERIC_NAMES = {"", "entreprise", "confidentiel", "recrutement", "non précisé", "anonyme", "n/a"}
+
+_NAF_SECTIONS = {
+    "A": "Agriculture, sylviculture et pêche",
+    "B": "Industries extractives",
+    "C": "Industrie manufacturière",
+    "D": "Énergie & environnement",
+    "E": "Eau, assainissement & déchets",
+    "F": "Construction & BTP",
+    "G": "Commerce & distribution",
+    "H": "Transports & logistique",
+    "I": "Hôtellerie & restauration",
+    "J": "Information & communication",
+    "K": "Activités financières & assurance",
+    "L": "Immobilier",
+    "M": "Conseil, ingénierie & tech",
+    "N": "Services administratifs & soutien",
+    "O": "Administration publique",
+    "P": "Enseignement & formation",
+    "Q": "Santé & action sociale",
+    "R": "Arts, spectacles & loisirs",
+    "S": "Autres activités de services",
+    "T": "Services aux ménages",
+    "U": "Organismes internationaux",
+}
 
 _SIZE_LABELS = {
     "00": "0 sal.",
@@ -160,11 +187,12 @@ def lookup_company_insee(name: str, dept_hint: str = "") -> Optional[dict]:
     elif size_code in ("01", "02", "03"):
         score += 5
 
+    sec_code = (chosen.get("section_activite_principale") or "").strip().upper()
     return {
         "siren": siren,
         "name": (chosen.get("nom_complet") or name).strip(),
         "score": min(score, 100),
-        "sector": chosen.get("section_activite_principale") or "",
+        "sector": _NAF_SECTIONS.get(sec_code, sec_code),
         "naf": naf,
         "size": _SIZE_LABELS.get(size_code, ""),
         "size_code": size_code,
@@ -219,6 +247,7 @@ def sync_companies_from_offers(
         return 0
     conn = sqlite3.connect(db_path)
     try:
+        geo.register_geo_functions(conn)
         candidates = _collect_missing_employers(conn)[:max_lookups]
         if not candidates:
             return 0

@@ -29,7 +29,7 @@ const IGNORED_LOCATIONS = new Set([
 ]);
 
 const JUNK_LOCATION_RE =
-  /\b(designer|product|ux|ui|manager|senior|junior|level|ajouter|favoris|candidature|recruteur|cdi|cdd|freelance|t[eé]l[eé]travail|remote|mission|worldwide|emea|apac|offre|suivi|paywalls|growth|brand|visual|connect)\b|[€%@]|[\u{1F300}-\u{1FAFF}]/iu;
+  /\b(designer|product|ux|ui|manager|senior|junior|level|staff|care|clg|ajouter|favoris|candidature|recruteur|cdi|cdd|freelance|t[eé]l[eé]travail|remote|mission|worldwide|emea|apac|offre|suivi|paywalls|growth|brand|visual|connect)\b|[€%@]|[\u{1F300}-\u{1FAFF}]/iu;
 
 const VALID_CITY_RE = /^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-\s]{1,30}$/;
 
@@ -45,24 +45,30 @@ export function extractAvailableCities(offers: Offer[]): CitySuggestion[] {
 
   for (const o of offers) {
     if (o.status === "rejeté" || o.status === "expiré") continue;
-    const raw = (o.location || o.city || "").trim();
-    if (!raw || raw.length > 60 || JUNK_LOCATION_RE.test(raw)) continue;
+    let clean = "";
+    for (const candidate of [o.city, o.location]) {
+      const raw = (candidate || "").trim();
+      if (!raw || raw.length > 60) continue;
 
-    let clean = raw
-      .replace(/,\s*france$/i, "")
-      .replace(/\([^)]*\)/g, "")
-      .replace(/\b\d{5}\b/g, "")
-      .split(/[,·/]|\s+[–-]\s+/)[0]
-      .replace(/\s+/g, " ")
-      .trim();
+      const segments = raw
+        .replace(/,\s*france$/i, "")
+        .replace(/\([^)]*\)/g, "")
+        .replace(/\b\d{5}\b/g, "")
+        .split(/[,·/]|\s+[–-]\s+/)
+        .map((segment) => segment.replace(/\s+/g, " ").trim());
 
-    if (!clean || !VALID_CITY_RE.test(clean) || IGNORED_LOCATIONS.has(clean.toLowerCase()) || JUNK_LOCATION_RE.test(clean)) {
-      const fallbackCity = (o.city || "").trim();
-      if (!fallbackCity || !VALID_CITY_RE.test(fallbackCity) || IGNORED_LOCATIONS.has(fallbackCity.toLowerCase())) {
-        continue;
+      const validSegment = segments.find(
+        (segment) =>
+          VALID_CITY_RE.test(segment) &&
+          !IGNORED_LOCATIONS.has(segment.toLowerCase()) &&
+          !JUNK_LOCATION_RE.test(segment)
+      );
+      if (validSegment) {
+        clean = validSegment;
+        break;
       }
-      clean = fallbackCity;
     }
+    if (!clean) continue;
 
     const key = clean.toLowerCase();
     const existing = counts.get(key);

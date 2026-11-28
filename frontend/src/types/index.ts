@@ -146,8 +146,13 @@ export interface RecommendationsData {
 export interface NotificationSettings {
   push_enabled: boolean;
   min_score: number;
-  alert_frequency?: string;
+  alert_frequency?: "instant" | "daily" | "weekly" | string;
   sound_enabled: boolean;
+  quiet_hours_enabled?: boolean;
+  quiet_hours_start?: string;
+  quiet_hours_end?: string;
+  new_only?: boolean;
+  contracts?: string[];
 }
 
 export interface UserProfile {
@@ -196,7 +201,7 @@ export interface UserSettings {
   alerts?: SearchAlert[];
 }
 
-export type MainView = "search" | "favs" | "offer" | "settings" | "profile" | "alerts" | "notifications";
+export type MainView = "search" | "favs" | "offer" | "company" | "settings" | "profile" | "alerts" | "notifications";
 export type SearchScope = "crm" | "market";
 export type CrmSortBy = "score" | "recent" | "name";
 export type MarketSortBy = "score" | "recent" | "rate" | "name";

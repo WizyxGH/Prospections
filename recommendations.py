@@ -13,10 +13,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, List
 
-DATA_DIR = Path(__file__).resolve().parent / "data"
+import storage
+
+DATA_DIR = storage.DATA_DIR
 REC_FILE = DATA_DIR / "recommendations.json"
 SETTINGS_FILE = DATA_DIR / "user_settings.json"
-PROSPECTS_DB = Path(__file__).resolve().parent / "prospects.db"
+PROSPECTS_DB = storage.PROSPECTS_DB
 
 
 def _ensure_files():

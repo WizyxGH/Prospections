@@ -180,12 +180,7 @@ export async function fetchUserSettings(): Promise<UserSettings> {
 }
 
 export async function saveNotificationSettingsApi(settings: UserSettings) {
-  const res = await fetch("/api/settings/notifications", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(settings),
-  });
-  return res.json();
+  return postJson<{ ok?: boolean; settings?: UserSettings }>("/api/settings/notifications", settings);
 }
 
 export async function saveProfileSettingsApi(profile: UserProfile) {
@@ -217,6 +212,51 @@ export async function requestPushPermission(): Promise<boolean> {
   if (Notification.permission === "denied") return false;
   const perm = await Notification.requestPermission();
   return perm === "granted";
+}
+
+function decodeApplicationServerKey(value: string): ArrayBuffer {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = window.atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes.buffer as ArrayBuffer;
+}
+
+export async function subscribeToPushApi(): Promise<void> {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    throw new Error("Les notifications push ne sont pas prises en charge par ce navigateur.");
+  }
+  if (!("Notification" in window) || Notification.permission !== "granted") {
+    throw new Error("L'autorisation de notification est requise.");
+  }
+
+  const registration = await navigator.serviceWorker.register("/sw.js");
+  const keyResponse = await fetch("/api/push/public-key");
+  const keyData = await keyResponse.json();
+  if (!keyResponse.ok || typeof keyData.publicKey !== "string") {
+    throw new Error(typeof keyData.error === "string" ? keyData.error : "Clé push indisponible.");
+  }
+  const subscription = await registration.pushManager.getSubscription()
+    || await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: decodeApplicationServerKey(keyData.publicKey),
+    });
+  await postJson("/api/push/subscribe", subscription.toJSON());
+}
+
+export async function unsubscribeFromPushApi(): Promise<void> {
+  if (!("serviceWorker" in navigator)) return;
+  const registration = await navigator.serviceWorker.getRegistration("/");
+  const subscription = await registration?.pushManager.getSubscription();
+  if (!subscription) return;
+  await postJson("/api/push/unsubscribe", { endpoint: subscription.endpoint });
+  await subscription.unsubscribe();
+}
+
+export async function sendPushTestApi() {
+  return postJson<{ sent: number; failed: number; errors?: string[] }>("/api/push/test", {});
 }
 
 export async function sendSystemNotification(title: string, options: NotificationOptions & { data?: { url?: string } }) {

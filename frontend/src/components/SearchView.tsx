@@ -33,6 +33,7 @@ import {
   getContractFit,
   getOfferAgeDays,
   getOfferCompanyType,
+  getOfferFingerprint,
   getOfferMinExperienceYears,
   getOfferMode,
   getOfferTags,
@@ -94,6 +95,7 @@ interface SearchViewProps {
   marketSortBy: MarketSortBy;
   onMarketSortByChange: (v: MarketSortBy) => void;
   appliedAlert?: SearchAlert | null;
+  isOfferViewed?: (url: string) => boolean;
   onSelectOffer?: (offer: Offer) => void;
   onDismissOffer: (offer: Offer) => void;
   onToggleOfferStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
@@ -113,6 +115,17 @@ const ALL_COMPANY_TYPES = ["startup", "agence", "grand_groupe", "pme"];
 
 export function SearchView(props: SearchViewProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [inputQ, setInputQ] = useState(props.searchQ);
+
+  useEffect(() => {
+    setInputQ(props.searchQ);
+  }, [props.searchQ]);
+
+  useEffect(() => {
+    if (inputQ === props.searchQ) return;
+    const t = setTimeout(() => props.onSearchQChange(inputQ), 180);
+    return () => clearTimeout(t);
+  }, [inputQ, props]);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false
   );
@@ -311,7 +324,7 @@ export function SearchView(props: SearchViewProps) {
     for (const o of props.offers) {
       if (seenUrls.has(o.url)) continue;
       seenUrls.add(o.url);
-      const fp = `${(o.title || "").toLowerCase().replace(/[^a-z0-9]/g, "")}|${(o.company || "").toLowerCase().replace(/[^a-z0-9]/g, "")}`;
+      const fp = getOfferFingerprint(o);
       if (fp.length > 5 && seenFp.has(fp)) continue;
       if (fp.length > 5) seenFp.add(fp);
       unique.push(o);
@@ -447,6 +460,23 @@ export function SearchView(props: SearchViewProps) {
       });
     } else if (props.marketSortBy === "name") {
       filtered.sort((a, b) => (a.company || "").localeCompare(b.company || "", "fr", { sensitivity: "base" }));
+    } else if (q) {
+      const tokens = q.split(/[\s,;]+/).filter(Boolean);
+      const titleMatchRank = (o: Offer) => {
+        const titleLow = (o.title || "").toLowerCase();
+        if (titleLow.includes(q)) return 4;
+        if (tokens.length > 0 && tokens.every((t) => titleLow.includes(t))) return 3;
+        if (tokens.some((t) => titleLow.includes(t))) return 2;
+        const metaLow = `${o.company || ""} ${o.metier || ""}`.toLowerCase();
+        if (tokens.some((t) => metaLow.includes(t))) return 1;
+        return 0;
+      };
+      filtered.sort((a, b) => {
+        const ra = titleMatchRank(a);
+        const rb = titleMatchRank(b);
+        if (rb !== ra) return rb - ra;
+        return (b.score || 0) - (a.score || 0);
+      });
     } else {
       filtered.sort((a, b) => (b.score || 0) - (a.score || 0));
     }
@@ -576,9 +606,14 @@ export function SearchView(props: SearchViewProps) {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
-              value={props.searchQ}
-              onChange={(e) => props.onSearchQChange(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && props.onTriggerSearch()}
+              value={inputQ}
+              onChange={(e) => setInputQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  props.onSearchQChange(inputQ);
+                  props.onTriggerSearch();
+                }
+              }}
               placeholder="Rechercher une entreprise, métier, compétence, secteur..."
               className="h-10 pl-9 text-sm"
             />
@@ -1338,6 +1373,7 @@ export function SearchView(props: SearchViewProps) {
               <OfferCard
                 key={offer.url}
                 offer={offer}
+                isViewed={props.isOfferViewed?.(offer.url)}
                 onSelectOffer={props.onSelectOffer}
                 onDismiss={props.onDismissOffer}
                 onToggleStatus={props.onToggleOfferStatus}

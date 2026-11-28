@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Check, ExternalLink, EyeOff, MapPin, Star, Users } from "lucide-react";
+import { Check, ExternalLink, Eye, EyeOff, MapPin, Star, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -21,12 +21,13 @@ import type { Offer } from "@/types";
 
 interface OfferCardProps {
   offer: Offer;
+  isViewed?: boolean;
   onSelectOffer?: (offer: Offer) => void;
   onDismiss: (offer: Offer) => void;
   onToggleStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
 }
 
-export const OfferCard = memo(function OfferCard({ offer, onSelectOffer, onDismiss, onToggleStatus }: OfferCardProps) {
+export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSelectOffer, onDismiss, onToggleStatus }: OfferCardProps) {
   const tagsInfo = getOfferTags(offer);
   const cleanCompany = cleanCompanyName(offer.company || "");
   const displayCompany = offer.prospect_match?.name || cleanCompany || "Entreprise";
@@ -36,7 +37,7 @@ export const OfferCard = memo(function OfferCard({ offer, onSelectOffer, onDismi
   const isFav = offer.status === "sauvegardé";
   const isApplied = offer.status === "postulé";
   const isArchived = offer.status === "archivé" || offer.status === "expiré";
-  const isFresh = Boolean(offer.is_new_discovery || offer.status === "nouveau") && !isFav && !isApplied && !isArchived;
+  const isFresh = Boolean(offer.is_new_discovery || offer.status === "nouveau") && !isFav && !isApplied && !isArchived && !isViewed;
   const timeAgo = offer.first_seen_at ? formatTimeAgo(offer.first_seen_at) : formatTimeAgo(offer.published);
 
   const mode = getOfferMode(offer);
@@ -66,7 +67,8 @@ export const OfferCard = memo(function OfferCard({ offer, onSelectOffer, onDismi
         className={cn(
           "min-w-0 max-w-full gap-3 overflow-hidden p-4 [overflow-wrap:anywhere] transition-shadow hover:shadow-md",
           onSelectOffer && "cursor-pointer",
-          isFav && "border-amber-300 bg-amber-50/30"
+          isFav && "border-amber-300 bg-amber-50/30",
+          isViewed && !isFav && !isApplied && "bg-muted/25 opacity-90"
         )}
       >
         {/* Top Row */}
@@ -126,6 +128,12 @@ export const OfferCard = memo(function OfferCard({ offer, onSelectOffer, onDismi
                   {offer.source || "Annonce"}
                 </Badge>
                 {timeAgo && <span className="text-xs">· Découverte {timeAgo}</span>}
+                {isViewed && !isFav && !isApplied && (
+                  <Badge variant="outline" className="h-5 gap-1 border-slate-200 bg-slate-100 px-2 text-xs text-slate-600">
+                    <Eye className="h-3 w-3" />
+                    Consultée
+                  </Badge>
+                )}
                 {isFresh && (
                   <Badge className="h-5 border-emerald-200 bg-emerald-50 px-2 text-xs text-emerald-700 hover:bg-emerald-50">
                     Nouveau

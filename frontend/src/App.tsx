@@ -7,6 +7,7 @@ import type { CrmItem } from "@/components/CrmCard";
 
 const FavsView = lazy(() => import("@/components/FavsView").then((m) => ({ default: m.FavsView })));
 const OfferDetailView = lazy(() => import("@/components/OfferDetailView").then((m) => ({ default: m.OfferDetailView })));
+const CompanyDetailView = lazy(() => import("@/components/CompanyDetailView").then((m) => ({ default: m.CompanyDetailView })));
 const SettingsView = lazy(() => import("@/components/SettingsView").then((m) => ({ default: m.SettingsView })));
 import {
   dismissOfferApi,
@@ -36,6 +37,7 @@ const VIEW_PATHS: Record<MainView, string> = {
   search: "/",
   favs: "/favoris",
   offer: "/offre",
+  company: "/entreprise",
   settings: "/parametres",
   profile: "/parametres/profil",
   alerts: "/parametres/alertes",
@@ -108,13 +110,48 @@ export function App() {
   const [marketSortBy, setMarketSortBy] = useState<MarketSortBy>("score");
   const [appliedAlert, setAppliedAlert] = useState<SearchAlert | null>(null);
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
+  const [selectedCompany, setSelectedCompany] = useState<{ name: string; siren?: string } | null>(null);
+  const [viewedUrls, setViewedUrls] = useState<Set<string>>(
+    () => new Set(readStorageCache<string[]>("p_viewed_offers", []))
+  );
+
+  const isOfferViewed = useCallback((url: string) => viewedUrls.has(url), [viewedUrls]);
 
   const handleOpenOffer = useCallback((offer: Offer) => {
     setSelectedOffer(offer);
+    if (offer.url) {
+      setViewedUrls((prev) => {
+        if (prev.has(offer.url)) return prev;
+        const next = new Set(prev);
+        next.add(offer.url);
+        writeStorageCache("p_viewed_offers", Array.from(next).slice(-500));
+        return next;
+      });
+    }
     setActiveView("offer");
     window.history.pushState(null, "", `/offre?url=${encodeURIComponent(offer.url)}`);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
+
+  const handleOpenCompany = useCallback((name: string, siren?: string) => {
+    setSelectedCompany({ name, siren });
+    setActiveView("company");
+    const sp = new URLSearchParams({ name });
+    if (siren) sp.set("siren", siren);
+    window.history.pushState(null, "", `/entreprise?${sp.toString()}`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const resolvedCompany = useMemo(() => {
+    if (selectedCompany) return selectedCompany;
+    if (activeView === "company") {
+      const sp = new URLSearchParams(window.location.search);
+      const name = sp.get("name") || "";
+      const siren = sp.get("siren") || undefined;
+      if (name || siren) return { name, siren };
+    }
+    return null;
+  }, [selectedCompany, activeView]);
 
   const resolvedOffer = useMemo(() => {
     if (selectedOffer) {
@@ -370,6 +407,7 @@ export function App() {
             marketSortBy={marketSortBy}
             onMarketSortByChange={setMarketSortBy}
             appliedAlert={appliedAlert}
+            isOfferViewed={isOfferViewed}
             onSelectOffer={handleOpenOffer}
             onDismissOffer={handleDismissOffer}
             onToggleOfferStatus={handleToggleOfferStatus}
@@ -387,6 +425,7 @@ export function App() {
               onBack={() => navigateView("search")}
               onDismiss={handleDismissOffer}
               onToggleStatus={handleToggleOfferStatus}
+              onSelectCompany={handleOpenCompany}
               onOfferExpired={(url) => {
                 setOffers((prev) => {
                   const next = prev.filter((o) => o.url !== url);
@@ -394,6 +433,25 @@ export function App() {
                   return next;
                 });
               }}
+            />
+          )}
+
+          {activeView === "company" && resolvedCompany && (
+            <CompanyDetailView
+              companyName={resolvedCompany.name}
+              siren={resolvedCompany.siren}
+              prospects={prospects}
+              offers={offers}
+              onBack={() => window.history.back()}
+              isOfferViewed={isOfferViewed}
+              onSelectOffer={handleOpenOffer}
+              onDismissOffer={handleDismissOffer}
+              onToggleOfferStatus={handleToggleOfferStatus}
+              isStarred={checkStarred}
+              onToggleStar={handleToggleStar}
+              onCrmStatusUpdate={handleCrmStatusUpdate}
+              onCrmSaveNotes={handleCrmSaveNotes}
+              onCrmMarkSent={handleCrmMarkSent}
             />
           )}
 

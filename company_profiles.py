@@ -13,7 +13,9 @@ from urllib.parse import parse_qs, urlparse
 import requests
 from bs4 import BeautifulSoup
 
-PROSPECTS_DB = Path(__file__).resolve().parent / "prospects.db"
+import storage
+
+PROSPECTS_DB = storage.PROSPECTS_DB
 SEARCH_URL = "https://html.duckduckgo.com/html/"
 BING_SEARCH_URL = "https://www.bing.com/search"
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36"

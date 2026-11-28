@@ -34,13 +34,14 @@ from typing import Dict, List, Optional
 import requests
 from dotenv import load_dotenv
 
+import storage
 import followup
 import recherche
 from icp import FOLLOWUP_COLUMNS
 
 load_dotenv()
 
-DB_PATH = Path(os.getenv("NETWORK_DB_PATH", "network.db"))
+DB_PATH = storage.NETWORK_DB
 API_URL = "https://recherche-entreprises.api.gouv.fr/search"
 PROFILE_NAME = os.getenv("PROFILE_NAME", "")
 PORTFOLIO_URL = os.getenv("PORTFOLIO_URL", "")

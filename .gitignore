@@ -9,4 +9,6 @@ linkedin_archive/
 scratch/
 cloudflared.exe
 *.log
+data/web_push_private.pem
+data/web_push_subscriptions.json
 frontend/node_modules/

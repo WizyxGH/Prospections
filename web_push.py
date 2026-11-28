@@ -1,0 +1,142 @@
+"""Local Web Push subscriptions and VAPID delivery."""
+import base64
+import json
+import threading
+from pathlib import Path
+from urllib.parse import urlparse
+
+import storage
+
+DATA_DIR = storage.DATA_DIR
+PRIVATE_KEY_FILE = DATA_DIR / "web_push_private.pem"
+SUBSCRIPTIONS_FILE = DATA_DIR / "web_push_subscriptions.json"
+_key_lock = threading.Lock()
+_ALLOWED_ENDPOINT_SUFFIXES = (
+    ".googleapis.com",
+    ".push.services.mozilla.com",
+    ".push.apple.com",
+    ".notify.windows.com",
+)
+
+
+def _vapid():
+    from py_vapid import Vapid
+
+    with _key_lock:
+        if not PRIVATE_KEY_FILE.exists():
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            vapid = Vapid()
+            vapid.generate_keys()
+            temporary_file = PRIVATE_KEY_FILE.with_suffix(".pem.tmp")
+            temporary_file.write_bytes(vapid.private_pem())
+            temporary_file.replace(PRIVATE_KEY_FILE)
+            return vapid
+        return Vapid.from_file(str(PRIVATE_KEY_FILE))
+
+
+def get_public_key() -> str:
+    from cryptography.hazmat.primitives import serialization
+
+    public_key = _vapid().public_key.public_bytes(
+        serialization.Encoding.X962,
+        serialization.PublicFormat.UncompressedPoint,
+    )
+    return base64.urlsafe_b64encode(public_key).decode("ascii").rstrip("=")
+
+
+def _validate_endpoint(endpoint: object) -> str:
+    if not isinstance(endpoint, str):
+        raise ValueError("Endpoint push invalide.")
+    parsed = urlparse(endpoint)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or not any(parsed.hostname.lower().endswith(suffix) for suffix in _ALLOWED_ENDPOINT_SUFFIXES)
+    ):
+        raise ValueError("Le fournisseur push de cet abonnement n'est pas pris en charge.")
+    return endpoint
+
+
+def save_subscription(subscription: object) -> None:
+    if not isinstance(subscription, dict):
+        raise ValueError("Abonnement push invalide.")
+    endpoint = _validate_endpoint(subscription.get("endpoint"))
+    keys = subscription.get("keys")
+    if not isinstance(keys, dict) or not all(
+        isinstance(keys.get(name), str) and keys[name] for name in ("p256dh", "auth")
+    ):
+        raise ValueError("Clés de l'abonnement push manquantes.")
+
+    subscriptions = _load_subscriptions()
+    subscriptions = [item for item in subscriptions if item.get("endpoint") != endpoint]
+    subscriptions.append({"endpoint": endpoint, "keys": {"p256dh": keys["p256dh"], "auth": keys["auth"]}})
+    _save_subscriptions(subscriptions)
+
+
+def remove_subscription(endpoint: object) -> bool:
+    endpoint = _validate_endpoint(endpoint)
+    subscriptions = _load_subscriptions()
+    remaining = [item for item in subscriptions if item.get("endpoint") != endpoint]
+    if len(remaining) == len(subscriptions):
+        return False
+    _save_subscriptions(remaining)
+    return True
+
+
+def send_notification(payload: dict) -> dict:
+    from pywebpush import WebPushException, webpush
+
+    subscriptions = _load_subscriptions()
+    if not subscriptions:
+        return {"sent": 0, "expired": 0, "failed": 0}
+
+    private_key = str(PRIVATE_KEY_FILE)
+    _vapid()
+    sent = expired = failed = 0
+    errors = []
+    remaining = []
+    for subscription in subscriptions:
+        try:
+            webpush(
+                subscription_info=subscription,
+                data=json.dumps(payload, ensure_ascii=False),
+                vapid_private_key=private_key,
+                vapid_claims={"sub": "mailto:notifications@localhost"},
+            )
+            sent += 1
+            remaining.append(subscription)
+        except WebPushException as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status in (404, 410):
+                expired += 1
+            else:
+                failed += 1
+                errors.append(f"WebPushException (HTTP {status or 'inconnu'})")
+                remaining.append(subscription)
+        except Exception as exc:
+            failed += 1
+            errors.append(type(exc).__name__)
+            remaining.append(subscription)
+
+    if expired:
+        _save_subscriptions(remaining)
+    return {"sent": sent, "expired": expired, "failed": failed, "errors": errors}
+
+
+def _load_subscriptions() -> list:
+    if not SUBSCRIPTIONS_FILE.exists():
+        return []
+    data = json.loads(SUBSCRIPTIONS_FILE.read_text(encoding="utf-8"))
+    if not isinstance(data, list):
+        raise ValueError("Le fichier des abonnements push est invalide.")
+    return data
+
+
+def _save_subscriptions(subscriptions: list) -> None:
+    SUBSCRIPTIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temporary_file = SUBSCRIPTIONS_FILE.with_suffix(".json.tmp")
+    temporary_file.write_text(
+        json.dumps(subscriptions, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    temporary_file.replace(SUBSCRIPTIONS_FILE)

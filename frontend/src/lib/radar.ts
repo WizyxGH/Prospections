@@ -746,6 +746,22 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
   return { key: "cdi", label: "CDI", className: "bg-blue-50 text-blue-700 border-blue-200" };
 }
 
+export function getOfferFingerprint(o: Offer): string {
+  const norm = (s: string) =>
+    (s || "")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+  const title = norm(o.title || "")
+    .replace(/\b[hfmf]\s*\/\s*[hfmf]\b/g, " ")
+    .replace(/[^a-z0-9]/g, "");
+  const compRaw = cleanCompanyName(o.company || "") || o.prospect_match?.name || o.company || "";
+  const comp = norm(compRaw)
+    .replace(/\b(sas|sasu|sarl|sa|eurl|sci|groupe?|france)\b/g, " ")
+    .replace(/[^a-z0-9]/g, "");
+  return title && comp ? `${title}|${comp}` : "";
+}
+
 export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: string): boolean {
   if (!cityInput || radiusSelect === "all") return true;
 
@@ -753,6 +769,7 @@ export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: 
   const isGenericLoc = !rawLoc || ["france", "remote", "télétravail", "full remote"].includes(rawLoc.toLowerCase());
   const primaryLoc = (isGenericLoc ? (o.city || rawLoc) : rawLoc).toLowerCase();
   const fullGeoText = `${primaryLoc} ${o.title || ""}`.toLowerCase();
+  const geoTarget = radiusSelect === "exact" && primaryLoc && !isGenericLoc ? primaryLoc : fullGeoText;
 
   if (cityInput === "nice" || cityInput === "06000") {
     const patterns: Record<string, RegExp> = {
@@ -762,7 +779,7 @@ export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: 
       "50": /\bnice\b|cannes|antibes|grasse|monaco|menton|mandelieu|cagnes|valbonne|sophia|06\d{3}/i,
       "100": /\bnice\b|cannes|antibes|monaco|toulon|fr[eé]jus|draguignan|hy[eè]res|06\d{3}|83\d{3}/i,
     };
-    return (patterns[radiusSelect] || patterns.exact).test(fullGeoText);
+    return (patterns[radiusSelect] || patterns.exact).test(geoTarget);
   }
   if (cityInput === "toulon" || cityInput === "83000") {
     const patterns: Record<string, RegExp> = {
@@ -772,10 +789,10 @@ export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: 
       "50": /\btoulon\b|hy[eè]res|la seyne|six[- ]fours|bandol|sanary|brignoles|saint[- ]cyr|la ciotat|aubagne|83\d{3}/i,
       "100": /\btoulon\b|hy[eè]res|fr[eé]jus|draguignan|marseille|aix|nice|83\d{3}|13\d{3}/i,
     };
-    return (patterns[radiusSelect] || patterns.exact).test(fullGeoText);
+    return (patterns[radiusSelect] || patterns.exact).test(geoTarget);
   }
   if (cityInput === "pons" || cityInput === "17800") {
-    if (radiusSelect === "exact" && /villars[- ]en[- ]pons/i.test(fullGeoText)) return false;
+    if (radiusSelect === "exact" && /villars[- ]en[- ]pons/i.test(geoTarget)) return false;
     const patterns: Record<string, RegExp> = {
       exact: /\bpons\b|17800/i,
       "10": /\bpons\b|17800|villars[- ]en[- ]pons|jazennes|bougneau|biron|marignac|mosnac|saint[- ]l[eé]ger|fl[eé]ac/i,
@@ -783,13 +800,13 @@ export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: 
       "50": /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|barbezieux|saujon|17\d{3}|16\d{3}/i,
       "100": /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|la rochelle|niort|bordeaux|17\d{3}|16\d{3}|33\d{3}|79\d{3}|charente/i,
     };
-    return (patterns[radiusSelect] || patterns.exact).test(fullGeoText);
+    return (patterns[radiusSelect] || patterns.exact).test(geoTarget);
   }
 
-  if (fullGeoText.includes(cityInput)) return true;
+  if (geoTarget.includes(cityInput)) return true;
   if (radiusSelect === "50" || radiusSelect === "100") {
     const deptMatch = cityInput.match(/^(\d{2})/);
-    return Boolean(deptMatch && fullGeoText.includes(deptMatch[1]));
+    return Boolean(deptMatch && geoTarget.includes(deptMatch[1]));
   }
   return false;
 }
@@ -801,7 +818,7 @@ export function filterOffersByAlert(offers: Offer[], alert: SearchAlert): Offer[
   for (const offer of offers) {
     if (!offer.url || seenUrls.has(offer.url)) continue;
     seenUrls.add(offer.url);
-    const fingerprint = `${(offer.title || "").toLowerCase().replace(/[^a-z0-9]/g, "")}|${(offer.company || "").toLowerCase().replace(/[^a-z0-9]/g, "")}`;
+    const fingerprint = getOfferFingerprint(offer);
     if (fingerprint.length > 5 && seenFingerprints.has(fingerprint)) continue;
     if (fingerprint.length > 5) seenFingerprints.add(fingerprint);
     unique.push(offer);

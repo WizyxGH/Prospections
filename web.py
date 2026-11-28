@@ -15,6 +15,7 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import threading
 import time
 import unicodedata
@@ -33,6 +34,8 @@ import followup
 import missions
 import recherche
 import recommendations
+import storage
+import web_push
 from geo import build_geo_condition
 from scraper_guard import quota_guard
 
@@ -40,8 +43,8 @@ _WEB_ROOT = Path(__file__).with_name("web")
 _WEB_DIST = _WEB_ROOT / "dist"
 WEB_DIR = _WEB_DIST if (_WEB_DIST / "index.html").exists() else _WEB_ROOT
 PAGE = WEB_DIR / "index.html"
-PROSPECTS_DB = Path("prospects.db")
-NETWORK_DB = Path("network.db")
+PROSPECTS_DB = storage.PROSPECTS_DB
+NETWORK_DB = storage.NETWORK_DB
 
 
 def get_db(path: Path) -> sqlite3.Connection:
@@ -309,6 +312,66 @@ def get_stored_offers(
         conn.close()
 
 
+def _new_offers_before_storage(offers: list) -> list:
+    if not offers or not PROSPECTS_DB.exists():
+        return []
+    by_url = {}
+    for offer in offers:
+        url = offer.get("url")
+        if url and url not in by_url:
+            by_url[url] = offer
+    if not by_url:
+        return []
+
+    conn = get_db(PROSPECTS_DB)
+    try:
+        ensure_offers_table(conn)
+        urls = list(by_url)
+        existing = set()
+        for start in range(0, len(urls), 500):
+            batch = urls[start:start + 500]
+            placeholders = ",".join("?" for _ in batch)
+            rows = conn.execute(
+                f"SELECT url FROM offers WHERE url IN ({placeholders})",
+                batch,
+            ).fetchall()
+            existing.update(row["url"] for row in rows)
+        return [offer for url, offer in by_url.items() if url not in existing]
+    finally:
+        conn.close()
+
+
+def _filter_new_offers_by_active_alerts(offers: list, alerts: list) -> list:
+    active_alerts = [alert for alert in alerts if alert.get("enabled")]
+    if not offers or not active_alerts:
+        return []
+
+    matcher = Path(__file__).resolve().parent / "scripts" / "match-push-alerts.mjs"
+    try:
+        result = subprocess.run(
+            ["node", "--experimental-strip-types", str(matcher)],
+            input=json.dumps({"offers": offers, "alerts": active_alerts}),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+            check=False,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError("Node.js est requis pour évaluer les critères des alertes push.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("Le filtrage des alertes push a dépassé 60 secondes.") from exc
+
+    if result.returncode != 0:
+        details = result.stderr.strip() or result.stdout.strip() or "erreur inconnue"
+        raise RuntimeError(f"Impossible d'évaluer les alertes push : {details}")
+    try:
+        matching_urls = set(json.loads(result.stdout))
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise RuntimeError("Réponse invalide du filtre d'alertes push.") from exc
+    return [offer for offer in offers if offer.get("url") in matching_urls]
+
+
 def update_offer(url: str, status: str = None, notes: str = None) -> bool:
     """Met à jour le statut ou les notes d'une offre enregistrée."""
     if not PROSPECTS_DB.exists() or not url:
@@ -345,7 +408,13 @@ _cache: dict = {}
 _cache_lock = threading.Lock()
 
 
-def run_search(types: list, city: str, remote: bool, force: bool = False) -> dict:
+def run_search(
+    types: list,
+    city: str,
+    remote: bool,
+    force: bool = False,
+    include_new_offers: bool = False,
+) -> dict:
     key = (tuple(sorted(types)), city.lower(), remote)
     if not force:
         with _cache_lock:
@@ -364,8 +433,11 @@ def run_search(types: list, city: str, remote: bool, force: bool = False) -> dic
                 errors.append(f"{kind} : {error}")
 
     new_count = 0
+    new_offers = []
     if offers:
         try:
+            if include_new_offers:
+                new_offers = _new_offers_before_storage(offers)
             new_count = store_offers(offers)
             # Enrichit les offres renvoyées avec leur statut, first_seen_at et notes stockés
             stored_map = {row["url"]: row for row in get_stored_offers(limit=len(offers) * 3)}
@@ -376,18 +448,25 @@ def run_search(types: list, city: str, remote: bool, force: bool = False) -> dic
                     o["notes"] = stored_map[u].get("notes", "")
                     o["first_seen_at"] = stored_map[u].get("first_seen_at", "")
                     o["last_seen_at"] = stored_map[u].get("last_seen_at", "")
-        except Exception:
-            pass
+                    if include_new_offers:
+                        o["prospect_match"] = stored_map[u].get("prospect_match")
+        except Exception as error:
+            errors.append(f"stockage : {error}")
 
     result = {
         "offers": offers,
         "errors": errors,
         "seconds": round(time.time() - started),
         "cached": False,
-        "new_count": new_count
+        "new_count": new_count,
     }
+    if include_new_offers:
+        result["new_offers"] = new_offers
     with _cache_lock:
-        _cache[key] = {"at": time.time(), "result": result}
+        _cache[key] = {
+            "at": time.time(),
+            "result": {key: value for key, value in result.items() if key != "new_offers"},
+        }
     return result
 
 
@@ -474,7 +553,7 @@ def get_prospects(
             clauses.append("(emails != '' AND emails IS NOT NULL)")
 
         # Gestion du lieu et du rayon géographique
-        geo_clause, geo_params = build_geo_condition(loc, radius, is_prospect=True)
+        geo_clause, geo_params = build_geo_condition(loc, radius, is_prospect=True, conn=conn)
         if geo_clause:
             clauses.append(geo_clause)
             params.extend(geo_params)
@@ -646,7 +725,7 @@ def get_network(q: str = "", loc: str = "", radius: str = "all", status: str = "
     try:
         clauses, params = [], []
         # Filtrage géographique cohérent avec le rayon
-        geo_clause, geo_params = build_geo_condition(loc, radius, is_prospect=False)
+        geo_clause, geo_params = build_geo_condition(loc, radius, is_prospect=False, conn=conn)
         if geo_clause:
             clauses.append(geo_clause)
             params.extend(geo_params)
@@ -708,7 +787,7 @@ def _bump_db_version():
     with _RESPONSE_CACHE_LOCK:
         _DB_VERSION += 1
         _RESPONSE_CACHE.clear()
-_COMPANY_DOMAIN_FILE = Path(__file__).resolve().parent / "data" / "company_domains.json"
+_COMPANY_DOMAIN_FILE = storage.DATA_DIR / "company_domains.json"
 _IGNORED_LOGO_HOSTS = {
     "linkedin.com", "indeed.com", "indeed.fr", "hellowork.com", "francetravail.fr",
     "pole-emploi.fr", "glassdoor.com", "glassdoor.fr", "welcometothejungle.com",
@@ -890,6 +969,11 @@ class Handler(BaseHTTPRequestHandler):
             self._json(recommendations.get_recommendations())
         elif url.path == "/api/settings":
             self._json(recommendations.get_user_settings())
+        elif url.path == "/api/push/public-key":
+            try:
+                self._json({"publicKey": web_push.get_public_key()})
+            except Exception as exc:
+                self._json({"error": f"Impossible de préparer les notifications push : {exc}"}, 500)
         elif url.path == "/api/search":
             types = [t for t in params.get("types", "").split(",") if t in SEARCH_TYPES]
             city = params.get("city", "").strip() or recherche.DEFAULT_CITY
@@ -990,6 +1074,44 @@ class Handler(BaseHTTPRequestHandler):
             current["notifications"].update(data.get("notifications", {}))
             ok = recommendations.save_user_settings(current)
             self._json({"ok": ok, "settings": current})
+        elif url.path == "/api/push/subscribe":
+            try:
+                web_push.save_subscription(data)
+                self._json({"ok": True})
+            except ValueError as exc:
+                self._json({"error": str(exc)}, 400)
+            except Exception as exc:
+                self._json({"error": f"Impossible d'enregistrer l'abonnement push : {exc}"}, 500)
+        elif url.path == "/api/push/unsubscribe":
+            try:
+                removed = web_push.remove_subscription(data.get("endpoint"))
+                self._json({"ok": True, "removed": removed})
+            except ValueError as exc:
+                self._json({"error": str(exc)}, 400)
+            except Exception as exc:
+                self._json({"error": f"Impossible de supprimer l'abonnement push : {exc}"}, 500)
+        elif url.path == "/api/push/test":
+            if not (recommendations.get_user_settings().get("notifications") or {}).get("push_enabled"):
+                self._json({"error": "Activez et enregistrez d'abord les notifications push."}, 409)
+                return
+            try:
+                result = web_push.send_notification({
+                    "title": "Notification push de test",
+                    "body": "Les notifications push de Radar fonctionnent.",
+                    "icon": "/favicon.ico",
+                    "badge": "/favicon.ico",
+                    "tag": "radar-push-test",
+                    "data": {"url": "/"},
+                })
+                if result["sent"] == 0:
+                    self._json({
+                        "error": "Aucun abonnement push n'a reçu la notification.",
+                        **result,
+                    }, 502 if result["failed"] else 409)
+                    return
+                self._json(result)
+            except Exception as exc:
+                self._json({"error": f"Échec de l'envoi push : {exc}"}, 502)
         elif url.path == "/api/settings/profile":
             current = recommendations.get_user_settings()
             profile = current.get("profile") or {}
@@ -1108,69 +1230,135 @@ def get_local_ip() -> str:
         return "127.0.0.1"
 
 
-def _daily_scrape_loop():
-    """Tâche de fond quotidienne : récupère automatiquement les nouvelles annonces chaque jour."""
-    state_file = Path(__file__).resolve().parent / "data" / "last_auto_scrape.json"
+AUTO_SCRAPE_INTERVAL_SECONDS = 12 * 60 * 60
+AUTO_SCRAPE_MONTHLY_LIMIT = 62
+
+
+def _auto_scrape_due(last_run_ts: float, now: float) -> bool:
+    return now - last_run_ts >= AUTO_SCRAPE_INTERVAL_SECONDS
+
+
+def _run_auto_scrape(force: bool = False) -> dict:
+    state_file = storage.DATA_DIR / "last_auto_scrape.json"
     cities = ["Nice", "Toulon", "Pons", "Saintes"]
+    now = time.time()
+    if not force and state_file.exists():
+        try:
+            data = json.loads(state_file.read_text(encoding="utf-8"))
+            if not _auto_scrape_due(float(data.get("last_run_ts", 0)), now):
+                return {"skipped": True, "offers_processed": 0}
+        except (OSError, ValueError, TypeError) as exc:
+            print(f"Impossible de lire l'état de la collecte automatique : {exc}")
+
+    total_offers = 0
+    new_offers_by_url = {}
+    for city in cities:
+        quota_key = f"daily_scrape_{city.lower()}"
+        if not quota_guard.can_scrape(quota_key, monthly_limit=AUTO_SCRAPE_MONTHLY_LIMIT):
+            print(f"Quota mensuel atteint pour {city}, recherche ignorée.")
+            continue
+        try:
+            result = run_search(
+                ["freelance", "cdi", "cdd", "local"],
+                city,
+                False,
+                force=True,
+                include_new_offers=True,
+            )
+            quota_guard.record_request(quota_key)
+            total_offers += len(result.get("offers") or [])
+            for offer in result.get("new_offers") or []:
+                if offer.get("url"):
+                    new_offers_by_url[offer["url"]] = offer
+            if result.get("errors"):
+                print(f"Erreurs de recherche pour {city} : {'; '.join(result['errors'])}")
+        except Exception as exc:
+            print(f"Erreur de récupération des annonces pour {city} : {exc}")
+
+    try:
+        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=80)
+        if added_companies > 0:
+            _bump_db_version()
+    except Exception as exc:
+        print(f"Erreur de synchronisation des entreprises : {exc}")
+
+    try:
+        profile_updates = company_profiles.enrich_missing_companies(
+            PROSPECTS_DB, max_companies=30
+        )
+        if profile_updates["websites_added"] or profile_updates["linkedin_added"]:
+            _bump_db_version()
+        if profile_updates["attempted"]:
+            print(
+                "Enrichissement entreprises : "
+                f"{profile_updates['attempted']} recherchées, "
+                f"{profile_updates['websites_added']} sites et "
+                f"{profile_updates['linkedin_added']} LinkedIn ajoutés."
+            )
+    except Exception as exc:
+        print(f"Erreur d'enrichissement des entreprises : {exc}")
+
+    settings = recommendations.get_user_settings()
+    alerts = [a for a in (settings.get("alerts") or []) if a.get("enabled")]
+    notification_settings = settings.get("notifications") or {}
+    if notification_settings.get("push_enabled"):
+        try:
+            matching_new_offers = _filter_new_offers_by_active_alerts(
+                list(new_offers_by_url.values()),
+                alerts,
+            )
+        except Exception as exc:
+            matching_new_offers = []
+            print(f"Impossible de filtrer les offres selon les alertes actives : {exc}")
+        if matching_new_offers:
+            try:
+                push_result = web_push.send_notification({
+                    "title": "Nouvelles annonces récupérées",
+                    "body": (
+                        f"{len(matching_new_offers)} nouvelle(s) annonce(s) "
+                        "sont disponibles dans Radar."
+                    ),
+                    "icon": "/favicon.ico",
+                    "badge": "/favicon.ico",
+                    "tag": "radar-new-offers",
+                    "data": {"url": "/"},
+                })
+                print(
+                    "Notifications push : "
+                    f"{push_result['sent']} envoyée(s), "
+                    f"{push_result['expired']} abonnement(s) expiré(s), "
+                    f"{push_result['failed']} échec(s)."
+                )
+                for error in push_result.get("errors", []):
+                    print(f"Échec d'envoi push : {error}")
+            except Exception as exc:
+                print(f"Échec d'envoi push : {exc}")
+        else:
+            print("Aucune nouvelle annonce ne correspond aux alertes actives.")
+
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    completed_at = datetime.now().astimezone()
+    state_file.write_text(
+        json.dumps({
+            "last_run_ts": completed_at.timestamp(),
+            "last_run_iso": completed_at.isoformat(timespec="seconds"),
+            "cities": cities,
+            "active_alerts": len(alerts),
+            "offers_processed": total_offers,
+        }, indent=2),
+        encoding="utf-8",
+    )
+    print(f"Récupération terminée : {total_offers} annonces traitées dans {len(cities)} villes.")
+    return {"skipped": False, "offers_processed": total_offers}
+
+
+def _daily_scrape_loop():
+    """Récupère automatiquement les nouvelles annonces environ deux fois par jour."""
     while True:
         try:
-            should_run = False
-            now = time.time()
-            if state_file.exists():
-                try:
-                    data = json.loads(state_file.read_text(encoding="utf-8"))
-                    if now - float(data.get("last_run_ts", 0)) >= 86400:
-                        should_run = True
-                except Exception:
-                    should_run = True
-            else:
-                should_run = True
-
-            if should_run:
-                total_alert_hits = 0
-                for city in cities:
-                    quota_key = f"daily_scrape_{city.lower()}"
-                    if not quota_guard.can_scrape(quota_key, monthly_limit=35):
-                        continue
-                    try:
-                        # Mise à jour quotidienne légère : on cible les nouveautés sans saturer les quotas
-                        res = run_search(["freelance", "cdi", "cdd", "local"], city, False, force=True)
-                        quota_guard.record_request(quota_key)
-                        total_alert_hits += len(res.get("offers") or [])
-                    except Exception:
-                        pass
-                try:
-                    added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=80)
-                    if added_companies > 0:
-                        _bump_db_version()
-                    profile_updates = company_profiles.enrich_missing_companies(
-                        PROSPECTS_DB, max_companies=30
-                    )
-                    if profile_updates["websites_added"] or profile_updates["linkedin_added"]:
-                        _bump_db_version()
-                    if profile_updates["attempted"]:
-                        print(
-                            "Enrichissement entreprises : "
-                            f"{profile_updates['attempted']} recherchées, "
-                            f"{profile_updates['websites_added']} sites et "
-                            f"{profile_updates['linkedin_added']} LinkedIn ajoutés."
-                        )
-                except Exception as exc:
-                    print(f"Erreur de synchronisation/enrichissement des entreprises : {exc}")
-                alerts = [a for a in (recommendations.get_user_settings().get("alerts") or []) if a.get("enabled")]
-                state_file.parent.mkdir(parents=True, exist_ok=True)
-                state_file.write_text(
-                    json.dumps({
-                        "last_run_ts": now,
-                        "last_run_iso": datetime.now().isoformat(timespec="seconds"),
-                        "cities": cities,
-                        "active_alerts": len(alerts),
-                        "offers_processed": total_alert_hits,
-                    }, indent=2),
-                    encoding="utf-8",
-                )
-        except Exception:
-            pass
+            _run_auto_scrape()
+        except Exception as exc:
+            print(f"Erreur de la collecte automatique : {exc}")
         time.sleep(3600)
 
 
@@ -1179,7 +1367,12 @@ def main():
     parser.add_argument("--host", type=str, default=os.getenv("WEB_HOST", "0.0.0.0"), help="Adresse d'écoute (0.0.0.0 pour accès réseau local / mobile)")
     parser.add_argument("--port", type=int, default=int(os.getenv("PORT") or os.getenv("WEB_PORT") or "8765"))
     parser.add_argument("--no-browser", action="store_true", help="Ne pas ouvrir le navigateur")
+    parser.add_argument("--auto-scrape-once", action="store_true", help="Récupérer les annonces puis quitter")
     args = parser.parse_args()
+
+    if args.auto_scrape_once:
+        _run_auto_scrape(force=True)
+        return
 
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     lan_ip = get_local_ip()

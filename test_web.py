@@ -7,7 +7,9 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
+import geo
 import web
+import web_push
 
 
 class WebLogicTest(unittest.TestCase):
@@ -94,6 +96,133 @@ class WebLogicTest(unittest.TestCase):
         self.assertIn("city", payload)
         self.assertIn("metiers", payload)
         self.assertIn("types", payload)
+
+    def test_auto_scrape_runs_twice_daily(self):
+        last_run = 100000.0
+        interval = web.AUTO_SCRAPE_INTERVAL_SECONDS
+        self.assertFalse(web._auto_scrape_due(last_run, last_run + interval - 1))
+        self.assertTrue(web._auto_scrape_due(last_run, last_run + interval))
+
+    def test_new_offers_before_storage_only_returns_unseen_urls(self):
+        sample_offers = [
+            {"url": "https://example.com/job/new", "title": "New role"},
+            {"url": "https://example.com/job/new", "title": "Duplicate result"},
+        ]
+        with patch.object(web, "PROSPECTS_DB", self.db_path):
+            unseen = web._new_offers_before_storage(sample_offers)
+            self.assertEqual(len(unseen), 1)
+            self.assertEqual(unseen[0]["title"], "New role")
+
+            web.store_offers(sample_offers)
+            self.assertEqual(web._new_offers_before_storage(sample_offers), [])
+
+    def test_push_alert_filter_reuses_enabled_alert_criteria(self):
+        matching = {
+            "url": "https://example.com/job/designer",
+            "title": "Product Designer",
+            "company": "Acme",
+            "location": "Nice",
+            "contract": "freelance",
+            "score": 90,
+        }
+        offers = [
+            matching,
+            {**matching, "url": "https://example.com/job/developer", "title": "Developer"},
+            {**matching, "url": "https://example.com/job/paris", "location": "Paris"},
+        ]
+        alert = {
+            "id": "designer-nice",
+            "name": "Designer Nice",
+            "query": "designer",
+            "city": "Nice",
+            "radius": "exact",
+            "contracts": ["freelance"],
+            "min_score": 80,
+            "frequency": "instant",
+            "enabled": True,
+        }
+
+        self.assertEqual(
+            web._filter_new_offers_by_active_alerts(offers, [alert]),
+            [matching],
+        )
+        self.assertEqual(
+            web._filter_new_offers_by_active_alerts(offers, [{**alert, "enabled": False}]),
+            [],
+        )
+
+    def test_company_sync_registers_geo_sql_function(self):
+        db_path = Path(self.tmp_dir.name) / "company_sync.db"
+        conn = sqlite3.connect(db_path)
+        conn.execute("""
+            CREATE TABLE prospects (
+                siren TEXT PRIMARY KEY, name TEXT, score INTEGER, sector TEXT, naf TEXT,
+                size TEXT, size_code TEXT, city TEXT, departement TEXT, address TEXT,
+                created TEXT, age_years INTEGER, decision_makers TEXT, status TEXT,
+                updated_at TEXT
+            )
+        """)
+        geo.register_geo_functions(conn)
+        conn.execute("CREATE INDEX idx_prospects_geo_city ON prospects(geo_normalize(city))")
+        conn.execute("""
+            CREATE TABLE offers (
+                company TEXT, location TEXT, city TEXT, score INTEGER, status TEXT
+            )
+        """)
+        conn.execute(
+            "INSERT INTO offers VALUES ('Acme Labs', 'Nice', 'Nice', 90, 'nouveau')"
+        )
+        conn.commit()
+        conn.close()
+        company = {
+            "siren": "123456789",
+            "name": "Acme Labs",
+            "score": 55,
+            "sector": "Tech",
+            "naf": "6201Z",
+            "size": "10–19 sal.",
+            "size_code": "11",
+            "city": "Nice",
+            "departement": "06",
+            "address": "Nice",
+            "created": "2020-01-01",
+            "age_years": 6,
+            "decision_makers": "—",
+            "status": "à contacter",
+        }
+
+        with patch.object(web.company_sync, "lookup_company_insee", return_value=company):
+            self.assertEqual(web.company_sync.sync_companies_from_offers(db_path), 1)
+
+    def test_web_push_subscription_storage_and_vapid_key(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with (
+                patch.object(web_push, "PRIVATE_KEY_FILE", Path(temp_dir) / "private.pem"),
+                patch.object(web_push, "SUBSCRIPTIONS_FILE", Path(temp_dir) / "subscriptions.json"),
+            ):
+                subscription = {
+                    "endpoint": "https://fcm.googleapis.com/fcm/send/test",
+                    "keys": {"p256dh": "public-key", "auth": "auth-secret"},
+                }
+                web_push.save_subscription(subscription)
+                public_key = web_push.get_public_key()
+                self.assertEqual(web_push.get_public_key(), public_key)
+                self.assertEqual(len(public_key), 87)
+
+                with patch("pywebpush.webpush") as send_push:
+                    result = web_push.send_notification({"title": "Test"})
+                self.assertEqual(result["sent"], 1)
+                send_push.assert_called_once()
+
+                self.assertTrue(web_push.remove_subscription(subscription["endpoint"]))
+                self.assertFalse(web_push.remove_subscription(subscription["endpoint"]))
+
+    def test_web_push_rejects_untrusted_endpoint(self):
+        with self.assertRaises(ValueError):
+            web_push.save_subscription({
+                "endpoint": "https://example.com/push",
+                "keys": {"p256dh": "public-key", "auth": "auth-secret"},
+            })
 
     def test_offers_storage_and_update(self):
         with patch.object(web, "PROSPECTS_DB", self.db_path):

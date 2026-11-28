@@ -40,9 +40,10 @@ interface OfferDetailViewProps {
   onDismiss: (offer: Offer) => void;
   onToggleStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
   onOfferExpired?: (url: string) => void;
+  onSelectCompany?: (companyName: string, siren?: string) => void;
 }
 
-export function OfferDetailView({ offer: initialOffer, onBack, onDismiss, onToggleStatus, onOfferExpired }: OfferDetailViewProps) {
+export function OfferDetailView({ offer: initialOffer, onBack, onDismiss, onToggleStatus, onOfferExpired, onSelectCompany }: OfferDetailViewProps) {
   const [enriched, setEnriched] = useState<Offer | null>(initialOffer);
   const [isExpired, setIsExpired] = useState(false);
 
@@ -150,16 +151,34 @@ export function OfferDetailView({ offer: initialOffer, onBack, onDismiss, onTogg
             <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">{offer.title}</h1>
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
-              <span className="inline-flex items-center gap-2">
-                <EntityAvatar
-                  name={displayCompany}
-                  company={cleanCompany}
-                  website={website}
-                  isClient={true}
-                  className="h-7 w-7 rounded-md p-0.5 text-[10px]"
-                />
-                <span className="font-semibold text-foreground">{displayCompany}</span>
-              </span>
+              {onSelectCompany ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectCompany(displayCompany, offer.prospect_match?.siren)}
+                  className="inline-flex items-center gap-2 rounded-md px-1 py-0.5 -ml-1 text-left transition-colors hover:bg-muted hover:text-primary"
+                  title={`Voir la fiche entreprise et toutes les annonces de ${displayCompany}`}
+                >
+                  <EntityAvatar
+                    name={displayCompany}
+                    company={cleanCompany}
+                    website={website}
+                    isClient={true}
+                    className="h-7 w-7 rounded-md p-0.5 text-[10px]"
+                  />
+                  <span className="font-semibold text-foreground underline-offset-4 hover:underline">{displayCompany}</span>
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-2">
+                  <EntityAvatar
+                    name={displayCompany}
+                    company={cleanCompany}
+                    website={website}
+                    isClient={true}
+                    className="h-7 w-7 rounded-md p-0.5 text-[10px]"
+                  />
+                  <span className="font-semibold text-foreground">{displayCompany}</span>
+                </span>
+              )}
               {website && (
                 <a
                   href={website.startsWith("http") ? website : `https://${website}`}

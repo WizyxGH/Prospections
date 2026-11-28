@@ -30,12 +30,13 @@ from dotenv import load_dotenv
 import followup
 from app import USER_AGENT
 from icp import POINTS, SCORE_CEILING, SCORING, SECTORS, SIZES
+import storage
 from missions import company_group
 
 load_dotenv()
 
 API_URL = "https://recherche-entreprises.api.gouv.fr/search"
-DB_PATH = Path("prospects.db")
+DB_PATH = storage.PROSPECTS_DB
 
 # SECTORS et SIZES viennent de config/icp.yaml (importés ci-dessus) : c'est le seul endroit
 # où l'ICP est décrit.

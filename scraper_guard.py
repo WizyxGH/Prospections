@@ -15,7 +15,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Dict, Any
 
-QUOTA_FILE = Path(__file__).resolve().parent / "data" / "scraping_quota.json"
+import storage
+
+QUOTA_FILE = storage.DATA_DIR / "scraping_quota.json"
 
 
 def normalize_text(text: str) -> str:
