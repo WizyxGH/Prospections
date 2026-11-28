@@ -172,6 +172,11 @@ export interface SearchAlert {
   radius: string;
   contracts: string[];
   modes?: string[];
+  metiers?: string[];
+  company_types?: string[];
+  max_exp_years?: number;
+  min_tjm?: number;
+  diploma?: "all" | "required" | "nobook" | "neutral";
   screen_type?: "all" | "screen" | "noscreen";
   work_time?: "all" | "fulltime" | "parttime";
   weekly_hours?: string;
@@ -191,7 +196,7 @@ export interface UserSettings {
   alerts?: SearchAlert[];
 }
 
-export type MainView = "search" | "favs" | "settings" | "profile" | "alerts" | "notifications";
+export type MainView = "search" | "favs" | "offer" | "settings" | "profile" | "alerts" | "notifications";
 export type SearchScope = "crm" | "market";
 export type CrmSortBy = "score" | "recent" | "name";
 export type MarketSortBy = "score" | "recent" | "rate" | "name";

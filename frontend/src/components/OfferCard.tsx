@@ -21,11 +21,12 @@ import type { Offer } from "@/types";
 
 interface OfferCardProps {
   offer: Offer;
+  onSelectOffer?: (offer: Offer) => void;
   onDismiss: (offer: Offer) => void;
   onToggleStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
 }
 
-export const OfferCard = memo(function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) {
+export const OfferCard = memo(function OfferCard({ offer, onSelectOffer, onDismiss, onToggleStatus }: OfferCardProps) {
   const tagsInfo = getOfferTags(offer);
   const cleanCompany = cleanCompanyName(offer.company || "");
   const displayCompany = offer.prospect_match?.name || cleanCompany || "Entreprise";
@@ -61,34 +62,39 @@ export const OfferCard = memo(function OfferCard({ offer, onDismiss, onToggleSta
   return (
     <div>
       <Card
+        onClick={() => onSelectOffer?.(offer)}
         className={cn(
           "gap-3 p-4 transition-shadow hover:shadow-md",
+          onSelectOffer && "cursor-pointer",
           isFav && "border-amber-300 bg-amber-50/30"
         )}
       >
         {/* Top Row */}
         <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-3">
-            <EntityAvatar
-              name={displayCompany}
-              company={cleanCompany}
-              website={website}
-              isClient={true}
-            />
-            <div className="min-w-0 space-y-1.5">
-              <h3 className="text-base font-semibold leading-snug text-foreground">
-                <a
-                  href={offer.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-primary hover:underline"
-                >
-                  {offer.title}
-                </a>
-              </h3>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <h3 className="text-base font-semibold leading-snug text-foreground">
+              <a
+                href={offer.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="hover:text-primary hover:underline"
+              >
+                {offer.title}
+              </a>
+            </h3>
 
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <EntityAvatar
+                  name={displayCompany}
+                  company={cleanCompany}
+                  website={website}
+                  isClient={true}
+                  className="h-6 w-6 rounded-md p-0.5 text-[10px]"
+                />
                 <span className="font-semibold text-foreground/90">{displayCompany}</span>
+              </span>
                 {website && (
                   <a
                     href={website.startsWith("http") ? website : `https://${website}`}
@@ -125,7 +131,6 @@ export const OfferCard = memo(function OfferCard({ offer, onDismiss, onToggleSta
                     Nouveau
                   </Badge>
                 )}
-              </div>
             </div>
           </div>
 
@@ -191,16 +196,24 @@ export const OfferCard = memo(function OfferCard({ offer, onDismiss, onToggleSta
             </Badge>
           )}
 
-          {offer.prospect_match?.decision_makers && offer.prospect_match.decision_makers !== "—" && (
-            <Badge
-              variant="outline"
-              className="gap-1 border-blue-200 bg-blue-50 text-blue-700"
-              title={`Contact / Décideur CRM : ${offer.prospect_match.decision_makers}`}
-            >
-              <Users className="h-3 w-3" />
-              {offer.prospect_match.decision_makers}
-            </Badge>
-          )}
+          {offer.prospect_match?.decision_makers &&
+            offer.prospect_match.decision_makers !== "—" && (() => {
+              const makers = offer.prospect_match.decision_makers
+                .split(";")
+                .map((s) => s.trim())
+                .filter(Boolean);
+              const label = makers.length > 1 ? `${makers[0]} (+${makers.length - 1})` : makers[0];
+              return (
+                <Badge
+                  variant="outline"
+                  className="max-w-full gap-1 border-blue-200 bg-blue-50 text-blue-700"
+                  title={`Décideurs CRM : ${offer.prospect_match.decision_makers}`}
+                >
+                  <Users className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{label}</span>
+                </Badge>
+              );
+            })()}
 
           {tagsInfo.primaryMetierTag && (
             <Badge variant="secondary" className="font-normal">
@@ -263,7 +276,10 @@ export const OfferCard = memo(function OfferCard({ offer, onDismiss, onToggleSta
                 "h-8 gap-1.5 text-xs",
                 isApplied && "border-emerald-200 bg-emerald-50 font-semibold text-emerald-700 hover:bg-emerald-100"
               )}
-              onClick={() => onToggleStatus(offer, "postulé")}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleStatus(offer, "postulé");
+              }}
             >
               <Check className="h-3.5 w-3.5" />
               {isApplied ? "Postulé" : "Postuler"}
@@ -271,7 +287,7 @@ export const OfferCard = memo(function OfferCard({ offer, onDismiss, onToggleSta
 
             {recruiterUrl && (
               <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" asChild>
-                <a href={recruiterUrl} target="_blank" rel="noopener noreferrer">
+                <a href={recruiterUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
                   <Users className="h-3.5 w-3.5" />
                   Recruteurs
                 </a>
@@ -280,7 +296,7 @@ export const OfferCard = memo(function OfferCard({ offer, onDismiss, onToggleSta
           </div>
 
           <RippleButton size="sm" className="h-8 gap-1.5 text-xs" asChild>
-            <a href={offer.url} target="_blank" rel="noopener noreferrer">
+            <a href={offer.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
               Consulter l&apos;offre
               <ExternalLink className="h-3.5 w-3.5" />
               <RippleButtonRipples />

@@ -172,6 +172,19 @@ class WebLogicTest(unittest.TestCase):
         self.assertEqual(reqs["experience_req"], "5+ ans d'exp.")
         self.assertIn("Figma", reqs["skills_req"])
 
+        self.assertEqual(
+            missions.extract_requirements({"title": "Chargé de com", "details": "Expérience exigée : 2 an(s) minimum"})["experience_req"],
+            "2+ ans d'exp.",
+        )
+        self.assertEqual(
+            missions.extract_requirements({"title": "Designer", "details": "Vous justifiez de 3 à 5 ans d'expérience"})["experience_req"],
+            "3–5 ans d'exp.",
+        )
+        self.assertEqual(
+            missions.extract_requirements({"title": "Vendeur", "details": "Débutant accepté, formation assurée"})["experience_req"],
+            "Junior / Débutant accepté",
+        )
+
         quota_path = Path(self.tmp_dir.name) / "quota.json"
         guard = scraper_guard.ScrapingQuotaGuard(quota_path=quota_path)
         self.assertTrue(guard.can_scrape("daily_nice", monthly_limit=2))

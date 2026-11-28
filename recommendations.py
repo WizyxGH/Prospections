@@ -137,8 +137,8 @@ def apply_recommendations_to_prospect(prospect: dict) -> dict:
     return prospect
 
 
-def dismiss_offer(url: str, title: str = "", company: str = "", category: str = "", keyword: str = "") -> bool:
-    """Marque une offre comme non souhaitée, écarte l'offre et pénalise les profils similaires."""
+def dismiss_offer(url: str, title: str = "", company: str = "", category: str = "", keyword: str = "", block_company: bool = False) -> bool:
+    """Marque une offre comme non souhaitée sans bloquer l'employeur entier sauf si block_company=True."""
     data = get_recommendations()
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -153,9 +153,8 @@ def dismiss_offer(url: str, title: str = "", company: str = "", category: str = 
             "dismissed_at": now_iso
         })
 
-    # Si une entreprise spécifique est rejetée, l'ajouter aux entreprises exclues si pertinent
     clean_comp = (company or "").strip()
-    if clean_comp and clean_comp.lower() not in ("entreprise", "confidentiel", "recrutement"):
+    if block_company and clean_comp and clean_comp.lower() not in ("entreprise", "confidentiel", "recrutement"):
         if clean_comp not in data["disliked_companies"]:
             data["disliked_companies"].append(clean_comp)
 
@@ -166,19 +165,17 @@ def dismiss_offer(url: str, title: str = "", company: str = "", category: str = 
 
     save_recommendations(data)
 
-    # Mettre à jour le statut et pénaliser les scores dans prospects.db
+    # Mettre à jour le statut de cette offre dans prospects.db
     if PROSPECTS_DB.exists():
         try:
             conn = sqlite3.connect(PROSPECTS_DB)
             if url:
                 conn.execute("UPDATE offers SET status = 'rejeté', score = 0 WHERE url = ?", (url,))
-            if clean_comp and clean_comp.lower() not in ("entreprise", "confidentiel", "recrutement"):
-                # Pénaliser les autres offres de la même entreprise (-45 points)
+            if block_company and clean_comp and clean_comp.lower() not in ("entreprise", "confidentiel", "recrutement"):
                 conn.execute(
                     "UPDATE offers SET score = MAX(0, score - 45) WHERE LOWER(company) = LOWER(?) AND status != 'rejeté'",
                     (clean_comp,)
                 )
-                # Pénaliser également l'entreprise correspondante dans le CRM (-35 points)
                 conn.execute(
                     "UPDATE prospects SET score = MAX(0, score - 35) WHERE LOWER(name) LIKE ? OR LOWER(name) = LOWER(?)",
                     (f"%{clean_comp}%", clean_comp)

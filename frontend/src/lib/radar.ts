@@ -1,4 +1,4 @@
-import type { NetworkContact, Offer, Prospect } from "@/types";
+import type { NetworkContact, Offer, Prospect, SearchAlert } from "@/types";
 
 export const CRM_STATUS_LIST = [
   "à contacter",
@@ -581,7 +581,23 @@ export const JOB_TAXONOMY = [
 
 export const ALL_METIER_KEYS = JOB_TAXONOMY.flatMap((c) => c.subs.map((s) => s.key));
 
+const _offerTagsCache = new WeakMap<
+  Offer,
+  {
+    metierTags: { key: string; label: string; category: string }[];
+    primaryMetierTag: { key: string; label: string; category: string } | null;
+    screenKey: "screen" | "noscreen";
+    reqTags: { key: string; label: string }[];
+    diplomaKey: string;
+    langKey: string;
+    licenseKey: string;
+    isNight: boolean;
+  }
+>();
+
 export function getOfferTags(o: Offer) {
+  const cached = _offerTagsCache.get(o);
+  if (cached) return cached;
   const title = o.title || "";
   const summary = o.summary || "";
   const metier = o.metier || "";
@@ -631,7 +647,7 @@ export function getOfferTags(o: Offer) {
   const isNight = isNightOrShiftWork(o);
   if (isNight) reqTags.push({ key: "night", label: "Nuit / Décalé" });
 
-  return {
+  const result = {
     metierTags: matchedSubs,
     primaryMetierTag: matchedSubs[0] || null,
     screenKey,
@@ -641,6 +657,8 @@ export function getOfferTags(o: Offer) {
     licenseKey,
     isNight,
   };
+  _offerTagsCache.set(o, result);
+  return result;
 }
 
 export function getOfferExperience(o: Offer): "senior" | "junior" | "mid" | "all" {
@@ -649,6 +667,25 @@ export function getOfferExperience(o: Offer): "senior" | "junior" | "mid" | "all
   if (/junior|d[ée]butant|premi[eè]re exp[ée]rience|0[\s–\-]+2\s*ans|1\s*an\s*d'exp|sans exp[ée]rience|stage|alternance|apprentissage|sortie d'[ée]cole/i.test(text)) return "junior";
   if (/confirm[ée]|interm[ée]diaire|2[\s–\-]+5\s*ans|[234]\s*ans\s*d'exp/i.test(text)) return "mid";
   return "all";
+}
+
+export function getOfferMinExperienceYears(o: Offer): number | null {
+  const req = (o.experience_req || "").toLowerCase();
+  const text = `${req} ${o.title || ""} ${o.summary || ""} ${o.details_snippet || ""}`.toLowerCase();
+  if (/d[eé]butant|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|0\s*[àa–\-]\s*2\s*ans?|\bjunior\b|stage|alternance/i.test(text)) {
+    return 0;
+  }
+  const rangeM = text.match(/(\d{1,2})\s*(?:à|a|–|-)\s*(\d{1,2})\s*ans?/i);
+  if (rangeM) {
+    return parseInt(rangeM[1], 10);
+  }
+  const singleM = text.match(/(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+)(\d{1,2})\s*\+?\s*an|\b(\d{1,2})\s*\+?\s*ans?\s*(?:d'exp|minimum)/i);
+  if (singleM) {
+    return parseInt(singleM[1] || singleM[2], 10);
+  }
+  if (/senior|s[eé]nior|lead|expert|principal/i.test(text)) return 5;
+  if (/confirm[eé]|interm[eé]diaire/i.test(text)) return 2;
+  return null;
 }
 
 export function getOfferWorkTime(o: Offer): "parttime" | "fulltime" {
@@ -707,4 +744,94 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
     return { key: "cdd", label: "CDD", className: "bg-sky-50 text-sky-700 border-sky-200" };
   }
   return { key: "cdi", label: "CDI", className: "bg-blue-50 text-blue-700 border-blue-200" };
+}
+
+export function countAlertMatches(offers: Offer[], alert: SearchAlert): number {
+  const seenUrls = new Set<string>();
+  const qTokens = (alert.query || "")
+    .split(/[,;\n]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  const cityInput = (alert.city || "").trim().toLowerCase();
+  const radius = alert.radius || "25";
+
+  let count = 0;
+  for (const o of offers) {
+    if (!o.url || seenUrls.has(o.url)) continue;
+    seenUrls.add(o.url);
+
+    const status = (o.status || "nouveau").toLowerCase();
+    const ageDays = getOfferAgeDays(o);
+    if (status === "expiré" || status === "archivé" || (ageDays !== null && ageDays > 45)) continue;
+
+    if ((o.score || 0) < (alert.min_score || 0)) continue;
+
+    if (cityInput && radius !== "all") {
+      const locText = `${o.location || ""} ${o.city || ""} ${o.title || ""}`.toLowerCase();
+      if (!locText.includes(cityInput)) {
+        if (radius === "25" && cityInput === "nice") {
+          if (!/\bnice\b|cannes|antibes|valbonne|sophia|biot|cagnes|mougins|06\d{3}/i.test(locText)) continue;
+        } else if (radius === "50" || radius === "100") {
+          const deptMatch = cityInput.match(/^(\d{2})/);
+          if (!deptMatch || !locText.includes(deptMatch[1])) continue;
+        } else {
+          continue;
+        }
+      }
+    }
+
+    if (qTokens.length > 0) {
+      const hay = `${o.title || ""} ${o.company || ""} ${o.metier || ""} ${o.summary || ""} ${o.skills_req || ""} ${o.details_snippet || ""}`.toLowerCase();
+      if (!qTokens.some((tok) => hay.includes(tok))) continue;
+    }
+
+    const cInfo = getContractBadgeInfo(o);
+    if (alert.contracts?.length && !alert.contracts.includes(cInfo.key)) continue;
+
+    const mode = getOfferMode(o);
+    if (alert.modes?.length && !alert.modes.includes(mode)) continue;
+
+    const tags = getOfferTags(o);
+    if (alert.metiers?.length && alert.metiers.length < ALL_METIER_KEYS.length) {
+      if (!tags.metierTags.some((m) => alert.metiers!.includes(m.key))) continue;
+    }
+
+    if (alert.max_exp_years !== undefined && alert.max_exp_years < 10) {
+      const minYrs = getOfferMinExperienceYears(o);
+      if (minYrs !== null && minYrs > alert.max_exp_years) continue;
+    }
+
+    if (alert.company_types?.length && alert.company_types.length < 4) {
+      if (!alert.company_types.includes(getOfferCompanyType(o))) continue;
+    }
+
+    if (alert.screen_type && alert.screen_type !== "all" && tags.screenKey !== alert.screen_type) continue;
+
+    const comp = parseCompensation(o.rate);
+    if (alert.min_tjm && alert.min_tjm > 0) {
+      if (!comp || (comp.tjm && comp.tjm < alert.min_tjm)) continue;
+    }
+    if (alert.min_salary && alert.min_salary > 0) {
+      if (!comp || !comp.annual || comp.annual < alert.min_salary) continue;
+    }
+
+    if (alert.shift_type === "day" && tags.isNight) continue;
+    if (alert.shift_type === "night" && !tags.isNight) continue;
+    if (alert.diploma && alert.diploma !== "all" && tags.diplomaKey !== alert.diploma) continue;
+    if (alert.lang && alert.lang !== "all" && tags.langKey !== alert.lang) continue;
+    if (alert.license && alert.license !== "all" && tags.licenseKey !== alert.license) continue;
+    if (alert.work_time && alert.work_time !== "all" && getOfferWorkTime(o) !== alert.work_time) continue;
+
+    if (alert.weekly_hours && alert.weekly_hours !== "all") {
+      const hrs = getOfferWeeklyHours(o);
+      if (hrs === null) continue;
+      if (alert.weekly_hours === "lte20" && hrs > 20) continue;
+      if (alert.weekly_hours === "21_30" && (hrs < 21 || hrs > 30)) continue;
+      if (alert.weekly_hours === "35" && (hrs < 34 || hrs > 36)) continue;
+      if (alert.weekly_hours === "gte39" && hrs < 39) continue;
+    }
+
+    count++;
+  }
+  return count;
 }

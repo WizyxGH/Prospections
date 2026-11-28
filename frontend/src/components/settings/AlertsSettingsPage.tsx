@@ -1,16 +1,26 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Copy, Pencil, Plus, Save, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { CityAutocompleteInput, extractAvailableCities } from "@/components/CityAutocompleteInput";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { KeywordTagsInput, parseKeywordTags } from "@/components/ui/keyword-tags-input";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/animate-ui/components/radix/switch";
 import { RippleButton, RippleButtonRipples } from "@/components/animate-ui/components/buttons/ripple";
 import { saveSearchAlertsApi } from "@/lib/api";
-import type { SearchAlert } from "@/types";
+import { ALL_METIER_KEYS, countAlertMatches, JOB_TAXONOMY } from "@/lib/radar";
+import type { Offer, SearchAlert } from "@/types";
+
+const COMPANY_TYPE_OPTIONS = [
+  { key: "startup", label: "Start-up" },
+  { key: "agence", label: "Agence / Studio" },
+  { key: "grand_groupe", label: "Grand Groupe / ESN" },
+  { key: "pme", label: "PME / Local" },
+];
 
 const CONTRACT_OPTIONS = [
   { key: "freelance", label: "Freelance" },
@@ -34,6 +44,11 @@ interface AlertFormState {
   radius: string;
   contracts: string[];
   modes: string[];
+  metiers: string[];
+  company_types: string[];
+  max_exp_years: number;
+  min_tjm: number;
+  diploma: "all" | "required" | "nobook" | "neutral";
   screen_type: "all" | "screen" | "noscreen";
   work_time: "all" | "fulltime" | "parttime";
   weekly_hours: string;
@@ -52,6 +67,11 @@ const EMPTY_FORM: AlertFormState = {
   radius: "25",
   contracts: ["freelance", "cdi"],
   modes: ["remote", "hybrid", "onsite"],
+  metiers: ALL_METIER_KEYS,
+  company_types: ["startup", "agence", "grand_groupe", "pme"],
+  max_exp_years: 10,
+  min_tjm: 0,
+  diploma: "all",
   screen_type: "all",
   work_time: "all",
   weekly_hours: "all",
@@ -65,15 +85,17 @@ const EMPTY_FORM: AlertFormState = {
 
 interface AlertsSettingsPageProps {
   alerts: SearchAlert[];
+  offers?: Offer[];
   onAlertsChange: (next: SearchAlert[]) => void;
   onApplyAlert?: (alert: SearchAlert) => void;
 }
 
-export function AlertsSettingsPage({ alerts, onAlertsChange, onApplyAlert }: AlertsSettingsPageProps) {
+export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onApplyAlert }: AlertsSettingsPageProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<AlertFormState>(EMPTY_FORM);
+  const availableCities = useMemo(() => extractAvailableCities(offers), [offers]);
 
-  const toggleList = (key: "contracts" | "modes", val: string) => {
+  const toggleList = (key: "contracts" | "modes" | "metiers" | "company_types", val: string) => {
     setForm((prev) => {
       const curr = prev[key];
       return { ...prev, [key]: curr.includes(val) ? curr.filter((x) => x !== val) : [...curr, val] };
@@ -89,6 +111,11 @@ export function AlertsSettingsPage({ alerts, onAlertsChange, onApplyAlert }: Ale
       radius: al.radius || "25",
       contracts: al.contracts || ["freelance", "cdi"],
       modes: al.modes || ["remote", "hybrid", "onsite"],
+      metiers: al.metiers?.length ? al.metiers : ALL_METIER_KEYS,
+      company_types: al.company_types?.length ? al.company_types : ["startup", "agence", "grand_groupe", "pme"],
+      max_exp_years: al.max_exp_years ?? 10,
+      min_tjm: al.min_tjm ?? 0,
+      diploma: al.diploma || "all",
       screen_type: al.screen_type || "all",
       work_time: al.work_time || "all",
       weekly_hours: al.weekly_hours || "all",
@@ -164,7 +191,7 @@ export function AlertsSettingsPage({ alerts, onAlertsChange, onApplyAlert }: Ale
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1">
               <label className="text-xs font-medium">Nom de l&apos;alerte</label>
               <Input
@@ -174,23 +201,15 @@ export function AlertsSettingsPage({ alerts, onAlertsChange, onApplyAlert }: Ale
                 className="text-xs"
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Mots-clés</label>
-              <Input
-                value={form.query}
-                onChange={(e) => setForm((f) => ({ ...f, query: e.target.value }))}
-                placeholder="Ex: Product Designer, Figma, UI/UX"
-                className="text-xs"
-              />
-            </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <label className="text-xs font-medium">Ville</label>
-                <Input
+                <CityAutocompleteInput
                   value={form.city}
-                  onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+                  onChange={(val) => setForm((f) => ({ ...f, city: val }))}
+                  cities={availableCities}
                   placeholder="Ex: Nice, Pons..."
-                  className="text-xs"
+                  size="sm"
                 />
               </div>
               <div className="space-y-1">
@@ -211,7 +230,16 @@ export function AlertsSettingsPage({ alerts, onAlertsChange, onApplyAlert }: Ale
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1">
+            <label className="text-xs font-medium">Mots-clés</label>
+            <KeywordTagsInput
+              value={form.query}
+              onChange={(val) => setForm((f) => ({ ...f, query: val }))}
+              placeholder="Ex: Product Designer, Figma, UI/UX"
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-1.5">
               <label className="text-xs font-medium">Contrats</label>
               <div className="flex flex-wrap gap-2">
@@ -240,36 +268,38 @@ export function AlertsSettingsPage({ alerts, onAlertsChange, onApplyAlert }: Ale
                 ))}
               </div>
             </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-medium">
-                <span>Pertinence min</span>
-                <Badge variant="secondary">{form.min_score}+</Badge>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-medium">
+                  <span>Pertinence min</span>
+                  <Badge variant="secondary">{form.min_score}+</Badge>
+                </div>
+                <Slider
+                  min={0}
+                  max={95}
+                  step={5}
+                  value={[form.min_score]}
+                  onValueChange={(v) => setForm((f) => ({ ...f, min_score: v[0] ?? 60 }))}
+                />
               </div>
-              <Slider
-                min={0}
-                max={95}
-                step={5}
-                value={[form.min_score]}
-                onValueChange={(v) => setForm((f) => ({ ...f, min_score: v[0] ?? 60 }))}
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Fréquence</label>
-              <select
-                value={form.frequency}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, frequency: e.target.value as SearchAlert["frequency"] }))
-                }
-                className="h-9 w-full rounded-md border bg-background px-2 text-xs"
-              >
-                <option value="instant">Instantanée</option>
-                <option value="daily">Quotidienne</option>
-                <option value="weekly">Hebdomadaire</option>
-              </select>
+              <div className="space-y-1">
+                <label className="text-xs font-medium">Fréquence</label>
+                <select
+                  value={form.frequency}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, frequency: e.target.value as SearchAlert["frequency"] }))
+                  }
+                  className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                >
+                  <option value="instant">Instantanée</option>
+                  <option value="daily">Quotidienne</option>
+                  <option value="weekly">Hebdomadaire</option>
+                </select>
+              </div>
             </div>
           </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-1">
               <label className="text-xs font-medium">Écran</label>
               <select
@@ -353,6 +383,115 @@ export function AlertsSettingsPage({ alerts, onAlertsChange, onApplyAlert }: Ale
                 <option value="no">Sans permis</option>
               </select>
             </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium">Langue</label>
+              <select
+                value={form.lang}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, lang: e.target.value as AlertFormState["lang"] }))
+                }
+                className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+              >
+                <option value="all">Toutes</option>
+                <option value="fr">Français</option>
+                <option value="en">Anglais requis</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium">Diplôme</label>
+              <select
+                value={form.diploma}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, diploma: e.target.value as AlertFormState["diploma"] }))
+                }
+                className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+              >
+                <option value="all">Tous</option>
+                <option value="required">Diplôme requis</option>
+                <option value="nobook">Book / Portfolio</option>
+                <option value="neutral">Non précisé</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-medium">
+                <span>Expérience max</span>
+                <span className="tabular-nums">
+                  {form.max_exp_years >= 10 ? "Toutes" : form.max_exp_years === 0 ? "0 an" : `≤ ${form.max_exp_years} ans`}
+                </span>
+              </div>
+              <Slider
+                min={0}
+                max={10}
+                step={1}
+                value={[form.max_exp_years]}
+                onValueChange={(v) => setForm((f) => ({ ...f, max_exp_years: v[0] ?? 10 }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-medium">
+                <span>TJM min</span>
+                <span className="tabular-nums">{form.min_tjm > 0 ? `${form.min_tjm}€` : "Tous"}</span>
+              </div>
+              <Slider
+                min={0}
+                max={900}
+                step={50}
+                value={[form.min_tjm]}
+                onValueChange={(v) => setForm((f) => ({ ...f, min_tjm: v[0] ?? 0 }))}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5 rounded-lg border bg-muted/20 p-2.5 text-xs">
+              <div className="font-medium">Types d&apos;entreprises</div>
+              <div className="flex flex-wrap gap-2.5">
+                {COMPANY_TYPE_OPTIONS.map((ct) => (
+                  <label key={ct.key} className="flex cursor-pointer items-center gap-1">
+                    <Checkbox
+                      checked={form.company_types.includes(ct.key)}
+                      onCheckedChange={() => toggleList("company_types", ct.key)}
+                    />
+                    <span>{ct.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5 rounded-lg border bg-muted/20 p-2.5 text-xs">
+              <div className="flex items-center justify-between font-medium">
+                <span>Métiers &amp; Catégories ({form.metiers.length}/{ALL_METIER_KEYS.length})</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((f) => ({
+                      ...f,
+                      metiers: f.metiers.length === ALL_METIER_KEYS.length ? [] : ALL_METIER_KEYS,
+                    }))
+                  }
+                  className="text-[11px] text-primary hover:underline"
+                >
+                  {form.metiers.length === ALL_METIER_KEYS.length ? "Tout décocher" : "Tout cocher"}
+                </button>
+              </div>
+              <div className="max-h-28 space-y-1.5 overflow-y-auto pr-1">
+                {JOB_TAXONOMY.map((cat) => (
+                  <div key={cat.category} className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <span className="text-[10px] font-semibold uppercase text-muted-foreground">
+                      {cat.categoryLabel} :
+                    </span>
+                    {cat.subs.map((sub) => (
+                      <label key={sub.key} className="flex cursor-pointer items-center gap-1">
+                        <Checkbox
+                          checked={form.metiers.includes(sub.key)}
+                          onCheckedChange={() => toggleList("metiers", sub.key)}
+                        />
+                        <span>{sub.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="flex flex-wrap justify-end gap-2">
@@ -397,9 +536,26 @@ export function AlertsSettingsPage({ alerts, onAlertsChange, onApplyAlert }: Ale
                 className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-xs"
               >
                 <div className="space-y-1">
-                  <div className="font-semibold text-foreground">{al.name}</div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-foreground">{al.name}</span>
+                    {(() => {
+                      const matchCount = countAlertMatches(offers, al);
+                      return (
+                        <Badge
+                          variant={matchCount > 0 ? "default" : "secondary"}
+                          className="h-5 px-2 text-[10px] tabular-nums"
+                        >
+                          {matchCount} résultat{matchCount > 1 ? "s" : ""}
+                        </Badge>
+                      );
+                    })()}
+                  </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
-                    {al.query && <Badge variant="outline">{al.query}</Badge>}
+                    {parseKeywordTags(al.query).map((kw) => (
+                      <Badge key={kw} variant="outline">
+                        {kw}
+                      </Badge>
+                    ))}
                     <Badge variant="outline">
                       {al.city || "France"} (
                       {al.radius === "all" ? "Toute la France" : al.radius === "exact" ? "Exact" : `+${al.radius} km`})

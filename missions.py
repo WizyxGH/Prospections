@@ -369,6 +369,32 @@ def _glassdoor_age(text: str) -> Optional[str]:
     return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
 
 
+def _extract_glassdoor_meta(html_text: str) -> dict:
+    """Extrait les attributs structurés (contrat, diplôme, mode, compétences, période) du JSON SERP Glassdoor."""
+    meta = {}
+    for m in re.finditer(r'(?:\\"|")listingId(?:\\"|")\s*:\s*(\d+)', html_text):
+        lid = m.group(1)
+        if lid in meta:
+            continue
+        chunk = html_text[max(0, m.start() - 4000):m.end() + 400]
+        clean = chunk.replace('\\"', '"')
+        attrs = []
+        seen_attr = set()
+        for am in re.finditer(r'"key"\s*:\s*"[A-Z0-9]+"\s*,\s*"value"\s*:\s*"([^"]+)"', clean):
+            val = am.group(1).strip()
+            if val and val.lower() not in seen_attr:
+                seen_attr.add(val.lower())
+                attrs.append(val)
+        period_m = re.search(r'"payPeriod"\s*:\s*"(MONTHLY|YEARLY|HOURLY)"', clean)
+        age_m = re.search(r'"ageInDays"\s*:\s*(\d+)', clean)
+        meta[lid] = {
+            "attrs": attrs,
+            "pay_period": period_m.group(1) if period_m else "",
+            "age_days": int(age_m.group(1)) if age_m else None,
+        }
+    return meta
+
+
 def _glassdoor_jobs(query: str, location_term: str, remote: bool = False) -> List[dict]:
     location = _glassdoor_location(location_term)
     if not location:
@@ -383,11 +409,19 @@ def _glassdoor_jobs(query: str, location_term: str, remote: bool = False) -> Lis
     response = _get(url, params={"remoteWorkType": 1} if remote else None)
     if not response:
         return []
+    meta_by_id = _extract_glassdoor_meta(response.text)
     jobs = []
     for card in BeautifulSoup(response.text, "html.parser").select("li[data-jobid]"):
         title = card.select_one("a[data-test=job-title]")
         if not title:
             continue
+        job_id = str(card.get("data-jobid") or "").strip()
+        if not job_id:
+            href = title.get("href", "")
+            jm = re.search(r"jl=(\d+)", href)
+            if jm:
+                job_id = jm.group(1)
+        m_info = meta_by_id.get(job_id, {})
         pick = lambda selector: _text(card.select_one(selector))
         jobs.append({
             "title": _text(title),
@@ -397,33 +431,66 @@ def _glassdoor_jobs(query: str, location_term: str, remote: bool = False) -> Lis
             "salary": pick("[data-test=detailSalary]"),
             "age": pick("[data-test=job-age]"),
             "text": _text(card),
+            "attrs": m_info.get("attrs", []),
+            "pay_period": m_info.get("pay_period", ""),
+            "age_days": m_info.get("age_days"),
         })
     return jobs
 
 
 def _glassdoor_mission(job: dict, kind: str) -> dict:
-    remote = "full" if job["location"].lower() in ("télétravail", "teletravail", "remote") else ""
+    attrs = job.get("attrs") or []
+    attrs_str = " · ".join(attrs)
+    combined_text = f"{job['text']} {attrs_str}".strip()
+    lower_combined = combined_text.lower()
+
+    if job["location"].lower() in ("télétravail", "teletravail", "remote") or "télétravail" in lower_combined or "full remote" in lower_combined:
+        remote = "full"
+    elif "hybride" in lower_combined:
+        remote = "partial"
+    else:
+        remote = ""
+
+    salary = re.sub(r"\s*\(.*?\)", "", job["salary"]).strip()
+    pay_period = job.get("pay_period", "")
+    if salary and pay_period == "MONTHLY" and "mois" not in salary.lower():
+        salary = f"{salary} / mois"
+    elif salary and pay_period == "YEARLY" and "an" not in salary.lower():
+        salary = f"{salary} / an"
+
+    published = _glassdoor_age(job["age"])
+    if not published and job.get("age_days") is not None:
+        published = (datetime.now(timezone.utc) - timedelta(days=int(job["age_days"]))).isoformat()
+
+    detected = detect_contract(job["title"], combined_text, kind)
     mission = _mission(
         job["title"], job["url"], "Glassdoor", company=job["company"], location=job["location"],
-        remote=remote, rate=re.sub(r"\s*\(.*?\)", "", job["salary"]), published=_glassdoor_age(job["age"]),
-        contract=kind,
+        remote=remote, rate=salary, published=published, contract=detected,
     )
-    mission["details"] = job["text"].lower()
-    mission["required_years"] = _required_years(job["text"])
+    mission["details"] = combined_text.lower()
+    mission["required_years"] = _required_years(combined_text)
+    if attrs:
+        reqs = extract_requirements({"title": job["title"], "details": combined_text})
+        mission["education"] = reqs.get("education", "")
+        mission["certifications"] = reqs.get("certifications", "")
+        mission["experience_req"] = reqs.get("experience_req", "")
+        skill_attrs = [a for a in attrs if a.lower() not in ("en présentiel", "hybride", "télétravail", "cdd", "cdi", "stage", "alternance", "intérim", "temps plein", "temps partiel") and not a.lower().startswith("niveau ")]
+        mission["skills_req"] = reqs.get("skills_req") or ", ".join(skill_attrs[:8])
+        mission["details_snippet"] = f"{job['text'][:400]} | Attributs : {attrs_str}"[:1200]
     return mission
 
 
 def glassdoor(kind: str, city: str) -> List[dict]:
-    # Glassdoor n'a pas de filtre de contrat fiable : on le déduit du texte de la carte
+    # Glassdoor n'a pas de filtre de contrat fiable : on le déduit du texte et des attributs JSON
     contract_ok = (lambda text: GLASSDOOR_FREELANCE_RE.search(text)) if kind == "freelance" \
         else (lambda text: not GLASSDOOR_NOT_CDI_RE.search(text))
     results = []
     for query in QUERIES:
         for location, remote in ((city, False), ("France", True)):
-            results.extend(
-                _glassdoor_mission(job, kind)
-                for job in _glassdoor_jobs(query, location, remote) if contract_ok(job["text"])
-            )
+            for job in _glassdoor_jobs(query, location, remote):
+                full_text = f"{job['text']} {' '.join(job.get('attrs', []))}"
+                if contract_ok(full_text):
+                    results.append(_glassdoor_mission(job, kind))
     return results
 
 
@@ -840,6 +907,27 @@ def _wttj_hits(filters: str, query: str = "") -> List[dict]:
     return response.json().get("results", [{}])[0].get("hits", []) if response else []
 
 
+WTTJ_CONTRACT_MAP = {
+    "temporary": "cdd",
+    "freelance": "freelance",
+    "internship": "stage",
+    "apprenticeship": "alternance",
+    "full_time": "cdi",
+    "vie": "cdd",
+}
+
+WTTJ_EDU_MAP = {
+    "no_diploma": "Sans diplôme",
+    "bep_cap": "CAP / BEP",
+    "high_school": "Bac",
+    "bac_2": "Bac+2 / BTS-DUT",
+    "bac_3": "Bac+3 / Licence",
+    "bac_4": "Bac+4",
+    "bac_5": "Bac+5 / Master",
+    "phd": "Doctorat",
+}
+
+
 def _wttj_mission(hit: dict, kind: str) -> dict:
     organization = hit.get("organization") or {}
     rate = ""
@@ -851,7 +939,9 @@ def _wttj_mission(hit: dict, kind: str) -> dict:
         else:
             period = {"monthly": "/mois", "daily": "/jour", "hourly": "/h"}.get(hit.get("salary_period"), "")
             rate = f"{amount(round(low), round(high))} €{period}"
-    return _mission(
+
+    contract = WTTJ_CONTRACT_MAP.get(hit.get("contract_type") or "", kind)
+    mission = _mission(
         hit.get("name"),
         f"https://www.welcometothejungle.com/fr/companies/{organization.get('slug')}/jobs/{hit.get('slug')}",
         "Welcome to the Jungle",
@@ -860,8 +950,37 @@ def _wttj_mission(hit: dict, kind: str) -> dict:
         remote={"fulltime": "full", "partial": "partial"}.get(hit.get("remote"), ""),
         rate=rate,
         published=hit.get("published_at"),
-        contract=kind,
+        contract=contract,
     )
+
+    parts = []
+    if hit.get("summary"):
+        parts.append(str(hit["summary"]).strip())
+    km = hit.get("key_missions")
+    if isinstance(km, list) and km:
+        parts.append("Missions : " + "; ".join(str(x).strip() for x in km if x))
+    elif isinstance(km, str) and km.strip():
+        parts.append(km.strip())
+    if hit.get("profile"):
+        parts.append("Profil : " + str(hit["profile"]).strip())
+    full_text = re.sub(r"\s+", " ", " ".join(parts)).strip()
+    if full_text:
+        mission["details"] = full_text.lower()
+        mission["details_snippet"] = full_text[:1200]
+        mission["required_years"] = _required_years(full_text)
+
+    exp_min = hit.get("experience_level_minimum")
+    if isinstance(exp_min, (int, float)) and exp_min >= 0:
+        exp_int = int(round(exp_min))
+        mission["experience_req"] = "Débutant accepté" if exp_int == 0 else f"{exp_int} ans+"
+        if mission["required_years"] is None and exp_int > 0:
+            mission["required_years"] = exp_int
+
+    edu_raw = hit.get("education_level")
+    if isinstance(edu_raw, str) and edu_raw:
+        mission["education"] = WTTJ_EDU_MAP.get(edu_raw, edu_raw)
+
+    return mission
 
 
 def welcome_to_the_jungle(kind: str, city: str) -> List[dict]:
@@ -1305,14 +1424,37 @@ def extract_requirements(mission: dict) -> dict:
     req_years = mission.get("required_years")
     if req_years:
         experience_req = f"{req_years}+ ans d'exp."
-    elif re.search(r"d[eé]butant\s+accept[eé]|sans\s+exp[eé]rience|0[\s\-]+2\s*ans", text, re.I):
+    elif re.search(r"d[eé]butant\s+accept[eé]|ouvert\s+aux\s+d[eé]butants|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|premi[eè]re\s+exp[eé]rience|0\s*[àa\-]\s*2\s*ans?", text, re.I):
         experience_req = "Junior / Débutant accepté"
-    elif re.search(r"\bsenior\b|\bs[eé]nior\b|\b(?:5|6|7|8|10)\+?\s*ans\b", text, re.I):
-        experience_req = "Senior (5+ ans)"
-    elif re.search(r"\bconfirm[eé]\b|\binterm[eé]diaire\b|\b[234]\s*ans\b", text, re.I):
-        experience_req = "Confirmé (2-5 ans)"
-    elif re.search(r"\bjunior\b", text, re.I):
-        experience_req = "Junior"
+    else:
+        range_m = re.search(
+            r"(?:exp[eé]rience[^.\n]{0,40}?)(\d{1,2})\s*(?:à|a|-|–)\s*(\d{1,2})\s*ans?|\b(\d{1,2})\s*(?:à|a|-|–)\s*(\d{1,2})\s*ans?\s*(?:d'exp|minimum|requis|exig[eé]|souhait[eé])",
+            text,
+            re.I,
+        )
+        single_m = re.search(
+            r"(?:exp[eé]rience(?:\s+(?:exig[eé]e?|souhait[eé]e?|requise?|minimum))?\s*[:\-]?\s*(?:de\s+|d')?(?:au\s+moins\s+|minimum\s+)?)(\d{1,2})\s*\+?\s*an(?:s|\(s\))?|(\d{1,2})\s*\+?\s*an(?:s|\(s\))?\s*(?:d'exp[eé]rience|minimum|d'exp)",
+            text,
+            re.I,
+        )
+        if range_m:
+            y1 = range_m.group(1) or range_m.group(3)
+            y2 = range_m.group(2) or range_m.group(4)
+            experience_req = f"{y1}–{y2} ans d'exp."
+        elif single_m:
+            yrs = int(single_m.group(1) or single_m.group(2))
+            if yrs == 0:
+                experience_req = "Junior / Débutant accepté"
+            elif yrs == 1:
+                experience_req = "1+ an d'exp."
+            else:
+                experience_req = f"{yrs}+ ans d'exp."
+        elif re.search(r"\b(?:senior|s[eé]nior|expert|lead)\b", text, re.I):
+            experience_req = "Senior (5+ ans)"
+        elif re.search(r"\b(?:confirm[eé]e?|interm[eé]diaire)\b", text, re.I):
+            experience_req = "Confirmé (2-5 ans)"
+        elif re.search(r"\bjunior\b", text, re.I):
+            experience_req = "Junior"
 
     skills = [
         sk for sk in _SKILL_PATTERNS
@@ -1327,6 +1469,133 @@ def extract_requirements(mission: dict) -> dict:
         "skills_req": ", ".join(skills[:8]),
         "details_snippet": snippet,
     }
+
+
+EXPIRED_OFFER_RE = re.compile(
+    r"n['’]est plus disponible|offre expir[ée]e|annonce expir[ée]e|offre pourvue|poste pourvu|"
+    r"cette offre n['’]existe plus|no longer available|job has expired|position has been filled|"
+    r"page introuvable|offre supprim[ée]e",
+    re.I,
+)
+
+
+def _extract_jsonld_job(soup: BeautifulSoup) -> dict:
+    """Extrait les données structurées Schema.org JobPosting si présentes dans la page."""
+    def _walk(node):
+        if isinstance(node, dict):
+            t = node.get("@type")
+            if t == "JobPosting" or (isinstance(t, list) and "JobPosting" in t):
+                return node
+            for v in node.values():
+                found = _walk(v)
+                if found:
+                    return found
+        elif isinstance(node, list):
+            for item in node:
+                found = _walk(item)
+                if found:
+                    return found
+        return None
+
+    for sc in soup.find_all("script", attrs={"type": "application/ld+json"}):
+        raw = sc.string or sc.get_text() or ""
+        if not raw.strip():
+            continue
+        try:
+            data = json.loads(raw)
+        except Exception:
+            continue
+        job = _walk(data)
+        if job:
+            return job
+    return {}
+
+
+def _clean_html_description(raw_html: str) -> str:
+    if not raw_html:
+        return ""
+    frag = BeautifulSoup(html.unescape(raw_html), "html.parser")
+    for br in frag.find_all(["br", "p", "li", "h2", "h3", "h4"]):
+        br.insert_before("\n")
+    txt = frag.get_text(" ")
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in txt.splitlines()]
+    return "\n".join(ln for ln in lines if ln)
+
+
+def fetch_offer_details(url: str, title: str = "") -> dict:
+    """Télécharge la fiche complète d'une offre et en extrait description complète + prérequis."""
+    if not url or not url.startswith("http"):
+        return {}
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=15, allow_redirects=True)
+    except requests.RequestException:
+        return {}
+    if resp.status_code in (404, 410):
+        return {"expired": True}
+    if not resp.ok:
+        return {}
+    soup = BeautifulSoup(resp.text, "html.parser")
+    job_ld = _extract_jsonld_job(soup)
+
+    for tag in soup(["script", "style", "noscript", "svg", "nav", "header", "footer"]):
+        tag.decompose()
+
+    ld_desc = _clean_html_description(job_ld.get("description") or "")
+    container = (
+        soup.select_one("[itemprop='description']")
+        or soup.select_one(".show-more-less-html__markup")
+        or soup.select_one(".description__text")
+        or soup.select_one("[data-truncate-text-target='content']")
+        or soup.select_one("[data-cy='jobDescription']")
+        or soup.select_one(".cc-job-description")
+        or soup.select_one("#job-description")
+        or soup.select_one(".job-description")
+        or soup.select_one(".offer-description")
+        or soup.select_one("[class*='jobDescription']")
+        or soup.select_one("article")
+        or soup.select_one("main")
+        or soup.body
+        or soup
+    )
+    dom_text = _clean_html_description(str(container)) if container else ""
+    text = ld_desc if len(ld_desc) >= 120 else (dom_text or ld_desc)
+    flat_check = re.sub(r"\s+", " ", text).strip()
+    if EXPIRED_OFFER_RE.search(flat_check[:2500]):
+        return {"expired": True}
+    if len(flat_check) < 40:
+        return {}
+
+    reqs = extract_requirements({"title": title, "details": flat_check[:12000]})
+    reqs["details_snippet"] = text[:6000]
+
+    emp_type = str(job_ld.get("employmentType") or "")
+    detected_c = detect_contract(title, f"{emp_type} {flat_check[:3000]}", "")
+    if detected_c:
+        reqs["contract"] = detected_c
+    if job_ld.get("datePosted"):
+        reqs["published"] = str(job_ld["datePosted"])[:32]
+    if str(job_ld.get("jobLocationType") or "").upper() == "TELECOMMUTE":
+        reqs["remote"] = "full"
+
+    base_sal = job_ld.get("baseSalary")
+    if isinstance(base_sal, dict):
+        val = base_sal.get("value") or {}
+        if isinstance(val, dict) and (val.get("minValue") or val.get("value")):
+            lo = val.get("minValue") or val.get("value")
+            hi = val.get("maxValue")
+            unit = str(val.get("unitText") or "").upper()
+            unit_lbl = {"MONTH": "/mois", "YEAR": "/an", "DAY": "/jour", "HOUR": "/h"}.get(unit, "")
+            reqs["rate"] = f"{lo}–{hi} € {unit_lbl}".strip() if hi and hi != lo else f"{lo} € {unit_lbl}".strip()
+
+    if not reqs.get("rate"):
+        rate_match = re.search(
+            r"(\d[\d\s.,]{1,8}\s*€(?:\s*[-–à]\s*\d[\d\s.,]{1,8}\s*€)?(?:\s*/\s*(?:an|mois|jour|heure)|(?:\s+par\s+(?:an|mois|jour|heure)))?)",
+            flat_check[:4000],
+            re.I,
+        )
+        if rate_match:
+            reqs["rate"] = rate_match.group(1).strip()
+    return reqs
 
 
 def describe(mission: dict, city: str) -> str:
@@ -1417,11 +1686,11 @@ def to_offers(scored: List[tuple], kind: str, city: str, limit: int) -> List[Off
             offer_type=detected_contract, city=city, score=score, searched_at=now,
             metier=metier.nom if metier else "", company=mission["company"], location=mission["location"],
             remote=mission["remote"], rate=mission["rate"], published=str(mission["published"] or ""),
-            education=reqs["education"],
-            certifications=reqs["certifications"],
-            experience_req=reqs["experience_req"],
-            skills_req=reqs["skills_req"],
-            details_snippet=reqs["details_snippet"],
+            education=reqs["education"] or mission.get("education", ""),
+            certifications=reqs["certifications"] or mission.get("certifications", ""),
+            experience_req=reqs["experience_req"] or mission.get("experience_req", ""),
+            skills_req=reqs["skills_req"] or mission.get("skills_req", ""),
+            details_snippet=mission.get("details_snippet") or reqs["details_snippet"],
         ))
     return offers[:limit]
 
@@ -1455,10 +1724,23 @@ def _local_hellowork(query: str, city: str) -> List[dict]:
                 continue
             seen_urls.add(href)
             parts = (link.get("title") or "").rsplit(" - ", 1)
-            results.append(_mission(
-                parts[0] or _text(link), href, "HelloWork",
-                company=parts[1] if len(parts) > 1 else "", location=city, contract="cdi",
-            ))
+            card = link.find_parent("li") or link.find_parent("article") or link.parent
+            card_text = _text(card) if card else ""
+            salary_m = re.search(r"(\d[\d\s.,]{1,8}\s*€(?:\s*[-–à]\s*\d[\d\s.,]{1,8}\s*€)?(?:\s*/\s*(?:an|mois|h|heure|j|jour))?)", card_text, re.I)
+            low = card_text.lower()
+            remote = "full" if "télétravail complet" in low or "full remote" in low else "partial" if "télétravail" in low or "hybride" in low else ""
+            m = _mission(
+                parts[0] or _text(link),
+                href,
+                "HelloWork",
+                company=parts[1] if len(parts) > 1 else "",
+                location=city,
+                rate=salary_m.group(1).strip() if salary_m else "",
+                remote=remote,
+                contract=detect_contract(parts[0] or "", low, "cdi"),
+            )
+            m["details"] = low[:1500]
+            results.append(m)
         if len(links) < 15:
             break
     return results
@@ -1530,8 +1812,7 @@ def _local_indeed(query: str, city: str) -> List[dict]:
 
 
 def _local_glassdoor(query: str, city: str) -> List[dict]:
-    return [_glassdoor_mission(job, "cdi") for job in _glassdoor_jobs(query, city)
-            if not GLASSDOOR_NOT_CDI_RE.search(job["text"])]
+    return [_glassdoor_mission(job, "cdi") for job in _glassdoor_jobs(query, city)]
 
 
 def _local_symbiose(query: str, city: str) -> List[dict]:

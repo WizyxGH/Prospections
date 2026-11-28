@@ -7,12 +7,13 @@ import { AlertsSettingsPage } from "@/components/settings/AlertsSettingsPage";
 import { NotificationsSettingsPage } from "@/components/settings/NotificationsSettingsPage";
 import { DEFAULT_PROFILE, ProfileSettingsPage } from "@/components/settings/ProfileSettingsPage";
 import { fetchRecommendations, fetchUserSettings } from "@/lib/api";
-import type { MainView, NotificationSettings, RecommendationsData, SearchAlert, UserProfile } from "@/types";
+import type { MainView, NotificationSettings, Offer, RecommendationsData, SearchAlert, UserProfile } from "@/types";
 
 export type SettingsPage = "settings" | "profile" | "alerts" | "notifications";
 
 interface SettingsViewProps {
   page: SettingsPage;
+  offers?: Offer[];
   onNavigate: (view: MainView) => void;
   onOffersChanged: () => void;
   onApplyAlert?: (alert: SearchAlert) => void;
@@ -37,7 +38,7 @@ const PAGE_META: Record<SettingsPage, { title: string; subtitle: string }> = {
   },
 };
 
-export function SettingsView({ page, onNavigate, onOffersChanged, onApplyAlert }: SettingsViewProps) {
+export function SettingsView({ page, offers = [], onNavigate, onOffersChanged, onApplyAlert }: SettingsViewProps) {
   const [loaded, setLoaded] = useState(false);
   const [recs, setRecs] = useState<RecommendationsData>({
     disliked_companies: [],
@@ -178,7 +179,7 @@ export function SettingsView({ page, onNavigate, onOffersChanged, onApplyAlert }
       )}
 
       {loaded && page === "alerts" && (
-        <AlertsSettingsPage alerts={alerts} onAlertsChange={setAlerts} onApplyAlert={onApplyAlert} />
+        <AlertsSettingsPage alerts={alerts} offers={offers} onAlertsChange={setAlerts} onApplyAlert={onApplyAlert} />
       )}
 
       {loaded && page === "notifications" && (

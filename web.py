@@ -212,6 +212,7 @@ def store_offers(offers: list) -> int:
                     details_snippet = CASE WHEN excluded.details_snippet != '' THEN excluded.details_snippet ELSE offers.details_snippet END
             """, rows)
             conn.commit()
+            _bump_db_version()
         return len(rows)
     finally:
         conn.close()
@@ -692,6 +693,16 @@ def update_network(linkedin_url: str, status: str = None, notes: str = None) -> 
 
 _COMPANY_DOMAIN_CACHE: dict[str, str] = {}
 _COMPANY_DOMAIN_LOCK = threading.Lock()
+_RESPONSE_CACHE: dict[str, tuple[int, bytes, bytes]] = {}
+_RESPONSE_CACHE_LOCK = threading.Lock()
+_DB_VERSION = 1
+
+
+def _bump_db_version():
+    global _DB_VERSION
+    with _RESPONSE_CACHE_LOCK:
+        _DB_VERSION += 1
+        _RESPONSE_CACHE.clear()
 _COMPANY_DOMAIN_FILE = Path(__file__).resolve().parent / "data" / "company_domains.json"
 _IGNORED_LOGO_HOSTS = {
     "linkedin.com", "indeed.com", "indeed.fr", "hellowork.com", "francetravail.fr",
@@ -774,13 +785,70 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 min_score = 0
             has_email = params.get("has_email") in ("1", "true")
-            self._json({"prospects": get_prospects(q, loc, radius, status, size, min_score, has_email)})
+            self._cached_json(
+                f"prospects:{q}:{loc}:{radius}:{status}:{size}:{min_score}:{has_email}",
+                lambda: {"prospects": get_prospects(q, loc, radius, status, size, min_score, has_email)},
+            )
         elif url.path == "/api/network":
             q = params.get("q", "")
             loc = params.get("loc", "")
             radius = params.get("radius", "all")
             status = params.get("status", "")
-            self._json({"network": get_network(q, loc, radius, status=status)})
+            self._cached_json(
+                f"network:{q}:{loc}:{radius}:{status}",
+                lambda: {"network": get_network(q, loc, radius, status=status)},
+            )
+        elif url.path == "/api/offers/detail":
+            offer_url = params.get("url", "").strip()
+            if not offer_url or not PROSPECTS_DB.exists():
+                self._json({"error": "url requise"}, 400)
+                return
+            conn = get_db(PROSPECTS_DB)
+            try:
+                ensure_offers_table(conn)
+                row = conn.execute("SELECT * FROM offers WHERE url = ?", (offer_url,)).fetchone()
+                if not row:
+                    self._json({"error": "Offre introuvable"}, 404)
+                    return
+                o = dict(row)
+                expired = o.get("status") == "expiré"
+                if not expired and not (o.get("details_snippet") or "").strip():
+                    extra = missions.fetch_offer_details(offer_url, o.get("title") or "")
+                    if extra.get("expired"):
+                        expired = True
+                        o["status"] = "expiré"
+                        o["score"] = 0
+                        conn.execute("UPDATE offers SET status = 'expiré', score = 0 WHERE url = ?", (offer_url,))
+                        conn.commit()
+                        _bump_db_version()
+                    elif extra:
+                        for k in ("details_snippet", "education", "certifications", "experience_req", "skills_req", "rate"):
+                            if extra.get(k) and not (o.get(k) or "").strip():
+                                o[k] = extra[k]
+                        conn.execute(
+                            """UPDATE offers SET
+                                details_snippet = COALESCE(NULLIF(details_snippet, ''), ?),
+                                education = COALESCE(NULLIF(education, ''), ?),
+                                certifications = COALESCE(NULLIF(certifications, ''), ?),
+                                experience_req = COALESCE(NULLIF(experience_req, ''), ?),
+                                skills_req = COALESCE(NULLIF(skills_req, ''), ?),
+                                rate = COALESCE(NULLIF(rate, ''), ?)
+                               WHERE url = ?""",
+                            (
+                                o.get("details_snippet") or "",
+                                o.get("education") or "",
+                                o.get("certifications") or "",
+                                o.get("experience_req") or "",
+                                o.get("skills_req") or "",
+                                o.get("rate") or "",
+                                offer_url,
+                            ),
+                        )
+                        conn.commit()
+                        _bump_db_version()
+                self._json({"offer": o, "expired": expired})
+            finally:
+                conn.close()
         elif url.path == "/api/offers":
             q = params.get("q", "")
             contract = params.get("contract", "")
@@ -795,19 +863,24 @@ class Handler(BaseHTTPRequestHandler):
                 limit = int(params.get("limit", "1000"))
             except ValueError:
                 limit = 1000
-            stored = get_stored_offers(q=q, contract=contract, remote=remote, status=status, metier=metier, min_score=min_score, limit=limit)
-            counts = {"nouveau": 0, "sauvegardé": 0, "postulé": 0, "archivé": 0, "expiré": 0}
-            if PROSPECTS_DB.exists():
-                try:
-                    c = get_db(PROSPECTS_DB)
-                    for row in c.execute("SELECT status, count(*) FROM offers GROUP BY status").fetchall():
-                        st = (row[0] or "nouveau").lower()
-                        if st in counts:
-                            counts[st] = row[1]
-                    c.close()
-                except Exception:
-                    pass
-            self._json({"offers": stored, "total": len(stored), "counts": counts})
+            def _build_offers():
+                stored = get_stored_offers(q=q, contract=contract, remote=remote, status=status, metier=metier, min_score=min_score, limit=limit)
+                counts = {"nouveau": 0, "sauvegardé": 0, "postulé": 0, "archivé": 0, "expiré": 0}
+                if PROSPECTS_DB.exists():
+                    try:
+                        c = get_db(PROSPECTS_DB)
+                        for row in c.execute("SELECT status, count(*) FROM offers GROUP BY status").fetchall():
+                            st = (row[0] or "nouveau").lower()
+                            if st in counts:
+                                counts[st] = row[1]
+                        c.close()
+                    except Exception:
+                        pass
+                return {"offers": stored, "total": len(stored), "counts": counts}
+            self._cached_json(
+                f"offers:{q}:{contract}:{remote}:{status}:{metier}:{min_score}:{limit}",
+                _build_offers,
+            )
         elif url.path == "/api/recommendations":
             self._json(recommendations.get_recommendations())
         elif url.path == "/api/settings":
@@ -865,6 +938,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "url requise"}, 400)
                 return
             ok = update_offer(offer_url, status=data.get("status"), notes=data.get("notes"))
+            _bump_db_version()
             self._json({"ok": ok})
         elif url.path == "/api/offers/dismiss":
             url_str = data.get("url")
@@ -875,22 +949,34 @@ class Handler(BaseHTTPRequestHandler):
             company = data.get("company", "")
             category = data.get("category", "")
             keyword = data.get("keyword", "")
-            ok = recommendations.dismiss_offer(url_str, title=title, company=company, category=category, keyword=keyword)
+            ok = recommendations.dismiss_offer(
+                url_str,
+                title=title,
+                company=company,
+                category=category,
+                keyword=keyword,
+                block_company=bool(data.get("block_company", False)),
+            )
+            _bump_db_version()
             self._json({"ok": ok})
         elif url.path == "/api/recommendations/restore":
             url_str = data.get("url")
             ok = recommendations.restore_offer(url_str)
+            _bump_db_version()
             self._json({"ok": ok})
         elif url.path == "/api/recommendations/unblock-company":
             company = data.get("company", "")
             ok = recommendations.unblock_company(company)
+            _bump_db_version()
             self._json({"ok": ok})
         elif url.path == "/api/recommendations/unblock-keyword":
             keyword = data.get("keyword", "")
             ok = recommendations.unblock_keyword(keyword)
+            _bump_db_version()
             self._json({"ok": ok})
         elif url.path == "/api/recommendations/reset":
             ok = recommendations.reset_recommendations()
+            _bump_db_version()
             self._json({"ok": ok})
         elif url.path == "/api/settings/notifications":
             current = recommendations.get_user_settings()
@@ -906,6 +992,7 @@ class Handler(BaseHTTPRequestHandler):
             current["profile"] = profile
             ok = recommendations.save_user_settings(current)
             rescored = recommendations.rescore_offers_from_profile(profile) if ok else 0
+            _bump_db_version()
             self._json({"ok": ok, "settings": current, "rescored": rescored})
         elif url.path == "/api/settings/alerts":
             current = recommendations.get_user_settings()
@@ -926,6 +1013,7 @@ class Handler(BaseHTTPRequestHandler):
                 next_action_at=data.get("next_action_at"),
                 relances=data.get("relances"),
             )
+            _bump_db_version()
             self._json({"ok": ok})
         elif url.path == "/api/prospects/sent":
             siren = data.get("siren")
@@ -933,6 +1021,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "siren requis"}, 400)
                 return
             res = prospect_mark_sent(siren)
+            _bump_db_version()
             self._json(res)
         elif url.path == "/api/network/update":
             url_val = data.get("linkedin_url")
@@ -940,9 +1029,46 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "linkedin_url requis"}, 400)
                 return
             ok = update_network(url_val, status=data.get("status"), notes=data.get("notes"))
+            _bump_db_version()
             self._json({"ok": ok})
         else:
             self._send(404, b"introuvable", "text/plain; charset=utf-8")
+
+    def _cached_json(self, cache_key: str, builder_fn):
+        with _RESPONSE_CACHE_LOCK:
+            ver = _DB_VERSION
+            entry = _RESPONSE_CACHE.get(cache_key)
+        etag = f'"{ver}"'
+        if (self.headers.get("If-None-Match") or "").strip() == etag and entry and entry[0] == ver:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            return
+        if not entry or entry[0] != ver:
+            raw = json.dumps(builder_fn(), ensure_ascii=False).encode("utf-8")
+            gz = gzip.compress(raw, compresslevel=5) if len(raw) > 1024 else raw
+            with _RESPONSE_CACHE_LOCK:
+                if _DB_VERSION == ver:
+                    if len(_RESPONSE_CACHE) >= 64:
+                        _RESPONSE_CACHE.clear()
+                    _RESPONSE_CACHE[cache_key] = (ver, raw, gz)
+        else:
+            _, raw, gz = entry
+
+        accept_enc = (self.headers.get("Accept-Encoding") or "").lower()
+        use_gzip = "gzip" in accept_enc and len(raw) > 1024
+        payload = gz if use_gzip else raw
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
 
     def _json(self, payload: dict, status: int = 200):
         self._send(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")

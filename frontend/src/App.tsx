@@ -6,6 +6,7 @@ import { SearchView } from "@/components/SearchView";
 import type { CrmItem } from "@/components/CrmCard";
 
 const FavsView = lazy(() => import("@/components/FavsView").then((m) => ({ default: m.FavsView })));
+const OfferDetailView = lazy(() => import("@/components/OfferDetailView").then((m) => ({ default: m.OfferDetailView })));
 const SettingsView = lazy(() => import("@/components/SettingsView").then((m) => ({ default: m.SettingsView })));
 import {
   dismissOfferApi,
@@ -34,6 +35,7 @@ import type {
 const VIEW_PATHS: Record<MainView, string> = {
   search: "/",
   favs: "/favoris",
+  offer: "/offre",
   settings: "/parametres",
   profile: "/parametres/profil",
   alerts: "/parametres/alertes",
@@ -46,6 +48,24 @@ function viewFromPath(pathname: string): MainView {
     if (path === clean) return view;
   }
   return "search";
+}
+
+function readStorageCache<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStorageCache(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export function App() {
@@ -71,9 +91,9 @@ export function App() {
   const [searchLocation, setSearchLocation] = useState("Nice");
   const [searchRadius, setSearchRadius] = useState("exact");
 
-  // CRM state
-  const [prospects, setProspects] = useState<Prospect[]>([]);
-  const [network, setNetwork] = useState<NetworkContact[]>([]);
+  // CRM state (hydrated synchronously from cache for instant display)
+  const [prospects, setProspects] = useState<Prospect[]>(() => readStorageCache("p_cache_prospects", []));
+  const [network, setNetwork] = useState<NetworkContact[]>(() => readStorageCache("p_cache_network", []));
   const [crmStatus, setCrmStatus] = useState("");
   const [crmSize, setCrmSize] = useState("");
   const [crmMinScore, setCrmMinScore] = useState(0);
@@ -82,11 +102,30 @@ export function App() {
   const [crmSortBy, setCrmSortBy] = useState<CrmSortBy>("score");
   const [starTick, setStarTick] = useState(0);
 
-  // Market state
-  const [offers, setOffers] = useState<Offer[]>([]);
-  const [totalOffersCount, setTotalOffersCount] = useState(0);
+  // Market state (hydrated synchronously from cache for instant display)
+  const [offers, setOffers] = useState<Offer[]>(() => readStorageCache("p_cache_offers", []));
+  const [totalOffersCount, setTotalOffersCount] = useState<number>(() => readStorageCache("p_cache_offers", []).length);
   const [marketSortBy, setMarketSortBy] = useState<MarketSortBy>("score");
   const [appliedAlert, setAppliedAlert] = useState<SearchAlert | null>(null);
+  const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
+
+  const handleOpenOffer = useCallback((offer: Offer) => {
+    setSelectedOffer(offer);
+    setActiveView("offer");
+    window.history.pushState(null, "", `/offre?url=${encodeURIComponent(offer.url)}`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const resolvedOffer = useMemo(() => {
+    if (selectedOffer) {
+      return offers.find((o) => o.url === selectedOffer.url) || selectedOffer;
+    }
+    if (activeView === "offer") {
+      const urlParam = new URLSearchParams(window.location.search).get("url");
+      if (urlParam) return offers.find((o) => o.url === urlParam) || null;
+    }
+    return null;
+  }, [selectedOffer, activeView, offers]);
 
   const handleApplyAlert = useCallback(
     (alert: SearchAlert) => {
@@ -134,6 +173,10 @@ export function App() {
       ]);
       setProspects(pData);
       setNetwork(nData);
+      if (!searchQ.trim() && !crmStatus && !crmSize && crmMinScore === 0 && !crmHasEmail) {
+        writeStorageCache("p_cache_prospects", pData);
+        writeStorageCache("p_cache_network", nData);
+      }
     } catch (e: unknown) {
       if (e instanceof Error && e.name !== "AbortError") {
         console.error("Erreur chargement CRM:", e);
@@ -145,12 +188,12 @@ export function App() {
     try {
       const res = await fetchOffers(2000);
       if (res && res.offers) {
-        setOffers(
-          res.offers.map((o) => ({
-            ...o,
-            offer_type: o.contract || o.offer_type || "cdi",
-          }))
-        );
+        const mapped = res.offers.map((o) => ({
+          ...o,
+          offer_type: o.contract || o.offer_type || "cdi",
+        }));
+        setOffers(mapped);
+        writeStorageCache("p_cache_offers", mapped);
         const totalActive = res.counts
           ? (res.counts.nouveau || 0) + (res.counts.sauvegardé || 0) + (res.counts.postulé || 0)
           : res.total || res.offers.length;
@@ -166,10 +209,17 @@ export function App() {
     loadOffers();
   }, [loadOffers]);
 
+  const initialCrmLoadedRef = useRef(false);
+
   useEffect(() => {
+    if (!initialCrmLoadedRef.current) {
+      initialCrmLoadedRef.current = true;
+      loadCRM();
+      return;
+    }
     const timer = setTimeout(() => {
       loadCRM();
-    }, 180);
+    }, 150);
     return () => clearTimeout(timer);
   }, [loadCRM]);
 
@@ -230,29 +280,9 @@ export function App() {
   };
 
   const handleDismissOffer = async (offer: Offer) => {
-    const cleanComp = (offer.company || "").trim().toLowerCase();
-    let similarPenalized = 0;
+    setOffers((prev) => prev.filter((o) => o.url !== offer.url));
 
-    setOffers((prev) => {
-      const remaining = prev.filter((o) => o.url !== offer.url);
-      if (cleanComp && cleanComp !== "entreprise" && cleanComp !== "confidentiel") {
-        return remaining.map((o) => {
-          const c = (o.company || "").trim().toLowerCase();
-          if (c === cleanComp || (c && (c.includes(cleanComp) || cleanComp.includes(c)))) {
-            similarPenalized++;
-            return { ...o, score: Math.max(0, (o.score || 0) - 45) };
-          }
-          return o;
-        });
-      }
-      return remaining;
-    });
-
-    toast.success(
-      similarPenalized > 0
-        ? `Offre écartée. Scoring réajusté (-45 pts pour ${similarPenalized} annonce(s) de ${offer.company})`
-        : `Offre écartée. Entreprise "${offer.company || "cible"}" pénalisée dans l'algorithme.`
-    );
+    toast.success("Annonce écartée.");
 
     try {
       await dismissOfferApi({
@@ -276,17 +306,21 @@ export function App() {
     );
 
     try {
-      await updateOfferStatusApi(offer.url, nextStatus);
+      const res = await updateOfferStatusApi(offer.url, nextStatus);
+      if (res && res.ok === false) {
+        throw new Error("Offre introuvable sur le serveur");
+      }
       if (targetStatus === "sauvegardé") {
         toast.success(nextStatus === "sauvegardé" ? "Offre ajoutée aux favoris ★" : "Retirée des favoris");
       } else {
         toast.success(nextStatus === "postulé" ? "Candidature marquée !" : "Statut réinitialisé");
       }
-    } catch {
+    } catch (err) {
       setOffers((prev) =>
         prev.map((o) => (o.url === offer.url ? { ...o, status: prevStatus } : o))
       );
-      toast.error("Erreur lors de la mise à jour");
+      const detail = err instanceof Error && err.message ? ` (${err.message})` : "";
+      toast.error(`Erreur lors de la mise à jour${detail}`);
     }
   };
 
@@ -336,6 +370,7 @@ export function App() {
             marketSortBy={marketSortBy}
             onMarketSortByChange={setMarketSortBy}
             appliedAlert={appliedAlert}
+            onSelectOffer={handleOpenOffer}
             onDismissOffer={handleDismissOffer}
             onToggleOfferStatus={handleToggleOfferStatus}
           />
@@ -346,6 +381,22 @@ export function App() {
             <div className="py-12 text-center text-sm text-muted-foreground">Chargement...</div>
           }
         >
+          {activeView === "offer" && (
+            <OfferDetailView
+              offer={resolvedOffer}
+              onBack={() => navigateView("search")}
+              onDismiss={handleDismissOffer}
+              onToggleStatus={handleToggleOfferStatus}
+              onOfferExpired={(url) => {
+                setOffers((prev) => {
+                  const next = prev.filter((o) => o.url !== url);
+                  writeStorageCache("p_cache_offers", next);
+                  return next;
+                });
+              }}
+            />
+          )}
+
           {activeView === "favs" && (
             <FavsView
               offers={offers}
@@ -359,6 +410,7 @@ export function App() {
           {(activeView === "settings" || activeView === "profile" || activeView === "alerts" || activeView === "notifications") && (
             <SettingsView
               page={activeView}
+              offers={offers}
               onNavigate={navigateView}
               onOffersChanged={loadOffers}
               onApplyAlert={handleApplyAlert}

@@ -4,13 +4,13 @@ import {
   Briefcase,
   ChevronDown,
   Filter,
-  MapPin,
   RotateCcw,
   Search,
   Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { CityAutocompleteInput, extractAvailableCities } from "@/components/CityAutocompleteInput";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -33,7 +33,7 @@ import {
   getContractFit,
   getOfferAgeDays,
   getOfferCompanyType,
-  getOfferExperience,
+  getOfferMinExperienceYears,
   getOfferMode,
   getOfferTags,
   getOfferWeeklyHours,
@@ -92,6 +92,7 @@ interface SearchViewProps {
   marketSortBy: MarketSortBy;
   onMarketSortByChange: (v: MarketSortBy) => void;
   appliedAlert?: SearchAlert | null;
+  onSelectOffer?: (offer: Offer) => void;
   onDismissOffer: (offer: Offer) => void;
   onToggleOfferStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
 }
@@ -106,7 +107,6 @@ const CONTRACT_LABELS: Record<string, string> = {
   stage: "Stage",
 };
 const ALL_MODES = ["remote", "hybrid", "onsite"];
-const ALL_EXPERIENCES = ["junior", "mid", "senior"];
 const ALL_COMPANY_TYPES = ["startup", "agence", "grand_groupe", "pme"];
 
 export function SearchView(props: SearchViewProps) {
@@ -114,7 +114,6 @@ export function SearchView(props: SearchViewProps) {
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false
   );
-  const [cityDropdownOpen, setCityDropdownOpen] = useState(false);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
@@ -132,7 +131,7 @@ export function SearchView(props: SearchViewProps) {
   const [marketContracts, setMarketContracts] = useState<string[]>(ALL_CONTRACTS);
   const [marketModes, setMarketModes] = useState<string[]>(ALL_MODES);
   const [marketMetiers, setMarketMetiers] = useState<string[]>(ALL_METIER_KEYS);
-  const [marketExperiences, setMarketExperiences] = useState<string[]>(ALL_EXPERIENCES);
+  const [marketMaxExpYears, setMarketMaxExpYears] = useState<number>(10);
   const [marketCompanyTypes, setMarketCompanyTypes] = useState<string[]>(ALL_COMPANY_TYPES);
   const [marketScoreMin, setMarketScoreMin] = useState(0);
   const [marketTjmMin, setMarketTjmMin] = useState(0);
@@ -153,6 +152,11 @@ export function SearchView(props: SearchViewProps) {
     if (!al) return;
     if (al.contracts?.length) setMarketContracts(al.contracts);
     if (al.modes?.length) setMarketModes(al.modes);
+    if (al.metiers?.length) setMarketMetiers(al.metiers);
+    if (al.company_types?.length) setMarketCompanyTypes(al.company_types);
+    setMarketMaxExpYears(al.max_exp_years ?? 10);
+    setMarketTjmMin(al.min_tjm ?? 0);
+    setMarketDiploma(al.diploma || "all");
     setMarketScreenType(al.screen_type || "all");
     setMarketWorkTime(al.work_time || "all");
     setMarketWeeklyHours(al.weekly_hours || "all");
@@ -175,6 +179,11 @@ export function SearchView(props: SearchViewProps) {
       radius: props.searchRadius,
       contracts: marketContracts,
       modes: marketModes,
+      metiers: marketMetiers,
+      company_types: marketCompanyTypes,
+      max_exp_years: marketMaxExpYears,
+      min_tjm: marketTjmMin,
+      diploma: marketDiploma as SearchAlert["diploma"],
       screen_type: marketScreenType as SearchAlert["screen_type"],
       work_time: marketWorkTime as SearchAlert["work_time"],
       weekly_hours: marketWeeklyHours,
@@ -282,58 +291,7 @@ export function SearchView(props: SearchViewProps) {
   }, [props.offers]);
 
   // Cities with active offers for autocomplete (strictly real cities/addresses)
-  const availableCities = useMemo(() => {
-    const counts = new Map<string, { label: string; count: number }>();
-    const ignored = new Set([
-      "france", "remote", "télétravail", "teletravail", "full remote", "non précisé",
-      "partout", "emea", "apac", "worldwide", "europe", "maroc", "tunisie", "brésil", "indonésie", "ukraine",
-    ]);
-    const junkRe = /\b(designer|product|ux|ui|manager|senior|junior|level|ajouter|favoris|candidature|recruteur|cdi|cdd|freelance|t[eé]l[eé]travail|remote|mission|worldwide|emea|apac|offre|suivi|paywalls|growth|brand|visual|connect)\b|[€%@]|[\u{1F300}-\u{1FAFF}]/iu;
-    const validCityRe = /^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-\s]{1,30}$/;
-
-    const toTitleCity = (s: string) =>
-      s
-        .toLowerCase()
-        .replace(/(^|[\s\-'])([a-zà-ÿ])/g, (_, sep, ch) => sep + ch.toUpperCase())
-        .replace(/\b(Sur|Du|De|Des|La|Le|Les|En)\b/g, (w) => w.toLowerCase());
-
-    for (const o of props.offers) {
-      if (o.status === "rejeté" || o.status === "expiré") continue;
-      const raw = (o.location || o.city || "").trim();
-      if (!raw || raw.length > 60 || junkRe.test(raw)) continue;
-
-      let clean = raw
-        .replace(/,\s*france$/i, "")
-        .replace(/\([^)]*\)/g, "")
-        .replace(/\b\d{5}\b/g, "")
-        .split(/[,·/]|\s+[–-]\s+/)[0]
-        .replace(/\s+/g, " ")
-        .trim();
-
-      if (!clean || !validCityRe.test(clean) || ignored.has(clean.toLowerCase()) || junkRe.test(clean)) {
-        const fallbackCity = (o.city || "").trim();
-        if (!fallbackCity || !validCityRe.test(fallbackCity) || ignored.has(fallbackCity.toLowerCase())) continue;
-        clean = fallbackCity;
-      }
-
-      const key = clean.toLowerCase();
-      const existing = counts.get(key);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        counts.set(key, { label: toTitleCity(clean), count: 1 });
-      }
-    }
-    return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  }, [props.offers]);
-
-  const citySuggestions = useMemo(() => {
-    const term = props.searchLocation.trim().toLowerCase();
-    if (!term) return availableCities.slice(0, 12);
-    return availableCities
-      .filter((c) => c.label.toLowerCase().includes(term))
-      .slice(0, 12);
-  }, [availableCities, props.searchLocation]);
+  const availableCities = useMemo(() => extractAvailableCities(props.offers), [props.offers]);
 
   // Market Filtering & Sorting
   const filteredOffers = useMemo(() => {
@@ -423,9 +381,9 @@ export function SearchView(props: SearchViewProps) {
         if (!tagsInfo.metierTags.some((m) => marketMetiers.includes(m.key))) return false;
       }
 
-      if (marketExperiences.length > 0 && marketExperiences.length < ALL_EXPERIENCES.length) {
-        const exp = getOfferExperience(o);
-        if (exp !== "all" && !marketExperiences.includes(exp)) return false;
+      if (marketMaxExpYears < 10) {
+        const minYrs = getOfferMinExperienceYears(o);
+        if (minYrs !== null && minYrs > marketMaxExpYears) return false;
       }
 
       if (marketCompanyTypes.length > 0 && marketCompanyTypes.length < ALL_COMPANY_TYPES.length) {
@@ -501,7 +459,7 @@ export function SearchView(props: SearchViewProps) {
     marketContracts,
     marketModes,
     marketMetiers,
-    marketExperiences,
+    marketMaxExpYears,
     marketCompanyTypes,
     marketScreenType,
     marketTjmMin,
@@ -533,7 +491,7 @@ export function SearchView(props: SearchViewProps) {
     if (marketContracts.length > 0 && marketContracts.length < ALL_CONTRACTS.length) c++;
     if (marketModes.length > 0 && marketModes.length < ALL_MODES.length) c++;
     if (marketMetiers.length > 0 && marketMetiers.length < ALL_METIER_KEYS.length) c++;
-    if (marketExperiences.length > 0 && marketExperiences.length < ALL_EXPERIENCES.length) c++;
+    if (marketMaxExpYears < 10) c++;
     if (marketCompanyTypes.length > 0 && marketCompanyTypes.length < ALL_COMPANY_TYPES.length) c++;
     if (marketScoreMin > 0) c++;
     if (marketTjmMin > 0) c++;
@@ -553,7 +511,7 @@ export function SearchView(props: SearchViewProps) {
     marketContracts,
     marketModes,
     marketMetiers,
-    marketExperiences,
+    marketMaxExpYears,
     marketCompanyTypes,
     marketScoreMin,
     marketTjmMin,
@@ -585,7 +543,7 @@ export function SearchView(props: SearchViewProps) {
       setMarketContracts(ALL_CONTRACTS);
       setMarketModes(ALL_MODES);
       setMarketMetiers(ALL_METIER_KEYS);
-      setMarketExperiences(ALL_EXPERIENCES);
+      setMarketMaxExpYears(10);
       setMarketCompanyTypes(ALL_COMPANY_TYPES);
       setMarketScoreMin(0);
       setMarketTjmMin(0);
@@ -621,71 +579,33 @@ export function SearchView(props: SearchViewProps) {
             />
           </div>
 
-          <div className="relative">
-            <div className="flex h-10 items-center rounded-md border border-input bg-background shadow-2xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
-              <MapPin className="ml-3 h-4 w-4 shrink-0 text-muted-foreground" />
-              <input
-                type="search"
-                value={props.searchLocation}
-                onFocus={() => setCityDropdownOpen(true)}
-                onBlur={() => setTimeout(() => setCityDropdownOpen(false), 150)}
-                onChange={(e) => {
-                  props.onSearchLocationChange(e.target.value);
-                  setCityDropdownOpen(true);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    setCityDropdownOpen(false);
-                    props.onTriggerSearch();
-                  } else if (e.key === "Escape") {
-                    setCityDropdownOpen(false);
-                  }
-                }}
-                placeholder="Ville ou région"
-                className="min-w-0 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
-                autoComplete="off"
-              />
-              <span className="h-5 w-px shrink-0 bg-border" />
-              <select
-                value={props.searchRadius}
-                onChange={(e) => props.onSearchRadiusChange(e.target.value)}
-                title="Rayon de recherche"
-                aria-label="Rayon de recherche"
-                className="h-full shrink-0 cursor-pointer rounded-r-md bg-transparent px-2.5 text-xs font-medium text-muted-foreground outline-none hover:text-foreground"
-              >
-                <option value="exact">Ville exacte</option>
-                <option value="10">+ 10 km</option>
-                <option value="25">+ 25 km</option>
-                <option value="50">+ 50 km</option>
-                <option value="100">+ 100 km</option>
-                <option value="all">Toute la France</option>
-              </select>
-            </div>
-            {cityDropdownOpen && citySuggestions.length > 0 && (
-              <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border bg-popover p-1 shadow-lg">
-                {citySuggestions.map((c) => (
-                  <button
-                    key={c.label}
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      props.onSearchLocationChange(c.label);
-                      setCityDropdownOpen(false);
-                    }}
-                    className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-accent hover:text-accent-foreground"
-                  >
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
-                      {c.label}
-                    </span>
-                    <Badge variant="secondary" className="h-4 px-1.5 text-[10px] tabular-nums">
-                      {c.count}
-                    </Badge>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <CityAutocompleteInput
+            value={props.searchLocation}
+            onChange={props.onSearchLocationChange}
+            cities={availableCities}
+            placeholder="Ville ou région"
+            onEnter={props.onTriggerSearch}
+            size="md"
+            rightSlot={
+              <>
+                <span className="h-5 w-px shrink-0 bg-border" />
+                <select
+                  value={props.searchRadius}
+                  onChange={(e) => props.onSearchRadiusChange(e.target.value)}
+                  title="Rayon de recherche"
+                  aria-label="Rayon de recherche"
+                  className="h-full shrink-0 cursor-pointer rounded-r-md bg-transparent px-2.5 text-xs font-medium text-muted-foreground outline-none hover:text-foreground"
+                >
+                  <option value="exact">Ville exacte</option>
+                  <option value="10">+ 10 km</option>
+                  <option value="25">+ 25 km</option>
+                  <option value="50">+ 50 km</option>
+                  <option value="100">+ 100 km</option>
+                  <option value="all">Toute la France</option>
+                </select>
+              </>
+            }
+          />
 
           <div className="flex gap-2">
             <RippleButton type="button" onClick={props.onTriggerSearch} className="h-10 flex-1 px-5 text-sm font-medium">
@@ -705,26 +625,6 @@ export function SearchView(props: SearchViewProps) {
             </Button>
           </div>
         </div>
-
-        {/* Full-Container 50/50 Tabs (Entreprises & Annonces) */}
-        <Tabs value={props.scope} onValueChange={(v) => props.onScopeChange(v as SearchScope)}>
-          <TabsList className="grid h-11 w-full grid-cols-2 p-1">
-            <TabsTrigger value="crm" className="gap-2 text-sm font-medium">
-              <Users className="h-4 w-4" />
-              <span>Entreprises</span>
-              <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
-                <SlidingNumber number={crmResults.activeCount} />
-              </Badge>
-            </TabsTrigger>
-            <TabsTrigger value="market" className="gap-2 text-sm font-medium">
-              <Briefcase className="h-4 w-4" />
-              <span>Annonces</span>
-              <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
-                <SlidingNumber number={filteredOffers.length || props.totalOffersCount} />
-              </Badge>
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
 
         {/* Harmonized Scope Toolbar (Filters + Reset + Sort) */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
@@ -934,6 +834,21 @@ export function SearchView(props: SearchViewProps) {
                         <span>{m.l}</span>
                       </label>
                     ))}
+                  </div>
+                  <div className="space-y-1.5 border-t pt-2">
+                    <div className="flex items-center justify-between font-medium">
+                      <span>Expérience max</span>
+                      <span className="tabular-nums text-foreground">
+                        {marketMaxExpYears >= 10 ? "Toutes" : marketMaxExpYears === 0 ? "Débutant (0 an)" : `≤ ${marketMaxExpYears} an${marketMaxExpYears > 1 ? "s" : ""}`}
+                      </span>
+                    </div>
+                    <Slider
+                      min={0}
+                      max={10}
+                      step={1}
+                      value={[marketMaxExpYears]}
+                      onValueChange={(v) => setMarketMaxExpYears(v[0] ?? 10)}
+                    />
                   </div>
                 </div>
 
@@ -1219,22 +1134,20 @@ export function SearchView(props: SearchViewProps) {
                         </label>
                       ))}
                     </div>
-                    <div className="flex flex-wrap gap-2 border-t pt-2">
-                      {[
-                        { k: "junior", l: "Junior" },
-                        { k: "mid", l: "Confirmé" },
-                        { k: "senior", l: "Senior" },
-                      ].map((ex) => (
-                        <label key={ex.k} className="flex cursor-pointer items-center gap-1.5">
-                          <Checkbox
-                            checked={marketExperiences.includes(ex.k)}
-                            onCheckedChange={() =>
-                              toggleArrayItem(marketExperiences, ex.k, setMarketExperiences)
-                            }
-                          />
-                          <span>{ex.l}</span>
-                        </label>
-                      ))}
+                    <div className="space-y-1.5 border-t pt-2">
+                      <div className="flex items-center justify-between font-medium">
+                        <span>Expérience max</span>
+                        <span className="tabular-nums text-foreground">
+                          {marketMaxExpYears >= 10 ? "Toutes" : marketMaxExpYears === 0 ? "Débutant (0 an)" : `≤ ${marketMaxExpYears} an${marketMaxExpYears > 1 ? "s" : ""}`}
+                        </span>
+                      </div>
+                      <Slider
+                        min={0}
+                        max={10}
+                        step={1}
+                        value={[marketMaxExpYears]}
+                        onValueChange={(v) => setMarketMaxExpYears(v[0] ?? 10)}
+                      />
                     </div>
                   </div>
                   <div className="max-h-56 space-y-2 overflow-y-auto rounded-lg border bg-muted/30 p-3 text-xs">
@@ -1343,6 +1256,26 @@ export function SearchView(props: SearchViewProps) {
         )}
       </Card>
 
+      {/* Full-Container 50/50 Tabs (Entreprises & Annonces) */}
+      <Tabs value={props.scope} onValueChange={(v) => props.onScopeChange(v as SearchScope)}>
+        <TabsList className="grid h-11 w-full grid-cols-2 p-1">
+          <TabsTrigger value="crm" className="gap-2 text-sm font-medium">
+            <Users className="h-4 w-4" />
+            <span>Entreprises</span>
+            <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
+              <SlidingNumber number={crmResults.activeCount} />
+            </Badge>
+          </TabsTrigger>
+          <TabsTrigger value="market" className="gap-2 text-sm font-medium">
+            <Briefcase className="h-4 w-4" />
+            <span>Annonces</span>
+            <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
+              <SlidingNumber number={filteredOffers.length || props.totalOffersCount} />
+            </Badge>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+
       {/* Results List */}
       <div className="space-y-3">
         {props.scope === "crm" ? (
@@ -1400,6 +1333,7 @@ export function SearchView(props: SearchViewProps) {
               <OfferCard
                 key={offer.url}
                 offer={offer}
+                onSelectOffer={props.onSelectOffer}
                 onDismiss={props.onDismissOffer}
                 onToggleStatus={props.onToggleOfferStatus}
               />

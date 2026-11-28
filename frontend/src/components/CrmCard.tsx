@@ -199,18 +199,19 @@ export const CrmCard = memo(function CrmCard({
             >
               <div className="flex min-w-0 items-center gap-3">
                 <ScoreBadge score={item.score} />
-                <EntityAvatar
-                  name={isClient ? clientItem.name : esnItem.name}
-                  company={isClient ? clientItem.name : esnItem.company}
-                  website={isClient ? clientItem.website : undefined}
-                  linkedin={isClient ? clientItem.linkedin : esnItem.linkedin_url}
-                  photo_url={!isClient ? esnItem.photo_url : undefined}
-                  avatar_url={!isClient ? esnItem.avatar_url : undefined}
-                  isClient={isClient}
-                />
 
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <EntityAvatar
+                      name={isClient ? clientItem.name : esnItem.name}
+                      company={isClient ? clientItem.name : esnItem.company}
+                      website={isClient ? clientItem.website : undefined}
+                      linkedin={isClient ? clientItem.linkedin : esnItem.linkedin_url}
+                      photo_url={!isClient ? esnItem.photo_url : undefined}
+                      avatar_url={!isClient ? esnItem.avatar_url : undefined}
+                      isClient={isClient}
+                      className={cn("h-6 w-6 p-0.5 text-[10px]", isClient && "rounded-md")}
+                    />
                     <h3 className="text-base font-semibold leading-snug text-foreground">{displayName}</h3>
 
                     {hasLiveOffer && (
@@ -395,14 +396,33 @@ export const CrmCard = memo(function CrmCard({
 
               {/* Contacts Bar */}
               <div className="grid gap-3 rounded-lg border bg-card p-3 sm:grid-cols-3">
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                     {isClient ? "Décideur" : "Rôle / Poste"}
                   </span>
-                  <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
-                    <span>{isClient ? clientItem.decision_makers || "—" : esnItem.title || "—"}</span>
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-medium">
+                    {isClient ? (() => {
+                      const raw = clientItem.decision_makers || "";
+                      const makers = raw.split(/\s*;\s*/).map((s) => s.trim()).filter(Boolean);
+                      const first = makers[0] || "—";
+                      const extra = makers.length > 1 ? makers.length - 1 : 0;
+                      return (
+                        <>
+                          <span className="min-w-0 truncate" title={raw || undefined}>
+                            {first}
+                          </span>
+                          {extra > 0 && (
+                            <Badge variant="secondary" className="h-5 shrink-0 px-1.5 text-[10px]" title={raw}>
+                              +{extra}
+                            </Badge>
+                          )}
+                        </>
+                      );
+                    })() : (
+                      <span className="min-w-0 truncate">{esnItem.title || "—"}</span>
+                    )}
                     {isClient && clientItem.decision_makers && clientItem.decision_makers !== "—" && (
-                      <Button variant="outline" size="sm" className="h-6 px-2 text-[11px] text-sky-700" asChild>
+                      <Button variant="outline" size="sm" className="h-6 shrink-0 px-2 text-[11px] text-sky-700" asChild>
                         <a
                           href={getPersonLinkedInUrl(clientItem.decision_makers, clientItem.name)}
                           target="_blank"

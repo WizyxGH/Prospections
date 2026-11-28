@@ -47,13 +47,46 @@ export async function fetchOffers(limit = 1000): Promise<{ offers: Offer[]; tota
   return res.json();
 }
 
+async function postJson<T = Record<string, unknown>>(endpoint: string, payload: unknown): Promise<T> {
+  const attempt = async () => {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const text = await res.text();
+    let parsed: Record<string, unknown> | null = null;
+    try {
+      parsed = text ? JSON.parse(text) : {};
+    } catch {
+      parsed = null;
+    }
+    if (!res.ok) {
+      const msg = typeof parsed?.error === "string" ? parsed.error : `HTTP ${res.status}`;
+      const err = new Error(msg) as Error & { status?: number };
+      err.status = res.status;
+      throw err;
+    }
+    if (!parsed) {
+      throw new Error("Réponse serveur invalide");
+    }
+    return parsed as T;
+  };
+
+  try {
+    return await attempt();
+  } catch (err) {
+    const status = (err as { status?: number })?.status;
+    if (status === undefined || status >= 500) {
+      await new Promise((r) => setTimeout(r, 800));
+      return attempt();
+    }
+    throw err;
+  }
+}
+
 export async function updateOfferStatusApi(url: string, status: string, notes?: string) {
-  const res = await fetch("/api/offers/update", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url, status, notes }),
-  });
-  return res.json();
+  return postJson<{ ok?: boolean }>("/api/offers/update", { url, status, notes });
 }
 
 export async function dismissOfferApi(payload: {
@@ -165,12 +198,7 @@ export async function saveProfileSettingsApi(profile: UserProfile) {
 }
 
 export async function saveSearchAlertsApi(alerts: SearchAlert[]) {
-  const res = await fetch("/api/settings/alerts", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ alerts }),
-  });
-  return res.json();
+  return postJson<{ ok?: boolean; settings?: UserSettings }>("/api/settings/alerts", { alerts });
 }
 
 export async function initServiceWorker() {
