@@ -26,93 +26,39 @@ except ImportError:
 
 from app import USER_AGENT, Offer
 import recherche
+from sources.http import (
+    ALTERNANCE_RE,
+    CDD_RE,
+    FREELANCE_RE,
+    HEADERS,
+    INTERIM_RE,
+    STAGE_RE,
+    YEARS_RE,
+    _get,
+    _http_session,
+    _mission,
+    _post_json,
+    _required_years,
+    _text,
+    detect_contract,
+)
+from sources.france_travail import _FT_CITY_CODES, _france_travail, france_travail
+from sources.wttj import (
+    WTTJ_APP_ID,
+    WTTJ_CONTRACT_MAP,
+    WTTJ_EDU_MAP,
+    WTTJ_PUBLIC_KEY,
+    _local_wttj,
+    _wttj_hits,
+    _wttj_mission,
+    welcome_to_the_jungle,
+)
 
-HEADERS = {"User-Agent": USER_AGENT, "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8"}
 # Mots-clés envoyés aux sites : ceux des métiers de config/recherche.yaml (recherche « principale »)
 QUERIES = recherche.queries("principale")
 
 # Projets clients (Codeur, 404works) : un besoin d'interface explicite dans le titre
 CORE_DESIGN_RE = re.compile(r"\b(?:ux|ui|product design|designer produit|interface)", re.I)
-YEARS_RE = re.compile(
-    r"(\d{1,2})\s*(?:[-–à]\s*\d{1,2}\s*)?\+?\s*(?:ans|années|an|years?|yrs)\b"
-    r"(?=[^.]{0,40}(?:expérience|experience|minimum|en design|in design|as a))",
-    re.I,
-)
-
-
-
-_THREAD_LOCAL = threading.local()
-
-
-def _http_session() -> requests.Session:
-    """Session HTTP réutilisée par thread (keep-alive + pool TLS)."""
-    sess = getattr(_THREAD_LOCAL, "session", None)
-    if sess is None:
-        sess = requests.Session()
-        adapter = requests.adapters.HTTPAdapter(pool_connections=20, pool_maxsize=20)
-        sess.mount("https://", adapter)
-        sess.mount("http://", adapter)
-        _THREAD_LOCAL.session = sess
-    return sess
-
-
-def _get(url: str, **kwargs) -> Optional[requests.Response]:
-    try:
-        response = _http_session().get(url, headers=kwargs.pop("headers", HEADERS), timeout=15, **kwargs)
-        response.raise_for_status()
-        return response
-    except requests.RequestException:
-        return None
-
-
-def _text(element) -> str:
-    return " ".join(element.stripped_strings) if element else ""
-
-
-STAGE_RE = re.compile(r"\b(?:stage|stagiaire|internship|intern)\b", re.I)
-ALTERNANCE_RE = re.compile(r"\b(?:alternance|alternant|alternante|apprentissage|apprenti|apprentie|contrat\s*pro|professionnalisation)\b", re.I)
-INTERIM_RE = re.compile(r"\b(?:int[ée]rim(?:aire)?|mission\s*temporaire|travail\s*temporaire)\b", re.I)
-CDD_RE = re.compile(r"\b(?:cdd|durée\s*déterminée|duree\s*determinee)\b", re.I)
-FREELANCE_RE = re.compile(r"\b(?:freelance|indépendant|independant|prestation|sous-traitance|b2b|régie|forfait)\b", re.I)
-
-
-def detect_contract(title: str, text: str = "", default_contract: str = "") -> str:
-    """Détecte avec précision le type de contrat (alternance, stage, interim, cdd, freelance, cdi)."""
-    combined = f"{title} {text}".lower()
-    if INTERIM_RE.search(combined):
-        return "interim"
-    if ALTERNANCE_RE.search(combined):
-        return "alternance"
-    if STAGE_RE.search(combined):
-        return "stage"
-    if CDD_RE.search(combined):
-        return "cdd"
-    if FREELANCE_RE.search(combined):
-        return "freelance"
-    if default_contract and default_contract not in ("cdi", ""):
-        return default_contract
-    if re.search(r"\b(?:cdi|durée\s*indéterminée|duree\s*indeterminee)\b", combined):
-        return "cdi"
-    return default_contract or "cdi"
-
-
-def _mission(title, url, source, company="", location="", remote="", rate="", published=None, contract="") -> dict:
-    t = re.sub(r"\s+", " ", html.unescape(title or "")).strip()
-    detected_contract = detect_contract(t, "", contract)
-    return {
-        "title": t,
-        "url": url,
-        "source": source,
-        "company": re.sub(r"\s+", " ", company or "").strip(),
-        "location": re.sub(r"\s+", " ", location or "").strip(),
-        "remote": remote,  # "full", "partial" ou ""
-        "rate": rate,
-        "published": published,
-        "contract": detected_contract,
-        "applicants": None,  # nombre de candidats, quand la source le donne
-        "required_years": None,  # années d'expérience demandées, si trouvées dans l'annonce
-        "details": "",  # texte de l'annonce (minuscules), quand la source le fournit
-    }
 
 
 # Remote partiel hors région : accepté seulement si la présence sur site est très légère
@@ -123,12 +69,6 @@ LIGHT_ONSITE_RE = re.compile(
     r"|4\s*(?:jours?|j)\s*(?:de\s*)?(?:télétravail|remote)|(?:80|90)\s*%\s*(?:de\s*)?(?:télétravail|remote)",
     re.I,
 )
-
-
-def _required_years(text: str) -> Optional[int]:
-    """Plus petite exigence d'expérience trouvée dans l'annonce ('5+ years', 'au moins 7 ans d'expérience')."""
-    years = [int(y) for y in YEARS_RE.findall(text or "") if 1 <= int(y) <= 20]
-    return min(years) if years else None
 
 
 # --- Sources -------------------------------------------------------------------------------
@@ -756,134 +696,6 @@ def codeur(kind: str, city: str) -> List[dict]:
     return results
 
 
-def france_travail(kind: str, city: str) -> List[dict]:
-    if kind not in ("cdi", "cdd", "freelance"):
-        return []
-    if kind == "freelance":
-        queries = [
-            "ux ui freelance", "product designer freelance", "webdesigner freelance",
-            "social media freelance", "influence freelance", "créateur de contenu freelance",
-            "community manager freelance", "créateur ugc freelance"
-        ]
-    else:
-        queries = [
-            "ux ui designer", "product designer", "webdesigner", "designer",
-            "social media", "community manager", "créateur de contenu", "marketing influence", "chargé influence"
-        ]
-
-    seen = {}
-    for q in queries:
-        for m in _france_travail(q, kind, city):
-            seen[m["url"]] = m
-    return list(seen.values())
-
-
-_FT_CITY_CODES = {
-    "nice": "06088",
-    "toulon": "83137",
-    "pons": "17283",
-    "saintes": "17415",
-    "cognac": "16102",
-    "paris": "75056",
-    "lyon": "69123",
-    "marseille": "13055",
-    "bordeaux": "33063",
-    "toulouse": "31555",
-    "nantes": "44109",
-}
-
-
-def _france_travail(query: str, kind: str, city: str, radius: int = 30) -> List[dict]:
-    base_params: dict = {"tri": 0}
-    if query:
-        base_params["motsCles"] = query
-    city_key = (city or "").strip().lower()
-    if city_key and city_key != "france":
-        code = _FT_CITY_CODES.get(city_key)
-        if code:
-            base_params["lieux"] = code
-            base_params["rayon"] = radius
-
-    if query:
-        segments = [("CDD", "cdd")] if kind == "cdd" else ([("CDI", "cdi")] if kind == "cdi" else [("", kind)])
-    else:
-        segments = [
-            ("CDI", "cdi"),
-            ("CDD", "cdd"),
-            ("MIS", "interim"),
-            ("SAI", "cdd"),
-            ("LIB", "freelance"),
-            ("", kind),
-        ]
-
-    def _fetch_segment(seg: tuple) -> List[tuple]:
-        ft_contract, default_kind = seg
-        seg_params = dict(base_params)
-        if ft_contract:
-            seg_params["typeContrat"] = ft_contract
-        seg_items: List[tuple] = []
-        seg_ids = set()
-        for start in range(0, 3000, 20):
-            params = {**seg_params, "range": f"{start}-{start + 19}"}
-            response = _get("https://candidat.francetravail.fr/offres/recherche", params=params)
-            if not response:
-                break
-            cards = BeautifulSoup(response.text, "html.parser").select("li.result")
-            if not cards:
-                break
-            added = 0
-            for card in cards:
-                offer_id = card.get("data-id-offre")
-                if not offer_id or offer_id in seg_ids:
-                    continue
-                seg_ids.add(offer_id)
-                added += 1
-                subtext = _text(card.select_one("p.subtext"))
-                company, _, location = subtext.partition(" - ")
-                title = _text(card.select_one("h2")).replace("(déjà vu)", "").strip()
-                desc = _text(card.select_one("p.description"))
-                full_text = f"{title} {desc}".lower()
-                remote = "full" if any(k in full_text for k in ("full remote", "100% télétravail", "télétravail total", "remote")) else ""
-                mission = _mission(
-                    title,
-                    f"https://candidat.francetravail.fr/offres/recherche/detail/{offer_id}",
-                    "France Travail",
-                    company=company.strip(),
-                    location=(location or city).strip(),
-                    remote=remote,
-                    contract=detect_contract(title, full_text, default_kind),
-                )
-                mission["details"] = full_text
-                seg_items.append((offer_id, mission))
-            if len(cards) < 15 or added == 0:
-                break
-        return seg_items
-
-    if len(segments) > 1:
-        with ThreadPoolExecutor(max_workers=len(segments)) as pool:
-            batches = list(pool.map(_fetch_segment, segments))
-    else:
-        batches = [_fetch_segment(segments[0])]
-
-    results = []
-    seen_ids = set()
-    for batch in batches:
-        for offer_id, mission in batch:
-            if offer_id not in seen_ids:
-                seen_ids.add(offer_id)
-                results.append(mission)
-    return results
-
-
-def _post_json(url: str, payload, headers: Optional[dict] = None) -> Optional[requests.Response]:
-    try:
-        response = _http_session().post(url, json=payload, headers={**HEADERS, **(headers or {})}, timeout=15)
-        response.raise_for_status()
-        return response
-    except requests.RequestException:
-        return None
-
-
 def _next_data(response: requests.Response) -> dict:
     tag = BeautifulSoup(response.text, "html.parser").find("script", id="__NEXT_DATA__")
     return json.loads(tag.string) if tag and tag.string else {}
@@ -919,136 +731,6 @@ def collective(kind: str, city: str) -> List[dict]:
                 mission["details"] = BeautifulSoup(job.get("description") or "", "html.parser").get_text(" ").lower()
                 results.append(mission)
     return results
-
-
-WTTJ_APP_ID = "CSEKHVMS53"
-WTTJ_PUBLIC_KEY = "4bd8f6215d0cc52b26430765769e65a0"
-
-
-def _wttj_hits(filters: str, query: str = "", paginate: bool = False) -> List[dict]:
-    """Recherche dans l'index Algolia public de Welcome to the Jungle (clés lues sur leur site)."""
-    app_id, api_key = WTTJ_APP_ID, WTTJ_PUBLIC_KEY
-    env = _get("https://www.welcometothejungle.com/api/env")
-    if env and "{" in env.text:
-        try:
-            values = json.loads(env.text[env.text.index("{"):env.text.rindex("}") + 1])
-            app_id = values.get("PUBLIC_ALGOLIA_APPLICATION_ID", app_id)
-            api_key = values.get("PUBLIC_ALGOLIA_API_KEY_CLIENT", api_key)
-        except ValueError:
-            pass
-    all_hits: List[dict] = []
-    page = 0
-    while True:
-        response = _post_json(
-            f"https://{app_id}-dsn.algolia.net/1/indexes/*/queries",
-            {"requests": [{
-                "indexName": "wttj_jobs_production_fr_published_at_desc",
-                "params": f"hitsPerPage=100&page={page}&query={quote(query)}&filters={quote(filters)}",
-            }]},
-            headers={
-                "x-algolia-application-id": app_id,
-                "x-algolia-api-key": api_key,
-                "Referer": "https://www.welcometothejungle.com/",
-                "Origin": "https://www.welcometothejungle.com",
-            },
-        )
-        if not response:
-            break
-        res0 = response.json().get("results", [{}])[0]
-        hits = res0.get("hits", [])
-        if not hits:
-            break
-        all_hits.extend(hits)
-        nb_pages = int(res0.get("nbPages") or 1)
-        page += 1
-        if not paginate or page >= nb_pages or page >= 20:
-            break
-    return all_hits
-
-
-WTTJ_CONTRACT_MAP = {
-    "temporary": "cdd",
-    "freelance": "freelance",
-    "internship": "stage",
-    "apprenticeship": "alternance",
-    "full_time": "cdi",
-    "vie": "cdd",
-}
-
-WTTJ_EDU_MAP = {
-    "no_diploma": "Sans diplôme",
-    "bep_cap": "CAP / BEP",
-    "high_school": "Bac",
-    "bac_2": "Bac+2 / BTS-DUT",
-    "bac_3": "Bac+3 / Licence",
-    "bac_4": "Bac+4",
-    "bac_5": "Bac+5 / Master",
-    "phd": "Doctorat",
-}
-
-
-def _wttj_mission(hit: dict, kind: str) -> dict:
-    organization = hit.get("organization") or {}
-    rate = ""
-    if hit.get("salary_minimum"):
-        low, high = hit["salary_minimum"], hit.get("salary_maximum") or hit["salary_minimum"]
-        amount = lambda a, b: f"{a}–{b}" if a != b else f"{a}"
-        if hit.get("salary_period") == "yearly" or low >= 10000:
-            rate = f"{amount(round(low / 1000), round(high / 1000))} k€/an"
-        else:
-            period = {"monthly": "/mois", "daily": "/jour", "hourly": "/h"}.get(hit.get("salary_period"), "")
-            rate = f"{amount(round(low), round(high))} €{period}"
-
-    contract = WTTJ_CONTRACT_MAP.get(hit.get("contract_type") or "", kind)
-    mission = _mission(
-        hit.get("name"),
-        f"https://www.welcometothejungle.com/fr/companies/{organization.get('slug')}/jobs/{hit.get('slug')}",
-        "Welcome to the Jungle",
-        company=organization.get("name", ""),
-        location=", ".join(o.get("city") or "" for o in hit.get("offices") or []),
-        remote={"fulltime": "full", "partial": "partial"}.get(hit.get("remote"), ""),
-        rate=rate,
-        published=hit.get("published_at"),
-        contract=contract,
-    )
-
-    parts = []
-    if hit.get("summary"):
-        parts.append(str(hit["summary"]).strip())
-    km = hit.get("key_missions")
-    if isinstance(km, list) and km:
-        parts.append("Missions : " + "; ".join(str(x).strip() for x in km if x))
-    elif isinstance(km, str) and km.strip():
-        parts.append(km.strip())
-    if hit.get("profile"):
-        parts.append("Profil : " + str(hit["profile"]).strip())
-    full_text = re.sub(r"\s+", " ", " ".join(parts)).strip()
-    if full_text:
-        mission["details"] = full_text.lower()
-        mission["details_snippet"] = full_text[:1200]
-        mission["required_years"] = _required_years(full_text)
-
-    exp_min = hit.get("experience_level_minimum")
-    if isinstance(exp_min, (int, float)) and exp_min >= 0:
-        exp_int = int(round(exp_min))
-        mission["experience_req"] = "Débutant accepté" if exp_int == 0 else f"{exp_int} ans+"
-        if mission["required_years"] is None and exp_int > 0:
-            mission["required_years"] = exp_int
-
-    edu_raw = hit.get("education_level")
-    if isinstance(edu_raw, str) and edu_raw:
-        mission["education"] = WTTJ_EDU_MAP.get(edu_raw, edu_raw)
-
-    return mission
-
-
-def welcome_to_the_jungle(kind: str, city: str) -> List[dict]:
-    contract = "freelance" if kind == "freelance" else ("temporary" if kind == "cdd" else "full_time")
-    filters = (
-        "offices.country_code:FR AND new_profession.sub_category_reference:user-experience-ux-and-design-xYjM3"
-        f" AND contract_type:{contract}"
-    )
-    return [_wttj_mission(hit, kind) for hit in _wttj_hits(filters)]
 
 
 APEC_FULL_REMOTE = 20767
@@ -1654,11 +1336,6 @@ def _local_meteojob(query: str, city: str) -> List[dict]:
         if added == 0:
             break
     return results
-
-
-def _local_wttj(query: str, city: str) -> List[dict]:
-    hits = _wttj_hits(f"offices.country_code:FR AND offices.city:{city}", query, paginate=(not query))
-    return [_wttj_mission(hit, "cdi") for hit in hits]
 
 
 def _local_linkedin(query: str, city: str) -> List[dict]:

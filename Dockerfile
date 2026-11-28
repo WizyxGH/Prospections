@@ -8,7 +8,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py missions.py prospect.py network.py telegram_bot.py icp.py followup.py recherche.py ./
+COPY *.py ./
 COPY config/ ./config/
+COPY sources/ ./sources/
+COPY web/ ./web/
+COPY data/ ./data/
 
-CMD ["python", "telegram_bot.py"]
+CMD ["python", "web.py", "--no-browser"]

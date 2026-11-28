@@ -317,13 +317,15 @@ export function getPersonLinkedInUrl(personName: string, companyName: string): s
 export function getDesignersLinkedInUrl(companyName: string): string {
   const clean = cleanCompanyName(companyName);
   if (!clean) return "";
-  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(clean + ' "product designer" OR "ux designer" OR "ui designer"')}`;
+  const compExpr = clean.includes(" ") ? `"${clean}"` : clean;
+  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${compExpr} ("product designer" OR "ux designer" OR "ui designer")`)}`;
 }
 
 export function getRecruiterLinkedInUrl(companyName: string): string {
   const clean = cleanCompanyName(companyName);
   if (!clean) return "";
-  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(clean + ' recruteur OR RH OR "talent acquisition"')}`;
+  const compExpr = clean.includes(" ") ? `"${clean}"` : clean;
+  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${compExpr} (recruteur OR RH OR "talent acquisition" OR recrutement)`)}`;
 }
 
 export function formatTimeAgo(isoString?: string): string {

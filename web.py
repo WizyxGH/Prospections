@@ -311,7 +311,10 @@ def get_stored_offers(
                     pat = f"%{word}%"
                     params.extend([pat] * 8)
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        sql = f"SELECT * FROM offers {where_sql} ORDER BY score DESC, last_seen_at DESC LIMIT ?"
+        sql = (
+            f"SELECT * FROM offers {where_sql} "
+            "ORDER BY CASE WHEN status IN ('sauvegardé', 'postulé') THEN 0 ELSE 1 END, score DESC, last_seen_at DESC LIMIT ?"
+        )
         params.append(limit)
         rows = conn.execute(sql, params).fetchall()
 
@@ -1405,6 +1408,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
 
 def _daily_scrape_loop():
     """Récupère automatiquement les nouvelles annonces environ deux fois par jour."""
+    time.sleep(30)  # Laisse le serveur passer le healthcheck Render avant de lancer le scraping
     while True:
         try:
             _run_auto_scrape()

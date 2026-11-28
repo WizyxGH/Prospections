@@ -1,0 +1,104 @@
+"""Utilitaires HTTP (session keep-alive par thread) et helpers partagés des scrapers."""
+import html
+import re
+import threading
+from typing import Optional
+
+import requests
+
+from app import USER_AGENT
+
+HEADERS = {"User-Agent": USER_AGENT, "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8"}
+
+_THREAD_LOCAL = threading.local()
+
+YEARS_RE = re.compile(
+    r"(\d{1,2})\s*(?:[-–à]\s*\d{1,2}\s*)?\+?\s*(?:ans|années|an|years?|yrs)\b"
+    r"(?=[^.]{0,40}(?:expérience|experience|minimum|en design|in design|as a))",
+    re.I,
+)
+
+STAGE_RE = re.compile(r"\b(?:stage|stagiaire|internship|intern)\b", re.I)
+ALTERNANCE_RE = re.compile(r"\b(?:alternance|alternant|alternante|apprentissage|apprenti|apprentie|contrat\s*pro|professionnalisation)\b", re.I)
+INTERIM_RE = re.compile(r"\b(?:int[ée]rim(?:aire)?|mission\s*temporaire|travail\s*temporaire)\b", re.I)
+CDD_RE = re.compile(r"\b(?:cdd|durée\s*déterminée|duree\s*determinee)\b", re.I)
+FREELANCE_RE = re.compile(r"\b(?:freelance|indépendant|independant|prestation|sous-traitance|b2b|régie|forfait)\b", re.I)
+
+
+def _http_session() -> requests.Session:
+    """Session HTTP réutilisée par thread (keep-alive + pool TLS)."""
+    sess = getattr(_THREAD_LOCAL, "session", None)
+    if sess is None:
+        sess = requests.Session()
+        adapter = requests.adapters.HTTPAdapter(pool_connections=20, pool_maxsize=20)
+        sess.mount("https://", adapter)
+        sess.mount("http://", adapter)
+        _THREAD_LOCAL.session = sess
+    return sess
+
+
+def _get(url: str, **kwargs) -> Optional[requests.Response]:
+    try:
+        response = _http_session().get(url, headers=kwargs.pop("headers", HEADERS), timeout=15, **kwargs)
+        response.raise_for_status()
+        return response
+    except requests.RequestException:
+        return None
+
+
+def _post_json(url: str, payload, headers: Optional[dict] = None) -> Optional[requests.Response]:
+    try:
+        response = _http_session().post(url, json=payload, headers={**HEADERS, **(headers or {})}, timeout=15)
+        response.raise_for_status()
+        return response
+    except requests.RequestException:
+        return None
+
+
+def _text(element) -> str:
+    return " ".join(element.stripped_strings) if element else ""
+
+
+def _required_years(text: str) -> Optional[int]:
+    """Plus petite exigence d'expérience trouvée dans l'annonce ('5+ years', 'au moins 7 ans d'expérience')."""
+    years = [int(y) for y in YEARS_RE.findall(text or "") if 1 <= int(y) <= 20]
+    return min(years) if years else None
+
+
+def detect_contract(title: str, text: str = "", default_contract: str = "") -> str:
+    """Détecte avec précision le type de contrat (alternance, stage, interim, cdd, freelance, cdi)."""
+    combined = f"{title} {text}".lower()
+    if ALTERNANCE_RE.search(combined):
+        return "alternance"
+    if STAGE_RE.search(combined):
+        return "stage"
+    if INTERIM_RE.search(combined):
+        return "interim"
+    if CDD_RE.search(combined):
+        return "cdd"
+    if FREELANCE_RE.search(combined):
+        return "freelance"
+    if default_contract and default_contract not in ("cdi", ""):
+        return default_contract
+    if re.search(r"\b(?:cdi|durée\s*indéterminée|duree\s*indeterminee)\b", combined):
+        return "cdi"
+    return default_contract or "cdi"
+
+
+def _mission(title, url, source, company="", location="", remote="", rate="", published=None, contract="") -> dict:
+    t = re.sub(r"\s+", " ", html.unescape(title or "")).strip()
+    detected_contract = detect_contract(t, "", contract)
+    return {
+        "title": t,
+        "url": url,
+        "source": source,
+        "company": re.sub(r"\s+", " ", company or "").strip(),
+        "location": re.sub(r"\s+", " ", location or "").strip(),
+        "remote": remote,
+        "rate": rate,
+        "published": published,
+        "contract": detected_contract,
+        "applicants": None,
+        "required_years": None,
+        "details": "",
+    }
