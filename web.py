@@ -120,6 +120,40 @@ def ensure_offers_table(conn: sqlite3.Connection):
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_score ON offers(score DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_status ON offers(status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_company ON offers(company)")
+    try:
+        conn.execute("""
+            CREATE VIRTUAL TABLE IF NOT EXISTS offers_fts USING fts5(
+                title, company, summary, notes, details_snippet, skills_req, education, experience_req,
+                content='offers', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
+            )
+        """)
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS offers_ai AFTER INSERT ON offers BEGIN
+                INSERT INTO offers_fts(rowid, title, company, summary, notes, details_snippet, skills_req, education, experience_req)
+                VALUES (new.id, new.title, new.company, new.summary, new.notes, new.details_snippet, new.skills_req, new.education, new.experience_req);
+            END
+        """)
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS offers_ad AFTER DELETE ON offers BEGIN
+                INSERT INTO offers_fts(offers_fts, rowid, title, company, summary, notes, details_snippet, skills_req, education, experience_req)
+                VALUES ('delete', old.id, old.title, old.company, old.summary, old.notes, old.details_snippet, old.skills_req, old.education, old.experience_req);
+            END
+        """)
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS offers_au AFTER UPDATE ON offers BEGIN
+                INSERT INTO offers_fts(offers_fts, rowid, title, company, summary, notes, details_snippet, skills_req, education, experience_req)
+                VALUES ('delete', old.id, old.title, old.company, old.summary, old.notes, old.details_snippet, old.skills_req, old.education, old.experience_req);
+                INSERT INTO offers_fts(rowid, title, company, summary, notes, details_snippet, skills_req, education, experience_req)
+                VALUES (new.id, new.title, new.company, new.summary, new.notes, new.details_snippet, new.skills_req, new.education, new.experience_req);
+            END
+        """)
+        has_offers = conn.execute("SELECT 1 FROM offers LIMIT 1").fetchone()
+        has_fts = conn.execute("SELECT 1 FROM offers_fts_docsize LIMIT 1").fetchone()
+        if has_offers and not has_fts:
+            conn.execute("INSERT INTO offers_fts(offers_fts) VALUES('rebuild')")
+            conn.commit()
+    except sqlite3.OperationalError:
+        pass
 
 
 def ensure_indexes():
@@ -256,13 +290,26 @@ def get_stored_offers(
             clauses.append("metier LIKE ?")
             params.append(f"%{metier}%")
         if q.strip():
-            for word in q.strip().split():
-                clauses.append(
-                    "(title LIKE ? OR company LIKE ? OR summary LIKE ? OR notes LIKE ? "
-                    "OR details_snippet LIKE ? OR skills_req LIKE ? OR education LIKE ? OR experience_req LIKE ?)"
-                )
-                pat = f"%{word}%"
-                params.extend([pat] * 8)
+            tokens = [re.sub(r"[^\wÀ-ÿ]", "", w) for w in q.strip().split()]
+            tokens = [t for t in tokens if t]
+            fts_used = False
+            if tokens:
+                try:
+                    conn.execute("SELECT 1 FROM offers_fts LIMIT 1").fetchone()
+                    fts_query = " ".join(f'"{t}"*' for t in tokens)
+                    clauses.append("id IN (SELECT rowid FROM offers_fts WHERE offers_fts MATCH ?)")
+                    params.append(fts_query)
+                    fts_used = True
+                except sqlite3.OperationalError:
+                    fts_used = False
+            if not fts_used:
+                for word in q.strip().split():
+                    clauses.append(
+                        "(title LIKE ? OR company LIKE ? OR summary LIKE ? OR notes LIKE ? "
+                        "OR details_snippet LIKE ? OR skills_req LIKE ? OR education LIKE ? OR experience_req LIKE ?)"
+                    )
+                    pat = f"%{word}%"
+                    params.extend([pat] * 8)
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         sql = f"SELECT * FROM offers {where_sql} ORDER BY score DESC, last_seen_at DESC LIMIT ?"
         params.append(limit)
@@ -896,7 +943,8 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 o = dict(row)
                 expired = o.get("status") == "expiré"
-                if not expired and not (o.get("details_snippet") or "").strip():
+                current_snippet = (o.get("details_snippet") or "").strip()
+                if not expired and len(current_snippet) < 600:
                     extra = missions.fetch_offer_details(offer_url, o.get("title") or "")
                     if extra.get("expired"):
                         expired = True
@@ -906,12 +954,14 @@ class Handler(BaseHTTPRequestHandler):
                         conn.commit()
                         _bump_db_version()
                     elif extra:
-                        for k in ("details_snippet", "education", "certifications", "experience_req", "skills_req", "rate"):
+                        if extra.get("details_snippet") and len(extra["details_snippet"]) > len(current_snippet):
+                            o["details_snippet"] = extra["details_snippet"]
+                        for k in ("education", "certifications", "experience_req", "skills_req", "rate"):
                             if extra.get(k) and not (o.get(k) or "").strip():
                                 o[k] = extra[k]
                         conn.execute(
                             """UPDATE offers SET
-                                details_snippet = COALESCE(NULLIF(details_snippet, ''), ?),
+                                details_snippet = CASE WHEN LENGTH(COALESCE(details_snippet, '')) < LENGTH(?) THEN ? ELSE details_snippet END,
                                 education = COALESCE(NULLIF(education, ''), ?),
                                 certifications = COALESCE(NULLIF(certifications, ''), ?),
                                 experience_req = COALESCE(NULLIF(experience_req, ''), ?),
@@ -919,6 +969,7 @@ class Handler(BaseHTTPRequestHandler):
                                 rate = COALESCE(NULLIF(rate, ''), ?)
                                WHERE url = ?""",
                             (
+                                o.get("details_snippet") or "",
                                 o.get("details_snippet") or "",
                                 o.get("education") or "",
                                 o.get("certifications") or "",

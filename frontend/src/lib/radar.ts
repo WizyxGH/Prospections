@@ -534,7 +534,7 @@ export const JOB_TAXONOMY = [
     subs: [
       { key: "aeroport", label: "Aéroport (Escale & Piste)", test: (t: string) => /a[eé]roport|agent d'escale|agent de piste|bagagiste|aviapartner|alyzia|swissport|handling/i.test(t) },
       { key: "surete", label: "Sûreté & Sécurité", test: (t: string) => /s[uû]ret[eé]\s*a[eé]roportuaire|cqp\s*asa|filtrage|agent de s[eé]curit[eé]|vigile/i.test(t) },
-      { key: "transport", label: "Transport & Préparation de commandes", test: (t: string) => /chauffeur|livreu(r|se)|cariste|logistique|magasinier|pr[eé]parat(eur|rice) de commandes|manutention/i.test(t) },
+      { key: "transport", label: "Transport & Préparation de commandes", test: (t: string) => /chauffeur|\bpl\b|\bspl\b|conducteur de bus|livreu(r|se)|cariste|logistique|magasinier|pr[eé]parat(eur|rice) de commandes|manutention|caces/i.test(t) },
     ],
   },
   {
@@ -543,7 +543,7 @@ export const JOB_TAXONOMY = [
     subs: [
       { key: "medical", label: "Médical & Soins", test: (t: string) => /infirmi(er|ère)|m[eé]decin|aide-soignant|soignant|clinique|h[oô]pital|dentaire|pr[eé]vention/i.test(t) },
       { key: "esthetique", label: "Artisanat & Coiffure", test: (t: string) => /fleuriste|coiff(eur|euse)|esth[eé]ti(cien|cienne)|cosm[eé]tique/i.test(t) },
-      { key: "services", label: "Services à la personne & Cours", test: (t: string) => /aide [aà] domicile|garde d'enfants|petite enfance|auxiliaire de vie|professeur|cours|animation|sport/i.test(t) },
+      { key: "services", label: "Services à la personne, Nettoyage & Cours", test: (t: string) => /aide [aà] domicile|garde d'enfants|petite enfance|auxiliaire|professeur|cours|animation|sport|nettoyage|agent d'entretien|propret[eé]|m[eé]nage/i.test(t) },
     ],
   },
   {
@@ -566,15 +566,22 @@ export const JOB_TAXONOMY = [
     category: "btp_industrie",
     categoryLabel: "BTP, Artisanat & Industrie",
     subs: [
-      { key: "btp", label: "BTP, Chantier & Second œuvre", test: (t: string) => /\bbtp\b|ma[çc]on|plombier|[eé]lectricien|menuisier|peintre en b[aâ]timent|chef de chantier|conducteur de travaux|charpentier/i.test(t) },
-      { key: "industrie", label: "Industrie, Maintenance & Production", test: (t: string) => /technicien de maintenance|maintenance industrielle|op[eé]rateur de production|usinage|soudeur|[eé]lectrom[eé]canicien|qualit[eé] industrielle/i.test(t) },
+      { key: "btp", label: "BTP, Chantier & Second œuvre", test: (t: string) => /\bbtp\b|\bvrd\b|ma[çc]on|coffreur|tailleur de pierre|man[œo]uvre|plombier|[eé]lectricien|menuisier|peintre en b[aâ]timent|chef de chantier|conducteur de travaux|charpentier/i.test(t) },
+      { key: "industrie", label: "Industrie, Maintenance & Production", test: (t: string) => /technicien (?:de maintenance|sav)|maintenance industrielle|op[eé]rateur de production|usinage|soudeur|[eé]lectrom[eé]canicien|qualit[eé] industrielle|chaudronnier|m[eé]canicien/i.test(t) },
     ],
   },
   {
     category: "tourisme",
-    categoryLabel: "Tourisme, Événementiel & Culture",
+    categoryLabel: "Tourisme, Voyage & Culture",
     subs: [
-      { key: "event", label: "Tourisme, Événementiel & Accueil", test: (t: string) => /tourisme|agence de voyage|[eé]v[eé]nementiel|billetterie|mus[eé]e|exposition|charg[eé] d'accueil|conciergerie/i.test(t) },
+      { key: "event", label: "Tourisme, Voyage, Événementiel & Accueil", test: (t: string) => /touris|voyage|forfaitiste|croisi[eè]re|tour[- ]op[eé]rateur|agence de voyage|[eé]v[eé]nementiel|billetterie|mus[eé]e|exposition|charg[eé] d'accueil|conciergerie/i.test(t) },
+    ],
+  },
+  {
+    category: "autre",
+    categoryLabel: "Autres secteurs",
+    subs: [
+      { key: "autre", label: "Autres métiers", test: () => false },
     ],
   },
 ];
@@ -601,19 +608,28 @@ export function getOfferTags(o: Offer) {
   const title = o.title || "";
   const summary = o.summary || "";
   const metier = o.metier || "";
+  const skills = o.skills_req || "";
+  const source = (o.source || "").toLowerCase();
   const contract = (o.contract || o.offer_type || "").toLowerCase();
-  const text = `${title} ${summary} ${metier} ${contract} ${o.remote || ""}`.toLowerCase();
+  const text = `${title} ${summary} ${metier} ${skills} ${contract} ${o.remote || ""}`.toLowerCase();
 
   const matchedSubs: { key: string; label: string; category: string }[] = [];
   for (const cat of JOB_TAXONOMY) {
     for (const sub of cat.subs) {
+      if (sub.key === "autre") continue;
       if (sub.test(text)) {
         matchedSubs.push({ key: sub.key, label: sub.label, category: cat.category });
       }
     }
   }
   if (matchedSubs.length === 0) {
-    matchedSubs.push({ key: "other", label: metier || "Généraliste", category: "autre" });
+    if (source.includes("product jobs")) {
+      matchedSubs.push({ key: "uiux", label: "UI/UX & Product Design", category: "design" });
+    } else if (source.includes("codeur") || source.includes("404works") || source.includes("free-work")) {
+      matchedSubs.push({ key: "dev", label: "Développement Web & Mobile", category: "tech" });
+    } else {
+      matchedSubs.push({ key: "autre", label: metier && metier !== "Emploi Local" ? metier : "Autres métiers", category: "autre" });
+    }
   }
 
   const isScreenWork = /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product|designer?|figma|maquette|wireframe|web|digital|social|commun|m[eé]dia|content|cr[eé]at|ugc|video|vid[eé]o|motion|graphi|direction artistique|\bda\b|copy|r[eé]dac|seo|e-?commerce|shopify|no-?code|dev|app\b|logiciel|saas|front-?end|informatique/i.test(text);

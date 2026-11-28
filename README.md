@@ -42,27 +42,47 @@ Le fichier est validé au démarrage : une clé manquante ou une YAML invalide a
 
 Après modification du barème, les scores sont recalculés au prochain `python prospect.py`, ou immédiatement avec `python prospect.py --refresh-messages`.
 
-## Interface Web locale & Cockpit de Prospection
+## Interface Web & Cockpit de Prospection (`web.py` + `frontend/`)
 
-Une interface web moderne et réactive sans dépendance npm externe (accessible sur `http://127.0.0.1:8765`) :
+Le cockpit web est composé d'un serveur API Python (`web.py`, port `8765`) et d'une SPA React / TypeScript / Vite / Tailwind (`frontend/`, compilée dans `web/dist/`).
 
 ```bash
-python web.py
+# 1. Build du frontend (à relancer après modification dans frontend/)
+cd frontend && npm install && npm run build && cd ..
+
+# 2. Lancement du serveur API + interface
+.venv\Scripts\python.exe web.py
 ```
 
-Elle rassemble :
-- **🏢 Base Entreprises (`prospects.db`)** : 
-  - Filtrage multi-critères : recherche textuelle instantanée (nom commercial ou légal, ville, email, NAF), filtres géographiques multi-hubs (`Nice`, `Sophia Antipolis`, `Cannes` avec rayons 10 km, 25 km, 50 km via `geo.py`), taille d'entreprise (`Micro 1-9`, `PME 10-49`, `ETI 50+`), statut de relance et score d'affinité.
-  - Détection automatique des **connexions LinkedIn existantes** : badge vert et encadré dédié indiquant les relations déjà établies dans chaque entreprise cible issues de `network.db`.
-  - **Lien rapide LinkedIn en 1 clic** (`btn-linkedin-quick`) : ouvre la page officielle de l'entreprise ou lance une recherche pré-ciblée sans déplier la carte.
-  - **Bouton « Chercher Designers UX/UI »** : lance directement une recherche LinkedIn ciblée sur l'équipe produit (`[Entreprise] (UX OR UI OR Designer OR Product)`) pour identifier des opportunités de renfort / overflow ou candidatures spontanées.
-  - Fiches complètes : nom commercial en priorité (forme légale entre parenthèses en casse naturelle), logos haute résolution via favicon CDN, coordonnées dirigeants, notes et bouton 1 clic « Marquer envoyé (Relance J+4) ».
-  - Séquences de messages : 1er email, Relance J+4, Clôture J+10, Message LinkedIn et un onglet dédié **« Renfort Équipe Design »**.
-- **👥 Réseau & Apport d'affaires (`network.db`)** : consultation des contacts qualifiés (ESN, studios, pairs) avec historique d'échanges et messages d'approche sur-mesure.
-- **💼 Agrégation en direct du Marché** : 
-  - Scan en temps réel des opportunités freelance et CDI (Free-Work, Welcome to the Jungle, Indeed).
-  - Indicateur de progression dynamique en plusieurs étapes (connexion flux, scraping, scoring UI/UX) avec skeleton loaders et chronomètre en direct.
-  - Cartes fluides 100% responsives adaptées mobiles et tablettes avec liens directs vers les annonces et vers les équipes recrutement/design des entreprises sur LinkedIn.
+### Fonctionnalités principales
+- **💼 Annonces (`/`)** :
+  - Agrégation sans plafond sur les sources actives (`HelloWork`, `France Travail`, `Meteojob`, `Welcome to the Jungle`, `Glassdoor`, `LinkedIn`, `Indeed`, `Symbiose Emploi`, `Collective`, `Codeur.com`, `404works`, `Free-Work`, etc.) avec collecte quotidienne automatique sur **Nice, Toulon, Pons et Saintes**.
+  - Recherche instantanée avec debounce (`180 ms`) dans le titre, l'entreprise, les compétences, les prérequis et la description complète (en priorisant les correspondances sur le titre), plus autocomplétion des villes et rayon exact/10/25/50/100 km (`geo.py` + `radar.ts`).
+  - Filtres avancés (desktop + bottom sheet mobile) : contrats, présence (remote/hybride/sur site), curseur d'expérience max (`0–10 ans`), métiers & catégories (`Tourisme / Voyage` inclus), type d'entreprise, TJM/salaire, langue, diplôme, permis, fraîcheur (`published`).
+  - **Fiche annonce dédiée (`/offre?url=...`)** : enrichissement à la volée via `/api/offers/detail` (JSON-LD `JobPosting`, description complète, prérequis), détection automatique des annonces expirées (`404`/`410`/indisponible), badge **« Consultée »** et déduplication inter-sources.
+  - **Fiche entreprise (`/entreprise?name=...`)** : accessible au clic sur le nom de l'employeur depuis une annonce, regroupant la fiche CRM et toutes ses annonces actives.
+- **🏢 Base Entreprises (`prospects.db`) & Synchronisation (`company_sync.py`)** :
+  - Enrichissement via l'API publique **Annuaire des Entreprises** (`recherche-entreprises.api.gouv.fr`), détection de sites web, dirigeants, connexions LinkedIn (`network.db`), séquences d'emails/relances (`J+4`, `J+10`) et synchronisation automatique des employeurs découverts dans les annonces (hors agences d'intérim/cabinets).
+- **⚙️ Paramètres (`/parametres`)** :
+  - **Mon profil** : diplômes, permis, langues, compétences et mots-clés exclus avec recalcul du score des offres.
+  - **Alertes de recherche** : saisie des mots-clés par tags, autocomplétion des villes, critères complets et compteur de résultats en direct.
+  - **Notifications Push** : Web Push (`web_push.py` / VAPID), score minimum, fréquence, contrats notifiés et heures calmes.
+
+### Architecture du dépôt
+
+| Fichier / Dossier | Rôle |
+| --- | --- |
+| `frontend/src/` | SPA React 19 + TypeScript + Vite (`SearchView`, `OfferDetailView`, `CompanyDetailView`, `FavsView`, `SettingsView`) |
+| `web.py` | Serveur HTTP API, cache JSON versionné (`_DB_VERSION` + ETag/Gzip), recherche SQLite FTS5, `/api/offers/detail`, boucle quotidienne |
+| `missions.py` | Scrapers multi-sources avec pool `requests.Session` et détection de contrat |
+| `offer_enrichment.py` | Extraction des prérequis, JSON-LD `JobPosting` et enrichissement des fiches offres |
+| `company_sync.py` | Synchronisation employeurs actifs (`offers` → `prospects`) via API INSEE |
+| `prospect.py` / `followup.py` / `network.py` | Prospection B2B, séquences de relance et tri d'archive LinkedIn |
+| `geo.py` | Filtrage géographique SQLite et indexation des communes / hubs (`Nice`, `Toulon`, `Sophia`, `Cannes`, `Pons`) |
+| `recommendations.py` / `web_push.py` | Préférences utilisateur, exclusions d'offres et envoi Web Push |
+| `config/icp.yaml` & `config/recherche.yaml` | Configuration déclarative des cibles, poids de scoring et métiers |
+| `tests/` | Suite de tests unifiée (`tests/test_all.py` : `81` tests : `test_web`, `test_recherche`, `test_geo`, `test_followup`, `test_network`, `test_company_profiles`) |
+| `scripts/` | Scripts ponctuels et seeds (`nocodb_setup.py`, `scan_careers.py`, `seed_*.py`) |
 
 ## Découverte des sites web & Sources de données
 
@@ -108,7 +128,7 @@ Métiers actuels : UI/UX design, copywriting / UX writing, stratégie social med
 
 Sur Codeur.com et 404works, les projets clients sont gardés s'ils expriment un besoin de design (maquette, ergonomie, parcours utilisateur…) sans développement ni print. Chaque offre a un score sur 100 : poste (points du métier, sur 30), lieu / remote (30), concurrence (15 — boosté à 20 en mode full remote), fraîcheur (15), bonus TJM / freelance / client direct plutôt que cabinet ou ESN (15).
 
-Tests : `.venv\Scripts\python.exe test_recherche.py`.
+Tests : `.venv\Scripts\python.exe tests/test_all.py` (ou `python -m unittest discover tests`).
 
 **Mode full remote** (`--remote full` en CLI, `remote` comme localisation dans le bot) : seules les offres 100 % télétravail sont retournées, la recherche est élargie à la France entière, et le score concurrence est renforcé (≤ 25 candidats = +20 pts au lieu de +15) pour mettre en tête les offres les moins encombrées.
 
@@ -138,7 +158,7 @@ Prospection B2B par email en France : autorisée si le message concerne l'activi
 
 1. Créer un compte gratuit sur https://app.nocodb.com et une base (par exemple « Prospection »).
 2. Créer un jeton d'API (**Team & Settings → API Tokens**) et renseigner `NOCODB_TOKEN` et `NOCODB_BASE_ID` dans `.env`.
-3. Lancer `python nocodb_setup.py`. Il crée la table « Prospects » si le jeton en a le droit ; sinon, importer d'abord un export CSV des prospects dans la base (**Import → CSV**), puis relancer le script. Il repère la table (colonne `siren`), enregistre `NOCODB_TABLE_ID` dans `.env` et importe les prospects locaux.
+3. Lancer `python -m scripts.nocodb_setup`. Il crée la table « Prospects » si le jeton en a le droit ; sinon, importer d'abord un export CSV des prospects dans la base (**Import → CSV**), puis relancer le script. Il repère la table (colonne `siren`), enregistre `NOCODB_TABLE_ID` dans `.env` et importe les prospects locaux.
 4. Pour que le bot alimente aussi la table, ajouter `NOCODB_TOKEN` et `NOCODB_TABLE_ID` dans les variables d'environnement de Render.
 
 Chaque prospection (script ou `/prospects`) ajoute ensuite les nouveaux prospects. Les lignes existantes ne sont jamais modifiées : le statut et les notes saisis à la main sont conservés.
@@ -181,7 +201,7 @@ Le tableau fait foi : le script lit le statut, calcule ce qui est dû et propose
 
 Le rythme est défini dans `config/icp.yaml` (section `relances`) : premier message, relance 1 à **J+4**, relance 2 à **J+10**, puis arrêt — au-delà, c'est du spam et le contact passe en « pas maintenant ». Les statuts fermés (a répondu, rendez-vous, proposition envoyée, en cours, client, pas intéressé, pas maintenant) ne sont jamais relancés.
 
-Tests : `.venv\Scripts\python.exe test_network.py` (réseau) et `.venv\Scripts\python.exe test_followup.py` (config ICP, score, relances des deux flux).
+Tests : `.venv\Scripts\python.exe tests/test_all.py`.
 
 ## Bot Telegram
 

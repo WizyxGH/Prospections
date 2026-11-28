@@ -1,8 +1,16 @@
 """Suite complète de tests de non-régression du projet Prospections.
 Exécute l'ensemble des modules de tests unitairement et mesure le temps d'exécution.
 """
+import sys
 import time
 import unittest
+from pathlib import Path
+
+TESTS_DIR = Path(__file__).resolve().parent
+ROOT_DIR = TESTS_DIR.parent
+for p in (str(ROOT_DIR), str(TESTS_DIR)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
 def main():
     start_time = time.time()

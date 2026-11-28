@@ -1303,14 +1303,14 @@ export function SearchView(props: SearchViewProps) {
             <Users className="h-4 w-4" />
             <span>Entreprises</span>
             <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
-              <SlidingNumber number={crmResults.activeCount} />
+              <SlidingNumber number={crmResults.list.length} />
             </Badge>
           </TabsTrigger>
           <TabsTrigger value="market" className="gap-2 text-sm font-medium">
             <Briefcase className="h-4 w-4" />
             <span>Annonces</span>
             <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
-              <SlidingNumber number={filteredOffers.length || props.totalOffersCount} />
+              <SlidingNumber number={filteredOffers.length} />
             </Badge>
           </TabsTrigger>
         </TabsList>
