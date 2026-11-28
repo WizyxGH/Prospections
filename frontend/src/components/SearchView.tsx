@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { AnimatePresence } from "motion/react";
 import {
   Briefcase,
   ChevronDown,
@@ -107,6 +106,8 @@ const ALL_COMPANY_TYPES = ["startup", "agence", "grand_groupe", "pme"];
 export function SearchView(props: SearchViewProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [cityDropdownOpen, setCityDropdownOpen] = useState(false);
+  const [crmLimit, setCrmLimit] = useState(40);
+  const [marketLimit, setMarketLimit] = useState(40);
 
   // CRM local filters
   const [crmSelectedContracts, setCrmSelectedContracts] = useState<string[]>(["freelance", "cdi", "cdd"]);
@@ -979,8 +980,8 @@ export function SearchView(props: SearchViewProps) {
               Aucune entreprise ne correspond à ces critères.
             </Card>
           ) : (
-            <AnimatePresence mode="popLayout">
-              {crmResults.list.map((item) => {
+            <>
+              {crmResults.list.slice(0, crmLimit).map((item) => {
                 const key =
                   item._kind === "client"
                     ? `client-${item.siren}`
@@ -997,7 +998,19 @@ export function SearchView(props: SearchViewProps) {
                   />
                 );
               })}
-            </AnimatePresence>
+              {crmResults.list.length > crmLimit && (
+                <div className="flex justify-center pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCrmLimit((n) => n + 40)}
+                  >
+                    Afficher plus ({crmResults.list.length - crmLimit} restantes)
+                  </Button>
+                </div>
+              )}
+            </>
           )
         ) : filteredOffers.length === 0 ? (
           <Card className="flex flex-col items-center gap-3 p-10 text-center">
@@ -1011,8 +1024,8 @@ export function SearchView(props: SearchViewProps) {
             </Button>
           </Card>
         ) : (
-          <AnimatePresence mode="popLayout">
-            {filteredOffers.map((offer) => (
+          <>
+            {filteredOffers.slice(0, marketLimit).map((offer) => (
               <OfferCard
                 key={offer.url}
                 offer={offer}
@@ -1020,7 +1033,19 @@ export function SearchView(props: SearchViewProps) {
                 onToggleStatus={props.onToggleOfferStatus}
               />
             ))}
-          </AnimatePresence>
+            {filteredOffers.length > marketLimit && (
+              <div className="flex justify-center pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setMarketLimit((n) => n + 40)}
+                >
+                  Afficher plus ({filteredOffers.length - marketLimit} restantes)
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

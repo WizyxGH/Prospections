@@ -254,7 +254,7 @@ export function App() {
       <Navbar activeView={activeView} onSelectView={setActiveView} totalFavs={totalFavs} />
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        {activeView === "search" && (
+        <div className={activeView === "search" ? "block" : "hidden"}>
           <SearchView
             scope={scope}
             onScopeChange={setScope}
@@ -291,7 +291,7 @@ export function App() {
             onDismissOffer={handleDismissOffer}
             onToggleOfferStatus={handleToggleOfferStatus}
           />
-        )}
+        </div>
 
         {activeView === "favs" && (
           <FavsView

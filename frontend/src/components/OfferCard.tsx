@@ -1,4 +1,3 @@
-import { motion } from "motion/react";
 import { Check, ExternalLink, EyeOff, MapPin, Star, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,13 +51,7 @@ export function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) 
   const cleanedSummary = cleanOfferSummary(offer.summary || "");
 
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.18 } }}
-      transition={{ duration: 0.2 }}
-    >
+    <div>
       <Card
         className={cn(
           "gap-3 p-4 transition-shadow hover:shadow-md",
@@ -276,6 +269,6 @@ export function OfferCard({ offer, onDismiss, onToggleStatus }: OfferCardProps) 
           </RippleButton>
         </div>
       </Card>
-    </motion.div>
+    </div>
   );
 }
