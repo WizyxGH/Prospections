@@ -186,7 +186,7 @@ export function App() {
 
   const loadOffers = useCallback(async () => {
     try {
-      const res = await fetchOffers(2000);
+      const res = await fetchOffers(10000);
       if (res && res.offers) {
         const mapped = res.offers.map((o) => ({
           ...o,

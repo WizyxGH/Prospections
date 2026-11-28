@@ -6,6 +6,7 @@ full remote, autour de la ville choisie, ou avec une présence sur site très l�
 import html
 import json
 import re
+import threading
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -40,9 +41,24 @@ YEARS_RE = re.compile(
 
 
 
+_THREAD_LOCAL = threading.local()
+
+
+def _http_session() -> requests.Session:
+    """Session HTTP réutilisée par thread (keep-alive + pool TLS)."""
+    sess = getattr(_THREAD_LOCAL, "session", None)
+    if sess is None:
+        sess = requests.Session()
+        adapter = requests.adapters.HTTPAdapter(pool_connections=20, pool_maxsize=20)
+        sess.mount("https://", adapter)
+        sess.mount("http://", adapter)
+        _THREAD_LOCAL.session = sess
+    return sess
+
+
 def _get(url: str, **kwargs) -> Optional[requests.Response]:
     try:
-        response = requests.get(url, headers=kwargs.pop("headers", HEADERS), timeout=15, **kwargs)
+        response = _http_session().get(url, headers=kwargs.pop("headers", HEADERS), timeout=15, **kwargs)
         response.raise_for_status()
         return response
     except requests.RequestException:
@@ -787,52 +803,80 @@ def _france_travail(query: str, kind: str, city: str, radius: int = 30) -> List[
             base_params["lieux"] = code
             base_params["rayon"] = radius
 
-    if kind == "cdd":
-        base_params["typeContrat"] = "CDD"
-    elif kind == "cdi" and query:
-        base_params["typeContrat"] = "CDI"
+    if query:
+        segments = [("CDD", "cdd")] if kind == "cdd" else ([("CDI", "cdi")] if kind == "cdi" else [("", kind)])
+    else:
+        segments = [
+            ("CDI", "cdi"),
+            ("CDD", "cdd"),
+            ("MIS", "interim"),
+            ("SAI", "cdd"),
+            ("LIB", "freelance"),
+            ("", kind),
+        ]
+
+    def _fetch_segment(seg: tuple) -> List[tuple]:
+        ft_contract, default_kind = seg
+        seg_params = dict(base_params)
+        if ft_contract:
+            seg_params["typeContrat"] = ft_contract
+        seg_items: List[tuple] = []
+        seg_ids = set()
+        for start in range(0, 3000, 20):
+            params = {**seg_params, "range": f"{start}-{start + 19}"}
+            response = _get("https://candidat.francetravail.fr/offres/recherche", params=params)
+            if not response:
+                break
+            cards = BeautifulSoup(response.text, "html.parser").select("li.result")
+            if not cards:
+                break
+            added = 0
+            for card in cards:
+                offer_id = card.get("data-id-offre")
+                if not offer_id or offer_id in seg_ids:
+                    continue
+                seg_ids.add(offer_id)
+                added += 1
+                subtext = _text(card.select_one("p.subtext"))
+                company, _, location = subtext.partition(" - ")
+                title = _text(card.select_one("h2")).replace("(déjà vu)", "").strip()
+                desc = _text(card.select_one("p.description"))
+                full_text = f"{title} {desc}".lower()
+                remote = "full" if any(k in full_text for k in ("full remote", "100% télétravail", "télétravail total", "remote")) else ""
+                mission = _mission(
+                    title,
+                    f"https://candidat.francetravail.fr/offres/recherche/detail/{offer_id}",
+                    "France Travail",
+                    company=company.strip(),
+                    location=(location or city).strip(),
+                    remote=remote,
+                    contract=detect_contract(title, full_text, default_kind),
+                )
+                mission["details"] = full_text
+                seg_items.append((offer_id, mission))
+            if len(cards) < 15 or added == 0:
+                break
+        return seg_items
+
+    if len(segments) > 1:
+        with ThreadPoolExecutor(max_workers=len(segments)) as pool:
+            batches = list(pool.map(_fetch_segment, segments))
+    else:
+        batches = [_fetch_segment(segments[0])]
 
     results = []
     seen_ids = set()
-    max_start = 280 if not query else 80
-    for start in range(0, max_start + 1, 20):
-        params = {**base_params, "range": f"{start}-{start + 19}"}
-        response = _get("https://candidat.francetravail.fr/offres/recherche", params=params)
-        if not response:
-            break
-        cards = BeautifulSoup(response.text, "html.parser").select("li.result")
-        if not cards:
-            break
-        for card in cards:
-            offer_id = card.get("data-id-offre")
-            if not offer_id or offer_id in seen_ids:
-                continue
-            seen_ids.add(offer_id)
-            subtext = _text(card.select_one("p.subtext"))
-            company, _, location = subtext.partition(" - ")
-            title = _text(card.select_one("h2")).replace("(déjà vu)", "").strip()
-            desc = _text(card.select_one("p.description"))
-            full_text = f"{title} {desc}".lower()
-            remote = "full" if any(k in full_text for k in ("full remote", "100% télétravail", "télétravail total", "remote")) else ""
-            mission = _mission(
-                title,
-                f"https://candidat.francetravail.fr/offres/recherche/detail/{offer_id}",
-                "France Travail",
-                company=company.strip(),
-                location=(location or city).strip(),
-                remote=remote,
-                contract=kind,
-            )
-            mission["details"] = full_text
-            results.append(mission)
-        if len(cards) < 15:
-            break
+    for batch in batches:
+        for offer_id, mission in batch:
+            if offer_id not in seen_ids:
+                seen_ids.add(offer_id)
+                results.append(mission)
     return results
 
 
 def _post_json(url: str, payload, headers: Optional[dict] = None) -> Optional[requests.Response]:
     try:
-        response = requests.post(url, json=payload, headers={**HEADERS, **(headers or {})}, timeout=15)
+        response = _http_session().post(url, json=payload, headers={**HEADERS, **(headers or {})}, timeout=15)
         response.raise_for_status()
         return response
     except requests.RequestException:
@@ -880,7 +924,7 @@ WTTJ_APP_ID = "CSEKHVMS53"
 WTTJ_PUBLIC_KEY = "4bd8f6215d0cc52b26430765769e65a0"
 
 
-def _wttj_hits(filters: str, query: str = "") -> List[dict]:
+def _wttj_hits(filters: str, query: str = "", paginate: bool = False) -> List[dict]:
     """Recherche dans l'index Algolia public de Welcome to the Jungle (clés lues sur leur site)."""
     app_id, api_key = WTTJ_APP_ID, WTTJ_PUBLIC_KEY
     env = _get("https://www.welcometothejungle.com/api/env")
@@ -891,20 +935,34 @@ def _wttj_hits(filters: str, query: str = "") -> List[dict]:
             api_key = values.get("PUBLIC_ALGOLIA_API_KEY_CLIENT", api_key)
         except ValueError:
             pass
-    response = _post_json(
-        f"https://{app_id}-dsn.algolia.net/1/indexes/*/queries",
-        {"requests": [{
-            "indexName": "wttj_jobs_production_fr_published_at_desc",
-            "params": f"hitsPerPage=100&page=0&query={quote(query)}&filters={quote(filters)}",
-        }]},
-        headers={
-            "x-algolia-application-id": app_id,
-            "x-algolia-api-key": api_key,
-            "Referer": "https://www.welcometothejungle.com/",
-            "Origin": "https://www.welcometothejungle.com",
-        },
-    )
-    return response.json().get("results", [{}])[0].get("hits", []) if response else []
+    all_hits: List[dict] = []
+    page = 0
+    while True:
+        response = _post_json(
+            f"https://{app_id}-dsn.algolia.net/1/indexes/*/queries",
+            {"requests": [{
+                "indexName": "wttj_jobs_production_fr_published_at_desc",
+                "params": f"hitsPerPage=100&page={page}&query={quote(query)}&filters={quote(filters)}",
+            }]},
+            headers={
+                "x-algolia-application-id": app_id,
+                "x-algolia-api-key": api_key,
+                "Referer": "https://www.welcometothejungle.com/",
+                "Origin": "https://www.welcometothejungle.com",
+            },
+        )
+        if not response:
+            break
+        res0 = response.json().get("results", [{}])[0]
+        hits = res0.get("hits", [])
+        if not hits:
+            break
+        all_hits.extend(hits)
+        nb_pages = int(res0.get("nbPages") or 1)
+        page += 1
+        if not paginate or page >= nb_pages or page >= 20:
+            break
+    return all_hits
 
 
 WTTJ_CONTRACT_MAP = {
@@ -1527,7 +1585,7 @@ def fetch_offer_details(url: str, title: str = "") -> dict:
     if not url or not url.startswith("http"):
         return {}
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=15, allow_redirects=True)
+        resp = _http_session().get(url, headers=HEADERS, timeout=15, allow_redirects=True)
     except requests.RequestException:
         return {}
     if resp.status_code in (404, 410):
@@ -1667,7 +1725,7 @@ def normalize_text(text: str) -> str:
     return unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower()
 
 
-def to_offers(scored: List[tuple], kind: str, city: str, limit: int) -> List[Offer]:
+def to_offers(scored: List[tuple], kind: str, city: str, limit: Optional[int] = None) -> List[Offer]:
     """(mission, score, résumé) -> offres triées et dédoublonnées par URL / intitulé+entreprise."""
     seen = set()
     now = datetime.now().isoformat(timespec="seconds")
@@ -1692,7 +1750,7 @@ def to_offers(scored: List[tuple], kind: str, city: str, limit: int) -> List[Off
             skills_req=reqs["skills_req"] or mission.get("skills_req", ""),
             details_snippet=mission.get("details_snippet") or reqs["details_snippet"],
         ))
-    return offers[:limit]
+    return offers[:limit] if limit and limit > 0 else offers
 
 
 # --- Postes locaux (CDI sur site autour de la ville) -----------------------------------------
@@ -1706,7 +1764,7 @@ def local_family(title: str) -> Optional["recherche.Metier"]:
 def _local_hellowork(query: str, city: str) -> List[dict]:
     results = []
     seen_urls = set()
-    max_page = 8 if not query else 4
+    max_page = 120 if not query else 25
     for page in range(1, max_page + 1):
         params: dict = {"l": city, "p": page}
         if query:
@@ -1760,50 +1818,86 @@ def _meteojob_salary(salary: dict) -> str:
 
 
 def _local_meteojob(query: str, city: str) -> List[dict]:
-    response = _get("https://www.meteojob.com/jobs", params={"what": query, "where": f"{city} (06)" if city.lower() == "nice" else city})
-    if not response:
-        return []
-    tag = BeautifulSoup(response.text, "html.parser").find("script", id="candidate-front-state")
-    try:
-        offers = json.loads(tag.string)["app:search:offers"]["content"]
-    except (AttributeError, KeyError, TypeError, ValueError):
-        return []
-    return [
-        _mission(
-            offer.get("title"), "https://www.meteojob.com" + ((offer.get("url") or {}).get("jobOffer") or ""), "Meteojob",
-            company=(offer.get("company") or {}).get("name", ""),
-            location=", ".join(l.get("name", "") for l in offer.get("locations") or []),
-            rate=_meteojob_salary(offer.get("salary") or {}),
-            published=offer.get("publicationDate"), contract="cdi",
-        )
-        for offer in offers if "CDI" in (offer.get("contractTypes") or [])
-    ]
+    results = []
+    seen_urls = set()
+    where = f"{city} (06)" if city.lower() == "nice" else city
+    max_pages = 30 if not query else 5
+    for page in range(1, max_pages + 1):
+        response = _get("https://www.meteojob.com/jobs", params={"what": query, "where": where, "page": page})
+        if not response:
+            break
+        tag = BeautifulSoup(response.text, "html.parser").find("script", id="candidate-front-state")
+        try:
+            offers = json.loads(tag.string)["app:search:offers"]["content"]
+        except (AttributeError, KeyError, TypeError, ValueError):
+            break
+        if not offers:
+            break
+        added = 0
+        for offer in offers:
+            rel_url = (offer.get("url") or {}).get("jobOffer") or ""
+            if not rel_url:
+                continue
+            full_url = "https://www.meteojob.com" + rel_url
+            if full_url in seen_urls:
+                continue
+            seen_urls.add(full_url)
+            added += 1
+            ctypes = " ".join(offer.get("contractTypes") or [])
+            results.append(_mission(
+                offer.get("title"), full_url, "Meteojob",
+                company=(offer.get("company") or {}).get("name", ""),
+                location=", ".join(l.get("name", "") for l in offer.get("locations") or []),
+                rate=_meteojob_salary(offer.get("salary") or {}),
+                published=offer.get("publicationDate"),
+                contract=detect_contract(offer.get("title") or "", ctypes, "cdi"),
+            ))
+        if added == 0:
+            break
+    return results
 
 
 def _local_wttj(query: str, city: str) -> List[dict]:
-    hits = _wttj_hits(f"offices.country_code:FR AND contract_type:full_time AND offices.city:{city}", query)
+    hits = _wttj_hits(f"offices.country_code:FR AND offices.city:{city}", query, paginate=(not query))
     return [_wttj_mission(hit, "cdi") for hit in hits]
 
 
 def _local_linkedin(query: str, city: str) -> List[dict]:
-    # Cartes de résultats seulement (pas de détail) : LinkedIn limite vite les requêtes
-    response = _get(
-        "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search",
-        params={"keywords": query, "location": f"{city}, France", "distance": "25", "f_JT": "F"},
-    )
-    if not response:
-        return []
     results = []
-    for card in BeautifulSoup(response.text, "html.parser").select("div.base-card"):
-        link = card.select_one("a.base-card__full-link")
-        if link:
+    seen_urls = set()
+    max_start = 150 if not query else 50
+    for start in range(0, max_start, 25):
+        params = {"keywords": query, "location": f"{city}, France", "distance": "25", "start": start}
+        response = _get(
+            "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search",
+            params=params,
+        )
+        if not response:
+            break
+        cards = BeautifulSoup(response.text, "html.parser").select("div.base-card")
+        if not cards:
+            break
+        added = 0
+        for card in cards:
+            link = card.select_one("a.base-card__full-link")
+            if not link:
+                continue
+            href = link["href"].split("?")[0]
+            if href in seen_urls:
+                continue
+            seen_urls.add(href)
+            added += 1
+            title = _text(card.select_one(".base-search-card__title"))
             date_tag = card.select_one("time")
             results.append(_mission(
-                _text(card.select_one(".base-search-card__title")), link["href"].split("?")[0], "LinkedIn",
+                title, href, "LinkedIn",
                 company=_text(card.select_one(".base-search-card__subtitle")),
                 location=_text(card.select_one(".job-search-card__location")),
-                published=date_tag.get("datetime") if date_tag else None, contract="cdi",
+                published=date_tag.get("datetime") if date_tag else None,
+                contract=detect_contract(title, "", "cdi"),
             ))
+        if added == 0:
+            break
     return results
 
 
@@ -1816,29 +1910,39 @@ def _local_glassdoor(query: str, city: str) -> List[dict]:
 
 
 def _local_symbiose(query: str, city: str) -> List[dict]:
-    if "nice" not in city.lower():
+    if "nice" not in city.lower() or query:
         return []
     try:
-        r = _get("https://www.symbiose-emploi.com/emploi/nice")
-        if not r:
-            return []
-        soup = BeautifulSoup(r.text, "html.parser")
         items = []
-        for a in soup.find_all("a", href=True):
-            href = a["href"]
-            if not href.startswith("/offres/"):
-                continue
-            title = a.text.strip()
-            if not title or title.lower() == "voir l'offre":
-                continue
-            items.append(_mission(
-                title,
-                f"https://www.symbiose-emploi.com{href}",
-                "Symbiose Emploi",
-                company="Symbiose Emploi",
-                location="Nice",
-                contract=detect_contract(title, "", "cdi"),
-            ))
+        seen_urls = set()
+        for page in range(1, 20):
+            r = _get("https://www.symbiose-emploi.com/emploi/nice", params={"page": page} if page > 1 else None)
+            if not r:
+                break
+            soup = BeautifulSoup(r.text, "html.parser")
+            added = 0
+            for a in soup.find_all("a", href=True):
+                href = a["href"]
+                if not href.startswith("/offres/"):
+                    continue
+                full_url = f"https://www.symbiose-emploi.com{href}"
+                if full_url in seen_urls:
+                    continue
+                title = a.text.strip()
+                if not title or title.lower() == "voir l'offre":
+                    continue
+                seen_urls.add(full_url)
+                added += 1
+                items.append(_mission(
+                    title,
+                    full_url,
+                    "Symbiose Emploi",
+                    company="Symbiose Emploi",
+                    location="Nice",
+                    contract=detect_contract(title, "", "cdi"),
+                ))
+            if added == 0:
+                break
         return items
     except Exception:
         return []
@@ -1850,7 +1954,7 @@ LOCAL_SOURCES = [
 ]
 
 
-def search_local_jobs(city: str = "Nice", limit: int = 1500) -> List[Offer]:
+def search_local_jobs(city: str = "Nice", limit: Optional[int] = None) -> List[Offer]:
     """Toutes offres autour de la ville (tous domaines pro + métiers « locale » de config/recherche.yaml)."""
     local_queries = [""] + list(recherche.queries("locale"))
     tasks = [(source, query) for query in local_queries for source in LOCAL_SOURCES]

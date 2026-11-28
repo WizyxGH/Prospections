@@ -225,7 +225,7 @@ def get_stored_offers(
     status: str = "",
     metier: str = "",
     min_score: int = 0,
-    limit: int = 300,
+    limit: int = 10000,
 ) -> list:
     """Récupère les offres stockées en base avec filtres instantanés."""
     if not PROSPECTS_DB.exists():
@@ -860,9 +860,9 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 min_score = 0
             try:
-                limit = int(params.get("limit", "1000"))
+                limit = int(params.get("limit", "10000"))
             except ValueError:
-                limit = 1000
+                limit = 10000
             def _build_offers():
                 stored = get_stored_offers(q=q, contract=contract, remote=remote, status=status, metier=metier, min_score=min_score, limit=limit)
                 counts = {"nouveau": 0, "sauvegardé": 0, "postulé": 0, "archivé": 0, "expiré": 0}
