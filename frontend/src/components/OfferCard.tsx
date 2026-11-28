@@ -202,13 +202,6 @@ export const OfferCard = memo(function OfferCard({ offer, onDismiss, onToggleSta
             </Badge>
           )}
 
-          {mode !== "remote" && address && (
-            <Badge variant="outline" className="gap-1 text-muted-foreground">
-              <MapPin className="h-3 w-3" />
-              {address}
-            </Badge>
-          )}
-
           {tagsInfo.primaryMetierTag && (
             <Badge variant="secondary" className="font-normal">
               {tagsInfo.primaryMetierTag.label}
