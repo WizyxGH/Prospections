@@ -608,7 +608,7 @@ def get_prospects(
     size: str = "",
     min_score: int = 0,
     has_email: bool = False,
-    limit: int = 250,
+    limit: int = 1000,
 ) -> list:
     if not PROSPECTS_DB.exists():
         return []
@@ -1352,7 +1352,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
             print(f"Erreur de récupération des annonces pour {city} : {exc}")
 
     try:
-        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=80)
+        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=250)
         if added_companies > 0:
             _bump_db_version()
     except Exception as exc:

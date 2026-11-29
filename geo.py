@@ -179,7 +179,10 @@ def _cache_table_cities(conn: sqlite3.Connection, table: str) -> None:
     for row in rows:
         city_key = row[0]
         if city_key:
-            _get_city_coordinates(conn, city_key)
+            try:
+                _get_city_coordinates(conn, city_key)
+            except GeoCodingError:
+                continue
 
 
 def _bounding_box(
