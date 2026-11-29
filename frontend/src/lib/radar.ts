@@ -607,14 +607,18 @@ export function getOfferTags(o: Offer) {
   const skills = o.skills_req || "";
   const source = (o.source || "").toLowerCase();
   const contract = (o.contract || o.offer_type || "").toLowerCase();
+  const titleText = `${title} ${metier}`.toLowerCase();
   const text = `${title} ${summary} ${metier} ${skills} ${contract} ${o.remote || ""}`.toLowerCase();
 
   const matchedSubs: { key: string; label: string; category: string }[] = [];
-  for (const cat of JOB_TAXONOMY) {
-    for (const sub of cat.subs) {
-      if (sub.key === "autre") continue;
-      if (sub.test(text)) {
-        matchedSubs.push({ key: sub.key, label: sub.label, category: cat.category });
+  for (const passText of [titleText, text]) {
+    if (matchedSubs.length > 0) break;
+    for (const cat of JOB_TAXONOMY) {
+      for (const sub of cat.subs) {
+        if (sub.key === "autre") continue;
+        if (sub.test(passText)) {
+          matchedSubs.push({ key: sub.key, label: sub.label, category: cat.category });
+        }
       }
     }
   }

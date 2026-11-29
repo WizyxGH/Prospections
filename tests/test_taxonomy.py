@@ -1,0 +1,73 @@
+"""Tests de non-régression pour la catégorisation métier (JOB_TAXONOMY / getOfferTags)."""
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+RADAR_TS = ROOT_DIR / "frontend" / "src" / "lib" / "radar.ts"
+
+
+@unittest.skipUnless(shutil.which("node"), "Node.js requis pour tester radar.ts")
+class TaxonomyTest(unittest.TestCase):
+    def _classify(self, offers):
+        script = (
+            f'import {{ getOfferTags }} from "{RADAR_TS.as_uri()}";\n'
+            'let raw = "";\n'
+            'for await (const c of process.stdin) raw += c;\n'
+            'const items = JSON.parse(raw);\n'
+            'const out = items.map(o => getOfferTags(o).metierTags.map(t => t.key));\n'
+            'process.stdout.write(JSON.stringify(out));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-"],
+            input=json.dumps(offers),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=15,
+            check=True,
+            env={**__import__("os").environ},
+        ) if False else subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            input=json.dumps(offers),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=15,
+            check=True,
+        )
+        return json.loads(res.stdout)
+
+    def test_no_false_positives_on_tricky_titles(self):
+        cases = [
+            {"title": "Technicien Monteur Pneumatiques Poids Lourds H/F", "summary": ""},
+            {"title": "Animatrice Makeup H/F", "summary": ""},
+            {"title": "Alternance - Vendeur·se Bubble Tea H/F", "summary": ""},
+            {"title": "Fleuriste (H/F)", "summary": "Entreprise en vue d'expansion, réactivité et curiosité"},
+            {"title": "Graphiste Digital H/F", "summary": "Notions en montage vidéo et site web appréciées"},
+            {"title": "Monteur Vidéo After Effects H/F", "summary": ""},
+            {"title": "Serveur / Chef de rang H/F", "summary": ""},
+            {"title": "Boulanger Pâtissier H/F", "summary": ""},
+        ]
+        tags = self._classify(cases)
+        self.assertIn("industrie", tags[0])
+        self.assertNotIn("video", tags[0])
+
+        self.assertNotIn("nocode", tags[1])
+        self.assertNotIn("nocode", tags[2])
+
+        self.assertIn("esthetique", tags[3])
+        self.assertNotIn("dev", tags[3])
+
+        # Titre prioritaire : Graphiste ne doit pas être pollué par la description
+        self.assertEqual(tags[4], ["da"])
+
+        self.assertIn("video", tags[5])
+        self.assertIn("restauration", tags[6])
+        self.assertIn("boulangerie", tags[7])
+
+
+if __name__ == "__main__":
+    unittest.main()

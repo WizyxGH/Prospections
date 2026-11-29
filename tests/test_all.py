@@ -23,6 +23,7 @@ def main():
         "test_geo",
         "test_followup",
         "test_network",
+        "test_taxonomy",
     ]
 
     for mod_name in test_modules:
