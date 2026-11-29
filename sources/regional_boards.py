@@ -198,3 +198,77 @@ def nice_metropole(kind: str, city: str) -> List[dict]:
         m["details_snippet"] = title
         results.append(m)
     return results
+
+
+def crit_job(kind: str, city: str) -> List[dict]:
+    """Récupère les offres locales & intérim/CDI depuis crit-job.com."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    resp = _get("https://www.crit-job.com/offres/", params={"localisation": city, "localisationRayon": 25})
+    if not resp:
+        return []
+    resp.encoding = "utf-8"
+    soup = BeautifulSoup(resp.text, "html.parser")
+    results: List[dict] = []
+    seen_urls = set()
+    for a in soup.select("a[href*='/offres/']"):
+        href_raw = a.get("href") or ""
+        if href_raw.rstrip("/").endswith("/offres") or "?" in href_raw:
+            continue
+        href = urljoin("https://www.crit-job.com", href_raw)
+        if href in seen_urls:
+            continue
+        card_txt = _text(a)
+        if not card_txt or len(card_txt) < 6:
+            continue
+        seen_urls.add(href)
+        title = _text(a.select_one("h2, h3, .title")) or card_txt.split("Contrat")[0].strip()
+        low = card_txt.lower()
+        m = _mission(
+            title[:120],
+            href,
+            "Crit Intérim",
+            company="CRIT",
+            location=city,
+            contract=detect_contract(title, low, "interim"),
+        )
+        m["details"] = low[:2000]
+        m["details_snippet"] = card_txt[:6000]
+        results.append(m)
+    return results
+
+
+def emploi_boulangerie(kind: str, city: str) -> List[dict]:
+    """Récupère les offres boulangerie & pâtisserie depuis emploiboulangerie.fr."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    resp = _get("https://www.emploiboulangerie.fr/")
+    if not resp:
+        return []
+    resp.encoding = "utf-8"
+    soup = BeautifulSoup(resp.text, "html.parser")
+    results: List[dict] = []
+    seen_urls = set()
+    for a in soup.select("a[href*='/annonces/']"):
+        href = urljoin("https://www.emploiboulangerie.fr", a.get("href") or "")
+        txt = _text(a)
+        if not href or not txt or len(txt) < 8 or href in seen_urls:
+            continue
+        seen_urls.add(href)
+        parts = [p.strip() for p in txt.split("·") if p.strip()]
+        title = parts[0] if parts else txt
+        loc = parts[1] if len(parts) > 1 else city
+        low = txt.lower()
+        m = _mission(
+            title,
+            href,
+            "EmploiBoulangerie",
+            company="",
+            location=loc,
+            contract=detect_contract(title, low, "cdi"),
+        )
+        m["details"] = low
+        m["details_snippet"] = txt
+        results.append(m)
+    return results
+

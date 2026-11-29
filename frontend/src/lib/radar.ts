@@ -783,7 +783,7 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
   if (raw.includes("interim") || raw.includes("intérim") || /int[ée]rim/i.test(full)) {
     return { key: "interim", label: "Intérim", className: "bg-amber-50 text-amber-700 border-amber-200" };
   }
-  if (raw.includes("freelance")) {
+  if (raw.includes("freelance") || /\b(?:freelance|ind[eé]pendante?|auto[- ]?entrepreneur|micro[- ]?entreprise)\b/i.test(full)) {
     return { key: "freelance", label: "Freelance", className: "bg-violet-50 text-violet-700 border-violet-200" };
   }
   if (raw.includes("alternan") || raw.includes("apprenti")) {

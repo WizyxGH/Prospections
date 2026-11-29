@@ -1,10 +1,19 @@
 """Modules dédiés par source d'offres d'emploi."""
 from sources.france_travail import france_travail
-from sources.regional_boards import edrh_sud, hosco, nice_metropole, talent_com
+from sources.regional_boards import (
+    crit_job,
+    edrh_sud,
+    emploi_boulangerie,
+    hosco,
+    nice_metropole,
+    talent_com,
+)
 from sources.wttj import welcome_to_the_jungle
 
 __all__ = [
+    "crit_job",
     "edrh_sud",
+    "emploi_boulangerie",
     "france_travail",
     "hosco",
     "nice_metropole",

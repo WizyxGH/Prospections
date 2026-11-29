@@ -22,7 +22,10 @@ STAGE_RE = re.compile(r"\b(?:stage|stagiaire|internship|intern)\b", re.I)
 ALTERNANCE_RE = re.compile(r"\b(?:alternance|alternant|alternante|apprentissage|apprenti|apprentie|contrat\s*pro|professionnalisation)\b", re.I)
 INTERIM_RE = re.compile(r"\b(?:int[ée]rim(?:aire)?|mission\s*temporaire|travail\s*temporaire)\b", re.I)
 CDD_RE = re.compile(r"\b(?:cdd|durée\s*déterminée|duree\s*determinee)\b", re.I)
-FREELANCE_RE = re.compile(r"\b(?:freelance|indépendant|independant|prestation|sous-traitance|b2b|régie|forfait)\b", re.I)
+FREELANCE_RE = re.compile(
+    r"\b(?:freelance|ind[eé]pendante?|auto[- ]?entrepreneur|micro[- ]?entreprise|prestation|sous-traitance|b2b|r[eé]gie|forfait)\b",
+    re.I,
+)
 
 
 def _http_session() -> requests.Session:
