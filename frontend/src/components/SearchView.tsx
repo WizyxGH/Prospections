@@ -911,7 +911,18 @@ export function SearchView(props: SearchViewProps) {
                 </div>
 
                 <div className="space-y-2 rounded-lg border bg-muted/30 p-3 text-xs">
-                  <div className="font-semibold text-foreground">Métiers & Catégories</div>
+                  <div className="flex items-center justify-between font-semibold text-foreground">
+                    <span>Métiers &amp; Catégories ({marketMetiers.length}/{ALL_METIER_KEYS.length})</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMarketMetiers(marketMetiers.length === ALL_METIER_KEYS.length ? [] : ALL_METIER_KEYS)
+                      }
+                      className="text-[11px] font-medium text-primary hover:underline"
+                    >
+                      {marketMetiers.length === ALL_METIER_KEYS.length ? "Tout décocher" : "Tout cocher"}
+                    </button>
+                  </div>
                   <div className="max-h-36 space-y-2 overflow-y-auto pr-1">
                     {JOB_TAXONOMY.map((cat) => (
                       <div key={cat.category} className="space-y-1">
@@ -1225,7 +1236,18 @@ export function SearchView(props: SearchViewProps) {
                     </div>
                   </div>
                   <div className="max-h-56 space-y-2 overflow-y-auto rounded-lg border bg-muted/30 p-3 text-xs">
-                    <div className="font-semibold text-foreground">Métiers &amp; Catégories</div>
+                    <div className="flex items-center justify-between font-semibold text-foreground">
+                      <span>Métiers &amp; Catégories ({marketMetiers.length}/{ALL_METIER_KEYS.length})</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMarketMetiers(marketMetiers.length === ALL_METIER_KEYS.length ? [] : ALL_METIER_KEYS)
+                        }
+                        className="text-[11px] font-medium text-primary hover:underline"
+                      >
+                        {marketMetiers.length === ALL_METIER_KEYS.length ? "Tout décocher" : "Tout cocher"}
+                      </button>
+                    </div>
                     {JOB_TAXONOMY.map((cat) => (
                       <div key={cat.category} className="space-y-1">
                         <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
