@@ -81,8 +81,10 @@ class ScrapingQuotaGuard:
 
     def _save(self, data: Dict[str, Any]):
         try:
-            with open(self.quota_path, "w", encoding="utf-8") as f:
+            tmp = self.quota_path.with_suffix(".json.tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2, ensure_ascii=False)
+            tmp.replace(self.quota_path)
         except Exception:
             pass
 
