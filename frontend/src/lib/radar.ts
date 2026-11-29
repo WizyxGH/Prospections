@@ -539,7 +539,8 @@ export const JOB_TAXONOMY = [
       { key: "medical", label: "Médical, Pharma & Soins", test: (t: string) => /infirmi(er|ère)|m[eé]decin|chirurgien|dentiste|opticien|audioproth[eé]siste|aide-soignant|soignant|clinique|h[oô]pital|dentaire|pharmaci|pr[eé]parateur en pharmacie|kin[eé]|orthophon|psychologue|m[eé]dical|m[eé]dico-socia|sant[eé]|v[eé]t[eé]rinaire/i.test(t) },
       { key: "social_edu", label: "Social, Éducation & Petite Enfance", test: (t: string) => /[eé]ducat(eur|rice)|moniteur|aide [aà] domicile|garde d'enfants|babysit|petite enfance|cr[eè]che|auxiliaire de vie|accompagnant|enseignant|professeur|\bprof\b|donner des cours|soutien scolaire|formateur|animateur|animation|atsem|scolaire|p[eé]riscolaire|service civique/i.test(t) },
       { key: "esthetique", label: "Artisanat, Beauté & Coiffure", test: (t: string) => /fleuriste|coiff(eur|euse)|coiffure|esth[eé]ti(cien|cienne)|cosm[eé]tique|spa\b|masseuse|masseur|onglerie/i.test(t) },
-      { key: "services", label: "Propreté, Entretien & Services généraux", test: (t: string) => /nettoyage|agent d'entretien|propret[eé]|m[eé]nage|m[eé]nag[eè]re|laveur|gardien|services g[eé]n[eé]raux|polyvalent|sport|coach|jardinier|paysagiste|aide [aà] domicile|auxiliaire/i.test(t) },
+      { key: "sport", label: "Sport, Fitness & Coaching", test: (t: string) => /coach sportif|[eé]ducateur sportif|animateur sportif|moniteur sportif|ma[iî]tre[- ]?nageur|\bsport(if|ive|s)?\b|fitness|pilates|yoga|padel|tennis|natation|gymnast/i.test(t) },
+      { key: "services", label: "Propreté, Entretien & Services généraux", test: (t: string) => /nettoyage|agent d'entretien|propret[eé]|m[eé]nage|m[eé]nag[eè]re|laveur|gardien|services g[eé]n[eé]raux|polyvalent|jardinier|paysagiste|aide [aà] domicile|auxiliaire/i.test(t) },
     ],
   },
   {

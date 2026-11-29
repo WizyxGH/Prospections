@@ -50,6 +50,7 @@ class TaxonomyTest(unittest.TestCase):
             {"title": "Monteur Vidéo After Effects H/F", "summary": ""},
             {"title": "Serveur / Chef de rang H/F", "summary": ""},
             {"title": "Boulanger Pâtissier H/F", "summary": ""},
+            {"title": "Coach Sportif / Éducateur Sportif H/F", "summary": ""},
         ]
         tags = self._classify(cases)
         self.assertIn("industrie", tags[0])
@@ -67,6 +68,7 @@ class TaxonomyTest(unittest.TestCase):
         self.assertIn("video", tags[5])
         self.assertIn("restauration", tags[6])
         self.assertIn("boulangerie", tags[7])
+        self.assertIn("sport", tags[8])
 
 
 if __name__ == "__main__":

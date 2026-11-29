@@ -111,3 +111,11 @@ metiers:
     exclure: ['directeur', 'directrice']
     recherches: [principale, locale]
     actif: true
+
+  - nom: Sport & Coaching
+    points: 15
+    requetes: ['coach sportif', 'éducateur sportif', 'animateur sportif', 'maître nageur']
+    titres: ['coach sportif', '[eé]ducateur sportif', 'animateur sportif', 'moniteur sportif', 'ma[iî]tre[- ]?nageur', 'fitness', 'pilates']
+    exclure: []
+    recherches: [locale]
+    actif: true

@@ -1,4 +1,5 @@
-"""Scrapers pour Talent.com, eDRH Sud (tourisme PACA), Hosco (hôtellerie) et Nice Côte d'Azur."""
+"""Scrapers pour Talent.com, eDRH Sud, Hosco, Nice Côte d'Azur, Crit, EmploiBoulangerie et Sportyjob."""
+import re
 from typing import List
 from urllib.parse import urljoin
 
@@ -270,5 +271,58 @@ def emploi_boulangerie(kind: str, city: str) -> List[dict]:
         m["details"] = low
         m["details_snippet"] = txt
         results.append(m)
+    return results
+
+
+_FR_SPORT_LOC_RE = re.compile(
+    r"\b(?:france|nice|monaco|cannes|antibes|toulon|paris|lyon|marseille|bordeaux|toulouse|nantes|sophia|remote)\b",
+    re.I,
+)
+
+
+def sportyjob(kind: str, city: str) -> List[dict]:
+    """Récupère les offres sport (coaching, clubs, équipementiers) en France / Monaco / Remote."""
+    if kind not in ("cdi", "cdd", "freelance", "local"):
+        return []
+    results: List[dict] = []
+    seen_urls = set()
+    for page in range(1, 4):
+        url = "https://sportyjob.com/sport-jobs/" if page == 1 else f"https://sportyjob.com/sport-jobs/page/{page}/"
+        resp = _get(url)
+        if not resp:
+            break
+        resp.encoding = "utf-8"
+        soup = BeautifulSoup(resp.text, "html.parser")
+        cards = soup.select(".job_listing")
+        if not cards:
+            break
+        for card in cards:
+            a = card.select_one("a[href]")
+            if not a:
+                continue
+            href = urljoin("https://sportyjob.com", a.get("href") or "")
+            if not href or href in seen_urls:
+                continue
+            card_txt = _text(card)
+            if not _FR_SPORT_LOC_RE.search(card_txt):
+                continue
+            seen_urls.add(href)
+            title = _text(card.select_one("h3, h2, .job_listing-title")) or _text(a)
+            company = _text(card.select_one(".job_listing-company strong, .company"))
+            loc = _text(card.select_one(".job_listing-location, .location")) or "France"
+            low = card_txt.lower()
+            remote = "full" if "remote" in low or "télétravail" in low else ""
+            m = _mission(
+                title[:120],
+                href,
+                "Sportyjob",
+                company=company,
+                location=loc,
+                remote=remote,
+                contract=detect_contract(title, low, "cdi" if kind == "local" else kind),
+            )
+            m["details"] = low[:2000]
+            m["details_snippet"] = card_txt[:6000]
+            results.append(m)
     return results
 

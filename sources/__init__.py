@@ -6,6 +6,7 @@ from sources.regional_boards import (
     emploi_boulangerie,
     hosco,
     nice_metropole,
+    sportyjob,
     talent_com,
 )
 from sources.wttj import welcome_to_the_jungle
@@ -17,6 +18,7 @@ __all__ = [
     "france_travail",
     "hosco",
     "nice_metropole",
+    "sportyjob",
     "talent_com",
     "welcome_to_the_jungle",
 ]
