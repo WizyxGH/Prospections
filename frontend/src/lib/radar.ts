@@ -241,18 +241,9 @@ export function getContractFit(item: Partial<Prospect>, isClient: boolean) {
 
 export function getCareersAction(item: Partial<Prospect>) {
   if (!item) return null;
-  if (item.active_offer && item.active_offer.url) {
-    const rawTitle = item.active_offer.title || "";
-    const cleanTitle = rawTitle.replace(/^⚡\s*Post\s*LinkedIn\s*:\s*/i, "").slice(0, 28);
-    return {
-      url: item.active_offer.url,
-      label: `Voir l'offre en cours (${cleanTitle})`,
-      title: `Consulter l'offre active : ${rawTitle}`,
-      isLive: true,
-    };
-  }
   const cur = (item.careers_url || "").trim();
-  if (cur && (cur.includes("/job/") || cur.includes("/jobs/"))) {
+  const activeUrl = item.active_offer?.url || "";
+  if (cur && cur !== activeUrl && (cur.includes("/job/") || cur.includes("/jobs/"))) {
     return {
       url: cur,
       label: "Voir l'offre en cours",
@@ -260,7 +251,7 @@ export function getCareersAction(item: Partial<Prospect>) {
       isLive: true,
     };
   }
-  if (cur) {
+  if (cur && cur !== activeUrl) {
     return {
       url: cur,
       label: "Espace Carrières",
