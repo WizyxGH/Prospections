@@ -23,6 +23,7 @@ import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
@@ -58,6 +59,7 @@ def get_db(path: Path) -> sqlite3.Connection:
     return conn
 
 
+@lru_cache(maxsize=4096)
 def extract_domain_root(url_or_domain: str) -> str:
     """Extrait la racine d'un nom de domaine pour matching (ex: app-basta.com -> basta, artich.io -> artich)."""
     if not url_or_domain:
@@ -69,6 +71,7 @@ def extract_domain_root(url_or_domain: str) -> str:
     return re.sub(r"[^a-z0-9]", "", d)
 
 
+@lru_cache(maxsize=4096)
 def normalize_brand(name: str) -> str:
     """Normalise un nom de marque pour réconcilier annonces et prospects."""
     if not name:
@@ -353,6 +356,7 @@ def get_stored_offers(
         except Exception:
             pass
 
+        recs = recommendations.get_recommendations()
         results = []
         for r in rows:
             o = dict(r)
@@ -365,7 +369,7 @@ def get_stored_offers(
                 or brand_map.get(o_dom)
             )
             o["prospect_match"] = p_match
-            o = recommendations.apply_recommendations_to_offer(o)
+            o = recommendations.apply_recommendations_to_offer(o, data=recs)
             results.append(o)
         return results
     finally:
@@ -633,23 +637,28 @@ def get_prospects(
         rows = conn.execute(query, params).fetchall()
         net_contacts = get_all_network_contacts()
 
-        offers_lookup = []
+        offers_by_domain: dict = {}
+        offers_by_brand: dict = {}
         try:
             for o_row in conn.execute("SELECT company, title, url, source, score, contract, remote, rate, summary FROM offers WHERE status NOT IN ('expiré', 'rejeté')").fetchall():
                 o_comp, o_title, o_url, o_src, o_sc, o_ct, o_rm, o_rt, o_sm = o_row
-                offers_lookup.append({
-                    "company": o_comp,
+                o_summary = {
                     "title": o_title,
                     "url": o_url,
+                    "company": o_comp,
                     "source": o_src,
                     "score": o_sc,
                     "contract": o_ct or "",
                     "remote": o_rm or "",
                     "rate": o_rt or "",
                     "summary": o_sm or "",
-                    "brand": normalize_brand(o_comp),
-                    "domain": extract_domain_root(o_url),
-                })
+                }
+                o_brand = normalize_brand(o_comp)
+                o_dom = extract_domain_root(o_url)
+                if o_dom and len(o_dom) >= 3 and o_dom not in offers_by_domain:
+                    offers_by_domain[o_dom] = o_summary
+                if o_brand and len(o_brand) >= 3 and o_brand not in offers_by_brand:
+                    offers_by_brand[o_brand] = o_summary
         except Exception:
             pass
 
@@ -659,33 +668,10 @@ def get_prospects(
             p_brand = normalize_brand(p.get("name", ""))
             p_dom = extract_domain_root(p.get("website", ""))
             active_offer = None
-            for o in offers_lookup:
-                if p_dom and len(p_dom) >= 3 and (p_dom == o["domain"] or p_dom == o["brand"]):
-                    active_offer = {
-                        "title": o["title"],
-                        "url": o["url"],
-                        "company": o["company"],
-                        "source": o["source"],
-                        "score": o["score"],
-                        "contract": o["contract"],
-                        "remote": o["remote"],
-                        "rate": o["rate"],
-                        "summary": o["summary"],
-                    }
-                    break
-                elif p_brand and len(p_brand) >= 3 and (p_brand == o["brand"] or p_brand == o["domain"]):
-                    active_offer = {
-                        "title": o["title"],
-                        "url": o["url"],
-                        "company": o["company"],
-                        "source": o["source"],
-                        "score": o["score"],
-                        "contract": o["contract"],
-                        "remote": o["remote"],
-                        "rate": o["rate"],
-                        "summary": o["summary"],
-                    }
-                    break
+            if p_dom and len(p_dom) >= 3:
+                active_offer = offers_by_domain.get(p_dom) or offers_by_brand.get(p_dom)
+            if not active_offer and p_brand and len(p_brand) >= 3:
+                active_offer = offers_by_brand.get(p_brand) or offers_by_domain.get(p_brand)
             p["active_offer"] = active_offer
             p["network_connections"] = find_network_matches(p.get("name", ""), net_contacts)
             p = recommendations.apply_recommendations_to_prospect(p)
@@ -1242,7 +1228,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not entry or entry[0] != ver:
             raw = json.dumps(builder_fn(), ensure_ascii=False).encode("utf-8")
-            gz = gzip.compress(raw, compresslevel=5) if len(raw) > 1024 else raw
+            gz = gzip.compress(raw, compresslevel=1) if len(raw) > 1024 else raw
             with _RESPONSE_CACHE_LOCK:
                 if _DB_VERSION == ver:
                     if len(_RESPONSE_CACHE) >= 64:

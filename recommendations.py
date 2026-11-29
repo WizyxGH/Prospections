@@ -76,14 +76,20 @@ def save_recommendations(data: Dict[str, Any]):
         _REC_CACHE["data"] = None
 
 
-def compute_penalty(company: str = "", title: str = "", metier: str = "", summary: str = "") -> int:
+def compute_penalty(company: str = "", title: str = "", metier: str = "", summary: str = "", data: Optional[Dict[str, Any]] = None) -> int:
     """Calcule la pénalité de score (0-100) selon les entreprises et critères exclus."""
-    data = get_recommendations()
+    if data is None:
+        data = get_recommendations()
+    disliked_companies = data.get("disliked_companies") or ()
+    disliked_categories = data.get("disliked_categories") or ()
+    disliked_keywords = data.get("disliked_keywords") or ()
+    if not (disliked_companies or disliked_categories or disliked_keywords):
+        return 0
     penalty = 0
     clean_comp = (company or "").strip().lower()
 
     if clean_comp and clean_comp not in ("entreprise", "confidentiel"):
-        for dc in data.get("disliked_companies", []):
+        for dc in disliked_companies:
             dc_clean = dc.strip().lower()
             if dc_clean and (dc_clean == clean_comp or dc_clean in clean_comp or clean_comp in dc_clean):
                 penalty += 45
@@ -91,29 +97,31 @@ def compute_penalty(company: str = "", title: str = "", metier: str = "", summar
 
     clean_cat = (metier or "").strip().lower()
     if clean_cat:
-        for cat in data.get("disliked_categories", []):
+        for cat in disliked_categories:
             if cat and cat.lower() in clean_cat:
                 penalty += 25
                 break
 
-    text = f"{title} {summary}".lower()
-    kw_penalty = 0
-    for kw in data.get("disliked_keywords", []):
-        kw_clean = kw.strip().lower()
-        if kw_clean and kw_clean in text:
-            kw_penalty += 15
-    penalty += min(kw_penalty, 40)
+    if disliked_keywords:
+        text = f"{title} {summary}".lower()
+        kw_penalty = 0
+        for kw in disliked_keywords:
+            kw_clean = kw.strip().lower()
+            if kw_clean and kw_clean in text:
+                kw_penalty += 15
+        penalty += min(kw_penalty, 40)
 
     return penalty
 
 
-def apply_recommendations_to_offer(offer: dict) -> dict:
+def apply_recommendations_to_offer(offer: dict, data: Optional[Dict[str, Any]] = None) -> dict:
     """Ajuste dynamiquement le score d'une offre selon les exclusions et préférences utilisateur."""
     penalty = compute_penalty(
         company=offer.get("company", ""),
         title=offer.get("title", ""),
         metier=offer.get("metier", ""),
-        summary=offer.get("summary", "")
+        summary=offer.get("summary", ""),
+        data=data,
     )
     if penalty > 0:
         base_score = offer.get("score", 0)
