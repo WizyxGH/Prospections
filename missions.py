@@ -432,7 +432,7 @@ def _glassdoor_mission(job: dict, kind: str) -> dict:
         mission["experience_req"] = reqs.get("experience_req", "")
         skill_attrs = [a for a in attrs if a.lower() not in ("en présentiel", "hybride", "télétravail", "cdd", "cdi", "stage", "alternance", "intérim", "temps plein", "temps partiel") and not a.lower().startswith("niveau ")]
         mission["skills_req"] = reqs.get("skills_req") or ", ".join(skill_attrs[:8])
-        mission["details_snippet"] = f"{job['text'][:400]} | Attributs : {attrs_str}"[:1200]
+        mission["details_snippet"] = f"{job['text'][:5500]} | Attributs : {attrs_str}"[:6000]
     return mission
 
 

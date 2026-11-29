@@ -109,7 +109,7 @@ def _wttj_mission(hit: dict, kind: str) -> dict:
     full_text = re.sub(r"\s+", " ", " ".join(parts)).strip()
     if full_text:
         mission["details"] = full_text.lower()
-        mission["details_snippet"] = full_text[:1200]
+        mission["details_snippet"] = full_text[:6000]
         mission["required_years"] = _required_years(full_text)
 
     exp_min = hit.get("experience_level_minimum")

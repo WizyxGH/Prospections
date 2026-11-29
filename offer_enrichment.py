@@ -102,7 +102,7 @@ def extract_requirements(mission: dict) -> dict:
         if re.search(rf"(?<!\w){re.escape(sk.lower())}(?!\w)", text)
     ]
 
-    snippet = re.sub(r"\s+", " ", details).strip()[:400]
+    snippet = re.sub(r"\s+", " ", details).strip()[:6000]
     return {
         "education": ", ".join(education[:2]),
         "certifications": ", ".join(certifications[:4]),
@@ -155,6 +155,89 @@ def _clean_html_description(raw_html: str) -> str:
     return "\n".join(ln for ln in lines if ln)
 
 
+def _fetch_france_travail_details(
+    offer_id: str,
+    url: str,
+    title: str,
+    http,
+    headers: Optional[dict],
+    contract_detector: Optional[Callable[[str, str, str], str]],
+) -> dict:
+    """Récupère la fiche complète France Travail via son API JSON interne sans bruit DOM."""
+    api_url = f"https://candidat.francetravail.fr/api-descriptifoffre/offre/{offer_id}"
+    req_headers = {**(headers or {}), "Accept": "application/json", "Referer": url}
+    try:
+        resp = http.get(api_url, headers=req_headers, timeout=15)
+    except requests.RequestException:
+        return {}
+    if resp.status_code in (404, 410):
+        return {"expired": True}
+    if not resp.ok:
+        return {}
+    try:
+        data = resp.json()
+    except ValueError:
+        return {}
+    if not isinstance(data, dict) or not (data.get("descriptif") or data.get("intituleOffre")):
+        return {}
+
+    parts = []
+    if data.get("descriptif"):
+        parts.append(str(data["descriptif"]).strip())
+    if data.get("descriptionEntreprise"):
+        parts.append("À propos de l'entreprise :\n" + str(data["descriptionEntreprise"]).strip())
+    cond = data.get("conditionTravailPoste")
+    if isinstance(cond, str) and cond.strip():
+        parts.append("Conditions de travail :\n" + cond.strip())
+    text = "\n\n".join(parts).strip()
+    flat_check = re.sub(r"\s+", " ", text).strip()
+    if EXPIRED_OFFER_RE.search(flat_check[:2500]):
+        return {"expired": True}
+    if len(flat_check) < 40:
+        return {}
+
+    reqs = extract_requirements({"title": title or data.get("intituleOffre") or "", "details": flat_check[:12000]})
+    reqs["details_snippet"] = text[:6000]
+
+    # Prérequis structurés fournis directement par France Travail
+    if not reqs.get("education") and isinstance(data.get("listeFormation"), list):
+        edus = [f.get("libelle") or f.get("commentaire") for f in data["listeFormation"] if isinstance(f, dict)]
+        edus = [e.strip() for e in edus if isinstance(e, str) and e.strip()]
+        if edus:
+            reqs["education"] = ", ".join(edus[:2])
+
+    if not reqs.get("skills_req") and isinstance(data.get("listeCompetence"), list):
+        comps = [c.get("libelle") for c in data["listeCompetence"] if isinstance(c, dict) and c.get("libelle")]
+        if comps:
+            reqs["skills_req"] = ", ".join(str(c).strip() for c in comps[:8])
+
+    if isinstance(data.get("listePermis"), list) and data["listePermis"]:
+        permis = [p.get("libelle") for p in data["listePermis"] if isinstance(p, dict) and p.get("libelle")]
+        if permis:
+            existing_cert = [c.strip() for c in (reqs.get("certifications") or "").split(",") if c.strip()]
+            for p in permis:
+                if p not in existing_cert:
+                    existing_cert.append(str(p).strip())
+            reqs["certifications"] = ", ".join(existing_cert[:4])
+
+    exp_obj = data.get("experience") if isinstance(data.get("experience"), dict) else {}
+    exp_label = data.get("experienceProfil") or exp_obj.get("syntheseExperience") or ""
+    if not reqs.get("experience_req") and isinstance(exp_label, str) and exp_label.strip():
+        reqs["experience_req"] = exp_label.strip()[:60]
+
+    sal = str(data.get("salaire") or "").strip()
+    if sal:
+        sal_clean = re.sub(r"\.0\b", "", sal)
+        reqs["rate"] = sal_clean[:80]
+
+    if contract_detector:
+        synthese = str(data.get("syntheseContrat") or "")
+        detected_c = contract_detector(title, f"{synthese} {flat_check[:2000]}", "")
+        if detected_c:
+            reqs["contract"] = detected_c
+    return reqs
+
+
 def fetch_offer_details(
     url: str,
     title: str = "",
@@ -167,6 +250,11 @@ def fetch_offer_details(
     if not url or not url.startswith("http"):
         return {}
     http = session or requests
+    ft_match = re.search(r"candidat\.francetravail\.fr/offres/recherche/detail/([A-Za-z0-9]+)", url)
+    if ft_match:
+        ft_res = _fetch_france_travail_details(ft_match.group(1), url, title, http, headers, contract_detector)
+        if ft_res:
+            return ft_res
     try:
         resp = http.get(url, headers=headers, timeout=15, allow_redirects=True)
     except requests.RequestException:
@@ -182,8 +270,13 @@ def fetch_offer_details(
         tag.decompose()
 
     ld_desc = _clean_html_description(job_ld.get("description") or "")
+    site_container = (
+        soup.select_one(".seven.columns.offset-by-one") if "404works.com" in url else None
+    )
     container = (
-        soup.select_one("[itemprop='description']")
+        site_container
+        or soup.select_one("[itemprop='description']")
+        or soup.select_one(".project-description")
         or soup.select_one(".show-more-less-html__markup")
         or soup.select_one(".description__text")
         or soup.select_one("[data-truncate-text-target='content']")
