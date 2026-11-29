@@ -490,8 +490,8 @@ export const JOB_TAXONOMY = [
     category: "marketing",
     categoryLabel: "Marketing & Communication",
     subs: [
-      { key: "social", label: "Social Media & Influence", test: (t: string) => /social media|community manag|influence|tiktok|instagram|r[eé]seaux sociaux|\bugc\b|content creator|cr[eé]at(eur|rice) de contenu/i.test(t) },
-      { key: "comm", label: "Marketing, Communication & SEO", test: (t: string) => /marketing|charg[eé](?:\(e\)|e)? de comm|communication|relations presse|brand manager|digital manager|\bseo\b|\bsea\b|trafic manager/i.test(t) },
+      { key: "social", label: "Social Media & Influence", test: (t: string) => /social m[eé]dia|community manag|influence|tiktok|instagram|r[eé]seaux sociaux|\bugc\b|content creator|cr[eé]at(eur|rice) de contenu/i.test(t) },
+      { key: "comm", label: "Marketing, Communication & SEO", test: (t: string) => /marketing|charg[eé](?:\(e\)|e)? de comm|communication|relations presse|presse|promotion|brand manager|digital manager|\bseo\b|\bsea\b|trafic manager/i.test(t) },
       { key: "copy", label: "Copywriting & Rédaction", test: (t: string) => /copywrit|ux writ|r[eé]dact|concepteur.r[eé]dacteur|storytelling|content manager|content design|journaliste|[eé]ditorial/i.test(t) },
       { key: "ecom", label: "E-Commerce & Acquisition", test: (t: string) => /shopify|e-commerce|ecommerce|conversion|\bcro\b|growth|acquisition|meta ads|google ads|marketplace|merchandising/i.test(t) },
     ],
@@ -502,7 +502,7 @@ export const JOB_TAXONOMY = [
     subs: [
       { key: "nocode", label: "No-Code & Automatisation", test: (t: string) => /no-code|nocode|webflow|framer|bubble|make|zapier|airtable/i.test(t) },
       { key: "dev", label: "Développement & Ingénierie Logicielle", test: (t: string) => /d[eé]veloppe(ur|use)|developer|software.*engineer|d[eé]veloppement logiciel|front-?end|back-?end|fullstack|react|vue|node|python|javascript|typescript|flutter|ios|android|java\b|c\+\+|php|\.net|devops|cloud|fpga|embarqu[eé]/i.test(t) },
-      { key: "it_support", label: "IT, Systèmes, Réseaux & Cybersécurité", test: (t: string) => /administrateur syst[eè]me|syst[eè]mes? et r[eé]seaux|technicien informatique|support (?:it|informatique|applicatif)|helpdesk|cybers[eé]curit[eé]|r[eé]seau|t[eé]l[eé]com|\berp\b|\bsap\b|dsi\b/i.test(t) },
+      { key: "it_support", label: "IT, Systèmes, Réseaux & Cybersécurité", test: (t: string) => /administrateur syst[eè]me|syst[eè]mes? et r[eé]seaux|technicien informatique|support (?:it|informatique|applicatif)|helpdesk|cybers[eé]curit[eé]|r[eé]seau|t[eé]l[eé]com|\berp\b|\bsap\b|dsi\b|responsable d'application|\btma\b/i.test(t) },
       { key: "data", label: "Data, IA & BI", test: (t: string) => /data analyst|data scientist|data engineer|business intelligence|\bbi\b|machine learning|deep learning|computer vision|intelligence artificielle|\bia\b|power bi|tableau/i.test(t) },
     ],
   },
@@ -511,7 +511,7 @@ export const JOB_TAXONOMY = [
     categoryLabel: "Commerce & Vente",
     subs: [
       { key: "boutique", label: "Vente en boutique, Magasin & Luxe", test: (t: string) => /conseill(er|ère)\s+(?:de\s+)?vente|vendeu(r|se)|boutique|showroom|magasin|point de vente|department manager|store manager|directeur(?:\.?trice)?\s+(?:de\s+)?magasin|responsable\s+(?:de\s+)?magasin|pop-up|pr[eê]t-[aà]-porter/i.test(t) },
-      { key: "commercial", label: "Commercial B2B, Account & Terrain", test: (t: string) => /commercial|business develop|business manager|account manager|customer success|relation client|partenariat|territory manager|responsable de secteur|responsable de r[eé]gion|responsable r[eé]gional|itin[eé]rant|n[eé]gociat(eur|rice)|\bvrp\b|prospection|charg[eé](?:\(e\)|e)? d'affaires|ing[eé]nieur d'affaires/i.test(t) },
+      { key: "commercial", label: "Commercial B2B, Account & Terrain", test: (t: string) => /commercial|business develop|business manager|account manager|customer success|relation client|partenariat|territory manager|responsable de secteur|responsable de r[eé]gion|responsable r[eé]gional|itin[eé]rant|n[eé]gociat(eur|rice)|\bvrp\b|prospection|prospecteur|charg[eé](?:\(e\)|e)? d'affaires|ing[eé]nieur d'affaires|chef des ventes|\bventes?\b|directeur(?:\.?trice)?\s*(?:d')?agence|charg[eé] de d[eé]veloppement/i.test(t) },
       { key: "distribution", label: "Caisse & Grande Distribution", test: (t: string) => /h[oô]te(?:sse)?\s*(?:d'accueil|de\s*caisse)|employ[eé]\s*(?:commercial|libre[- ]service)|rayon|eldph|caisse|mise en rayon|grande distribution|drive/i.test(t) },
     ],
   },
@@ -536,18 +536,18 @@ export const JOB_TAXONOMY = [
     category: "sante_services",
     categoryLabel: "Santé, Social & Services",
     subs: [
-      { key: "medical", label: "Médical, Pharma & Soins", test: (t: string) => /infirmi(er|ère)|m[eé]decin|aide-soignant|soignant|clinique|h[oô]pital|dentaire|pharmaci|pr[eé]parateur en pharmacie|kin[eé]|orthophon|psychologue|m[eé]dical|sant[eé]|v[eé]t[eé]rinaire/i.test(t) },
-      { key: "social_edu", label: "Social, Éducation & Petite Enfance", test: (t: string) => /[eé]ducat(eur|rice)|moniteur|aide [aà] domicile|garde d'enfants|babysit|petite enfance|cr[eè]che|auxiliaire de vie|accompagnant|enseignant|professeur|formateur|animateur|atsem|scolaire|p[eé]riscolaire/i.test(t) },
-      { key: "esthetique", label: "Artisanat, Beauté & Coiffure", test: (t: string) => /fleuriste|coiff(eur|euse)|esth[eé]ti(cien|cienne)|cosm[eé]tique|spa\b|masseuse|masseur|onglerie/i.test(t) },
-      { key: "services", label: "Propreté, Entretien & Services généraux", test: (t: string) => /nettoyage|agent d'entretien|propret[eé]|m[eé]nage|laveur|gardien|services g[eé]n[eé]raux|polyvalent|sport|coach/i.test(t) },
+      { key: "medical", label: "Médical, Pharma & Soins", test: (t: string) => /infirmi(er|ère)|m[eé]decin|chirurgien|dentiste|opticien|audioproth[eé]siste|aide-soignant|soignant|clinique|h[oô]pital|dentaire|pharmaci|pr[eé]parateur en pharmacie|kin[eé]|orthophon|psychologue|m[eé]dical|m[eé]dico-socia|sant[eé]|v[eé]t[eé]rinaire/i.test(t) },
+      { key: "social_edu", label: "Social, Éducation & Petite Enfance", test: (t: string) => /[eé]ducat(eur|rice)|moniteur|aide [aà] domicile|garde d'enfants|babysit|petite enfance|cr[eè]che|auxiliaire de vie|accompagnant|enseignant|professeur|\bprof\b|donner des cours|soutien scolaire|formateur|animateur|animation|atsem|scolaire|p[eé]riscolaire|service civique/i.test(t) },
+      { key: "esthetique", label: "Artisanat, Beauté & Coiffure", test: (t: string) => /fleuriste|coiff(eur|euse)|coiffure|esth[eé]ti(cien|cienne)|cosm[eé]tique|spa\b|masseuse|masseur|onglerie/i.test(t) },
+      { key: "services", label: "Propreté, Entretien & Services généraux", test: (t: string) => /nettoyage|agent d'entretien|propret[eé]|m[eé]nage|m[eé]nag[eè]re|laveur|gardien|services g[eé]n[eé]raux|polyvalent|sport|coach|jardinier|paysagiste|aide [aà] domicile|auxiliaire/i.test(t) },
     ],
   },
   {
     category: "admin_rh",
     categoryLabel: "Admin, Finance, Juridique & RH",
     subs: [
-      { key: "admin", label: "Administration, Gestion, Achats & Compta", test: (t: string) => /assistant(e)?|secr[eé]taire|comptable|comptabilit[eé]|contr[oô]le de gestion|facturation|paie|gestionnaire|achats|acheteur|approvisionneur|juriste|notaire|avocat|administratif/i.test(t) },
-      { key: "rh", label: "RH, Recrutement & Direction", test: (t: string) => /ressources humaines|\brh\b|recrutement|talent acquisition|gestionnaire paie|directeur g[eé]n[eé]ral|office manager/i.test(t) },
+      { key: "admin", label: "Administration, Gestion, Achats & Compta", test: (t: string) => /assistant(e)?|secr[eé]taire|comptable|comptabilit[eé]|contr[oô]le de gestion|facturation|paie|gestionnaire|achats|acheteur|approvisionneur|juriste|notaire|avocat|administratif|chef de mission|directeur d'[eé]tablissement|pr[eé]visionniste|price analyst/i.test(t) },
+      { key: "rh", label: "RH, Recrutement & Direction", test: (t: string) => /ressources humaines|\brh\b|recrutement|talent acquisition|gestionnaire paie|directeur g[eé]n[eé]ral|office manager|consultant emploi|insertion/i.test(t) },
     ],
   },
   {
@@ -562,8 +562,8 @@ export const JOB_TAXONOMY = [
     category: "btp_industrie",
     categoryLabel: "BTP, Ingénierie & Industrie",
     subs: [
-      { key: "btp", label: "BTP, Architecture, Études & Travaux", test: (t: string) => /\bbtp\b|\bvrd\b|ma[çc]on|coffreur|tailleur de pierre|man[œo]uvre|plombier|[eé]lectricien|menuisier|peintre|chantier|conducteur de travaux|charpentier|projeteur|dessinateur|architecte|g[eé]om[eè]tre|m[eé]treur|\bcvc|\bcvcd|travaux|bureau d'[eé]tudes|construction/i.test(t) },
-      { key: "industrie", label: "Industrie, Ingénierie & Maintenance", test: (t: string) => /technicien|maintenance|ing[eé]nieur|op[eé]rateur de production|usinage|soudeur|[eé]lectrom[eé]canicien|qualit[eé]|chaudronnier|m[eé]canicien|production|industriel|automatis|process|charg[eé] d'essais|laboratoire/i.test(t) },
+      { key: "btp", label: "BTP, Architecture, Études & Travaux", test: (t: string) => /\bbtp\b|\bvrd\b|ma[çc]on|coffreur|tailleur de pierre|man[œo]uvre|plombier|[eé]lectricien|menuisier|peintre|chantier|conducteur de travaux|charpentier|projeteur|dessinateur|architecte|g[eé]om[eè]tre|m[eé]treur|\bcvc|\bcvcd|travaux|bureau d'[eé]tudes|construction|couvreur|poseur|frigoriste|chauffagiste|carreleur|serrurier|r[eé]novation/i.test(t) },
+      { key: "industrie", label: "Industrie, Ingénierie & Maintenance", test: (t: string) => /technicien|maintenance|ing[eé]nieur|op[eé]rateur|usinage|soudeur|[eé]lectrom[eé]canicien|qualit[eé]|chaudronnier|m[eé]canicien|carrossier|automobile|atelier|production|industriel|automatis|process|charg[eé] d'essais|laboratoire|concepteur (?:outillage|[eé]lectrique|machines|carte|sch[eé]mas)|hardware|propulsion|rtl designer|responsable technique/i.test(t) },
     ],
   },
   {
