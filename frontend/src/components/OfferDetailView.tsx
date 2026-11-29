@@ -24,6 +24,7 @@ import {
   cleanCompanyName,
   cleanOfferSummary,
   formatFrenchDate,
+  formatSectorLabel,
   formatTimeAgo,
   getContractBadgeInfo,
   getOfferAddress,
@@ -314,7 +315,7 @@ export function OfferDetailView({ offer: initialOffer, onBack, onDismiss, onTogg
                     {offer.prospect_match.size && <Badge variant="outline">{offer.prospect_match.size}</Badge>}
                   </div>
                   {offer.prospect_match.sector && (
-                    <p className="text-muted-foreground">Secteur : {offer.prospect_match.sector}</p>
+                    <p className="text-muted-foreground">Secteur : {formatSectorLabel(offer.prospect_match.sector)}</p>
                   )}
                   {offer.prospect_match.decision_makers && offer.prospect_match.decision_makers !== "—" && (
                     <p className="text-foreground">Décideurs : {offer.prospect_match.decision_makers}</p>

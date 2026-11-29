@@ -34,6 +34,7 @@ import {
   CRM_STATUS_LIST,
   formatCompanyName,
   formatDetailedAddress,
+  formatSectorLabel,
   formatTimeAgo,
   getCareersAction,
   getContractFit,
@@ -252,7 +253,7 @@ export const CrmCard = memo(function CrmCard({
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
                     {isClient ? (
                       <span className="font-medium text-foreground/80">
-                        {clientItem.sector || "Secteur non renseigné"}
+                        {formatSectorLabel(clientItem.sector, clientItem.naf)}
                       </span>
                     ) : (
                       <span className="font-semibold text-sky-700">

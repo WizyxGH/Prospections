@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/animate-ui/components/animate/tabs";
 import { EntityAvatar } from "@/components/EntityAvatar";
 import { ScoreBadge } from "@/components/ScoreBadge";
-import { cleanCompanyName, formatCity, getContractBadgeInfo } from "@/lib/radar";
+import { cleanCompanyName, formatCity, formatSectorLabel, getContractBadgeInfo } from "@/lib/radar";
 import type { Offer, Prospect } from "@/types";
 
 interface FavsViewProps {
@@ -220,7 +220,7 @@ export function FavsView({
                             </Badge>
                           </div>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                            <span>{p.sector || "Secteur non renseigné"}</span>
+                            <span>{formatSectorLabel(p.sector, p.naf)}</span>
                             <span>·</span>
                             <span>{formatCity(p.city)}</span>
                             {p.website && (

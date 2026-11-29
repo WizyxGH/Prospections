@@ -757,6 +757,66 @@ export function getOfferWeeklyHours(o: Offer): number | null {
   return null;
 }
 
+const _NAF_CODE_LABELS: Record<string, string> = {
+  "10.71C": "Boulangerie & pâtisserie",
+  "35.11Z": "Production d'électricité",
+  "47.71Z": "Commerce d'habillement",
+  "55.10Z": "Hôtels & hébergement",
+  "56.10A": "Restauration traditionnelle",
+  "56.10C": "Restauration rapide",
+  "58.29C": "Éditeur de logiciels",
+  "62.01Z": "Programmation informatique",
+  "62.02A": "Conseil informatique",
+  "63.12Z": "Portail internet",
+  "64.19Z": "Banque & services financiers",
+  "68.20B": "Immobilier d'entreprise",
+  "70.22Z": "Conseil en gestion & affaires",
+  "71.12B": "Ingénierie & études techniques",
+  "73.11Z": "Agence de publicité",
+  "74.10Z": "Design spécialisé",
+  "78.20Z": "Agence d'intérim & travail temporaire",
+  "88.10A": "Aide à domicile & services",
+};
+
+const _NAF_DIV_LABELS: [number, number, string][] = [
+  [1, 3, "Agriculture & sylviculture"],
+  [10, 12, "Agroalimentaire & métiers de bouche"],
+  [13, 33, "Industrie & fabrication"],
+  [35, 39, "Énergie & environnement"],
+  [41, 43, "Construction & BTP"],
+  [45, 47, "Commerce & distribution"],
+  [49, 53, "Transport & logistique"],
+  [55, 56, "Hôtellerie & restauration"],
+  [58, 63, "Tech, médias & télécoms"],
+  [64, 66, "Banque, finance & assurance"],
+  [68, 68, "Immobilier"],
+  [69, 75, "Conseil, design & ingénierie"],
+  [77, 82, "Services aux entreprises & RH"],
+  [84, 84, "Administration publique"],
+  [85, 85, "Enseignement & formation"],
+  [86, 88, "Santé & action sociale"],
+  [90, 93, "Culture, tourisme & loisirs"],
+  [94, 96, "Services & associations"],
+];
+
+export function formatSectorLabel(sector?: string, naf?: string): string {
+  const s = (sector || "").trim();
+  const n = (naf || "").trim().toUpperCase();
+  const isRawCode = (v: string) => /^\d{2}\.\d{2}[A-Z]?$/i.test(v);
+  if (s && !isRawCode(s)) return s;
+  const code = (isRawCode(s) ? s.toUpperCase() : n);
+  if (code) {
+    if (_NAF_CODE_LABELS[code]) return _NAF_CODE_LABELS[code];
+    const div = parseInt(code.slice(0, 2), 10);
+    if (!Number.isNaN(div)) {
+      const hit = _NAF_DIV_LABELS.find(([lo, hi]) => div >= lo && div <= hi);
+      if (hit) return `${hit[2]} (${code})`;
+    }
+    return `Code NAF ${code}`;
+  }
+  return "Secteur non renseigné";
+}
+
 export function getOfferCompanyType(o: Offer): "startup" | "agence" | "grand_groupe" | "pme" {
   const text = `${o.company || ""} ${o.title || ""} ${o.summary || ""} ${o.source || ""}`.toLowerCase();
   if (/startup|start-up|scale-up|scaleup|wttj|welcome to the jungle|station f/i.test(text)) return "startup";
