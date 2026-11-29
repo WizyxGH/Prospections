@@ -715,7 +715,7 @@ export function getOfferWorkTime(o: Offer): "parttime" | "fulltime" {
 }
 
 export const WEEKLY_HOURS_MIN = 0;
-export const WEEKLY_HOURS_MAX = 45;
+export const WEEKLY_HOURS_MAX = 60;
 
 export function parseWeeklyHoursRange(val?: string): [number, number] {
   if (!val || val === "all") return [WEEKLY_HOURS_MIN, WEEKLY_HOURS_MAX];
