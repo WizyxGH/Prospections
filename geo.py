@@ -9,6 +9,7 @@ from typing import List, Optional, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 EARTH_RADIUS_KM = 6371.0088
 BAN_SEARCH_URL = "https://api-adresse.data.gouv.fr/search/"
@@ -59,7 +60,7 @@ def _geocode_city(city_key: str) -> Optional[Tuple[float, float]]:
         headers={"User-Agent": BAN_USER_AGENT},
     )
     try:
-        with urlopen(request, timeout=10) as response:
+        with urlopen(request, timeout=3) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
         raise GeoCodingError(f"La BAN a répondu HTTP {exc.code} pour « {city_key} ».") from exc
@@ -176,13 +177,28 @@ def _cache_table_cities(conn: sqlite3.Connection, table: str) -> None:
           )
         """
     ).fetchall()
-    for row in rows:
-        city_key = row[0]
-        if city_key:
-            try:
-                _get_city_coordinates(conn, city_key)
-            except GeoCodingError:
-                continue
+    missing_keys = [row[0] for row in rows if row[0]]
+    if not missing_keys:
+        return
+    if len(missing_keys) == 1:
+        try:
+            _get_city_coordinates(conn, missing_keys[0])
+        except GeoCodingError:
+            pass
+        return
+
+    def _safe_geocode(ck: str):
+        try:
+            return ck, _geocode_city(ck)
+        except GeoCodingError:
+            return ck, None
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futs = [pool.submit(_safe_geocode, ck) for ck in missing_keys[:60]]
+        for fut in as_completed(futs):
+            ck, coords = fut.result()
+            if coords is not None:
+                _cache_city(conn, ck, coords)
 
 
 def _bounding_box(
