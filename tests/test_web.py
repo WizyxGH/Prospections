@@ -150,6 +150,10 @@ class WebLogicTest(unittest.TestCase):
             web._filter_new_offers_by_active_alerts(offers, [{**alert, "enabled": False}]),
             [],
         )
+        self.assertEqual(
+            web._filter_new_offers_by_active_alerts_python(offers, [alert]),
+            [matching],
+        )
 
     def test_company_sync_registers_geo_sql_function(self):
         db_path = Path(self.tmp_dir.name) / "company_sync.db"
