@@ -26,6 +26,7 @@ except ImportError:
 
 from app import USER_AGENT, Offer
 import recherche
+from sources.regional_boards import edrh_sud, hosco, nice_metropole, talent_com
 from sources.http import (
     ALTERNANCE_RE,
     CDD_RE,
@@ -916,6 +917,7 @@ def product_jobs_anywhere(kind: str, city: str) -> List[dict]:
 SOURCES: List[Callable[[str, str], List[dict]]] = [
     free_work, collective, welcome_to_the_jungle, lehibou, works_404, codeur, meteojob, apec,
     hellowork, france_travail, linkedin, linkedin_posts, product_jobs_anywhere, indeed, glassdoor, shakebiz,
+    talent_com, edrh_sud, hosco, nice_metropole,
 ]
 
 FRENCH_WORDS = re.compile(
@@ -1427,6 +1429,10 @@ def _local_symbiose(query: str, city: str) -> List[dict]:
 LOCAL_SOURCES = [
     lambda q, city: _france_travail(q, "cdi", city, radius=20),
     _local_hellowork, _local_meteojob, _local_wttj, _local_linkedin, _local_indeed, _local_glassdoor, _local_symbiose,
+    lambda q, city: talent_com("local", city) if not q else [],
+    lambda q, city: edrh_sud("local", city) if not q else [],
+    lambda q, city: hosco("local", city) if not q else [],
+    lambda q, city: nice_metropole("local", city) if not q else [],
 ]
 
 

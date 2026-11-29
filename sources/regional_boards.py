@@ -1,0 +1,200 @@
+"""Scrapers pour Talent.com, eDRH Sud (tourisme PACA), Hosco (hôtellerie) et Nice Côte d'Azur."""
+from typing import List
+from urllib.parse import urljoin
+
+from bs4 import BeautifulSoup
+
+import recherche
+from sources.http import _get, _mission, _text, detect_contract
+
+
+def talent_com(kind: str, city: str) -> List[dict]:
+    """Agrège les offres depuis fr.talent.com."""
+    if kind not in ("cdi", "cdd", "freelance", "local"):
+        return []
+    base_queries = list(recherche.queries("principale"))[:5]
+    queries = [""] if kind == "local" else [f"{q} freelance" if kind == "freelance" else q for q in base_queries]
+    results: List[dict] = []
+    seen_urls = set()
+    for q in queries:
+        params: dict = {"l": city}
+        if q:
+            params["k"] = q
+        for page in range(0, 3):
+            if page > 0:
+                params["p"] = page
+            resp = _get("https://fr.talent.com/jobs", params=params)
+            if not resp:
+                break
+            soup = BeautifulSoup(resp.text, "html.parser")
+            links = soup.select("a[href*='/view?id=']")
+            if not links:
+                break
+            added = 0
+            for a in links:
+                href = urljoin("https://fr.talent.com", a.get("href") or "")
+                if not href or href in seen_urls:
+                    continue
+                card = a
+                for _ in range(4):
+                    if card.parent and not card.select_one("h2, h3"):
+                        card = card.parent
+                title = _text(card.select_one("h2, h3")) or _text(a)
+                if not title or title.lower() in ("voir plus", "voir l'offre", "postuler", "quick apply") or len(title) < 4:
+                    continue
+                seen_urls.add(href)
+                added += 1
+                card_txt = _text(card)
+                company = ""
+                loc = city
+                for line in [ln.strip() for ln in card.get_text("\n").splitlines() if ln.strip()]:
+                    if line == title:
+                        continue
+                    if "•" in line:
+                        c_part, _, l_part = line.partition("•")
+                        company = company or c_part.strip()
+                        loc = l_part.strip() or loc
+                        break
+                    if not company and len(line) < 60:
+                        company = line
+                low = f"{title} {card_txt}".lower()
+                remote = "full" if any(k in low for k in ("full remote", "100% télétravail", "télétravail total")) else ""
+                m = _mission(
+                    title,
+                    href,
+                    "Talent.com",
+                    company=company,
+                    location=loc,
+                    remote=remote,
+                    contract=detect_contract(title, low, "cdi" if kind == "local" else kind),
+                )
+                m["details"] = low[:2000]
+                m["details_snippet"] = card_txt[:6000]
+                results.append(m)
+            if added == 0:
+                break
+    return results
+
+
+def edrh_sud(kind: str, city: str) -> List[dict]:
+    """Récupère les offres tourisme & PACA depuis edrh.fr."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    results: List[dict] = []
+    seen_urls = set()
+    urls = [
+        "https://edrh.fr/emploi/offres-demploi/secteur-tourisme",
+        "https://edrh.fr/emploi/offres-demploi",
+    ]
+    for base_url in urls:
+        resp = _get(base_url)
+        if not resp:
+            continue
+        soup = BeautifulSoup(resp.text, "html.parser")
+        for a in soup.select("a[href*='/emploi/offre/']"):
+            href = urljoin("https://edrh.fr", a.get("href") or "")
+            if not href or href in seen_urls:
+                continue
+            seen_urls.add(href)
+            lines = [ln.strip() for ln in a.get_text("\n").splitlines() if ln.strip()]
+            if not lines:
+                continue
+            # Format typique: [Contrat, Secteur, Titre, Entreprise/Lieu, ...]
+            title = ""
+            contract_hint = ""
+            company = ""
+            for ln in lines:
+                if ln.upper() in ("CDI", "CDD", "STAGE", "ALTERNANCE", "SAISONNIER", "INTÉRIM"):
+                    contract_hint = ln.lower()
+                elif not title and len(ln) > 8 and ln.lower() not in ("tourisme", "hôtellerie", "restauration"):
+                    title = ln
+                elif title and not company and "il y a" not in ln.lower():
+                    company = ln
+            if not title:
+                title = max(lines, key=len)
+            full_txt = " ".join(lines)
+            low = full_txt.lower()
+            m = _mission(
+                title,
+                href,
+                "eDRH Sud",
+                company=company,
+                location=city if city.lower() in ("nice", "toulon") else "PACA",
+                contract=detect_contract(title, f"{contract_hint} {low}", "cdi" if kind == "local" else kind),
+            )
+            m["details"] = low[:2000]
+            m["details_snippet"] = full_txt[:6000]
+            results.append(m)
+    return results
+
+
+def hosco(kind: str, city: str) -> List[dict]:
+    """Récupère les offres hôtellerie-restauration-tourisme depuis hosco.com/fr."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    results: List[dict] = []
+    seen_urls = set()
+    resp = _get("https://www.hosco.com/fr/emplois", params={"location": city})
+    if not resp:
+        return results
+    soup = BeautifulSoup(resp.text, "html.parser")
+    for a in soup.select("a[href*='/fr/emplois/']"):
+        href_raw = a.get("href") or ""
+        if len(href_raw.strip("/").split("/")) < 4:
+            continue
+        href = urljoin("https://www.hosco.com", href_raw)
+        if href in seen_urls:
+            continue
+        title = _text(a)
+        if not title or len(title) < 4:
+            continue
+        seen_urls.add(href)
+        card = a.parent.parent if a.parent and a.parent.parent else a.parent
+        lines = [ln.strip() for ln in (card.get_text("\n") if card else "").splitlines() if ln.strip()]
+        company = lines[0] if lines and lines[0] != title and "il y a" not in lines[0].lower() else ""
+        loc = next((ln for ln in lines if "france" in ln.lower() or city.lower() in ln.lower()), city)
+        full_txt = " ".join(lines) or title
+        low = full_txt.lower()
+        m = _mission(
+            title,
+            href,
+            "Hosco",
+            company=company,
+            location=loc,
+            contract=detect_contract(title, low, "cdi" if kind == "local" else kind),
+        )
+        m["details"] = low[:2000]
+        m["details_snippet"] = full_txt[:6000]
+        results.append(m)
+    return results
+
+
+def nice_metropole(kind: str, city: str) -> List[dict]:
+    """Récupère les offres publiques de la Ville & Métropole Nice Côte d'Azur."""
+    if (city or "").strip().lower() != "nice" or kind not in ("cdi", "cdd", "local"):
+        return []
+    resp = _get("https://recrutement.nicecotedazur.org/front-jobs.html?direct")
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    results: List[dict] = []
+    seen_urls = set()
+    for a in soup.select("a[href*='front-jobs-detail.html']"):
+        href = urljoin("https://recrutement.nicecotedazur.org/", a.get("href") or "")
+        title = _text(a)
+        if not href or not title or len(title) < 4 or href in seen_urls:
+            continue
+        seen_urls.add(href)
+        low = title.lower()
+        m = _mission(
+            title,
+            href,
+            "Nice Côte d'Azur",
+            company="Ville / Métropole Nice Côte d'Azur",
+            location="Nice",
+            contract=detect_contract(title, low, "cdd" if "vacataire" in low or "saison" in low else "cdi"),
+        )
+        m["details"] = low
+        m["details_snippet"] = title
+        results.append(m)
+    return results
