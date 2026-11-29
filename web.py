@@ -550,7 +550,7 @@ def run_search(
     return result
 
 
-_CONFIG_CACHE: Optional[dict] = None
+_CONFIG_CACHE = None
 
 
 def config_payload() -> dict:
