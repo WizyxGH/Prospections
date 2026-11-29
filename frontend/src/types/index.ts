@@ -115,6 +115,7 @@ export interface Offer {
   experience_req?: string;
   skills_req?: string;
   details_snippet?: string;
+  details_fetched?: number | boolean;
   is_new_discovery?: boolean;
   prospect_match?: ProspectMatchSummary | null;
   score_penalty?: number;

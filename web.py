@@ -107,7 +107,8 @@ def ensure_offers_table(conn: sqlite3.Connection):
             certifications TEXT DEFAULT '',
             experience_req TEXT DEFAULT '',
             skills_req TEXT DEFAULT '',
-            details_snippet TEXT DEFAULT ''
+            details_snippet TEXT DEFAULT '',
+            details_fetched INTEGER DEFAULT 0
         )
     """)
     for col in ("education", "certifications", "experience_req", "skills_req", "details_snippet"):
@@ -115,6 +116,10 @@ def ensure_offers_table(conn: sqlite3.Connection):
             conn.execute(f"ALTER TABLE offers ADD COLUMN {col} TEXT DEFAULT ''")
         except Exception:
             pass
+    try:
+        conn.execute("ALTER TABLE offers ADD COLUMN details_fetched INTEGER DEFAULT 0")
+    except Exception:
+        pass
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_url ON offers(url)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_contract ON offers(contract)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_score ON offers(score DESC)")
@@ -947,7 +952,7 @@ class Handler(BaseHTTPRequestHandler):
                 o = dict(row)
                 expired = o.get("status") == "expiré"
                 current_snippet = (o.get("details_snippet") or "").strip()
-                if not expired and len(current_snippet) < 600:
+                if not expired and not o.get("details_fetched"):
                     extra = missions.fetch_offer_details(offer_url, o.get("title") or "")
                     if extra.get("expired"):
                         expired = True
@@ -959,12 +964,15 @@ class Handler(BaseHTTPRequestHandler):
                     elif extra:
                         if extra.get("details_snippet") and len(extra["details_snippet"]) > len(current_snippet):
                             o["details_snippet"] = extra["details_snippet"]
+                        if extra.get("details_snippet"):
+                            o["details_fetched"] = 1
                         for k in ("education", "certifications", "experience_req", "skills_req", "rate"):
                             if extra.get(k) and not (o.get(k) or "").strip():
                                 o[k] = extra[k]
                         conn.execute(
                             """UPDATE offers SET
                                 details_snippet = CASE WHEN LENGTH(COALESCE(details_snippet, '')) < LENGTH(?) THEN ? ELSE details_snippet END,
+                                details_fetched = CASE WHEN ? != '' THEN 1 ELSE details_fetched END,
                                 education = COALESCE(NULLIF(education, ''), ?),
                                 certifications = COALESCE(NULLIF(certifications, ''), ?),
                                 experience_req = COALESCE(NULLIF(experience_req, ''), ?),
@@ -974,6 +982,7 @@ class Handler(BaseHTTPRequestHandler):
                             (
                                 o.get("details_snippet") or "",
                                 o.get("details_snippet") or "",
+                                extra.get("details_snippet") or "",
                                 o.get("education") or "",
                                 o.get("certifications") or "",
                                 o.get("experience_req") or "",

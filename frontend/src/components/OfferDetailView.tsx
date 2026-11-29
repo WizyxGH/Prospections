@@ -50,7 +50,7 @@ export function OfferDetailView({ offer: initialOffer, onBack, onDismiss, onTogg
   useEffect(() => {
     setEnriched(initialOffer);
     setIsExpired(initialOffer?.status === "expiré");
-    if (!initialOffer || (initialOffer.details_snippet && initialOffer.details_snippet.length >= 600)) return;
+    if (!initialOffer || initialOffer.details_fetched) return;
     let cancelled = false;
     fetch(`/api/offers/detail?url=${encodeURIComponent(initialOffer.url)}`)
       .then((r) => (r.ok ? r.json() : null))
