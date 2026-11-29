@@ -84,8 +84,21 @@ def normalize_brand(name: str) -> str:
     return "".join(tokens)
 
 
+_ENSURED_OFFER_DBS: set[str] = set()
+_ENSURED_OFFER_DBS_LOCK = threading.Lock()
+
+
 def ensure_offers_table(conn: sqlite3.Connection):
     """Garantit l'existence de la table de stockage persistant des offres."""
+    try:
+        db_row = conn.execute("PRAGMA database_list").fetchone()
+        db_key = str(db_row[2]) if db_row and len(db_row) > 2 and db_row[2] else ""
+    except Exception:
+        db_key = ""
+    if db_key:
+        with _ENSURED_OFFER_DBS_LOCK:
+            if db_key in _ENSURED_OFFER_DBS:
+                return
     conn.execute("""
         CREATE TABLE IF NOT EXISTS offers (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -162,6 +175,9 @@ def ensure_offers_table(conn: sqlite3.Connection):
             conn.commit()
     except sqlite3.OperationalError:
         pass
+    if db_key:
+        with _ENSURED_OFFER_DBS_LOCK:
+            _ENSURED_OFFER_DBS.add(db_key)
 
 
 def ensure_indexes():
@@ -534,14 +550,20 @@ def run_search(
     return result
 
 
+_CONFIG_CACHE: Optional[dict] = None
+
+
 def config_payload() -> dict:
-    return {
-        "city": recherche.DEFAULT_CITY,
-        "metiers": [{"nom": m.nom, "recherches": list(m.recherches)} for m in recherche.METIERS],
-        "types": list(SEARCH_TYPES),
-        "has_prospects": PROSPECTS_DB.exists(),
-        "has_network": NETWORK_DB.exists(),
-    }
+    global _CONFIG_CACHE
+    if _CONFIG_CACHE is None:
+        _CONFIG_CACHE = {
+            "city": recherche.DEFAULT_CITY,
+            "metiers": [{"nom": m.nom, "recherches": list(m.recherches)} for m in recherche.METIERS],
+            "types": list(SEARCH_TYPES),
+            "has_prospects": PROSPECTS_DB.exists(),
+            "has_network": NETWORK_DB.exists(),
+        }
+    return _CONFIG_CACHE
 
 
 def get_all_network_contacts() -> list:
@@ -1408,13 +1430,18 @@ def _run_auto_scrape(force: bool = False) -> dict:
 
 def _daily_scrape_loop():
     """Récupère automatiquement les nouvelles annonces environ deux fois par jour."""
-    time.sleep(30)  # Laisse le serveur passer le healthcheck Render avant de lancer le scraping
+    time.sleep(90)  # Laisse le serveur passer le healthcheck Render et servir les premières requêtes avant de scraper
     while True:
         try:
             _run_auto_scrape()
         except Exception as exc:
             print(f"Erreur de la collecte automatique : {exc}")
         time.sleep(3600)
+
+
+class _FastHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 64
 
 
 def main():
@@ -1429,7 +1456,7 @@ def main():
         _run_auto_scrape(force=True)
         return
 
-    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    server = _FastHTTPServer((args.host, args.port), Handler)
     lan_ip = get_local_ip()
     local_url = f"http://localhost:{args.port}"
     mobile_url = f"http://{lan_ip}:{args.port}"
