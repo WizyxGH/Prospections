@@ -316,8 +316,13 @@ def get_stored_offers(
                     pat = f"%{word}%"
                     params.extend([pat] * 8)
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(offers)").fetchall()]
+        select_exprs = [
+            "substr(COALESCE(details_snippet, ''), 1, 240) AS details_snippet" if c == "details_snippet" else c
+            for c in cols
+        ]
         sql = (
-            f"SELECT * FROM offers {where_sql} "
+            f"SELECT {', '.join(select_exprs)} FROM offers {where_sql} "
             "ORDER BY CASE WHEN status IN ('sauvegardé', 'postulé') THEN 0 ELSE 1 END, score DESC, last_seen_at DESC LIMIT ?"
         )
         params.append(limit)
