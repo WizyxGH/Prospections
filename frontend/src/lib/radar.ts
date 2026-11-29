@@ -714,6 +714,37 @@ export function getOfferWorkTime(o: Offer): "parttime" | "fulltime" {
   return /temps partiel|mi-temps|part-?time|partiel|\b17h|\b20h|\b24h|\b28h|mi temps/i.test(text) ? "parttime" : "fulltime";
 }
 
+export const WEEKLY_HOURS_MIN = 0;
+export const WEEKLY_HOURS_MAX = 45;
+
+export function parseWeeklyHoursRange(val?: string): [number, number] {
+  if (!val || val === "all") return [WEEKLY_HOURS_MIN, WEEKLY_HOURS_MAX];
+  if (val === "lte20") return [0, 20];
+  if (val === "21_30") return [21, 30];
+  if (val === "35") return [35, 35];
+  if (val === "gte39") return [39, WEEKLY_HOURS_MAX];
+  const m = val.match(/^(\d{1,2})-(\d{1,2})$/);
+  if (m) {
+    const a = Math.max(WEEKLY_HOURS_MIN, Math.min(WEEKLY_HOURS_MAX, parseInt(m[1], 10)));
+    const b = Math.max(WEEKLY_HOURS_MIN, Math.min(WEEKLY_HOURS_MAX, parseInt(m[2], 10)));
+    return [Math.min(a, b), Math.max(a, b)];
+  }
+  return [WEEKLY_HOURS_MIN, WEEKLY_HOURS_MAX];
+}
+
+export function serializeWeeklyHoursRange(minH: number, maxH: number): string {
+  if (minH <= WEEKLY_HOURS_MIN && maxH >= WEEKLY_HOURS_MAX) return "all";
+  return `${minH}-${maxH}`;
+}
+
+export function formatWeeklyHoursLabel(minH: number, maxH: number): string {
+  if (minH <= WEEKLY_HOURS_MIN && maxH >= WEEKLY_HOURS_MAX) return "Toutes";
+  if (minH === maxH) return `${minH}h / sem`;
+  if (minH > WEEKLY_HOURS_MIN && maxH >= WEEKLY_HOURS_MAX) return `≥ ${minH}h / sem`;
+  if (minH <= WEEKLY_HOURS_MIN) return `≤ ${maxH}h / sem`;
+  return `${minH}h – ${maxH}h / sem`;
+}
+
 export function getOfferWeeklyHours(o: Offer): number | null {
   const text = `${o.title || ""} ${o.summary || ""} ${o.rate || ""}`.toLowerCase();
   const explicitMatch = text.match(/\b(\d{1,2})\s*(?:h|heures?)(?:\s*(?:\/|\s*par\s*)\s*sem(?:aine)?|\b)/i);
@@ -906,12 +937,12 @@ export function filterOffersByAlert(offers: Offer[], alert: SearchAlert): Offer[
     if (alert.work_time && alert.work_time !== "all" && getOfferWorkTime(o) !== alert.work_time) return false;
 
     if (alert.weekly_hours && alert.weekly_hours !== "all") {
-      const hrs = getOfferWeeklyHours(o);
-      if (hrs === null) return false;
-      if (alert.weekly_hours === "lte20" && hrs > 20) return false;
-      if (alert.weekly_hours === "21_30" && (hrs < 21 || hrs > 30)) return false;
-      if (alert.weekly_hours === "35" && (hrs < 34 || hrs > 36)) return false;
-      if (alert.weekly_hours === "gte39" && hrs < 39) return false;
+      const [minH, maxH] = parseWeeklyHoursRange(alert.weekly_hours);
+      if (minH > WEEKLY_HOURS_MIN || maxH < WEEKLY_HOURS_MAX) {
+        const hrs = getOfferWeeklyHours(o);
+        if (hrs === null) return false;
+        if (hrs < minH || (maxH < WEEKLY_HOURS_MAX && hrs > maxH)) return false;
+      }
     }
 
     return true;

@@ -12,7 +12,17 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/animate-ui/components/radix/switch";
 import { RippleButton, RippleButtonRipples } from "@/components/animate-ui/components/buttons/ripple";
 import { saveSearchAlertsApi } from "@/lib/api";
-import { ALL_METIER_KEYS, countAlertMatches, formatExpRangeLabel, JOB_TAXONOMY } from "@/lib/radar";
+import {
+  ALL_METIER_KEYS,
+  countAlertMatches,
+  formatExpRangeLabel,
+  formatWeeklyHoursLabel,
+  JOB_TAXONOMY,
+  parseWeeklyHoursRange,
+  serializeWeeklyHoursRange,
+  WEEKLY_HOURS_MAX,
+  WEEKLY_HOURS_MIN,
+} from "@/lib/radar";
 import type { Offer, SearchAlert } from "@/types";
 
 const COMPANY_TYPE_OPTIONS = [
@@ -331,19 +341,30 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
                 <option value="parttime">Temps partiel</option>
               </select>
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Heures / sem</label>
-              <select
-                value={form.weekly_hours}
-                onChange={(e) => setForm((f) => ({ ...f, weekly_hours: e.target.value }))}
-                className="h-8 w-full rounded-md border bg-background px-2 text-xs"
-              >
-                <option value="all">Toutes</option>
-                <option value="lte20">≤ 20h</option>
-                <option value="21_30">21h – 30h</option>
-                <option value="35">35h</option>
-                <option value="gte39">≥ 39h</option>
-              </select>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-medium">
+                <span>Heures / semaine</span>
+                <span className="tabular-nums">
+                  {(() => {
+                    const [lo, hi] = parseWeeklyHoursRange(form.weekly_hours);
+                    return formatWeeklyHoursLabel(lo, hi);
+                  })()}
+                </span>
+              </div>
+              <Slider
+                min={WEEKLY_HOURS_MIN}
+                max={WEEKLY_HOURS_MAX}
+                step={1}
+                value={parseWeeklyHoursRange(form.weekly_hours)}
+                onValueChange={(v) => {
+                  const lo = v[0] ?? WEEKLY_HOURS_MIN;
+                  const hi = v[1] ?? WEEKLY_HOURS_MAX;
+                  setForm((f) => ({
+                    ...f,
+                    weekly_hours: serializeWeeklyHoursRange(Math.min(lo, hi), Math.max(lo, hi)),
+                  }));
+                }}
+              />
             </div>
             <div className="space-y-1">
               <label className="text-xs font-medium">Horaires</label>

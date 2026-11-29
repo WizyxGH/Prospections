@@ -32,6 +32,7 @@ import {
   getContractBadgeInfo,
   getContractFit,
   formatExpRangeLabel,
+  formatWeeklyHoursLabel,
   getOfferAgeDays,
   getOfferCompanyType,
   getOfferFingerprint,
@@ -42,6 +43,10 @@ import {
   getOfferWorkTime,
   filterOffersByAlert,
   offerMatchesLocation,
+  parseWeeklyHoursRange,
+  serializeWeeklyHoursRange,
+  WEEKLY_HOURS_MAX,
+  WEEKLY_HOURS_MIN,
   JOB_TAXONOMY,
   parseCompensation,
 } from "@/lib/radar";
@@ -435,12 +440,12 @@ export function SearchView(props: SearchViewProps) {
       }
       if (marketWorkTime !== "all" && getOfferWorkTime(o) !== marketWorkTime) return false;
       if (marketWeeklyHours !== "all") {
-        const hrs = getOfferWeeklyHours(o);
-        if (hrs === null) return false;
-        if (marketWeeklyHours === "lte20" && hrs > 20) return false;
-        if (marketWeeklyHours === "21_30" && (hrs < 21 || hrs > 30)) return false;
-        if (marketWeeklyHours === "35" && (hrs < 31 || hrs > 38)) return false;
-        if (marketWeeklyHours === "gte39" && hrs < 39) return false;
+        const [minH, maxH] = parseWeeklyHoursRange(marketWeeklyHours);
+        if (minH > WEEKLY_HOURS_MIN || maxH < WEEKLY_HOURS_MAX) {
+          const hrs = getOfferWeeklyHours(o);
+          if (hrs === null) return false;
+          if (hrs < minH || (maxH < WEEKLY_HOURS_MAX && hrs > maxH)) return false;
+        }
       }
 
       if (q) {
@@ -1004,17 +1009,28 @@ export function SearchView(props: SearchViewProps) {
                       <option value="fulltime">Temps plein</option>
                       <option value="parttime">Temps partiel</option>
                     </select>
-                    <select
-                      value={marketWeeklyHours}
-                      onChange={(e) => setMarketWeeklyHours(e.target.value)}
-                      className="h-7 rounded-md border bg-background px-2 text-xs"
-                    >
-                      <option value="all">Heures/sem : Toutes</option>
-                      <option value="lte20">≤ 20h / sem</option>
-                      <option value="21_30">21h – 30h / sem</option>
-                      <option value="35">35h / sem</option>
-                      <option value="gte39">≥ 39h / sem</option>
-                    </select>
+                    <div className="col-span-2 space-y-1.5 rounded-md border bg-background px-2.5 py-2">
+                      <div className="flex items-center justify-between text-xs font-medium">
+                        <span>Heures / semaine</span>
+                        <span className="tabular-nums text-foreground">
+                          {(() => {
+                            const [lo, hi] = parseWeeklyHoursRange(marketWeeklyHours);
+                            return formatWeeklyHoursLabel(lo, hi);
+                          })()}
+                        </span>
+                      </div>
+                      <Slider
+                        min={WEEKLY_HOURS_MIN}
+                        max={WEEKLY_HOURS_MAX}
+                        step={1}
+                        value={parseWeeklyHoursRange(marketWeeklyHours)}
+                        onValueChange={(v) => {
+                          const lo = v[0] ?? WEEKLY_HOURS_MIN;
+                          const hi = v[1] ?? WEEKLY_HOURS_MAX;
+                          setMarketWeeklyHours(serializeWeeklyHoursRange(Math.min(lo, hi), Math.max(lo, hi)));
+                        }}
+                      />
+                    </div>
                     <select
                       value={marketSalaryMin}
                       onChange={(e) => setMarketSalaryMin(Number(e.target.value))}
@@ -1270,13 +1286,28 @@ export function SearchView(props: SearchViewProps) {
                         <option value="fulltime">Temps plein</option>
                         <option value="parttime">Temps partiel</option>
                       </select>
-                      <select value={marketWeeklyHours} onChange={(e) => setMarketWeeklyHours(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
-                        <option value="all">Heures/sem : Toutes</option>
-                        <option value="lte20">≤ 20h / sem</option>
-                        <option value="21_30">21h – 30h / sem</option>
-                        <option value="35">35h / sem</option>
-                        <option value="gte39">≥ 39h / sem</option>
-                      </select>
+                      <div className="col-span-2 space-y-1.5 rounded-md border bg-background px-2.5 py-2">
+                        <div className="flex items-center justify-between text-xs font-medium">
+                          <span>Heures / semaine</span>
+                          <span className="tabular-nums text-foreground">
+                            {(() => {
+                              const [lo, hi] = parseWeeklyHoursRange(marketWeeklyHours);
+                              return formatWeeklyHoursLabel(lo, hi);
+                            })()}
+                          </span>
+                        </div>
+                        <Slider
+                          min={WEEKLY_HOURS_MIN}
+                          max={WEEKLY_HOURS_MAX}
+                          step={1}
+                          value={parseWeeklyHoursRange(marketWeeklyHours)}
+                          onValueChange={(v) => {
+                            const lo = v[0] ?? WEEKLY_HOURS_MIN;
+                            const hi = v[1] ?? WEEKLY_HOURS_MAX;
+                            setMarketWeeklyHours(serializeWeeklyHoursRange(Math.min(lo, hi), Math.max(lo, hi)));
+                          }}
+                        />
+                      </div>
                       <select value={marketSalaryMin} onChange={(e) => setMarketSalaryMin(Number(e.target.value))} className="h-7 rounded-md border bg-background px-2 text-xs">
                         <option value={0}>Salaire : Tous</option>
                         <option value={30000}>≥ 30k € / an</option>
