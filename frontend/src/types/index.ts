@@ -180,6 +180,7 @@ export interface SearchAlert {
   modes?: string[];
   metiers?: string[];
   company_types?: string[];
+  min_exp_years?: number;
   max_exp_years?: number;
   min_tjm?: number;
   diploma?: "all" | "required" | "nobook" | "neutral";

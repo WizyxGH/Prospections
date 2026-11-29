@@ -469,6 +469,7 @@ def _filter_new_offers_by_active_alerts_python(offers: list, active_alerts: list
         min_score = int(alert.get("min_score") or 0)
         contracts = set(alert.get("contracts") or [])
         modes = set(alert.get("modes") or [])
+        min_exp = alert.get("min_exp_years")
         max_exp = alert.get("max_exp_years")
         license_pref = alert.get("license") or "all"
 
@@ -507,11 +508,15 @@ def _filter_new_offers_by_active_alerts_python(offers: list, active_alerts: list
             if modes and len(modes) < 3 and mode not in modes:
                 continue
 
-            if max_exp is not None and max_exp < 10:
+            if (min_exp is not None and int(min_exp) > 0) or (max_exp is not None and int(max_exp) < 10):
                 exp_txt = f"{o.get('experience_req') or ''} {o.get('title') or ''} {o.get('summary') or ''}"
                 m_exp = re.search(r"\b(\d{1,2})\s*(?:\+?\s*ans?|à\s*\d+\s*ans?)", exp_txt, re.I)
-                if m_exp and int(m_exp.group(1)) > int(max_exp):
-                    continue
+                if m_exp:
+                    yrs = int(m_exp.group(1))
+                    if min_exp is not None and yrs < int(min_exp):
+                        continue
+                    if max_exp is not None and int(max_exp) < 10 and yrs > int(max_exp):
+                        continue
 
             if license_pref == "no" and re.search(r"\bpermis\s*b\b|permis\s*obligatoire", hay, re.I):
                 continue
@@ -1453,7 +1458,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
             print(f"Erreur de récupération des annonces pour {city} : {exc}")
 
     try:
-        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=250)
+        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=600, max_workers=2)
         if added_companies > 0:
             _bump_db_version()
     except Exception as exc:

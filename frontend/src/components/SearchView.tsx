@@ -31,6 +31,7 @@ import {
   CRM_STATUS_LIST,
   getContractBadgeInfo,
   getContractFit,
+  formatExpRangeLabel,
   getOfferAgeDays,
   getOfferCompanyType,
   getOfferFingerprint,
@@ -146,6 +147,7 @@ export function SearchView(props: SearchViewProps) {
   const [marketContracts, setMarketContracts] = useState<string[]>(ALL_CONTRACTS);
   const [marketModes, setMarketModes] = useState<string[]>(ALL_MODES);
   const [marketMetiers, setMarketMetiers] = useState<string[]>(ALL_METIER_KEYS);
+  const [marketMinExpYears, setMarketMinExpYears] = useState<number>(0);
   const [marketMaxExpYears, setMarketMaxExpYears] = useState<number>(10);
   const [marketCompanyTypes, setMarketCompanyTypes] = useState<string[]>(ALL_COMPANY_TYPES);
   const [marketScoreMin, setMarketScoreMin] = useState(0);
@@ -169,6 +171,7 @@ export function SearchView(props: SearchViewProps) {
     setMarketModes(al.modes?.length ? al.modes : ALL_MODES);
     setMarketMetiers(al.metiers?.length ? al.metiers : ALL_METIER_KEYS);
     setMarketCompanyTypes(al.company_types?.length ? al.company_types : ALL_COMPANY_TYPES);
+    setMarketMinExpYears(al.min_exp_years ?? 0);
     setMarketMaxExpYears(al.max_exp_years ?? 10);
     setMarketStatus("all");
     setMarketSource("all");
@@ -199,6 +202,7 @@ export function SearchView(props: SearchViewProps) {
       modes: marketModes,
       metiers: marketMetiers,
       company_types: marketCompanyTypes,
+      min_exp_years: marketMinExpYears,
       max_exp_years: marketMaxExpYears,
       min_tjm: marketTjmMin,
       diploma: marketDiploma as SearchAlert["diploma"],
@@ -340,6 +344,7 @@ export function SearchView(props: SearchViewProps) {
           modes: marketModes,
           metiers: marketMetiers,
           company_types: marketCompanyTypes,
+          min_exp_years: marketMinExpYears,
           max_exp_years: marketMaxExpYears,
           min_tjm: marketTjmMin,
           diploma: marketDiploma as SearchAlert["diploma"],
@@ -398,9 +403,9 @@ export function SearchView(props: SearchViewProps) {
         if (!tagsInfo.metierTags.some((m) => marketMetiers.includes(m.key))) return false;
       }
 
-      if (marketMaxExpYears < 10) {
+      if (marketMinExpYears > 0 || marketMaxExpYears < 10) {
         const minYrs = getOfferMinExperienceYears(o);
-        if (minYrs !== null && minYrs > marketMaxExpYears) return false;
+        if (minYrs !== null && (minYrs < marketMinExpYears || (marketMaxExpYears < 10 && minYrs > marketMaxExpYears))) return false;
       }
 
       if (marketCompanyTypes.length > 0 && marketCompanyTypes.length < ALL_COMPANY_TYPES.length) {
@@ -494,6 +499,7 @@ export function SearchView(props: SearchViewProps) {
     marketContracts,
     marketModes,
     marketMetiers,
+    marketMinExpYears,
     marketMaxExpYears,
     marketCompanyTypes,
     marketScreenType,
@@ -526,7 +532,7 @@ export function SearchView(props: SearchViewProps) {
     if (marketContracts.length > 0 && marketContracts.length < ALL_CONTRACTS.length) c++;
     if (marketModes.length > 0 && marketModes.length < ALL_MODES.length) c++;
     if (marketMetiers.length > 0 && marketMetiers.length < ALL_METIER_KEYS.length) c++;
-    if (marketMaxExpYears < 10) c++;
+    if (marketMinExpYears > 0 || marketMaxExpYears < 10) c++;
     if (marketCompanyTypes.length > 0 && marketCompanyTypes.length < ALL_COMPANY_TYPES.length) c++;
     if (marketScoreMin > 0) c++;
     if (marketTjmMin > 0) c++;
@@ -546,6 +552,7 @@ export function SearchView(props: SearchViewProps) {
     marketContracts,
     marketModes,
     marketMetiers,
+    marketMinExpYears,
     marketMaxExpYears,
     marketCompanyTypes,
     marketScoreMin,
@@ -578,6 +585,7 @@ export function SearchView(props: SearchViewProps) {
       setMarketContracts(ALL_CONTRACTS);
       setMarketModes(ALL_MODES);
       setMarketMetiers(ALL_METIER_KEYS);
+      setMarketMinExpYears(0);
       setMarketMaxExpYears(10);
       setMarketCompanyTypes(ALL_COMPANY_TYPES);
       setMarketScoreMin(0);
@@ -877,17 +885,22 @@ export function SearchView(props: SearchViewProps) {
                   </div>
                   <div className="space-y-1.5 border-t pt-2">
                     <div className="flex items-center justify-between font-medium">
-                      <span>Expérience max</span>
+                      <span>Expérience</span>
                       <span className="tabular-nums text-foreground">
-                        {marketMaxExpYears >= 10 ? "Toutes" : marketMaxExpYears === 0 ? "Débutant (0 an)" : `≤ ${marketMaxExpYears} an${marketMaxExpYears > 1 ? "s" : ""}`}
+                        {formatExpRangeLabel(marketMinExpYears, marketMaxExpYears)}
                       </span>
                     </div>
                     <Slider
                       min={0}
                       max={10}
                       step={1}
-                      value={[marketMaxExpYears]}
-                      onValueChange={(v) => setMarketMaxExpYears(v[0] ?? 10)}
+                      value={[marketMinExpYears, marketMaxExpYears]}
+                      onValueChange={(v) => {
+                        const lo = v[0] ?? 0;
+                        const hi = v[1] ?? 10;
+                        setMarketMinExpYears(Math.min(lo, hi));
+                        setMarketMaxExpYears(Math.max(lo, hi));
+                      }}
                     />
                   </div>
                 </div>
@@ -1176,17 +1189,22 @@ export function SearchView(props: SearchViewProps) {
                     </div>
                     <div className="space-y-1.5 border-t pt-2">
                       <div className="flex items-center justify-between font-medium">
-                        <span>Expérience max</span>
+                        <span>Expérience</span>
                         <span className="tabular-nums text-foreground">
-                          {marketMaxExpYears >= 10 ? "Toutes" : marketMaxExpYears === 0 ? "Débutant (0 an)" : `≤ ${marketMaxExpYears} an${marketMaxExpYears > 1 ? "s" : ""}`}
+                          {formatExpRangeLabel(marketMinExpYears, marketMaxExpYears)}
                         </span>
                       </div>
                       <Slider
                         min={0}
                         max={10}
                         step={1}
-                        value={[marketMaxExpYears]}
-                        onValueChange={(v) => setMarketMaxExpYears(v[0] ?? 10)}
+                        value={[marketMinExpYears, marketMaxExpYears]}
+                        onValueChange={(v) => {
+                          const lo = v[0] ?? 0;
+                          const hi = v[1] ?? 10;
+                          setMarketMinExpYears(Math.min(lo, hi));
+                          setMarketMaxExpYears(Math.max(lo, hi));
+                        }}
                       />
                     </div>
                   </div>

@@ -12,7 +12,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/animate-ui/components/radix/switch";
 import { RippleButton, RippleButtonRipples } from "@/components/animate-ui/components/buttons/ripple";
 import { saveSearchAlertsApi } from "@/lib/api";
-import { ALL_METIER_KEYS, countAlertMatches, JOB_TAXONOMY } from "@/lib/radar";
+import { ALL_METIER_KEYS, countAlertMatches, formatExpRangeLabel, JOB_TAXONOMY } from "@/lib/radar";
 import type { Offer, SearchAlert } from "@/types";
 
 const COMPANY_TYPE_OPTIONS = [
@@ -46,6 +46,7 @@ interface AlertFormState {
   modes: string[];
   metiers: string[];
   company_types: string[];
+  min_exp_years: number;
   max_exp_years: number;
   min_tjm: number;
   diploma: "all" | "required" | "nobook" | "neutral";
@@ -69,6 +70,7 @@ const EMPTY_FORM: AlertFormState = {
   modes: ["remote", "hybrid", "onsite"],
   metiers: ALL_METIER_KEYS,
   company_types: ["startup", "agence", "grand_groupe", "pme"],
+  min_exp_years: 0,
   max_exp_years: 10,
   min_tjm: 0,
   diploma: "all",
@@ -113,6 +115,7 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
       modes: al.modes || ["remote", "hybrid", "onsite"],
       metiers: al.metiers?.length ? al.metiers : ALL_METIER_KEYS,
       company_types: al.company_types?.length ? al.company_types : ["startup", "agence", "grand_groupe", "pme"],
+      min_exp_years: al.min_exp_years ?? 0,
       max_exp_years: al.max_exp_years ?? 10,
       min_tjm: al.min_tjm ?? 0,
       diploma: al.diploma || "all",
@@ -414,17 +417,21 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
             </div>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs font-medium">
-                <span>Expérience max</span>
+                <span>Expérience</span>
                 <span className="tabular-nums">
-                  {form.max_exp_years >= 10 ? "Toutes" : form.max_exp_years === 0 ? "0 an" : `≤ ${form.max_exp_years} ans`}
+                  {formatExpRangeLabel(form.min_exp_years, form.max_exp_years)}
                 </span>
               </div>
               <Slider
                 min={0}
                 max={10}
                 step={1}
-                value={[form.max_exp_years]}
-                onValueChange={(v) => setForm((f) => ({ ...f, max_exp_years: v[0] ?? 10 }))}
+                value={[form.min_exp_years, form.max_exp_years]}
+                onValueChange={(v) => {
+                  const lo = v[0] ?? 0;
+                  const hi = v[1] ?? 10;
+                  setForm((f) => ({ ...f, min_exp_years: Math.min(lo, hi), max_exp_years: Math.max(lo, hi) }));
+                }}
               />
             </div>
             <div className="space-y-1.5">

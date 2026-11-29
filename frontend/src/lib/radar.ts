@@ -678,6 +678,15 @@ export function getOfferExperience(o: Offer): "senior" | "junior" | "mid" | "all
   return "all";
 }
 
+export function formatExpRangeLabel(minExp: number, maxExp: number): string {
+  if (minExp <= 0 && maxExp >= 10) return "Toutes";
+  if (minExp === 0 && maxExp === 0) return "Débutant (0 an)";
+  if (minExp === maxExp) return `${minExp} an${minExp > 1 ? "s" : ""}`;
+  if (minExp > 0 && maxExp >= 10) return `≥ ${minExp} an${minExp > 1 ? "s" : ""}`;
+  if (minExp <= 0) return `≤ ${maxExp} an${maxExp > 1 ? "s" : ""}`;
+  return `${minExp} – ${maxExp} ans`;
+}
+
 export function getOfferMinExperienceYears(o: Offer): number | null {
   const req = (o.experience_req || "").toLowerCase();
   const text = `${req} ${o.title || ""} ${o.summary || ""} ${o.details_snippet || ""}`.toLowerCase();
@@ -865,9 +874,11 @@ export function filterOffersByAlert(offers: Offer[], alert: SearchAlert): Offer[
       if (!tags.metierTags.some((m) => alert.metiers!.includes(m.key))) return false;
     }
 
-    if (alert.max_exp_years !== undefined && alert.max_exp_years < 10) {
+    const minExpAlert = alert.min_exp_years ?? 0;
+    const maxExpAlert = alert.max_exp_years ?? 10;
+    if (minExpAlert > 0 || maxExpAlert < 10) {
       const minYrs = getOfferMinExperienceYears(o);
-      if (minYrs !== null && minYrs > alert.max_exp_years) return false;
+      if (minYrs !== null && (minYrs < minExpAlert || (maxExpAlert < 10 && minYrs > maxExpAlert))) return false;
     }
 
     if (alert.company_types?.length && alert.company_types.length < 4) {
