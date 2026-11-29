@@ -476,7 +476,7 @@ export const JOB_TAXONOMY = [
     subs: [
       { key: "uiux", label: "UI/UX & Product Design", test: (t: string) => /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product design|designer produit|design system|figma|wireframe|ergonom|maquett/i.test(t) },
       { key: "da", label: "Direction Artistique & Graphisme", test: (t: string) => /direction artistique|directeur artistique|directrice artistique|\bda\b|graphi|brand design|identit[eé] visuelle|\b3d\b|infograph|illustrat|webdesign/i.test(t) },
-      { key: "video", label: "Vidéo, Montage & Motion", test: (t: string) => /monteur|montage vid[eé]o|motion design|audiovisuel|cadreur|vid[eé]aste|after effects|premiere pro|photographe/i.test(t) },
+      { key: "video", label: "Vidéo, Montage & Motion", test: (t: string) => /monteur\s*(?:vid[eé]o|audiovisuel|cin[eé]ma|trucage)|monteur-?cadreur|montage vid[eé]o|motion design|audiovisuel|cadreur|vid[eé]aste|after effects|premiere pro|photographe/i.test(t) },
     ],
   },
   {
@@ -500,8 +500,8 @@ export const JOB_TAXONOMY = [
     category: "tech",
     categoryLabel: "Tech, IT & Data",
     subs: [
-      { key: "nocode", label: "No-Code & Automatisation", test: (t: string) => /no-code|nocode|webflow|framer|bubble|make|zapier|airtable/i.test(t) },
-      { key: "dev", label: "Développement & Ingénierie Logicielle", test: (t: string) => /d[eé]veloppe(ur|use)|developer|software.*engineer|d[eé]veloppement logiciel|front-?end|back-?end|fullstack|react|vue|node|python|javascript|typescript|flutter|ios|android|java\b|c\+\+|php|\.net|devops|cloud|fpga|embarqu[eé]/i.test(t) },
+      { key: "nocode", label: "No-Code & Automatisation", test: (t: string) => /no-?code|\bwebflow\b|\bframer\b|\bbubble\.io\b|\bmake\.com\b|\bzapier\b|\bairtable\b|\bn8n\b/i.test(t) },
+      { key: "dev", label: "Développement & Ingénierie Logicielle", test: (t: string) => /d[eé]veloppe(ur|use)|\bdeveloper\b|software.*engineer|d[eé]veloppement logiciel|front-?end|back-?end|fullstack|\breact(?:\.?js)?\b|\bvue(?:\.?js)?\b|\bnode(?:\.?js)?\b|\bpython\b|\bjavascript\b|\btypescript\b|\bflutter\b|\bios\b|\bandroid\b|\bjava\b|c\+\+|\bphp\b|\.net\b|\bdevops\b|\bcloud\b|\bfpga\b|embarqu[eé]/i.test(t) },
       { key: "it_support", label: "IT, Systèmes, Réseaux & Cybersécurité", test: (t: string) => /administrateur syst[eè]me|syst[eè]mes? et r[eé]seaux|technicien informatique|support (?:it|informatique|applicatif)|helpdesk|cybers[eé]curit[eé]|r[eé]seau|t[eé]l[eé]com|\berp\b|\bsap\b|dsi\b|responsable d'application|\btma\b/i.test(t) },
       { key: "data", label: "Data, IA & BI", test: (t: string) => /data analyst|data scientist|data engineer|business intelligence|\bbi\b|machine learning|deep learning|computer vision|intelligence artificielle|\bia\b|power bi|tableau/i.test(t) },
     ],
@@ -563,7 +563,7 @@ export const JOB_TAXONOMY = [
     categoryLabel: "BTP, Ingénierie & Industrie",
     subs: [
       { key: "btp", label: "BTP, Architecture, Études & Travaux", test: (t: string) => /\bbtp\b|\bvrd\b|ma[çc]on|coffreur|tailleur de pierre|man[œo]uvre|plombier|[eé]lectricien|menuisier|peintre|chantier|conducteur de travaux|charpentier|projeteur|dessinateur|architecte|g[eé]om[eè]tre|m[eé]treur|\bcvc|\bcvcd|travaux|bureau d'[eé]tudes|construction|couvreur|poseur|frigoriste|chauffagiste|carreleur|serrurier|r[eé]novation/i.test(t) },
-      { key: "industrie", label: "Industrie, Ingénierie & Maintenance", test: (t: string) => /technicien|maintenance|ing[eé]nieur|op[eé]rateur|usinage|soudeur|[eé]lectrom[eé]canicien|qualit[eé]|chaudronnier|m[eé]canicien|carrossier|automobile|atelier|production|industriel|automatis|process|charg[eé] d'essais|laboratoire|concepteur (?:outillage|[eé]lectrique|machines|carte|sch[eé]mas)|hardware|propulsion|rtl designer|responsable technique/i.test(t) },
+      { key: "industrie", label: "Industrie, Ingénierie & Maintenance", test: (t: string) => /technicien|maintenance|ing[eé]nieur|op[eé]rateur|usinage|soudeur|[eé]lectrom[eé]canicien|qualit[eé]|chaudronnier|m[eé]canicien|carrossier|pneumatique|automobile|atelier|production|industriel|automatis|process|charg[eé] d'essais|laboratoire|concepteur (?:outillage|[eé]lectrique|machines|carte|sch[eé]mas)|hardware|propulsion|rtl designer|responsable technique/i.test(t) },
     ],
   },
   {
