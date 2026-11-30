@@ -270,7 +270,7 @@ class TaxonomyTest(unittest.TestCase):
         )
         self.assertEqual(
             json.loads(res.stdout),
-            ["independant", "independant", "independant", "independant", "freelance", "cdi", "cdi"],
+            ["freelance", "freelance", "freelance", "freelance", "freelance", "cdi", "cdi"],
         )
 
 

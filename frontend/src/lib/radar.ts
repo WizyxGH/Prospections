@@ -813,11 +813,15 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
       titleLower
     );
 
-  if (raw.includes("independant") || raw.includes("indépendant") || raw.includes("franchise") || isIndependentTitle) {
-    return { key: "independant", label: "Indépendant", className: "bg-teal-50 text-teal-700 border-teal-200" };
-  }
-  if (raw.includes("freelance") || /\bfreelance\b/i.test(titleLower)) {
-    return { key: "freelance", label: "Freelance", className: "bg-violet-50 text-violet-700 border-violet-200" };
+  if (
+    raw.includes("freelance") ||
+    raw.includes("independant") ||
+    raw.includes("indépendant") ||
+    raw.includes("franchise") ||
+    isIndependentTitle ||
+    /\bfreelance\b/i.test(titleLower)
+  ) {
+    return { key: "freelance", label: "Freelance / Indépendant", className: "bg-violet-50 text-violet-700 border-violet-200" };
   }
   if (raw.includes("interim") || raw.includes("intérim") || /\bint[ée]rim(?:aire)?\b/i.test(titleLower)) {
     return { key: "interim", label: "Intérim", className: "bg-amber-50 text-amber-700 border-amber-200" };

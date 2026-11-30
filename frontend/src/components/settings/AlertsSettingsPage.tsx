@@ -33,8 +33,7 @@ const COMPANY_TYPE_OPTIONS = [
 ];
 
 const CONTRACT_OPTIONS = [
-  { key: "freelance", label: "Freelance" },
-  { key: "independant", label: "Indépendant" },
+  { key: "freelance", label: "Freelance / Indépendant" },
   { key: "cdi", label: "CDI" },
   { key: "cdd", label: "CDD" },
   { key: "interim", label: "Intérim" },
