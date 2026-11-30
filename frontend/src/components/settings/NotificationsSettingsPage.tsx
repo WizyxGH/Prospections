@@ -1,10 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/animate-ui/components/radix/switch";
 import { RippleButton, RippleButtonRipples } from "@/components/animate-ui/components/buttons/ripple";
 import {
@@ -16,14 +13,6 @@ import {
 } from "@/lib/api";
 import type { NotificationSettings } from "@/types";
 
-const NOTIF_CONTRACTS = [
-  { key: "freelance", label: "Freelance" },
-  { key: "cdi", label: "CDI" },
-  { key: "cdd", label: "CDD" },
-  { key: "interim", label: "Intérim" },
-  { key: "alternance", label: "Alternance" },
-];
-
 interface NotificationsSettingsPageProps {
   initialNotifs: NotificationSettings;
 }
@@ -31,21 +20,10 @@ interface NotificationsSettingsPageProps {
 export function NotificationsSettingsPage({ initialNotifs }: NotificationsSettingsPageProps) {
   const [pushEnabled, setPushEnabled] = useState(Boolean(initialNotifs.push_enabled));
   const [soundEnabled, setSoundEnabled] = useState(initialNotifs.sound_enabled !== false);
-  const [minScore, setMinScore] = useState<number>(initialNotifs.min_score ?? 60);
-  const [frequency, setFrequency] = useState<NotificationSettings["alert_frequency"]>(
-    initialNotifs.alert_frequency || "instant"
-  );
   const [quietEnabled, setQuietEnabled] = useState(Boolean(initialNotifs.quiet_hours_enabled));
   const [quietStart, setQuietStart] = useState(initialNotifs.quiet_hours_start || "22:00");
   const [quietEnd, setQuietEnd] = useState(initialNotifs.quiet_hours_end || "08:00");
   const [newOnly, setNewOnly] = useState(initialNotifs.new_only !== false);
-  const [contracts, setContracts] = useState<string[]>(
-    initialNotifs.contracts?.length ? initialNotifs.contracts : ["freelance", "cdi", "cdd"]
-  );
-
-  const toggleContract = (key: string) => {
-    setContracts((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
-  };
 
   const handleTogglePush = async (checked: boolean) => {
     if (checked) {
@@ -71,14 +49,13 @@ export function NotificationsSettingsPage({ initialNotifs }: NotificationsSettin
       const result = await saveNotificationSettingsApi({
         notifications: {
           push_enabled: pushEnabled,
-          min_score: minScore,
-          alert_frequency: frequency,
+          min_score: initialNotifs.min_score ?? 60,
+          alert_frequency: initialNotifs.alert_frequency || "instant",
           sound_enabled: soundEnabled,
           quiet_hours_enabled: quietEnabled,
           quiet_hours_start: quietStart,
           quiet_hours_end: quietEnd,
           new_only: newOnly,
-          contracts,
         },
       });
       if (!result.ok) throw new Error("Préférences non enregistrées.");
@@ -95,6 +72,12 @@ export function NotificationsSettingsPage({ initialNotifs }: NotificationsSettin
       return;
     }
     try {
+      const granted = await requestPushPermission();
+      if (!granted) {
+        toast.error("Autorisez les notifications dans les paramètres du navigateur, puis rechargez cette page.");
+        return;
+      }
+      await subscribeToPushApi();
       const result = await sendPushTestApi();
       if (result.sent > 0) toast.success("Notification push envoyée !");
       else toast.error("Aucun abonnement push n'a reçu la notification.");
@@ -147,40 +130,9 @@ export function NotificationsSettingsPage({ initialNotifs }: NotificationsSettin
           <Switch checked={newOnly} onCheckedChange={setNewOnly} />
         </div>
 
-        <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-sm font-medium">
-              <span>Score minimum</span>
-              <Badge variant="secondary">{minScore}+</Badge>
-            </div>
-            <Slider min={0} max={95} step={5} value={[minScore]} onValueChange={(v) => setMinScore(v[0] ?? 60)} />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">Fréquence d&apos;envoi</label>
-            <select
-              value={frequency}
-              onChange={(e) => setFrequency(e.target.value as NotificationSettings["alert_frequency"])}
-              className="h-9 w-full rounded-md border bg-background px-2.5 text-xs"
-            >
-              <option value="instant">Instantanée (dès qu&apos;une offre sort)</option>
-              <option value="daily">Résumé quotidien</option>
-              <option value="weekly">Résumé hebdomadaire</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="space-y-2 border-t pt-4">
-          <div className="text-sm font-medium">Contrats notifiés</div>
-          <div className="flex flex-wrap gap-3">
-            {NOTIF_CONTRACTS.map((ct) => (
-              <label key={ct.key} className="flex cursor-pointer items-center gap-1.5 text-xs">
-                <Checkbox checked={contracts.includes(ct.key)} onCheckedChange={() => toggleContract(ct.key)} />
-                <span>{ct.label}</span>
-              </label>
-            ))}
-          </div>
-        </div>
+        <p className="border-t pt-4 text-xs text-muted-foreground">
+          Le score minimum, la fréquence d&apos;envoi et les types de contrats se configurent directement dans chaque alerte (onglet Alertes).
+        </p>
 
         <div className="space-y-3 border-t pt-4">
           <div className="flex items-center justify-between gap-4">
