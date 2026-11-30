@@ -67,6 +67,10 @@ class TaxonomyTest(unittest.TestCase):
             {"title": "Employé / Employée d'institut de beauté (H/F)", "summary": ""},
             {"title": "Conseiller Médico- Technique H/F (H/F)", "summary": ""},
             {"title": "Agent de surveillance et télésurveillance H/F", "summary": ""},
+            {"title": "Juriste Droit Social / Formaliste H/F", "summary": ""},
+            {"title": "Conducteur de travaux BTP H/F", "summary": ""},
+            {"title": "Chauffeur Livreur VL / SPL H/F", "summary": ""},
+            {"title": "Cariste CACES 3 / Magasinier H/F", "summary": ""},
         ]
         tags = self._classify(cases)
         self.assertIn("industrie", tags[0])
@@ -103,6 +107,11 @@ class TaxonomyTest(unittest.TestCase):
         self.assertIn("esthetique", tags[22])
         self.assertIn("medical", tags[23])
         self.assertIn("surete", tags[24])
+        self.assertIn("juridique", tags[25])
+        self.assertIn("btp", tags[26])
+        self.assertNotIn("transport", tags[26])
+        self.assertIn("transport", tags[27])
+        self.assertIn("logistique", tags[28])
 
     def test_license_type_detection(self):
         script = (
