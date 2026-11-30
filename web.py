@@ -11,11 +11,14 @@
 """
 import argparse
 import gzip
+import hmac
+import io
 import json
 import os
 import re
 import sqlite3
 import subprocess
+import tarfile
 import threading
 import time
 import unicodedata
@@ -891,7 +894,7 @@ class Handler(BaseHTTPRequestHandler):
         cors_origin = os.getenv("CORS_ORIGIN", "*")
         self.send_header("Access-Control-Allow-Origin", cors_origin)
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -1084,6 +1087,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         url = urlparse(self.path)
         length = int(self.headers.get("Content-Length", 0))
+        if url.path == "/api/admin/sync":
+            self._handle_admin_sync(length)
+            return
         body = self.rfile.read(length) if length > 0 else b"{}"
         try:
             data = json.loads(body.decode("utf-8")) if body else {}
@@ -1230,6 +1236,58 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": ok})
         else:
             self._send(404, b"introuvable", "text/plain; charset=utf-8")
+
+    def _handle_admin_sync(self, length: int):
+        expected_token = os.getenv("SYNC_TOKEN", "").strip()
+        if not expected_token:
+            self._json({"error": "SYNC_TOKEN non configuré"}, 403)
+            return
+        auth_header = (self.headers.get("Authorization") or "").strip()
+        provided_token = auth_header[7:].strip() if auth_header.startswith("Bearer ") else ""
+        if not provided_token or not hmac.compare_digest(provided_token, expected_token):
+            self._json({"error": "Non autorisé"}, 401)
+            return
+        if length <= 0 or length > 100 * 1024 * 1024:
+            self._json({"error": "Taille d'archive invalide"}, 400 if length <= 0 else 413)
+            return
+
+        body = self.rfile.read(length)
+        allowed_targets = {
+            "prospects.db": PROSPECTS_DB,
+            "network.db": NETWORK_DB,
+            "data/company_domains.json": storage.DATA_DIR / "company_domains.json",
+            "data/last_auto_scrape.json": storage.DATA_DIR / "last_auto_scrape.json",
+            "data/recommendations.json": storage.DATA_DIR / "recommendations.json",
+            "data/scraping_quota.json": storage.DATA_DIR / "scraping_quota.json",
+            "data/user_settings.json": storage.DATA_DIR / "user_settings.json",
+        }
+        synced: list[str] = []
+        try:
+            with tarfile.open(fileobj=io.BytesIO(body), mode="r:gz") as tar:
+                for member in tar.getmembers():
+                    if not member.isfile():
+                        continue
+                    rel_name = member.name.lstrip("./").replace("\\", "/")
+                    target = allowed_targets.get(rel_name)
+                    if target is None:
+                        continue
+                    src = tar.extractfile(member)
+                    if src is None:
+                        continue
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    tmp_target = target.with_suffix(target.suffix + ".tmp")
+                    tmp_target.write_bytes(src.read())
+                    os.replace(tmp_target, target)
+                    synced.append(rel_name)
+        except Exception as exc:
+            self._json({"error": f"Archive invalide : {exc}"}, 400)
+            return
+
+        if "data/company_domains.json" in synced:
+            with _COMPANY_DOMAIN_LOCK:
+                _COMPANY_DOMAIN_CACHE.clear()
+        _bump_db_version()
+        self._json({"ok": True, "synced": synced})
 
     def _cached_json(self, cache_key: str, builder_fn):
         with _RESPONSE_CACHE_LOCK:
