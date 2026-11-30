@@ -24,6 +24,8 @@ NOCODB_TOKEN=...                         # facultatif, voir « Tableau de suivi 
 NOCODB_BASE_ID=p...
 NOCODB_TABLE_ID=...
 NOCODB_NETWORK_TABLE_ID=...          # créé par nocodb_setup.py (table « Réseau »)
+SYNC_TOKEN=...                           # jeton secret pour scripts/sync_to_remote.py -> /api/admin/sync
+CORS_ORIGIN=*                            # optionnel, origine autorisée pour GitHub Pages (défaut : *)
 ```
 
 ## Configuration ICP
@@ -58,7 +60,7 @@ cd frontend && npm install && npm run build && cd ..
 - **💼 Annonces (`/`)** :
   - Agrégation sans plafond sur les sources actives (`HelloWork`, `France Travail`, `Meteojob`, `Welcome to the Jungle`, `Glassdoor`, `LinkedIn`, `Indeed`, `Symbiose Emploi`, `Collective`, `Codeur.com`, `404works`, `Free-Work`, etc.) avec collecte quotidienne automatique sur **Nice, Toulon, Pons et Saintes**.
   - Recherche instantanée avec debounce (`180 ms`) dans le titre, l'entreprise, les compétences, les prérequis et la description complète (en priorisant les correspondances sur le titre), plus autocomplétion des villes et rayon exact/10/25/50/100 km (`geo.py` + `radar.ts`).
-  - Filtres avancés (desktop + bottom sheet mobile) : contrats, présence (remote/hybride/sur site), curseur d'expérience max (`0–10 ans`), métiers & catégories (`Tourisme / Voyage` inclus), type d'entreprise, TJM/salaire, langue, diplôme, permis, fraîcheur (`published`).
+  - Filtres avancés (desktop + bottom sheet mobile) : contrats, présence (remote/hybride/sur site), curseur d'expérience max (`0–10 ans`), métiers & catégories (`Sport & Coaching`, `Tourisme / Voyage`, etc.), type d'entreprise, TJM/salaire, langue, diplôme, permis (`Permis A`, `B`, `BE`, `C`, `CE`, `D`, `DE`, `FIMO / FCO`), fraîcheur (`published`).
   - **Fiche annonce dédiée (`/offre?url=...`)** : enrichissement à la volée via `/api/offers/detail` (JSON-LD `JobPosting`, description complète, prérequis), détection automatique des annonces expirées (`404`/`410`/indisponible), badge **« Consultée »** et déduplication inter-sources.
   - **Fiche entreprise (`/entreprise?name=...`)** : accessible au clic sur le nom de l'employeur depuis une annonce, regroupant la fiche CRM et toutes ses annonces actives.
 - **🏢 Base Entreprises (`prospects.db`) & Synchronisation (`company_sync.py`)** :
@@ -81,8 +83,9 @@ cd frontend && npm install && npm run build && cd ..
 | `geo.py` | Filtrage géographique SQLite et indexation des communes / hubs (`Nice`, `Toulon`, `Sophia`, `Cannes`, `Pons`) |
 | `recommendations.py` / `web_push.py` | Préférences utilisateur, exclusions d'offres et envoi Web Push |
 | `config/icp.yaml` & `config/recherche.yaml` | Configuration déclarative des cibles, poids de scoring et métiers |
-| `tests/` | Suite de tests unifiée (`tests/test_all.py` : `81` tests : `test_web`, `test_recherche`, `test_geo`, `test_followup`, `test_network`, `test_company_profiles`) |
-| `scripts/` | Scripts ponctuels et seeds (`nocodb_setup.py`, `scan_careers.py`, `seed_*.py`) |
+| `tests/` | Suite de tests unifiée (`tests/test_all.py` : `84` tests : `test_web`, `test_recherche`, `test_geo`, `test_followup`, `test_network`, `test_company_profiles`, `test_taxonomy`) |
+| `scripts/` | Scripts ponctuels et utilitaires (`sync_to_remote.py`, `nocodb_setup.py`, `scan_careers.py`, `seed_*.py`) |
+| `.github/workflows/deploy-frontend.yml` | Déploiement automatique du frontend sur GitHub Pages (`BASE_PATH` + `VITE_API_URL`) |
 
 ## Découverte des sites web & Sources de données
 
@@ -231,11 +234,21 @@ En local : `python telegram_bot.py` (mode polling). Un seul mode peut être acti
 
 Pour `/reseau`, envoie au bot le fichier `Connections.csv` de ton archive LinkedIn (il le range dans `linkedin_archive/`), puis lance `/reseau`. Sur Render, ce dossier est éphémère : renvoie le CSV après chaque redéploiement.
 
+### Déploiement GitHub Pages + Render & Synchronisation
+
+- **Frontend sur GitHub Pages** : [`.github/workflows/deploy-frontend.yml`](.github/workflows/deploy-frontend.yml) compile `frontend/` à chaque push sur `master` avec `BASE_PATH` et la variable de dépôt `API_URL` (`https://prospections.onrender.com`), puis publie sur `https://wizyxgh.github.io/Prospections/`.
+- **Backend sur Render** : [`render.yaml`](render.yaml) démarre `python web.py --no-browser` avec CORS activé (`CORS_ORIGIN`, `*` par défaut).
+- **Synchronisation des données locales** : les bases `prospects.db`, `network.db` et les fichiers `data/*.json` sont ignorés par Git (`.gitignore`). Sur un plan Render sans disque persistant actif, chaque redéploiement réinitialise le stockage local du conteneur ; après un push, exécuter :
+  ```powershell
+  .\.venv\Scripts\python.exe scripts/sync_to_remote.py
+  ```
+  (nécessite `SYNC_TOKEN` dans `.env` et dans les variables d'environnement Render pour authentifier `POST /api/admin/sync`).
+
 ### Hébergement gratuit sur Render
 
 Le bot tourne sur Render (offre gratuite, sans carte bancaire), en mode **webhook** : la variable `RENDER_EXTERNAL_URL` fournie par Render suffit à l'activer.
 
-1. **Render** (https://render.com, connexion avec GitHub) : **New → Blueprint**, choisir le dépôt `MissionFreelance-CDI`. Le fichier `render.yaml` configure un service web Docker gratuit.
+1. **Render** (https://render.com, connexion avec GitHub) : **New → Blueprint**, choisir le dépôt `Prospections`. Le fichier `render.yaml` configure le service web Python.
 2. Renseigner `TELEGRAM_BOT_TOKEN`, `PROFILE_NAME`, `PORTFOLIO_URL` et, si besoin, les variables NocoDB et de base de données.
 3. Valider. Au démarrage, le bot enregistre lui-même son webhook auprès de Telegram. Chaque `git push` sur `master` redéploie automatiquement.
 

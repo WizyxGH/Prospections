@@ -18,7 +18,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const data = event.notification.data || {};
-  const targetUrl = data.url || "/";
+  const scopeUrl = self.registration?.scope || "/";
+  const targetUrl = data.url ? new URL(data.url, scopeUrl).href : scopeUrl;
 
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
@@ -40,11 +41,13 @@ self.addEventListener("notificationclick", (event) => {
 
 // Événement push externe (si connecté à un serveur de notifications push Web)
 self.addEventListener("push", (event) => {
+  const scopeUrl = self.registration?.scope || "/";
+  const defaultIcon = new URL("favicon.svg", scopeUrl).href;
   let payload = {
-    title: "RADAR — Notification",
+    title: "Prospections — Notification",
     body: "Nouvelle mise à jour disponible.",
-    icon: "/favicon.ico",
-    data: { url: "/" }
+    icon: defaultIcon,
+    data: { url: scopeUrl }
   };
 
   if (event.data) {
@@ -57,10 +60,10 @@ self.addEventListener("push", (event) => {
 
   const options = {
     body: payload.body || "",
-    icon: payload.icon || "/favicon.ico",
-    badge: payload.badge || "/favicon.ico",
+    icon: payload.icon || defaultIcon,
+    badge: payload.badge || defaultIcon,
     tag: payload.tag || "radar-alert",
-    data: payload.data || { url: "/" }
+    data: payload.data || { url: scopeUrl }
   };
 
   event.waitUntil(self.registration.showNotification(payload.title, options));

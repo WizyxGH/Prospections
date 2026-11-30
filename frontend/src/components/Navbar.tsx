@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { Compass, Search, Settings, Star } from "lucide-react";
+import { Compass, Settings, Star } from "lucide-react";
 import { SlidingNumber } from "@/components/animate-ui/primitives/texts/sliding-number";
 import { cn } from "@/lib/utils";
 import type { MainView } from "@/types";
@@ -21,36 +21,20 @@ export function Navbar({ activeView, onSelectView, totalFavs }: NavbarProps) {
       {/* Desktop Top Header */}
       <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-2.5 font-semibold tracking-tight text-foreground">
+          <button
+            type="button"
+            id="brand-btn-search"
+            onClick={() => onSelectView("search")}
+            className="flex items-center gap-2.5 rounded-lg font-semibold tracking-tight text-foreground transition-opacity hover:opacity-80 cursor-pointer"
+            title="Retour à la recherche"
+          >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <Compass className="h-4 w-4" />
             </span>
             <span className="text-base">Prospections</span>
-          </div>
+          </button>
 
           <nav className="hidden items-center gap-1 rounded-xl bg-muted/70 p-1 md:flex">
-            <button
-              type="button"
-              id="tab-btn-search"
-              onClick={() => onSelectView("search")}
-              className={cn(
-                "relative flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors",
-                activeView === "search" ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {activeView === "search" && (
-                <motion.span
-                  layoutId="desktop-nav-pill"
-                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                  className="absolute inset-0 rounded-lg bg-background shadow-xs border border-border/60"
-                />
-              )}
-              <span className="relative z-10 flex items-center gap-2">
-                <Search className="h-3.5 w-3.5" />
-                Recherche
-              </span>
-            </button>
-
             <button
               type="button"
               id="tab-btn-favs"
@@ -108,28 +92,6 @@ export function Navbar({ activeView, onSelectView, totalFavs }: NavbarProps) {
         aria-label="Navigation mobile"
         className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border/80 bg-background/85 p-1.5 shadow-lg backdrop-blur-xl md:hidden"
       >
-        <button
-          type="button"
-          id="mnav-search"
-          onClick={() => onSelectView("search")}
-          className={cn(
-            "relative flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium transition-colors",
-            activeView === "search" ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          {activeView === "search" && (
-            <motion.span
-              layoutId="mobile-nav-pill"
-              transition={{ type: "spring", stiffness: 420, damping: 32 }}
-              className="absolute inset-0 rounded-full bg-primary shadow-sm"
-            />
-          )}
-          <span className="relative z-10 flex items-center gap-1.5">
-            <Search className="h-4 w-4" />
-            <span>Recherche</span>
-          </span>
-        </button>
-
         <button
           type="button"
           id="mnav-favs"
