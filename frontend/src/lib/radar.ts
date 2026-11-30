@@ -528,7 +528,7 @@ export const JOB_TAXONOMY = [
       { key: "social", label: "Social Media & Influence", test: (t: string) => /social m[eé]dia|community manag|influence|tiktok|instagram|r[eé]seaux sociaux|\bugc\b|content creator|cr[eé]at(eur|rice) de contenu/i.test(t) },
       { key: "comm", label: "Marketing, Communication & SEO", test: (t: string) => /marketing|charg[eé](?:\(e\)|e)? de comm|communication|relations presse|media relations|presse|promotion|brand manager|digital manager|\bseo\b|\bsea\b|trafic manager/i.test(t) },
       { key: "copy", label: "Copywriting & Rédaction", test: (t: string) => /copywrit|ux writ|r[eé]dact|concepteur.r[eé]dacteur|storytelling|content manager|content design|journaliste|[eé]ditorial/i.test(t) },
-      { key: "ecom", label: "E-Commerce & Acquisition", test: (t: string) => /shopify|e-commerce|ecommerce|\bconversion\b|\bcro\b|\bgrowth\b|acquisition|meta ads|google ads|marketplace|merchandising/i.test(t) },
+      { key: "ecom", label: "E-Commerce & Acquisition", test: (t: string) => !/pr[eé]parat(?:eur|rice)\s+de\s+commandes?|cariste|magasinier|manutention|entrep[oô]t/i.test(t) && /shopify|e-commerce|ecommerce|\bconversion\b|\bcro\b|\bgrowth\b|acquisition|meta ads|google ads|marketplace|merchandising/i.test(t) },
     ],
   },
   {
