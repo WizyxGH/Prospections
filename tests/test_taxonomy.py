@@ -435,6 +435,21 @@ class TaxonomyTest(unittest.TestCase):
         )
         self.assertEqual(json.loads(res.stdout), ["Mathez Transports Internationaux"])
 
+    def test_maioun_style_street_extraction(self):
+        import company_sync
+
+        self.assertEqual(
+            company_sync.extract_street_address("Poste basé au 42 Bd Fictif à Nice"),
+            "42 Bd Fictif à Nice",
+        )
+        self.assertEqual(
+            company_sync.extract_street_address("Lieu : 11 avenue Louis Cappatti, 06200 Nice"),
+            "11 avenue Louis Cappatti",
+        )
+        self.assertEqual(company_sync.extract_street_address("Poste en full remote"), "")
+        self.assertTrue(company_sync._same_city("Saint-Laurent-du-Var", "saint laurent du var"))
+        self.assertTrue(company_sync._one_typo_apart("smolett", "smollett"))
+
 
 if __name__ == "__main__":
     unittest.main()

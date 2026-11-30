@@ -287,11 +287,133 @@ def _collect_missing_employers(conn: sqlite3.Connection) -> List[Tuple[str, str,
     return missing
 
 
+def _geo_words(text: str) -> str:
+    raw = unicodedata.normalize("NFD", text or "")
+    no_marks = "".join(c for c in raw if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", " ", no_marks.lower()).strip()
+
+
+def _same_city(a: str, b: str) -> bool:
+    return bool(_geo_words(a) and _geo_words(a) == _geo_words(b))
+
+
+_STREET_TYPES = {
+    "rue", "rues", "r", "av", "avenue", "avenues", "ave", "bd", "boulevard", "boulevards", "bld", "blvd",
+    "chemin", "chemins", "che", "ch", "allee", "allees", "impasse", "impasses", "imp", "place", "places", "pl",
+    "route", "routes", "rte", "quai", "quais", "corniche", "corniches", "promenade", "promenades", "prom",
+    "traverse", "traverses", "montee", "montees", "descente", "descentes", "square", "squares", "voie", "voies",
+    "cours", "crs", "passage", "passages", "pass", "esplanade", "parvis",
+}
+
+_BAN_TITLES = {
+    "dr": "docteur", "st": "saint", "ste": "sainte", "gal": "general", "gen": "general", "gnl": "general",
+    "col": "colonel", "cdt": "commandant", "cmdt": "commandant", "mal": "marechal", "mar": "marechal",
+    "pr": "professeur", "prof": "professeur", "pdt": "president", "mgr": "monseigneur",
+}
+
+_BAN_ARTICLES = {"de", "du", "des", "la", "le", "les", "l", "d", "a", "au", "aux", "et", "bis", "ter", "quater"}
+
+_STREET_EXTRACT_RE = re.compile(
+    r"\b(?:\d{1,4}\s*(?:bis|ter)?\s*,?\s+)?"
+    r"(?:rue|avenue|av\.?|boulevard|bd\.?|bld\.?|all[eé]e|impasse|place|route|chemin|quai|corniche|promenade|cours)\s+"
+    r"(?:d['’]|de\s+la\s+|du\s+|des\s+|l['’])?[A-ZÀ-Ÿa-zà-ÿ0-9'’\-]+(?:\s+[A-ZÀ-Ÿa-zà-ÿ0-9'’\-]+){0,4}",
+    re.I,
+)
+
+
+def _one_typo_apart(a: str, b: str) -> bool:
+    """Portage de `uneFauteApres` (Maïoun) : tolère 1 faute de frappe sur les mots >= 6 lettres."""
+    if len(a) < 6 or len(b) < 6 or abs(len(a) - len(b)) > 1:
+        return False
+    short, long = (a, b) if len(a) <= len(b) else (b, a)
+    i = j = diffs = 0
+    while i < len(short) and j < len(long):
+        if short[i] == long[j]:
+            i += 1
+            j += 1
+            continue
+        diffs += 1
+        if diffs > 1:
+            return False
+        if len(short) == len(long):
+            i += 1
+        j += 1
+    return diffs + (len(long) - j) + (len(short) - i) <= 1
+
+
+def _significant_street_tokens(text: str) -> List[str]:
+    tokens = [_BAN_TITLES.get(w, w) for w in _geo_words(text).split()]
+    return [t for t in tokens if len(t) >= 3 and not t.isdigit() and t not in _STREET_TYPES and t not in _BAN_ARTICLES]
+
+
+def extract_street_address(text: str) -> str:
+    """Extrait la première mention de voie plausible depuis un texte d'annonce."""
+    m = _STREET_EXTRACT_RE.search(text or "")
+    if not m:
+        return ""
+    candidate = re.sub(r"\s+", " ", m.group(0)).strip(" ,.;:-")
+    # Écarter les mentions trop courtes ou génériques (« place de la », « rue du »)
+    if len(_significant_street_tokens(candidate)) == 0:
+        return ""
+    return candidate
+
+
+def geocode_ban_address(address: str, city_hint: str = "", require_street_match: bool = False) -> Optional[Tuple[float, float, str]]:
+    """Géocode via la BAN avec vérification commune + correspondance de voie (inspiré de Maïoun)."""
+    query = " ".join(p for p in [address.strip(), city_hint.strip()] if p).strip()
+    if not query:
+        return None
+    try:
+        resp = requests.get(
+            "https://api-adresse.data.gouv.fr/search/",
+            params={"q": query, "limit": "5"},
+            timeout=6,
+        )
+        if not resp.ok:
+            return None
+        feats = resp.json().get("features") or []
+    except Exception:
+        return None
+
+    expected_tokens = _significant_street_tokens(address)
+    for feat in feats:
+        props = feat.get("properties") or {}
+        coords = (feat.get("geometry") or {}).get("coordinates") or []
+        if len(coords) < 2:
+            continue
+        ban_type = (props.get("type") or "").lower()
+        if require_street_match and ban_type not in ("housenumber", "street"):
+            continue
+        ban_city = props.get("city") or ""
+        if city_hint and ban_city and not _same_city(city_hint, ban_city):
+            continue
+        ban_street = props.get("street") or props.get("name") or props.get("label") or ""
+        if require_street_match and expected_tokens:
+            ban_tokens = _significant_street_tokens(ban_street)
+            matched = any(
+                et == bt or _one_typo_apart(et, bt)
+                for et in expected_tokens
+                for bt in ban_tokens
+            )
+            if not matched:
+                continue
+        return (float(coords[1]), float(coords[0]), str(props.get("label") or ""))
+    return None
+
+
 def ensure_prospects_geo_columns(conn: sqlite3.Connection) -> None:
     cols = {r[1] for r in conn.execute("PRAGMA table_info(prospects)").fetchall()}
     for col in ("latitude", "longitude"):
         if col not in cols:
             conn.execute(f"ALTER TABLE prospects ADD COLUMN {col} REAL")
+    conn.commit()
+
+
+def ensure_offers_geo_columns(conn: sqlite3.Connection) -> None:
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(offers)").fetchall()}
+    for col in ("latitude", "longitude"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE offers ADD COLUMN {col} REAL")
     conn.commit()
 
 
@@ -318,30 +440,59 @@ def geocode_missing_prospects(
         ).fetchall()
         updated = 0
         for siren, address, city, dept in rows:
-            query = " ".join(p for p in [address or "", city or "", dept or ""] if p).strip()
-            if not query:
-                continue
-            try:
-                resp = requests.get(
-                    "https://api-adresse.data.gouv.fr/search/",
-                    params={"q": query, "limit": "1"},
-                    timeout=6,
+            hit = geocode_ban_address(address or "", city or dept or "", require_street_match=False)
+            if hit:
+                lat, lon, _ = hit
+                conn.execute(
+                    "UPDATE prospects SET latitude = ?, longitude = ? WHERE siren = ?",
+                    (lat, lon, siren),
                 )
-                if not resp.ok:
-                    continue
-                feats = resp.json().get("features") or []
-                if not feats:
-                    continue
-                coords = (feats[0].get("geometry") or {}).get("coordinates") or []
-                if len(coords) >= 2:
-                    lon, lat = float(coords[0]), float(coords[1])
-                    conn.execute(
-                        "UPDATE prospects SET latitude = ?, longitude = ? WHERE siren = ?",
-                        (lat, lon, siren),
-                    )
-                    updated += 1
-            except Exception:
+                updated += 1
+        if updated:
+            conn.commit()
+        return updated
+    finally:
+        conn.close()
+
+
+def geocode_missing_offers(
+    db_path: Path = PROSPECTS_DB,
+    max_lookups: int = 150,
+) -> int:
+    """Extrait les adresses de rue dans les offres et les géocode via la BAN (système Maïoun)."""
+    if not storage.db_exists(db_path):
+        return 0
+    conn = storage.connect(db_path)
+    try:
+        ensure_offers_geo_columns(conn)
+        rows = conn.execute(
+            """
+            SELECT id, location, city, summary, details_snippet
+            FROM offers
+            WHERE status NOT IN ('expiré', 'rejeté')
+              AND (latitude IS NULL OR longitude IS NULL)
+            ORDER BY score DESC, last_seen_at DESC
+            LIMIT ?
+            """,
+            (max_lookups * 3,),
+        ).fetchall()
+        updated = 0
+        attempted = 0
+        for oid, location, city, summary, snippet in rows:
+            if attempted >= max_lookups:
+                break
+            street = extract_street_address(f"{location or ''} {summary or ''} {(snippet or '')[:1500]}")
+            if not street:
                 continue
+            attempted += 1
+            hit = geocode_ban_address(street, city or location or "", require_street_match=True)
+            if hit:
+                lat, lon, _ = hit
+                conn.execute(
+                    "UPDATE offers SET latitude = ?, longitude = ? WHERE id = ?",
+                    (lat, lon, oid),
+                )
+                updated += 1
         if updated:
             conn.commit()
         return updated
