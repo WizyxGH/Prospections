@@ -180,6 +180,30 @@ export async function resetRecommendationsApi() {
   return fetch(apiUrl("/api/recommendations/reset"), { method: "POST" });
 }
 
+export async function fetchViewedOffersApi(): Promise<string[]> {
+  try {
+    const res = await fetch(apiUrl("/api/viewed"));
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data?.urls) ? data.urls : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveViewedOffersApi(urls: string[]): Promise<void> {
+  if (!urls.length) return;
+  try {
+    await fetch(apiUrl("/api/viewed"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ urls: urls.slice(-500) }),
+    });
+  } catch {
+    // non-fatal background sync
+  }
+}
+
 export async function fetchUserSettings(): Promise<UserSettings> {
   const res = await fetch(apiUrl("/api/settings"));
   return res.json();

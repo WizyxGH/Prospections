@@ -203,6 +203,49 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(recherche.title_adjustment("Directeur d'Agence H/F"), -15)
         self.assertEqual(recherche.title_adjustment("Directeur Adjoint H/F"), -8)
 
+    def test_screen_vs_noscreen_classification(self):
+        script = (
+            f'import {{ getOfferTags }} from "{RADAR_TS.as_uri()}";\n'
+            'let raw = "";\n'
+            'for await (const c of process.stdin) raw += c;\n'
+            'const items = JSON.parse(raw);\n'
+            'process.stdout.write(JSON.stringify(items.map(o => getOfferTags(o).screenKey)));\n'
+        )
+        cases = [
+            {"title": "Maçon coffreur H/F", "summary": ""},
+            {"title": "Coiffeur / Coiffeuse H/F", "summary": ""},
+            {"title": "Infirmier DE H/F", "summary": ""},
+            {"title": "Preparateur de Commandes E-Commerce - CDD H/F", "summary": ""},
+            {"title": "Vendeur en boutique informatique H/F", "summary": "Vente de PC et logiciels"},
+            {"title": "Commercial Terrain B2B H/F", "summary": "Prospection terrain"},
+            {"title": "UI/UX Designer H/F", "summary": "Figma"},
+            {"title": "Comptable Général H/F", "summary": ""},
+            {"title": "Dessinateur Projeteur BIM H/F", "summary": "BTP AutoCAD Revit"},
+            {"title": "Commercial Sédentaire H/F", "summary": ""},
+            {"title": "Professeur d'anglais à distance H/F", "summary": "Cours en ligne"},
+        ]
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            input=json.dumps(cases),
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        self.assertEqual(
+            json.loads(res.stdout),
+            [
+                "noscreen",  # Maçon
+                "noscreen",  # Coiffeur
+                "noscreen",  # Infirmier
+                "noscreen",  # Preparateur de Commandes E-Commerce
+                "noscreen",  # Vendeur en boutique informatique
+                "noscreen",  # Commercial Terrain
+                "screen",    # UI/UX Designer
+                "screen",    # Comptable
+                "screen",    # Dessinateur Projeteur BIM
+                "screen",    # Commercial Sédentaire
+                "screen",    # Professeur à distance
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

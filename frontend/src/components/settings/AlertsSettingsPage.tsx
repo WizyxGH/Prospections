@@ -571,39 +571,33 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardHeader className="pb-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <span>Alertes enregistrées</span>
-              <Badge variant="secondary">{alerts.length}</Badge>
-            </CardTitle>
-            <Button
-              type="button"
-              size="sm"
-              className="h-8 gap-1.5 text-xs"
-              onClick={() => {
-                setEditingId(null);
-                setForm(EMPTY_FORM);
-                setMode("form");
-              }}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Badge variant="secondary">{alerts.length}</Badge>
+        <Button
+          type="button"
+          size="sm"
+          className="h-8 gap-1.5 text-xs"
+          onClick={() => {
+            setEditingId(null);
+            setForm(EMPTY_FORM);
+            setMode("form");
+          }}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Nouvelle alerte
+        </Button>
+      </div>
+      <div className="space-y-2">
+        {alerts.length === 0 ? (
+          <p className="py-2 text-xs text-muted-foreground">
+            Aucune alerte enregistrée pour le moment. Cliquez sur « Nouvelle alerte » pour suivre vos recherches clés.
+          </p>
+        ) : (
+          alerts.map((al) => (
+            <div
+              key={al.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3 text-xs"
             >
-              <Plus className="h-3.5 w-3.5" />
-              Nouvelle alerte
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {alerts.length === 0 ? (
-            <p className="py-2 text-xs text-muted-foreground">
-              Aucune alerte enregistrée pour le moment. Cliquez sur « Nouvelle alerte » pour suivre vos recherches clés.
-            </p>
-          ) : (
-            alerts.map((al) => (
-              <div
-                key={al.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-xs"
-              >
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-foreground">{al.name}</span>
@@ -696,9 +690,8 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
                 </div>
               </div>
             ))
-          )}
-        </CardContent>
-      </Card>
+        )}
+      </div>
     </div>
   );
 }

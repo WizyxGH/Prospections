@@ -14,8 +14,10 @@ import {
   fetchNetwork,
   fetchOffers,
   fetchProspects,
+  fetchViewedOffersApi,
   initServiceWorker,
   markProspectSentApi,
+  saveViewedOffersApi,
   updateNetworkApi,
   updateOfferStatusApi,
   updateProspectApi,
@@ -135,7 +137,9 @@ export function App() {
         if (prev.has(offer.url)) return prev;
         const next = new Set(prev);
         next.add(offer.url);
-        writeStorageCache("p_viewed_offers", Array.from(next).slice(-500));
+        const arr = Array.from(next).slice(-500);
+        writeStorageCache("p_viewed_offers", arr);
+        void saveViewedOffersApi([offer.url]);
         return next;
       });
     }
@@ -264,6 +268,21 @@ export function App() {
   useEffect(() => {
     initServiceWorker();
     loadOffers();
+    fetchViewedOffersApi().then((cloudUrls) => {
+      if (!cloudUrls.length) {
+        const local = readStorageCache<string[]>("p_viewed_offers", []);
+        if (local.length) void saveViewedOffersApi(local);
+        return;
+      }
+      setViewedUrls((prev) => {
+        const merged = Array.from(new Set([...Array.from(prev), ...cloudUrls])).slice(-500);
+        writeStorageCache("p_viewed_offers", merged);
+        if (merged.length > cloudUrls.length) {
+          void saveViewedOffersApi(merged);
+        }
+        return new Set(merged);
+      });
+    });
   }, [loadOffers]);
 
   const initialCrmLoadedRef = useRef(false);

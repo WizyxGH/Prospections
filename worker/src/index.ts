@@ -450,6 +450,11 @@ export default {
           return jsonResp({ sources: await getState(db, "sources_health", {}) }, env, req);
         }
 
+        if (path === "/api/viewed") {
+          const urls = await getState<string[]>(db, "viewed_offers", []);
+          return jsonResp({ urls: Array.isArray(urls) ? urls : [] }, env, req);
+        }
+
         if (path === "/api/push/public-key") {
           if (!env.VAPID_PUBLIC_KEY) {
             return jsonResp({ error: "Clé push non configurée sur le Worker." }, env, req, 503);
@@ -540,6 +545,20 @@ export default {
         if (path === "/api/recommendations/reset") {
           await setState(db, "recommendations", DEFAULT_RECS);
           return jsonResp({ ok: true }, env, req);
+        }
+
+        if (path === "/api/viewed") {
+          const body = await req.json().catch(() => ({})) as { urls?: unknown; url?: unknown };
+          const existing = await getState<string[]>(db, "viewed_offers", []);
+          const current = Array.isArray(existing) ? existing : [];
+          const incoming = Array.isArray(body.urls)
+            ? body.urls.filter((u): u is string => typeof u === "string" && u.length > 0)
+            : typeof body.url === "string" && body.url.length > 0
+              ? [body.url]
+              : [];
+          const merged = Array.from(new Set([...current, ...incoming])).slice(-500);
+          await setState(db, "viewed_offers", merged);
+          return jsonResp({ ok: true, urls: merged }, env, req);
         }
 
         if (path === "/api/settings/notifications" || path === "/api/settings/profile" || path === "/api/settings/alerts") {

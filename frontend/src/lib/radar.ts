@@ -1,4 +1,7 @@
 import type { NetworkContact, Offer, Prospect, SearchAlert } from "@/types";
+import { ALL_METIER_KEYS, JOB_TAXONOMY } from "./taxonomy.ts";
+
+export { ALL_METIER_KEYS, JOB_TAXONOMY };
 
 export const CRM_STATUS_LIST = [
   "à contacter",
@@ -504,127 +507,6 @@ export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: strin
   return { address: baseAddress, isSirene: false };
 }
 
-export const JOB_TAXONOMY = [
-  {
-    category: "design",
-    categoryLabel: "Design & Produit",
-    subs: [
-      { key: "uiux", label: "UI/UX & Product Design", test: (t: string) => /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product design|service.*designer|business designer|designer produit|design system|figma|wireframe|ergonom|maquett/i.test(t) },
-      { key: "da", label: "Direction Artistique & Graphisme", test: (t: string) => /direction artistique|directeur artistique|directrice artistique|\bda\b|graphi|brand design|identit[eé] visuelle|\b3d\b|infograph|illustrat|webdesign|\bdesigner\b/i.test(t) },
-      { key: "video", label: "Vidéo, Montage & Motion", test: (t: string) => /monteur\s*(?:vid[eé]o|audiovisuel|cin[eé]ma|trucage)|monteur-?cadreur|montage vid[eé]o|motion design|audiovisuel|cadreur|vid[eé]aste|after effects|premiere pro|photographe/i.test(t) },
-    ],
-  },
-  {
-    category: "product",
-    categoryLabel: "Produit & Gestion de projet",
-    subs: [
-      { key: "pm", label: "Product Manager / Owner & Chef de projet", test: (t: string) => /product manager|product owner|chef de produit|\bpo\b|\bpmo\b|project management officer|chef(?:\s*-\s*cheffe|\(fe\)|\.?fe|e)?\s+(?:de\s+)?projets?|directeur(?:\(rice\)|rice)?\s+de\s+projets?|scrum master|agile|coordinateur(?:\(trice\)|trice)?\s+(?:de\s+)?(?:programme|centre)|project manager|\bmoa\b|\bmoe\b|\bamo\b|ma[iî]trise d['’]ouvrage|charg[eé](?:\(e\)|\/e|e)?\s+(?:de\s+)?(?:mission|projet|coordination|planification)|operations? coordinator|planificateur|demand planner/i.test(t) },
-    ],
-  },
-  {
-    category: "marketing",
-    categoryLabel: "Marketing & Communication",
-    subs: [
-      { key: "social", label: "Social Media & Influence", test: (t: string) => /social m[eé]dia|community manag|influence|tiktok|instagram|r[eé]seaux sociaux|\bugc\b|content creator|cr[eé]at(eur|rice) de contenu/i.test(t) },
-      { key: "comm", label: "Marketing, Communication & SEO", test: (t: string) => /marketing|charg[eé](?:\(e\)|e)? de comm|communication|relations presse|media relations|presse|promotion|brand manager|digital manager|\bseo\b|\bsea\b|trafic manager/i.test(t) },
-      { key: "copy", label: "Copywriting & Rédaction", test: (t: string) => /copywrit|ux writ|r[eé]dact|concepteur.r[eé]dacteur|storytelling|content manager|content design|journaliste|[eé]ditorial/i.test(t) },
-      { key: "ecom", label: "E-Commerce & Acquisition", test: (t: string) => !/pr[eé]parat(?:eur|rice)\s+de\s+commandes?|cariste|magasinier|manutention|entrep[oô]t/i.test(t) && /shopify|e-commerce|ecommerce|\bconversion\b|\bcro\b|\bgrowth\b|acquisition|meta ads|google ads|marketplace|merchandising/i.test(t) },
-    ],
-  },
-  {
-    category: "tech",
-    categoryLabel: "Tech, IT & Data",
-    subs: [
-      { key: "nocode", label: "No-Code & Automatisation", test: (t: string) => /no-?code|\bwebflow\b|\bframer\b|\bbubble\.io\b|\bmake\.com\b|\bzapier\b|\bairtable\b|\bn8n\b/i.test(t) },
-      { key: "dev", label: "Développement & Ingénierie Logicielle", test: (t: string) => /d[eé]veloppe(ur|use)|\bdeveloper\b|software.*engineer|d[eé]veloppement logiciel|architecte?\s+(?:logiciel|applicatif|technique|cloud|solutions?|web|mobile|front|back|fullstack)|front-?end|back-?end|fullstack|tech lead|\bangular\b|\bvba\b|\breact(?:\.?js)?\b|\bvue(?:\.?js)?\b|\bnode(?:\.?js)?\b|\bpython\b|\bjavascript\b|\btypescript\b|\bflutter\b|\bios\b|\bandroid\b|\bjava\b|c\+\+|\bphp\b|\.net\b|\bdevops\b|\bdevsecops\b|\bkubernetes\b|\bcloud\b|\bfpga\b|embarqu[eé]|testeur logiciel|\btlo\b/i.test(t) },
-      { key: "it_support", label: "IT, Systèmes, Réseaux & Cybersécurité", test: (t: string) => /administrateur (?:syst[eè]me|moodle|plm)|architecte?\s+(?:r[eé]seau|syst[eè]mes?|s[eé]curit[eé]|cybers[eé]curit[eé]|infra(?:structure)?|\bsi\b|\bit\b)|syst[eè]mes? et r[eé]seaux|syst[eè]mes? d['’]information|infrastructure informatique|middleware|\bplm\b|\bsi\b|\bsic\b|(?:ing[eé]nieur|administrateur|technicien)\s+r[eé]seau|technicien informatique|correspondant informatique|consultant fonctionnel|analyste fonctionnel|qa fonctionnel|support fonctionnel|mainframe|support (?:it|informatique|applicatif)|int[eé]grateur siem|consultant grc|helpdesk|cybers[eé]curit[eé]|\bcsirt\b|\bsoc\b|t[eé]l[eé]com|\bftth\b|gsm\s*-\s*radio|\berp\b|\bsap\b|dsi\b|responsable d['’]application|\btma\b/i.test(t) },
-      { key: "data", label: "Data, IA & BI", test: (t: string) => /data analyst|data scientist|data engineer|architecte?\s+(?:data|ia|donn[eé]es|bi)|business analyst|product definition analyst|business intelligence|\bbi\b|machine learning|deep learning|computer vision|intelligence artificielle|\bia\b|power bi|tableau/i.test(t) },
-    ],
-  },
-  {
-    category: "vente",
-    categoryLabel: "Commerce & Vente",
-    subs: [
-      { key: "boutique", label: "Vente en boutique, Magasin & Luxe", test: (t: string) => /conseill(er|ère)\s+(?:de\s+)?(?:vente|mode)|vendeu(r|se)|boutique|showroom|magasin|point de vente|department manager|store manager|directeur(?:\.?trice)?\s+(?:de\s+)?magasin|responsable\s+(?:de\s+)?magasin|agent de comptoir|pop-up|pr[eê]t[- ]?[aà][- ]?porter/i.test(t) },
-      { key: "commercial", label: "Commercial B2B, Account & Terrain", test: (t: string) => /commercial|\bsales\b|business develop|business manager|account manager|account executive|customer success|relation(?:s)? (?:client(?:s)?|partenaires|investisseurs|entreprises)|service(?:s)? client(?:s)?|accueil client|t[eé]l[eé]conseill|\bsav\b|\badv\b|partenariat|territory manager|chef de secteur|comptes? cl[eé]s?|directeur de comptes?|apporteur d['’]affaires|responsable de secteur|responsable de r[eé]gion|directeur r[eé]gional|responsable r[eé]gional|itin[eé]rant|n[eé]gociat(eur|rice)|\bvrp\b|prospection|prospecteur|charg[eé](?:\(e\)|e)?\s*(?:de\s+)?client[eè]le|conseiller\s+(?:de\s+)?client(?:[eè]le)?|charg[eé](?:\(e\)|e)? d['’]affaires|ing[eé]nieur d['’]affaires|chef des ventes|\bventes?\b|conqu[eê]te\s*&\s*fid[eé]lisation|portefeuille|(?:responsable|directeur(?:\(trice\)|\.?trice)?)\s+(?:d['’]\s*)?agence|charg[eé] de d[eé]veloppement|charg[eé](?:\(e\)|e)? d['’]enqu[eê]te/i.test(t) },
-      { key: "distribution", label: "Caisse & Grande Distribution", test: (t: string) => /h[oô]te(?:sse)?\s*(?:d['’]accueil|de\s*caisse|services clients)|employ[eé](?:\(e\)|e)?\s*(?:commercial|de\s+libre[- ]service|libre[- ]service|r[oô]tisserie|fruits)|supermarch[eé]|manager commerce|manageur bazar|responsable de d[eé]partement|responsable literie|[eé]picerie|primeurs?|fruits et l[eé]gumes|pr[eé]parateur fra[iî]che|merchandis(?:er|eur)|marchandiseur|inventoriste|rayon|eldph|caisse|mise en rayon|grande distribution|drive/i.test(t) },
-    ],
-  },
-  {
-    category: "bouche",
-    categoryLabel: "Restauration & Métiers de bouche",
-    subs: [
-      { key: "boulangerie", label: "Boulangerie, Pâtisserie & Métiers de bouche", test: (t: string) => /boulang[eè]r(?:ie)?|p[aâ]tissier|p[aâ]tisserie|tourier|bouch[eè]r|charcutier|traiteur|fromager|poissonn?ier|poissonnerie|tonnelier/i.test(t) },
-      { key: "restauration", label: "Restauration, Service & Hôtellerie", test: (t: string) => /restauration|restaurant|cantine|buvetier|\brunner\b|serveu(r|se)|barman|barista|chef de rang|chef de partie|chef g[eé]rant|responsable de salle|responsable de plonge|sushi(?:man|woman)?|pr[eé]parations froides|cuisine|cuisini(?:er|ère)|commis|plongeur|h[oô]tel|r[eé]ceptionniste|(?:chef(?:\(fe\)|e)?|responsable|premier)\s+de\s+r[eé]ception|gour?vernante?|femme de chambre|valet de chambre|[eé]quipier|pizza[iï]olo|sommelier/i.test(t) },
-    ],
-  },
-  {
-    category: "aeroport",
-    categoryLabel: "Aéroport, Transport & Logistique",
-    subs: [
-      { key: "aeroport", label: "Aéroport (Escale & Piste)", test: (t: string) => /a[eé]roport|agent d'escale|agent de piste|bagagiste|aviapartner|alyzia|swissport|handling|a[eé]ronautique/i.test(t) },
-      { key: "surete", label: "Sûreté, Sécurité & Défense", test: (t: string) => /s[uû]ret[eé]|cqp\s*asa|filtrage|agent(?:\s*\/\s*agente?)?\s+de\s+s[eé]curit[eé]|agent de surveillance|t[eé]l[eé]surveillance|rondier|ma[iî]tre[- ]?chien|cynophile|garde du corps|chef de poste|s[eé]curit[eé] incendie|s[eé]curit[eé] priv[eé]e|responsable s[eé]curit[eé]|coordinateur s[eé]curit[eé]|agent de pr[eé]vention|protection incendie|\bssiap\b|\bssi\b|\bhse\b|vigile|minist[eè]re des arm[eé]es|arm[eé]e|d[eé]fense|naval|gendarmerie|r[eé]serviste|pompier/i.test(t) },
-      { key: "transport", label: "Transport & Conduite (Chauffeur, Livreur)", test: (t: string) => /chauffeur|conduct(?:eur|rice)(?!\s+de\s+travaux)|\bpl\b|\bspl\b|livreu(r|se)|transporteur|convoyeur de v[eé]hicules|coursier|\bvtc\b|taxi|matelot|exploitant transport|pilotage transport|superviseur transport|coordinateur\s+transport|agent\s+de\s+courrier|facteur|location de v[eé]hicules/i.test(t) },
-      { key: "logistique", label: "Logistique, Entrepôt & Supply Chain", test: (t: string) => /cariste|carsite|logistique|logisticien(?:ne)?|magasinier|pr[eé]parat(eur|rice) de commandes?|manutention|caces|supply chain|affr[eé]teur|entrep[oô]t|agent de quai|chef de quai|agent de tri|agent de trafic|transit maritime|(?:responsable|adjoint|agent|charg[eé])\s+d['’]exploitation|coordinateur\s+de\s+flux|douane|(?:agent|responsable)\s+(?:gestion\s+des\s+|de\s+)stocks?/i.test(t) },
-    ],
-  },
-  {
-    category: "sante_services",
-    categoryLabel: "Santé, Social & Services",
-    subs: [
-      { key: "medical", label: "Médical, Pharma & Soins", test: (t: string) => /infirmi(er|ère)|m[eé]decin|chirurgien|dentiste|stomatologue|implantologue|dosim[eé]triste|chef de bloc|(?<![a-zàâäéèêëïîôöùûüç])orl(?![a-zàâäéèêëïîôöùûüç])|(?:ortho|p[eé]do|endo|paro)dontiste|(?:cardio|pneumo|ophtalmo|gyn[eé]co|dermato|neuro|rhumato|endocrino|radio|uro|n[eé]phro|gastro|h[eé]mato|onco|podo|ost[eé]o|angi)logue|oftalmologo|p[eé]diatre|psychiatre|g[eé]riatre|anesth[eé]siste|sage-femme|ergoth[eé]rapeute|psychomotricien|di[eé]t[eé]ticien|opticien|optom[eé]triste|(?:audio|ortho|podo-?ortho|oculo)?proth[eé]siste|[eé]pith[eé]siste|orthop[eé]d(?:iste|ie|ique)|orth[eé](?:siste|se)|orthoptiste|ost[eé]opathe|chiropracteur|aide-soignant|aide m[eé]dico-psychologique|aide aux personnes [aâ]g[eé]e?s?|agents? de soins|soins?\s+[aà]\s+domicile|soignant|\bide\b|\bibode\b|\bidec\b|\baes\b|\basd\b|\basg\b|\bamp\b|ehpad|clinique|h[oô]pital|hospitalier|addictologie|(?<![a-zàâäéèêëïîôöùûüç])dentaire(?![a-zàâäéèêëïîôöùûüç])|pharmaci|pr[eé]parateur en pharmacie|(?<![a-zàâäéèêëïîôöùûüç])kin[eé](?:sith[eé]rapeute)?(?![a-zàâäéèêëïîôöùûüç])|orthophon|psychologue|radiologie|manipulateur\s+(?:en\s+radiologie|radio|irm)|ambulanci(er|ère)|brancardier|m[eé]dical|m[eé]dico[- ]?socia|m[eé]dic(?:o|aux)[-\s]*techniques?|(?<![a-zàâäéèêëïîôöùûüç])sant[eé](?![a-zàâäéèêëïîôöùûüç])|patient activation/i.test(t) },
-      { key: "animalier", label: "Animalier, Vétérinaire & Toilettage", test: (t: string) => /v[eé]t[eé]rinaire|\basv\b|auxiliaire sp[eé]cialis[eé] v[eé]t[eé]rinaire|toiletteu(?:r|se)|animalier|animalerie|soigneur animalier|pension canine|[eé]leveur|palefrenier/i.test(t) },
-      { key: "social_edu", label: "Social, Éducation & Petite Enfance", test: (t: string) => /travailleu(?:r|se)\s+sociale?|assistant(?:e)?\s+(?:de\s+service\s+)?sociale?|(?:m[eé]diat(?:eur|rice)|r[eé]f[eé]rent|intervenant|coordinateur)\s+sociale?|\bcesf\b|[eé]conomie sociale et familiale|[eé]ducat(eur|rice)|services?\s+[eé]ducatifs?|personnel [eé]ducatif|p[eé]dagogique|protection des majeurs|majeurs prot[eé]g[eé]s|\bmjpm\b|planning familial|espace de rencontre|pension de famille|m[eé]diat(?:eur|rice) scientifique|moniteur|aide [aà] domicile|aide de vie|intervenant [aà] domicile|agent de portage|assistance [aà] la mobilit[eé]|garde (?:de\s+\d+\s+)?d?'?enfants?|nounou|nanny|baby-?sitter|babysit|childcare|petite enfance|cr[eè]che|au?xil?i?aire de vie|ma[iî]tre(?:sse|\.?sse)? de maison|samu social|\beje\b|\baesh\b|accompagnant|accompagnateur de personne|enseignant|professeur|\bprof\b|donner des cours|soutien scolaire|formateur|responsable formation|centre de formation|surveillant.*(?:examens?|internat)|visiteur de nuit|vie [eé]tudiante|centre carri[eè]re|animateur|animation|atsem|scolaire|p[eé]riscolaire|service civique/i.test(t) },
-      { key: "esthetique", label: "Artisanat, Beauté & Coiffure", test: (t: string) => /fleuriste|coiff(eur|euse)|coiffure|esth[eé]ti(cien|cienne)|institut de beaut[eé]|beaut[eé]|parfumerie|parfum|make[- ]?up|maquillage|ambassadrice?.*(?:beaut[eé]|parfum|soin)|animatrice.*(?:make[- ]?up|parfum|soin|beaut[eé])|cosm[eé]tique|\bspa\b|masseuse|masseur|onglerie|couturier/i.test(t) },
-      { key: "sport", label: "Sport, Fitness & Coaching", test: (t: string) => /coach sportif|[eé]ducateur sportif|animateur sportif|moniteur sportif|ma[iî]tre[- ]?nageur|\bsport(if|ive|s)?\b|fitness|pilates|yoga|padel|tennis|natation|gymnast/i.test(t) },
-      { key: "agri", label: "Agriculture, Vigne, Forêt & Espaces verts", test: (t: string) => /jardinier|paysagiste|espaces verts|[eé]lagueur|elagueur|arboriste|arboricole|ouvrier agricole|tractoriste|tailleur de vigne|vigne|viticul|service bois|forestier/i.test(t) },
-      { key: "services", label: "Propreté, Entretien & Services généraux", test: (t: string) => /nettoyage|nettoiement|collecte de d[eé]chets|tri des d[eé]chets|agent d['’]entretien|agent de services?|agent multiservices|facility manager|agent technique(?: et entretien)?|ouvrier d['’]entretien|employ[eé] de maison|ling[eè]re|linger\b|lingerie|factotum|agent d['’]accueil d[eé]chetterie|porteur(?:\s*-\s*porteuse)? fun[eé]raire|propret[eé]|m[eé]nage|m[eé]nag[eè]re|laveur|gardien|services g[eé]n[eé]raux|polyvalent|aide [aà] domicile|auxiliaire/i.test(t) },
-    ],
-  },
-  {
-    category: "admin_rh",
-    categoryLabel: "Admin, Finance, Juridique & RH",
-    subs: [
-      { key: "juridique", label: "Juridique, Notariat & Conformité", test: (t: string) => /juriste|juridique|notaire|avocat|clerc|formaliste|paralegal|\bdpo\b|conformit[eé]|compliance|huissier|commissaire de justice|droit\s+(?:des\s+affaires|social|immobilier|public|fiscal)/i.test(t) },
-      { key: "admin", label: "Administration, Gestion, Achats & Compta", test: (t: string) => /assistant(e)?|secr[eé]taire|comptable|comptabilit[eé]|contr[oô]leu(?:r|se)(?:\s*\/\s*contr[oô]leuse)?\s+(?:de\s+gestion|interne)|gestion administrative|gestion financi[eè]re|ing[eé]nierie financi[eè]re|conseiller de gestion|gestion d['’]entreprises?|recouvrement|facturation|paie|gestionnaire|contract manager|achats|acheteur|approvisionneur|administratif|chef de mission|directeur de mission|directeur d['’][eé]tablissement|pr[eé]visionniste|price analyst|chief financial officer|\bcfo\b|\braf\b|\bdaf\b|fond[eé] de pouvoir|responsable de dossiers|documentaliste|[eé]conomiste|montage financ/i.test(t) },
-      { key: "service_public", label: "Service Public, Collectivités & Mairie", test: (t: string) => /mairie|collectivit[eé]|cni passeport|france services|agence postale|service public|administrateur ad'hoc/i.test(t) },
-      { key: "rh", label: "RH, Recrutement & Direction", test: (t: string) => /ressources humaines|\brh\b|recrutement|recruteur|talent acquisition|gestionnaire paie|directeur(?:\(trice\)|trice)?\s+(?:g[eé]n[eé]ral|adjoint|d'agence|de site|d[eé]l[eé]gu[eé])|responsable de site|chef de site|responsable de bureau|chef d'entreprise|franchis[eé]|office manager|consultant emploi|insertion/i.test(t) },
-    ],
-  },
-  {
-    category: "immo_banque",
-    categoryLabel: "Immobilier, Banque & Assurance",
-    subs: [
-      { key: "immo", label: "Immobilier, Syndic & Copropriété", test: (t: string) => /immobilier|immo(?:bili[eè]re)?\b|gestion locative|copropri[eé]t[eé]|syndic|mandataire|diagnostics? immobiliers?|agent(?:\(e\))?\s+de\s+visites?|transaction habitation|responsable de r[eé]sidence|responsable de programmes|r[eé]sidence [eé]tudiante|agent[·.]?e de proximit[eé]|responsable de proximit[eé]/i.test(t) },
-      { key: "banque", label: "Banque, Assurance & Finance", test: (t: string) => /conseiller(?:\(ère\)|ère)?\s*(?:-\s*ere\s*)?(?:client[eè]le|bancaire|accueil|patrimonial|mutualiste)|banqu(?:e|ier)|assurance|gestion de patrimoine|courtier|charg[eé](?:\(e\)|e)?\s+de\s+client[eè]le|charg[eé]\s+d'indemnisation|souscription iard|expert dommage|centre d'affaires|financements?\s+structur[eé]s|fp&a|sinistres|audit|financier|portfolio manager/i.test(t) },
-    ],
-  },
-  {
-    category: "btp_industrie",
-    categoryLabel: "BTP, Ingénierie & Industrie",
-    subs: [
-      { key: "btp", label: "BTP, Architecture, Études & Travaux", test: (t: string) => /\bbtp\b|\bvrd\b|\btp\b|ma[çc]on|coffreur|tailleur de pierre|man(?:oe|œ|o)uvre|terrassier|pelleteur|cylindreur|calorifugeur|marbrier|agenceur|solier|ferrailleur|grutier|cordiste|(?:aide\s+|chef\s+)?sondeur|dallagiste|staffeur|[eé]chafaudeur|scaphandrier|ouvrier des fondations|charpente m[eé]tallique|ascenseurs?|\birve\b|rechercheur de fuites|plombier|plomberie|[eé]lectrici(?:en|t[eé])|menuisier|menuiser|m[eé]tallier|t[oô]lier|c[aâ]bleur|peintre|chantier|conducteur de travaux|charpentier|projeteur|dessinateur|architecture(?!\s+(?:logicielle|syst[eè]me|si|cloud|data|ia|r[eé]seau|applicative))|architecte(?!\s+(?:ia|data|donn[eé]es|bi|cloud|logiciel|applicatif|technique|solutions?|web|mobile|r[eé]seau|syst[eè]mes?|s[eé]curit[eé]|cybers[eé]curit[eé]|infra(?:structure)?|\bsi\b|\bit\b))|g[eé]om[eè]tre|m[eé]treur|\bcvc|\bcvcd|\bcfa\b|\bcfo\b|g[eé]nie [eé]lectrique|[eé]clairage public|tuyauterie|batteur tuyau|cuisiniste|eau potable|centraliste|travaux|bureau (?:d['’])?[eé]tudes|charg[eé] d['’][eé]tudes|[eé]tudes? de prix|coordonnateur sps|construction|couvreur|couverture|fa[çc]adier|r[eé]gleur d['’]enrob[eé]|poseur|frigoriste|chauffagiste|ventilation|g[eé]nie climatique|climati(?:cien|sation)|[eé]tanch(?:eur|euse)|bardeur|plaquiste|zingu?eur|canalisateur|tuyauteur|carrel(?:eur|age)|serrurier|r[eé]novation|b[aâ]timent|fibre optique|hydraulique|r[eé]alisation\b/i.test(t) },
-      { key: "industrie", label: "Industrie, Ingénierie & Maintenance", test: (t: string) => /technicien|maintenance|ing[eé]nieur|ing[eé]nierie|op[eé]rateur|usinage|usineur|fraiseur|programmeur cnc|perceur|soudeur|soudage|[eé]lectrom[eé]canicien|qualit[eé]|\bqse\b|hygi[eè]ne et s[eé]curit[eé]|radioprotection|chaudronnier|m[eé]canicien|m[eé]canique|carrossier|pneumatique|automobile|centre auto|v[eé]hicules? d['’]occasion|r[eé]ceptionnaire v[eé]hicules?|pi[eè]ces de rechange|atelier|production|industriel|industrialisation|automatis|process|charg[eé] d['’]essais|mesures physiques|laboratoire|m[eé]trolog(?:ie|ue)|automaticien|[eé]lectronicien|hydraulicien|atomicien|chalumiste|nacelliste|[eé]lingueur|monteur|tourneur|stratifieur|r[eé]gleur|cisailleur|plieur|t[oô]lerie|imprimeur|massicotier|ouvrier de chai|agent de chai|agente? de conditionnement|mouleuse|salaison|haloir|examens non destructifs|supervision linky|fabrication|ligne cms|con?duct(?:eur|rice) de ligne|contr[oô]leur (?:tridimensionnel|dimensionnel)|\bivvq\b|metteur au point|multitechniques?|coordinateur technique|relev[eé]\s+compteurs|installateur|concepteur (?:outillage|[eé]lectrique|machines|carte|sch[eé]mas)|hardware|propulsion|rtl designer|responsable technique|sous[- ]syst[eè]me/i.test(t) },
-    ],
-  },
-  {
-    category: "tourisme",
-    categoryLabel: "Tourisme, Voyage & Culture",
-    subs: [
-      { key: "event", label: "Tourisme, Voyage, Événementiel, Culture & Loisirs", test: (t: string) => /touris|voyage|forfaitiste|croisi[eè]re|tour[- ]op[eé]rateur|agence de voyage|camping|agent de r[eé]servation|[eé]v[eéè]nementiel|billetterie|mus[eé]e|exposition|charg[eé] d['’]accueil|concierge(?:rie)?|h[oô]tesse d['’]accueil|croupier|casino|figurant|m[eé]diat(?:eur|rice)\s+culturel|culturel(?:le)?|biblioth[eè]que|biblioth[eé]caire|m[eé]diath[eè]que|th[eé][aâ]tre|spectacle|r[eé]gisseur|backliner|conservatoire|galerie d['’]art|archiviste|sc[eé]nographe|patrimoine\s+(?:culturel|historique)|monuments?\s+historiques?/i.test(t) },
-    ],
-  },
-  {
-    category: "autre",
-    categoryLabel: "Autres secteurs",
-    subs: [
-      { key: "autre", label: "Autres métiers", test: () => false },
-    ],
-  },
-];
-
-export const ALL_METIER_KEYS = JOB_TAXONOMY.flatMap((c) => c.subs.map((s) => s.key));
-
 const _offerTagsCache = new WeakMap<
   Offer,
   {
@@ -673,13 +555,31 @@ export function getOfferTags(o: Offer) {
     }
   }
 
-  const isScreenWork = /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product|designer?|figma|maquette|wireframe|web|digital|social|commun|m[eé]dia|content|cr[eé]at|ugc|video|vid[eé]o|motion|graphi|direction artistique|\bda\b|copy|r[eé]dac|seo|e-?commerce|shopify|no-?code|dev|app\b|logiciel|saas|front-?end|informatique/i.test(text);
-  const isPhysicalWork = /\b(?:terrain|prospection terrain|magasin|boutique|showroom|point de vente|animateur\s*(?:commercial|des\s*ventes)|h[oô]te(?:sse)?\s*(?:d'accueil|de\s*caisse)|rayon|caisse|logistique|livreur|chauffeur|manutention|serveur|barman|restauration|boulangerie|m[ée]dical|soignant)\b/i.test(text);
+  const primaryKey = matchedSubs[0]?.key || "autre";
+  const SCREEN_METIER_KEYS = new Set([
+    "uiux", "da", "video", "social", "comm", "copy",
+    "dev", "nocode", "data", "it_support", "pm", "ecom",
+    "admin", "banque", "juridique", "rh",
+  ]);
+  const isRemoteWork =
+    o.remote === "full" ||
+    o.remote === "partial" ||
+    /\b(?:100\s*%?\s*(?:t[eé]l[eé]travail|remote)|full\s*remote|t[eé]l[eé]travail\s*(?:total|complet)|[àa]\s*distance|en\s*ligne|e-?learning)\b/i.test(text);
+  const isPhysicalTitle = /\b(?:terrain|prospection\s*terrain|itin[eé]rant|chantier|atelier|usine|entrep[oô]t|magasin|boutique|showroom|point\s*de\s*vente|rayon|caisse|pr[eé]parateur\s*de\s*commandes?|cariste|manutentionnaire|magasinier|livreur|chauffeur|conducteur|serveur|barman|cuisinier|boulanger|p[aâ]tissier|coiffeur|esth[eé]ticien|ma[çc]on|plombier|[eé]lectricien|m[eé]canicien|infirmier|aide[- ]soignant|m[eé]decin|agent\s*d['’]entretien|femme\s*de\s*chambre|agent\s*de\s*s[eé]curit[eé]|jardinier|paysagiste|toiletteur|vendeur|caissier|h[oô]te(?:sse)?\s*(?:d['’]accueil|de\s*caisse))\b/i.test(titleText);
+  const isScreenTitle = /\b(?:dessinateur|projeteur|dao|cao|bim|autocad|revit|t[eé]l[eé]surveillance|t[eé]l[eé]conseil\w*|t[eé]l[eé]op[eé]rateur|t[eé]l[eé]prospect\w*|hotline|helpdesk|support\s*(?:client|n[123]|informatique)|community\s*manager|graphiste|motion\s*design\w*|ui[\/\s]?ux|ux[\/\s]?ui|webmaster|d[eé]veloppeur|programmeur|data\s*(?:analyst|scientist|engineer)|comptable|contr[oô]leur\s*de\s*gestion|juriste|secr[eé]taire|assistant(?:e)?\s*(?:administrati\w*|de\s*direction|rh|commercial\w*\s*s[eé]dentaire)|commercial\w*\s*s[eé]dentaire|inside\s*sales|sdr|bdr|concepteur\s*p[eé]dagogique)\b/i.test(titleText);
+  const isScreenWork = /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product\s*(?:design|manager|owner)|designer?|figma|maquette|wireframe|\bweb\b|digital|social\s*media|community|content|ugc|vid[eé]o|motion|graphi|direction artistique|\bda\b|copywrit|r[eé]dac|seo|e-?commerce|shopify|no-?code|\bdev\b|d[eé]velopp|logiciel|saas|front-?end|back-?end|informatique|comptab|juridique|administratif/i.test(text);
 
-  let screenKey: "screen" | "noscreen" = "screen";
-  if (isPhysicalWork && !isScreenWork) screenKey = "noscreen";
-  else if (isPhysicalWork && isScreenWork) {
-    screenKey = /design|cr[eé]ati|graphi|motion|web|social|video|vid[eé]o|content|ugc|ui|ux|copy|r[eé]dac/i.test(title) ? "screen" : "noscreen";
+  let screenKey: "screen" | "noscreen";
+  if (isRemoteWork || isScreenTitle) {
+    screenKey = "screen";
+  } else if (isPhysicalTitle) {
+    screenKey = "noscreen";
+  } else if (SCREEN_METIER_KEYS.has(primaryKey)) {
+    screenKey = "screen";
+  } else if (primaryKey === "autre" && isScreenWork) {
+    screenKey = "screen";
+  } else {
+    screenKey = "noscreen";
   }
 
   const reqTags: { key: string; label: string }[] = [];
