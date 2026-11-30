@@ -340,7 +340,7 @@ def save_user_settings(settings: Dict[str, Any]) -> bool:
 
 def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
     """Recalcule la pertinence des offres selon les diplômes, permis, langues et compétences du profil."""
-    if not PROSPECTS_DB.exists():
+    if not storage.db_exists(PROSPECTS_DB):
         return 0
 
     edu_rank = {"sans_diplome": 0, "cap_bep": 1, "bac": 2, "bac_2": 3, "bac_3": 4, "bac_5": 5}

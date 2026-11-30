@@ -243,7 +243,7 @@ def sync_companies_from_offers(
     max_workers: int = 3,
 ) -> int:
     """Crée les fiches CRM manquantes pour les employeurs actifs découverts dans `offers`."""
-    if not db_path.exists():
+    if not storage.db_exists(db_path):
         return 0
     conn = storage.connect(db_path)
     try:

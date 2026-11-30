@@ -53,8 +53,12 @@ export function OfferDetailView({ offer: initialOffer, onBack, onDismiss, onTogg
     setEnriched(initialOffer);
     setIsExpired(initialOffer?.status === "expiré");
     if (!initialOffer) return;
+    if (initialOffer.details_fetched && (initialOffer.details_snippet || "").length >= 120) return;
     let cancelled = false;
-    fetch(apiUrl(`/api/offers/detail?url=${encodeURIComponent(initialOffer.url)}`))
+    const queryParam = initialOffer.id
+      ? `id=${initialOffer.id}`
+      : `url=${encodeURIComponent(initialOffer.url)}`;
+    fetch(apiUrl(`/api/offers/detail?${queryParam}`))
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled) return;

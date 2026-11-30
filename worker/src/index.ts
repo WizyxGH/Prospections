@@ -98,6 +98,90 @@ async function readJsonBody(req: Request): Promise<Record<string, unknown>> {
   }
 }
 
+function normalizeCompanyKey(raw: unknown): string {
+  return String(raw || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\b(sasu?|sarl|sa|eurl|sci|ei|snc|groupe|group|france)\b/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function cleanHtmlText(raw: string): string {
+  return raw
+    .replace(/<\/?(?:br|p|li|h[1-6]|div)[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+async function enrichOfferOnWorker(offerUrl: string): Promise<{ details_snippet?: string; expired?: boolean }> {
+  if (!offerUrl.startsWith("http")) return {};
+  try {
+    const resp = await fetch(offerUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+      },
+      redirect: "follow",
+    });
+    if (resp.status === 404 || resp.status === 410) {
+      return { expired: true };
+    }
+    if (!resp.ok) return {};
+    const html = await resp.text();
+    if (/security \| glassdoor|just a moment\.\.\.|cf-browser-verification/i.test(html.slice(0, 4000))) {
+      return {};
+    }
+    const ldScripts = html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
+    let bestDesc = "";
+    for (const m of ldScripts) {
+      try {
+        const parsed = JSON.parse(m[1].trim());
+        const stack: unknown[] = [parsed];
+        while (stack.length > 0) {
+          const node = stack.pop();
+          if (Array.isArray(node)) {
+            stack.push(...node);
+          } else if (node && typeof node === "object") {
+            const rec = node as Record<string, unknown>;
+            const t = rec["@type"];
+            if (t === "JobPosting" || (Array.isArray(t) && t.includes("JobPosting"))) {
+              const parts: string[] = [];
+              if (typeof rec.description === "string" && rec.description.trim()) {
+                parts.push(cleanHtmlText(rec.description));
+              }
+              if (typeof rec.qualifications === "string" && rec.qualifications.trim()) {
+                parts.push(`Profil recherché :\n${cleanHtmlText(rec.qualifications)}`);
+              }
+              bestDesc = parts.join("\n\n").trim();
+              break;
+            }
+            for (const v of Object.values(rec)) stack.push(v);
+          }
+        }
+      } catch {
+        // ignore invalid JSON-LD
+      }
+      if (bestDesc.length >= 120) break;
+    }
+    if (bestDesc.length >= 40) {
+      return { details_snippet: bestDesc.slice(0, 12000) };
+    }
+  } catch {
+    // ignore fetch failures
+  }
+  return {};
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.method === "OPTIONS") {
@@ -168,12 +252,15 @@ export default {
               );
               const byNorm = new Map<string, Record<string, SqlValue>>();
               for (const p of pRows) {
-                const key = String(p.name || "").trim().toLowerCase();
-                if (key && !byNorm.has(key)) byNorm.set(key, p);
+                const exact = String(p.name || "").trim().toLowerCase();
+                if (exact && !byNorm.has(exact)) byNorm.set(exact, p);
+                const norm = normalizeCompanyKey(p.name);
+                if (norm && !byNorm.has(norm)) byNorm.set(norm, p);
               }
               for (const o of offers) {
-                const compKey = String(o.company || "").trim().toLowerCase();
-                const matched = compKey ? byNorm.get(compKey) : undefined;
+                const exact = String(o.company || "").trim().toLowerCase();
+                const norm = normalizeCompanyKey(o.company);
+                const matched = (exact ? byNorm.get(exact) : undefined) || (norm ? byNorm.get(norm) : undefined);
                 if (matched) {
                   (o as Record<string, unknown>).prospect_match = matched;
                 }
@@ -188,11 +275,33 @@ export default {
         }
 
         if (path === "/api/offers/detail") {
+          const offerId = Number(url.searchParams.get("id") || 0);
           const offerUrl = (url.searchParams.get("url") || "").trim();
-          if (!offerUrl) return jsonResp({ error: "url requise" }, env, req, 400);
-          const rows = await db.execute("SELECT * FROM offers WHERE url = ? LIMIT 1", [offerUrl]);
-          if (!rows[0]) return jsonResp({ error: "Offre introuvable" }, env, req, 404);
-          return jsonResp({ offer: rows[0], expired: rows[0].status === "expiré" }, env, req);
+          if (!offerId && !offerUrl) return jsonResp({ error: "id ou url requis" }, env, req, 400);
+          const rows = offerId > 0
+            ? await db.execute("SELECT * FROM offers WHERE id = ? LIMIT 1", [offerId])
+            : await db.execute("SELECT * FROM offers WHERE url = ? LIMIT 1", [offerUrl]);
+          const row = rows[0];
+          if (!row) return jsonResp({ error: "Offre introuvable" }, env, req, 404);
+          if (row.status !== "expiré" && !row.details_fetched && typeof row.url === "string") {
+            const extra = await enrichOfferOnWorker(row.url);
+            if (extra.expired) {
+              row.status = "expiré";
+              row.score = 0;
+              await db.execute("UPDATE offers SET status = 'expiré', score = 0 WHERE url = ?", [row.url]);
+            } else if (extra.details_snippet) {
+              const currLen = String(row.details_snippet || "").length;
+              if (extra.details_snippet.length > currLen) {
+                row.details_snippet = extra.details_snippet;
+              }
+              row.details_fetched = 1;
+              await db.execute(
+                "UPDATE offers SET details_snippet = ?, details_fetched = 1 WHERE url = ?",
+                [String(row.details_snippet || ""), row.url]
+              );
+            }
+          }
+          return jsonResp({ offer: row, expired: row.status === "expiré" }, env, req);
         }
 
         if (path === "/api/prospects") {

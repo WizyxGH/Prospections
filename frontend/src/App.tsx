@@ -44,8 +44,18 @@ const VIEW_PATHS: Record<MainView, string> = {
   notifications: "/parametres/notifications",
 };
 
+const BASE_PREFIX = (import.meta.env.BASE_URL || "/").replace(/\/+$/, "");
+
+function withBase(path: string): string {
+  const clean = path.startsWith("/") ? path : `/${path}`;
+  return `${BASE_PREFIX}${clean}` || "/";
+}
+
 function viewFromPath(pathname: string): MainView {
-  const clean = pathname.replace(/\/+$/, "") || "/";
+  let clean = pathname.replace(/\/+$/, "") || "/";
+  if (BASE_PREFIX && clean.startsWith(BASE_PREFIX)) {
+    clean = clean.slice(BASE_PREFIX.length) || "/";
+  }
   for (const [view, path] of Object.entries(VIEW_PATHS) as [MainView, string][]) {
     if (path === clean) return view;
   }
@@ -76,7 +86,7 @@ export function App() {
 
   const navigateView = useCallback((view: MainView) => {
     setActiveView(view);
-    const target = VIEW_PATHS[view] || "/";
+    const target = withBase(VIEW_PATHS[view] || "/");
     if (window.location.pathname !== target) {
       window.history.pushState(null, "", target);
     }
@@ -129,7 +139,8 @@ export function App() {
       });
     }
     setActiveView("offer");
-    window.history.pushState(null, "", `/offre?url=${encodeURIComponent(offer.url)}`);
+    const offerPath = offer.id ? `/offre?id=${offer.id}` : `/offre?url=${encodeURIComponent(offer.url)}`;
+    window.history.pushState(null, "", withBase(offerPath));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
@@ -138,7 +149,7 @@ export function App() {
     setActiveView("company");
     const sp = new URLSearchParams({ name });
     if (siren) sp.set("siren", siren);
-    window.history.pushState(null, "", `/entreprise?${sp.toString()}`);
+    window.history.pushState(null, "", withBase(`/entreprise?${sp.toString()}`));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
@@ -158,7 +169,13 @@ export function App() {
       return offers.find((o) => o.url === selectedOffer.url) || selectedOffer;
     }
     if (activeView === "offer") {
-      const urlParam = new URLSearchParams(window.location.search).get("url");
+      const sp = new URLSearchParams(window.location.search);
+      const idParam = Number(sp.get("id"));
+      if (idParam > 0) {
+        const byId = offers.find((o) => o.id === idParam);
+        if (byId) return byId;
+      }
+      const urlParam = sp.get("url");
       if (urlParam) return offers.find((o) => o.url === urlParam) || null;
     }
     return null;

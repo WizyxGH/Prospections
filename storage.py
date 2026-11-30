@@ -61,6 +61,10 @@ def is_turso_enabled() -> bool:
     return bool(os.getenv("TURSO_DATABASE_URL", "").strip() and os.getenv("TURSO_AUTH_TOKEN", "").strip())
 
 
+def db_exists(db_path: Path) -> bool:
+    return is_turso_enabled() or db_path.exists()
+
+
 def _normalize_turso_url(raw_url: str) -> str:
     url = raw_url.strip().rstrip("/")
     if url.startswith("libsql://"):

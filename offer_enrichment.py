@@ -321,7 +321,7 @@ def fetch_offer_details(
         return {}
 
     reqs = extract_requirements({"title": title, "details": flat_check[:12000]})
-    reqs["details_snippet"] = text[:6000]
+    reqs["details_snippet"] = text[:12000]
 
     emp_type = str(job_ld.get("employmentType") or "")
     if contract_detector:

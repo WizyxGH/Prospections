@@ -198,7 +198,7 @@ def ensure_offers_table(conn: sqlite3.Connection):
 
 def ensure_indexes():
     """Garantit l'existence des index pour des requêtes instantanées."""
-    if PROSPECTS_DB.exists():
+    if storage.db_exists(PROSPECTS_DB):
         conn = get_db(PROSPECTS_DB)
         try:
             ensure_offers_table(conn)
@@ -210,7 +210,7 @@ def ensure_indexes():
             pass
         finally:
             conn.close()
-    if NETWORK_DB.exists():
+    if storage.db_exists(NETWORK_DB):
         conn = get_db(NETWORK_DB)
         try:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_network_score ON network(score DESC)")
@@ -307,7 +307,7 @@ def get_stored_offers(
     limit: int = 10000,
 ) -> list:
     """Récupère les offres stockées en base avec filtres instantanés."""
-    if not PROSPECTS_DB.exists():
+    if not storage.db_exists(PROSPECTS_DB):
         return []
     conn = get_db(PROSPECTS_DB)
     try:
@@ -556,7 +556,7 @@ def config_payload() -> dict:
 
 
 def get_all_network_contacts() -> list:
-    if not NETWORK_DB.exists():
+    if not storage.db_exists(NETWORK_DB):
         return []
     conn = get_db(NETWORK_DB)
     try:
@@ -599,7 +599,7 @@ def get_prospects(
     has_email: bool = False,
     limit: int = 1000,
 ) -> list:
-    if not PROSPECTS_DB.exists():
+    if not storage.db_exists(PROSPECTS_DB):
         return []
     conn = get_db(PROSPECTS_DB)
     try:
@@ -695,7 +695,7 @@ def get_prospects(
 
 
 def update_prospect(siren: str, status: str = None, notes: str = None, next_action_at: str = None, relances: int = None) -> bool:
-    if not PROSPECTS_DB.exists():
+    if not storage.db_exists(PROSPECTS_DB):
         return False
     conn = get_db(PROSPECTS_DB)
     try:
@@ -736,7 +736,7 @@ def update_prospect(siren: str, status: str = None, notes: str = None, next_acti
 
 
 def prospect_mark_sent(siren: str) -> dict:
-    if not PROSPECTS_DB.exists():
+    if not storage.db_exists(PROSPECTS_DB):
         return {"error": "Base prospects.db absente"}
     conn = get_db(PROSPECTS_DB)
     try:
@@ -776,7 +776,7 @@ def prospect_mark_sent(siren: str) -> dict:
 
 
 def get_network(q: str = "", loc: str = "", radius: str = "all", status: str = "", limit: int = 250) -> list:
-    if not NETWORK_DB.exists():
+    if not storage.db_exists(NETWORK_DB):
         return []
     conn = get_db(NETWORK_DB)
     try:
@@ -811,7 +811,7 @@ def get_network(q: str = "", loc: str = "", radius: str = "all", status: str = "
 
 
 def update_network(linkedin_url: str, status: str = None, notes: str = None) -> bool:
-    if not NETWORK_DB.exists():
+    if not storage.db_exists(NETWORK_DB):
         return False
     conn = get_db(NETWORK_DB)
     try:
@@ -953,18 +953,24 @@ class Handler(BaseHTTPRequestHandler):
                 lambda: {"network": get_network(q, loc, radius, status=status)},
             )
         elif url.path == "/api/offers/detail":
+            offer_id = int(params.get("id") or 0) if str(params.get("id") or "").isdigit() else 0
             offer_url = params.get("url", "").strip()
-            if not offer_url or not PROSPECTS_DB.exists():
-                self._json({"error": "url requise"}, 400)
+            if (not offer_id and not offer_url) or not storage.db_exists(PROSPECTS_DB):
+                self._json({"error": "id ou url requis"}, 400)
                 return
             conn = get_db(PROSPECTS_DB)
             try:
                 ensure_offers_table(conn)
-                row = conn.execute("SELECT * FROM offers WHERE url = ?", (offer_url,)).fetchone()
+                row = (
+                    conn.execute("SELECT * FROM offers WHERE id = ?", (offer_id,)).fetchone()
+                    if offer_id > 0
+                    else conn.execute("SELECT * FROM offers WHERE url = ?", (offer_url,)).fetchone()
+                )
                 if not row:
                     self._json({"error": "Offre introuvable"}, 404)
                     return
                 o = dict(row)
+                offer_url = o.get("url") or offer_url
                 expired = o.get("status") == "expiré"
                 current_snippet = (o.get("details_snippet") or "").strip()
                 if not expired and not o.get("details_fetched"):
@@ -1028,7 +1034,7 @@ class Handler(BaseHTTPRequestHandler):
             def _build_offers():
                 stored = get_stored_offers(q=q, contract=contract, remote=remote, status=status, metier=metier, min_score=min_score, limit=limit)
                 counts = {"nouveau": 0, "sauvegardé": 0, "postulé": 0, "archivé": 0, "expiré": 0}
-                if PROSPECTS_DB.exists():
+                if storage.db_exists(PROSPECTS_DB):
                     try:
                         c = get_db(PROSPECTS_DB)
                         for row in c.execute("SELECT status, count(*) FROM offers GROUP BY status").fetchall():
@@ -1433,7 +1439,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
             print(f"Erreur de récupération des annonces pour {city} : {exc}")
 
     try:
-        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=600, max_workers=2)
+        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=1000, max_workers=4)
         if added_companies > 0:
             _bump_db_version()
     except Exception as exc:
@@ -1441,7 +1447,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
 
     try:
         profile_updates = company_profiles.enrich_missing_companies(
-            PROSPECTS_DB, max_companies=30
+            PROSPECTS_DB, max_companies=80
         )
         if profile_updates["websites_added"] or profile_updates["linkedin_added"]:
             _bump_db_version()

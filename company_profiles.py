@@ -172,7 +172,7 @@ def enrich_missing_companies(
     max_workers: int = 3,
 ) -> dict:
     """Enrichit un lot de fiches incomplètes, sans remplacer de valeur déjà renseignée."""
-    if not db_path.exists():
+    if not storage.db_exists(db_path):
         return {"attempted": 0, "websites_added": 0, "linkedin_added": 0}
     if max_companies <= 0 or max_workers <= 0:
         raise ValueError("max_companies et max_workers doivent être positifs")
