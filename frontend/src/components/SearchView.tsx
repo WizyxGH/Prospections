@@ -122,7 +122,19 @@ const CONTRACT_LABELS: Record<string, string> = {
 const ALL_MODES = ["remote", "hybrid", "onsite"];
 const ALL_COMPANY_TYPES = ["startup", "agence", "grand_groupe", "pme"];
 
+const SEARCH_FILTERS_KEY = "p_search_filters";
+
+function readSavedSearchFilters(): Record<string, unknown> {
+  try {
+    const raw = localStorage.getItem(SEARCH_FILTERS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
 export function SearchView(props: SearchViewProps) {
+  const savedFilters = useMemo(() => readSavedSearchFilters(), []);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [inputQ, setInputQ] = useState(props.searchQ);
   const lastEmittedQRef = useRef(props.searchQ);
@@ -155,32 +167,137 @@ export function SearchView(props: SearchViewProps) {
   const listTopRef = useRef<HTMLDivElement | null>(null);
   const [crmPage, setCrmPage] = useState(1);
   const [marketPage, setMarketPage] = useState(1);
-  const [pageSize, setPageSize] = useState(40);
+  const [pageSize, setPageSize] = useState<number>(() =>
+    typeof savedFilters.pageSize === "number" ? savedFilters.pageSize : 40
+  );
 
   // CRM local filters
-  const [crmSelectedContracts, setCrmSelectedContracts] = useState<string[]>(["freelance", "cdi", "cdd"]);
-  const [crmRecruitingOnly, setCrmRecruitingOnly] = useState(false);
+  const [crmSelectedContracts, setCrmSelectedContracts] = useState<string[]>(() =>
+    Array.isArray(savedFilters.crmSelectedContracts)
+      ? (savedFilters.crmSelectedContracts as string[])
+      : ["freelance", "cdi", "cdd"]
+  );
+  const [crmRecruitingOnly, setCrmRecruitingOnly] = useState<boolean>(() =>
+    typeof savedFilters.crmRecruitingOnly === "boolean" ? savedFilters.crmRecruitingOnly : false
+  );
 
   // Market local filters
-  const [marketContracts, setMarketContracts] = useState<string[]>(ALL_CONTRACTS);
-  const [marketModes, setMarketModes] = useState<string[]>(ALL_MODES);
-  const [marketMetiers, setMarketMetiers] = useState<string[]>(ALL_METIER_KEYS);
-  const [marketMinExpYears, setMarketMinExpYears] = useState<number>(0);
-  const [marketMaxExpYears, setMarketMaxExpYears] = useState<number>(10);
-  const [marketCompanyTypes, setMarketCompanyTypes] = useState<string[]>(ALL_COMPANY_TYPES);
-  const [marketScoreMin, setMarketScoreMin] = useState(0);
-  const [marketTjmMin, setMarketTjmMin] = useState(0);
-  const [marketScreenType, setMarketScreenType] = useState("all");
-  const [marketSalaryMin, setMarketSalaryMin] = useState(0);
-  const [marketShiftType, setMarketShiftType] = useState("all");
-  const [marketDiploma, setMarketDiploma] = useState("all");
-  const [marketLang, setMarketLang] = useState("all");
-  const [marketLicense, setMarketLicense] = useState("all");
-  const [marketSource, setMarketSource] = useState("all");
-  const [marketStatus, setMarketStatus] = useState("all");
-  const [marketDatePosted, setMarketDatePosted] = useState("all");
-  const [marketWorkTime, setMarketWorkTime] = useState("all");
-  const [marketWeeklyHours, setMarketWeeklyHours] = useState("all");
+  const [marketContracts, setMarketContracts] = useState<string[]>(() =>
+    Array.isArray(savedFilters.marketContracts) ? (savedFilters.marketContracts as string[]) : ALL_CONTRACTS
+  );
+  const [marketModes, setMarketModes] = useState<string[]>(() =>
+    Array.isArray(savedFilters.marketModes) ? (savedFilters.marketModes as string[]) : ALL_MODES
+  );
+  const [marketMetiers, setMarketMetiers] = useState<string[]>(() =>
+    Array.isArray(savedFilters.marketMetiers) ? (savedFilters.marketMetiers as string[]) : ALL_METIER_KEYS
+  );
+  const [marketMinExpYears, setMarketMinExpYears] = useState<number>(() =>
+    typeof savedFilters.marketMinExpYears === "number" ? savedFilters.marketMinExpYears : 0
+  );
+  const [marketMaxExpYears, setMarketMaxExpYears] = useState<number>(() =>
+    typeof savedFilters.marketMaxExpYears === "number" ? savedFilters.marketMaxExpYears : 10
+  );
+  const [marketCompanyTypes, setMarketCompanyTypes] = useState<string[]>(() =>
+    Array.isArray(savedFilters.marketCompanyTypes)
+      ? (savedFilters.marketCompanyTypes as string[])
+      : ALL_COMPANY_TYPES
+  );
+  const [marketScoreMin, setMarketScoreMin] = useState<number>(() =>
+    typeof savedFilters.marketScoreMin === "number" ? savedFilters.marketScoreMin : 0
+  );
+  const [marketTjmMin, setMarketTjmMin] = useState<number>(() =>
+    typeof savedFilters.marketTjmMin === "number" ? savedFilters.marketTjmMin : 0
+  );
+  const [marketScreenType, setMarketScreenType] = useState<string>(() =>
+    typeof savedFilters.marketScreenType === "string" ? savedFilters.marketScreenType : "all"
+  );
+  const [marketSalaryMin, setMarketSalaryMin] = useState<number>(() =>
+    typeof savedFilters.marketSalaryMin === "number" ? savedFilters.marketSalaryMin : 0
+  );
+  const [marketShiftType, setMarketShiftType] = useState<string>(() =>
+    typeof savedFilters.marketShiftType === "string" ? savedFilters.marketShiftType : "all"
+  );
+  const [marketDiploma, setMarketDiploma] = useState<string>(() =>
+    typeof savedFilters.marketDiploma === "string" ? savedFilters.marketDiploma : "all"
+  );
+  const [marketLang, setMarketLang] = useState<string>(() =>
+    typeof savedFilters.marketLang === "string" ? savedFilters.marketLang : "all"
+  );
+  const [marketLicense, setMarketLicense] = useState<string>(() =>
+    typeof savedFilters.marketLicense === "string" ? savedFilters.marketLicense : "all"
+  );
+  const [marketSource, setMarketSource] = useState<string>(() =>
+    typeof savedFilters.marketSource === "string" ? savedFilters.marketSource : "all"
+  );
+  const [marketStatus, setMarketStatus] = useState<string>(() =>
+    typeof savedFilters.marketStatus === "string" ? savedFilters.marketStatus : "all"
+  );
+  const [marketDatePosted, setMarketDatePosted] = useState<string>(() =>
+    typeof savedFilters.marketDatePosted === "string" ? savedFilters.marketDatePosted : "all"
+  );
+  const [marketWorkTime, setMarketWorkTime] = useState<string>(() =>
+    typeof savedFilters.marketWorkTime === "string" ? savedFilters.marketWorkTime : "all"
+  );
+  const [marketWeeklyHours, setMarketWeeklyHours] = useState<string>(() =>
+    typeof savedFilters.marketWeeklyHours === "string" ? savedFilters.marketWeeklyHours : "all"
+  );
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        SEARCH_FILTERS_KEY,
+        JSON.stringify({
+          pageSize,
+          crmSelectedContracts,
+          crmRecruitingOnly,
+          marketContracts,
+          marketModes,
+          marketMetiers,
+          marketMinExpYears,
+          marketMaxExpYears,
+          marketCompanyTypes,
+          marketScoreMin,
+          marketTjmMin,
+          marketScreenType,
+          marketSalaryMin,
+          marketShiftType,
+          marketDiploma,
+          marketLang,
+          marketLicense,
+          marketSource,
+          marketStatus,
+          marketDatePosted,
+          marketWorkTime,
+          marketWeeklyHours,
+        })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [
+    pageSize,
+    crmSelectedContracts,
+    crmRecruitingOnly,
+    marketContracts,
+    marketModes,
+    marketMetiers,
+    marketMinExpYears,
+    marketMaxExpYears,
+    marketCompanyTypes,
+    marketScoreMin,
+    marketTjmMin,
+    marketScreenType,
+    marketSalaryMin,
+    marketShiftType,
+    marketDiploma,
+    marketLang,
+    marketLicense,
+    marketSource,
+    marketStatus,
+    marketDatePosted,
+    marketWorkTime,
+    marketWeeklyHours,
+  ]);
 
   useEffect(() => {
     const al = props.appliedAlert;

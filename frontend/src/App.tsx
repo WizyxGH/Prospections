@@ -82,9 +82,26 @@ function writeStorageCache(key: string, value: unknown) {
   }
 }
 
+interface PersistedUiState {
+  scope?: SearchScope;
+  searchQ?: string;
+  searchLocation?: string;
+  searchRadius?: string;
+  crmStatus?: string;
+  crmSize?: string;
+  crmMinScore?: number;
+  crmHasEmail?: boolean;
+  crmTargetType?: CrmTargetType;
+  crmSortBy?: CrmSortBy;
+  marketSortBy?: MarketSortBy;
+}
+
+const UI_STATE_KEY = "p_ui_state";
+
 export function App() {
+  const initialUi = useMemo(() => readStorageCache<PersistedUiState>(UI_STATE_KEY, {}), []);
   const [activeView, setActiveView] = useState<MainView>(() => viewFromPath(window.location.pathname));
-  const [scope, setScope] = useState<SearchScope>("crm");
+  const [scope, setScope] = useState<SearchScope>(() => (initialUi.scope === "market" ? "market" : "crm"));
 
   const navigateView = useCallback((view: MainView) => {
     setActiveView(view);
@@ -101,25 +118,53 @@ export function App() {
   }, []);
 
   // Search bar state
-  const [searchQ, setSearchQ] = useState("");
-  const [searchLocation, setSearchLocation] = useState("Nice");
-  const [searchRadius, setSearchRadius] = useState("exact");
+  const [searchQ, setSearchQ] = useState(() => initialUi.searchQ ?? "");
+  const [searchLocation, setSearchLocation] = useState(() => initialUi.searchLocation ?? "Nice");
+  const [searchRadius, setSearchRadius] = useState(() => initialUi.searchRadius ?? "exact");
 
   // CRM state (hydrated synchronously from cache for instant display)
   const [prospects, setProspects] = useState<Prospect[]>(() => readStorageCache("p_cache_prospects", []));
   const [network, setNetwork] = useState<NetworkContact[]>(() => readStorageCache("p_cache_network", []));
-  const [crmStatus, setCrmStatus] = useState("");
-  const [crmSize, setCrmSize] = useState("");
-  const [crmMinScore, setCrmMinScore] = useState(0);
-  const [crmHasEmail, setCrmHasEmail] = useState(false);
-  const [crmTargetType, setCrmTargetType] = useState<CrmTargetType>("all");
-  const [crmSortBy, setCrmSortBy] = useState<CrmSortBy>("score");
+  const [crmStatus, setCrmStatus] = useState(() => initialUi.crmStatus ?? "");
+  const [crmSize, setCrmSize] = useState(() => initialUi.crmSize ?? "");
+  const [crmMinScore, setCrmMinScore] = useState(() => initialUi.crmMinScore ?? 0);
+  const [crmHasEmail, setCrmHasEmail] = useState(() => initialUi.crmHasEmail ?? false);
+  const [crmTargetType, setCrmTargetType] = useState<CrmTargetType>(() => initialUi.crmTargetType ?? "all");
+  const [crmSortBy, setCrmSortBy] = useState<CrmSortBy>(() => initialUi.crmSortBy ?? "score");
   const [starTick, setStarTick] = useState(0);
 
   // Market state (hydrated synchronously from cache for instant display)
   const [offers, setOffers] = useState<Offer[]>(() => readStorageCache("p_cache_offers", []));
   const [totalOffersCount, setTotalOffersCount] = useState<number>(() => readStorageCache("p_cache_offers", []).length);
-  const [marketSortBy, setMarketSortBy] = useState<MarketSortBy>("score");
+  const [marketSortBy, setMarketSortBy] = useState<MarketSortBy>(() => initialUi.marketSortBy ?? "score");
+
+  useEffect(() => {
+    writeStorageCache(UI_STATE_KEY, {
+      scope,
+      searchQ,
+      searchLocation,
+      searchRadius,
+      crmStatus,
+      crmSize,
+      crmMinScore,
+      crmHasEmail,
+      crmTargetType,
+      crmSortBy,
+      marketSortBy,
+    } satisfies PersistedUiState);
+  }, [
+    scope,
+    searchQ,
+    searchLocation,
+    searchRadius,
+    crmStatus,
+    crmSize,
+    crmMinScore,
+    crmHasEmail,
+    crmTargetType,
+    crmSortBy,
+    marketSortBy,
+  ]);
   const [appliedAlert, setAppliedAlert] = useState<SearchAlert | null>(null);
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
   const [selectedCompany, setSelectedCompany] = useState<{ name: string; siren?: string } | null>(null);
