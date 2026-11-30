@@ -180,10 +180,6 @@ export function NotificationsSettingsPage({ initialNotifs }: NotificationsSettin
           <Switch checked={newOnly} onCheckedChange={setNewOnly} />
         </div>
 
-        <p className="border-t pt-4 text-xs text-muted-foreground">
-          Le score minimum, la fréquence d&apos;envoi et les types de contrats se configurent directement dans chaque alerte (onglet Alertes).
-        </p>
-
         <div className="space-y-3 border-t pt-4">
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-0.5">
