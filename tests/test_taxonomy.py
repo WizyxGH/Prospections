@@ -273,6 +273,34 @@ class TaxonomyTest(unittest.TestCase):
             ["interim", "cdi", "freelance", "freelance", "interim", "cdi", "cdi"],
         )
 
+    def test_backend_detect_contract_no_false_freelance(self):
+        from sources.http import detect_contract
+
+        self.assertEqual(
+            detect_contract(
+                "Conseiller Clientèle H/F",
+                "CDI Contrat à Durée Indéterminée prestation de garde d'enfants",
+                "cdi",
+            ),
+            "cdi",
+        )
+        self.assertEqual(
+            detect_contract(
+                "Commercial Terrain B2b - Secteur de l'Énergie H/F",
+                "uptoo nice - 06 cdi 50 000 - 70 000 € / an",
+                "cdi",
+            ),
+            "cdi",
+        )
+        self.assertEqual(
+            detect_contract(
+                "Assistant administratif H/F",
+                "nice - 06 cdd 6 mois 2 100 € / mois",
+                "cdi",
+            ),
+            "cdd",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

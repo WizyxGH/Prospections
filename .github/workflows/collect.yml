@@ -19,7 +19,7 @@ jobs:
   collect:
     name: Cycle de collecte
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     if: ${{ vars.CLOUD_COLLECT_ENABLED == 'true' }}
 
     steps:

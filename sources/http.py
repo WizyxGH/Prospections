@@ -94,11 +94,7 @@ def detect_contract(title: str, text: str = "", default_contract: str = "") -> s
     if re.search(r"\b(?:cdi|durée\s*indéterminée|duree\s*indeterminee)\b", title_l):
         return "cdi"
 
-    # 2. Respecter un contrat explicitement fourni par la source si non ambigu
-    if default_contract and default_contract not in ("", "local"):
-        return default_contract
-
-    # 3. Fallback sur le texte complet si aucun contrat n'était défini
+    # 2. Détection sur le texte / métadonnées (badges source : CDI avant freelance pour éviter les faux positifs)
     combined = f"{title} {text}".lower()
     if ALTERNANCE_RE.search(combined):
         return "alternance"
@@ -108,10 +104,10 @@ def detect_contract(title: str, text: str = "", default_contract: str = "") -> s
         return "interim"
     if CDD_RE.search(combined):
         return "cdd"
+    if re.search(r"\b(?:cdi|contrat\s+[àa]\s+dur[eé]e\s+ind[eé]termin[eé]e|dur[eé]e\s*ind[eé]termin[eé]e)\b", combined):
+        return "cdi"
     if FREELANCE_RE.search(combined):
         return "freelance"
-    if re.search(r"\b(?:cdi|durée\s*indéterminée|duree\s*indeterminee)\b", combined):
-        return "cdi"
     return default_contract or "cdi"
 
 

@@ -1563,7 +1563,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
         print(f"Erreur nettoyage contrats freelance : {exc}")
 
     try:
-        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=1500, max_workers=2)
+        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=400, max_workers=2)
         if added_companies > 0:
             _bump_db_version()
     except Exception as exc:
