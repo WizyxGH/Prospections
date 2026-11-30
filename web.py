@@ -1530,6 +1530,39 @@ def _run_auto_scrape(force: bool = False) -> dict:
         print(f"Erreur d'expiration automatique des offres : {exc}")
 
     try:
+        if storage.db_exists(PROSPECTS_DB):
+            from sources.http import detect_contract as _detect_contract
+            _rx_t = re.compile(r"\b(freelance|ind[eé]pendant|auto[- ]?entrepreneur|micro[- ]?entreprise|portage|franchis[eé]|agent\s*commercial|mandataire|vdi|apporteur)\b", re.I)
+            _rx_b = re.compile(r"\b(freelance|statut\s*ind[eé]pendant|auto[- ]?entrepreneur|micro[- ]?entreprise|portage\s*salarial|franchis[eé]|mandataire\s*immobilier|vdi)\b", re.I)
+            _conn = get_db(PROSPECTS_DB)
+            try:
+                _rows = _conn.execute(
+                    """
+                    SELECT id, title, details_snippet
+                    FROM offers
+                    WHERE status NOT IN ('expiré','rejeté')
+                      AND LOWER(COALESCE(contract,'')) = 'freelance'
+                      AND source IN ('Meteojob','HelloWork','France Travail','Indeed','Glassdoor')
+                    """
+                ).fetchall()
+                _fixed = 0
+                for _r in _rows:
+                    _oid, _title, _snip = _r[0], _r[1] or "", _r[2] or ""
+                    if not _rx_t.search(_title) and not _rx_b.search(_snip):
+                        _nc = _detect_contract(_title, "", "cdi")
+                        if _nc != "freelance":
+                            _conn.execute("UPDATE offers SET contract = ? WHERE id = ?", (_nc, _oid))
+                            _fixed += 1
+                if _fixed > 0:
+                    _conn.commit()
+                    _bump_db_version()
+                    print(f"Nettoyage contrats freelance erronés : {_fixed} offre(s) corrigée(s).")
+            finally:
+                _conn.close()
+    except Exception as exc:
+        print(f"Erreur nettoyage contrats freelance : {exc}")
+
+    try:
         added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=1500, max_workers=2)
         if added_companies > 0:
             _bump_db_version()
