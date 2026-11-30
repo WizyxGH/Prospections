@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiUrl } from "@/lib/api";
 import {
   ArrowLeft,
@@ -50,6 +50,8 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
   const [enriched, setEnriched] = useState<Offer | null>(initialOffer);
   const [isExpired, setIsExpired] = useState(false);
   const [loading, setLoading] = useState(!initialOffer);
+  const onOfferExpiredRef = useRef(onOfferExpired);
+  onOfferExpiredRef.current = onOfferExpired;
 
   useEffect(() => {
     setEnriched(initialOffer);
@@ -85,7 +87,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
         if (data?.expired || data?.offer?.status === "expiré") {
           setIsExpired(true);
           if (initialOffer?.url || data?.offer?.url) {
-            onOfferExpired?.(initialOffer?.url || data.offer.url);
+            onOfferExpiredRef.current?.(initialOffer?.url || data.offer.url);
           }
         }
         if (data?.offer) {
@@ -99,7 +101,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
     return () => {
       cancelled = true;
     };
-  }, [initialOffer, onOfferExpired]);
+  }, [initialOffer]);
 
   const offer = enriched || initialOffer;
 
