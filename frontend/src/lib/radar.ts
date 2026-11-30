@@ -1107,3 +1107,106 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
   }
   return out;
 }
+
+const CONSULT_STOPWORDS = new Set([
+  "pour", "avec", "dans", "chez", "sur", "sous", "entre", "vers", "offre", "poste", "emploi",
+  "mission", "cdi", "cdd", "interim", "stage", "alternance", "freelance", "temps", "plein",
+  "partiel", "nice", "toulon", "pons", "saintes", "france", "paris", "lyon", "remote",
+  "charge", "responsable", "assistant", "assistante", "agent", "technicien", "manager",
+]);
+
+function extractTitleTokens(title: string): string[] {
+  return normalizeForDedupe(title)
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 4 && !CONSULT_STOPWORDS.has(w));
+}
+
+interface ConsultationProfile {
+  metierCounts: Map<string, number>;
+  companyCounts: Map<string, number>;
+  contractCounts: Map<string, number>;
+  tokenCounts: Map<string, number>;
+  maxMetier: number;
+  maxContract: number;
+  consultedCount: number;
+}
+
+function normalizeCompanyKey(company?: string): string {
+  return normalizeForDedupe(company || "").replace(/[^a-z0-9]/g, "");
+}
+
+function buildConsultationProfile(offers: Offer[], viewedUrls: Set<string>): ConsultationProfile | null {
+  const consulted = offers.filter(
+    (o) =>
+      o.status !== "rejeté" &&
+      o.status !== "expiré" &&
+      ((o.url && viewedUrls.has(o.url)) || o.status === "sauvegardé" || o.status === "postulé")
+  );
+  if (consulted.length === 0) return null;
+
+  const metierCounts = new Map<string, number>();
+  const companyCounts = new Map<string, number>();
+  const contractCounts = new Map<string, number>();
+  const tokenCounts = new Map<string, number>();
+
+  for (const o of consulted) {
+    const weight = o.status === "postulé" ? 2 : o.status === "sauvegardé" ? 1.5 : 1;
+    const metierKey = getOfferTags(o).primaryMetierTag?.key;
+    if (metierKey && metierKey !== "autre") {
+      metierCounts.set(metierKey, (metierCounts.get(metierKey) || 0) + weight);
+    }
+    const compKey = normalizeCompanyKey(o.company);
+    if (compKey.length >= 3) {
+      companyCounts.set(compKey, (companyCounts.get(compKey) || 0) + weight);
+    }
+    const cKey = getContractBadgeInfo(o).key;
+    contractCounts.set(cKey, (contractCounts.get(cKey) || 0) + weight);
+    for (const tok of extractTitleTokens(o.title || "")) {
+      tokenCounts.set(tok, (tokenCounts.get(tok) || 0) + 1);
+    }
+  }
+
+  return {
+    metierCounts,
+    companyCounts,
+    contractCounts,
+    tokenCounts,
+    maxMetier: Math.max(1, ...metierCounts.values()),
+    maxContract: Math.max(1, ...contractCounts.values()),
+    consultedCount: consulted.length,
+  };
+}
+
+function scoreOfferWithConsultation(o: Offer, profile: ConsultationProfile): Offer {
+  if (o.status === "expiré" || o.status === "rejeté") return o;
+  const base = typeof o.base_score === "number" ? o.base_score : o.score || 0;
+  let bonus = 0;
+
+  const metierKey = getOfferTags(o).primaryMetierTag?.key;
+  if (metierKey && profile.metierCounts.has(metierKey)) {
+    const ratio = (profile.metierCounts.get(metierKey) || 0) / profile.maxMetier;
+    bonus += Math.round(4 + ratio * 4);
+  }
+  const compKey = normalizeCompanyKey(o.company);
+  if (compKey && profile.companyCounts.has(compKey)) bonus += 4;
+
+  const cKey = getContractBadgeInfo(o).key;
+  if (profile.consultedCount >= 2 && profile.contractCounts.has(cKey)) {
+    if ((profile.contractCounts.get(cKey) || 0) / profile.maxContract >= 0.4) bonus += 2;
+  }
+
+  const tokHits = extractTitleTokens(o.title || "").filter((t) => (profile.tokenCounts.get(t) || 0) >= 1).length;
+  if (tokHits > 0) bonus += Math.min(tokHits * 2, 4);
+
+  const nextScore = Math.min(100, base + Math.min(bonus, 15));
+  if (nextScore === o.score && o.base_score === base) return o;
+  return { ...o, base_score: base, score: nextScore };
+}
+
+/** Ajuste le score des offres selon l'affinité avec les annonces consultées, sauvegardées ou postulées. */
+export function applyConsultationScoring(offers: Offer[], viewedUrls: Set<string>): Offer[] {
+  if (!offers.length) return offers;
+  const profile = buildConsultationProfile(offers, viewedUrls);
+  if (!profile) return offers;
+  return offers.map((o) => scoreOfferWithConsultation(o, profile));
+}

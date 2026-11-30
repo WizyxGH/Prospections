@@ -118,6 +118,7 @@ export interface Offer {
   details_fetched?: number | boolean;
   is_new_discovery?: boolean;
   prospect_match?: ProspectMatchSummary | null;
+  base_score?: number;
   score_penalty?: number;
 }
 

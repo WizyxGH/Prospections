@@ -125,6 +125,21 @@ function cleanHtmlText(raw: string): string {
     .trim();
 }
 
+function isRedirectedToSearch(offerUrl: string, finalUrl: string): boolean {
+  const f = (finalUrl || offerUrl).replace(/\/+$/, "");
+  const rules: Array<[boolean, boolean]> = [
+    [offerUrl.includes("/emplois/"), f.includes("/emploi/recherche")],
+    [offerUrl.includes("/offres/recherche/detail/"), !f.includes("/detail/")],
+    [offerUrl.includes("meteojob.com/jobs/"), f.endsWith("/jobs")],
+    [offerUrl.includes("welcometothejungle.com/") && offerUrl.includes("/jobs/"), !f.includes("/jobs/")],
+    [offerUrl.includes("crit-job.com/offres/"), f.endsWith("/offres")],
+    [offerUrl.includes("profilculture.com/annonce/") && offerUrl.endsWith(".html"), !f.endsWith(".html")],
+    [offerUrl.includes("indeed.") && offerUrl.includes("/viewjob"), !f.includes("/viewjob")],
+    [offerUrl.includes("apec.fr/") && offerUrl.includes("/detail-offre/"), !f.includes("/detail-offre/")],
+  ];
+  return rules.some(([applies, redirected]) => applies && redirected);
+}
+
 async function enrichOfferOnWorker(
   offerUrl: string
 ): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; expired?: boolean }> {
@@ -145,17 +160,7 @@ async function enrichOfferOnWorker(
     if (/security \| glassdoor|just a moment\.\.\.|cf-browser-verification/i.test(html.slice(0, 4000))) {
       return {};
     }
-    const finalUrl = (resp.url || offerUrl).replace(/\/+$/, "");
-    const redirectedToSearch =
-      (offerUrl.includes("/emplois/") && finalUrl.includes("/emploi/recherche")) ||
-      (offerUrl.includes("/offres/recherche/detail/") && !finalUrl.includes("/detail/")) ||
-      (offerUrl.includes("meteojob.com/jobs/") && finalUrl.endsWith("/jobs")) ||
-      (offerUrl.includes("welcometothejungle.com/") && offerUrl.includes("/jobs/") && !finalUrl.includes("/jobs/")) ||
-      (offerUrl.includes("crit-job.com/offres/") && finalUrl.endsWith("/offres")) ||
-      (offerUrl.includes("profilculture.com/annonce/") && offerUrl.endsWith(".html") && !finalUrl.endsWith(".html")) ||
-      (offerUrl.includes("indeed.") && offerUrl.includes("/viewjob") && !finalUrl.includes("/viewjob")) ||
-      (offerUrl.includes("apec.fr/") && offerUrl.includes("/detail-offre/") && !finalUrl.includes("/detail-offre/"));
-    if (redirectedToSearch) {
+    if (isRedirectedToSearch(offerUrl, resp.url || offerUrl)) {
       return { expired: true };
     }
     const EXPIRED_HTML_RE =

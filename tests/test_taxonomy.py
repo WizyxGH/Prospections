@@ -139,6 +139,28 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(out[2]["licenseKey"], "required")
         self.assertIn("Permis requis", out[2]["labels"])
 
+    def test_consultation_scoring(self):
+        script = (
+            f'import {{ applyConsultationScoring }} from "{RADAR_TS.as_uri()}";\n'
+            'const offers = [\n'
+            '  { title: "UI/UX Designer H/F", company: "Studio Alpha", url: "https://a/1", score: 60, status: "nouveau" },\n'
+            '  { title: "Product Designer Figma H/F", company: "Studio Alpha", url: "https://a/2", score: 60, status: "nouveau" },\n'
+            '  { title: "Maçon coffreur H/F", company: "BTP Sud", url: "https://b/1", score: 60, status: "nouveau" },\n'
+            '  { title: "UI/UX Designer Expiré", company: "Studio Alpha", url: "https://a/3", score: 50, status: "expiré" },\n'
+            '];\n'
+            'const viewed = new Set(["https://a/1"]);\n'
+            'const scored = applyConsultationScoring(offers, viewed);\n'
+            'process.stdout.write(JSON.stringify(scored.map(o => o.score)));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        scores = json.loads(res.stdout)
+        self.assertGreater(scores[1], 60)
+        self.assertEqual(scores[2], 60)
+        self.assertEqual(scores[3], 50)
+
 
 if __name__ == "__main__":
     unittest.main()

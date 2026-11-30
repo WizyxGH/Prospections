@@ -20,7 +20,7 @@ import {
   updateOfferStatusApi,
   updateProspectApi,
 } from "@/lib/api";
-import { deduplicateOffers, isProspectStarred, toggleStarProspectInStorage } from "@/lib/radar";
+import { applyConsultationScoring, deduplicateOffers, isProspectStarred, toggleStarProspectInStorage } from "@/lib/radar";
 import type {
   CrmSortBy,
   CrmTargetType,
@@ -126,6 +126,7 @@ export function App() {
   );
 
   const isOfferViewed = useCallback((url: string) => viewedUrls.has(url), [viewedUrls]);
+  const scoredOffers = useMemo(() => applyConsultationScoring(offers, viewedUrls), [offers, viewedUrls]);
 
   const handleOpenOffer = useCallback((offer: Offer) => {
     setSelectedOffer(offer);
@@ -421,7 +422,7 @@ export function App() {
             onCrmStatusUpdate={handleCrmStatusUpdate}
             onCrmSaveNotes={handleCrmSaveNotes}
             onCrmMarkSent={handleCrmMarkSent}
-            offers={offers}
+            offers={scoredOffers}
             totalOffersCount={totalOffersCount}
             marketSortBy={marketSortBy}
             onMarketSortByChange={setMarketSortBy}
@@ -460,7 +461,7 @@ export function App() {
               companyName={resolvedCompany.name}
               siren={resolvedCompany.siren}
               prospects={prospects}
-              offers={offers}
+              offers={scoredOffers}
               onBack={() => window.history.back()}
               isOfferViewed={isOfferViewed}
               onSelectOffer={handleOpenOffer}
@@ -476,7 +477,7 @@ export function App() {
 
           {activeView === "favs" && (
             <FavsView
-              offers={offers}
+              offers={scoredOffers}
               prospects={prospects}
               isStarred={checkStarred}
               onToggleOfferFav={(o) => handleToggleOfferStatus(o, "sauvegardé")}
@@ -487,7 +488,7 @@ export function App() {
           {(activeView === "settings" || activeView === "profile" || activeView === "alerts" || activeView === "notifications") && (
             <SettingsView
               page={activeView}
-              offers={offers}
+              offers={scoredOffers}
               onNavigate={navigateView}
               onOffersChanged={loadOffers}
               onApplyAlert={handleApplyAlert}
