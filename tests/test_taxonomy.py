@@ -71,6 +71,7 @@ class TaxonomyTest(unittest.TestCase):
             {"title": "Conducteur de travaux BTP H/F", "summary": ""},
             {"title": "Chauffeur Livreur VL / SPL H/F", "summary": ""},
             {"title": "Cariste CACES 3 / Magasinier H/F", "summary": ""},
+            {"title": "Travailleur social / CESF H/F", "summary": ""},
         ]
         tags = self._classify(cases)
         self.assertIn("industrie", tags[0])
@@ -112,6 +113,7 @@ class TaxonomyTest(unittest.TestCase):
         self.assertNotIn("transport", tags[26])
         self.assertIn("transport", tags[27])
         self.assertIn("logistique", tags[28])
+        self.assertIn("social_edu", tags[29])
 
     def test_license_type_detection(self):
         script = (
