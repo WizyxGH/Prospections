@@ -312,9 +312,11 @@ class TaxonomyTest(unittest.TestCase):
             'const o3 = getOfferTags({ title: "Comptable Général H/F", summary: "" });\n'
             'process.stdout.write(JSON.stringify({\n'
             '  o1Langs: o1.langKeys,\n'
-            '  o1MatchIt: matchesLangFilter(o1, ["it"]),\n'
+            '  o1MatchItOnly: matchesLangFilter(o1, ["it"]),\n'
+            '  o1MatchItEn: matchesLangFilter(o1, ["fr_only", "it", "en"]),\n'
             '  o1MatchFrOnly: matchesLangFilter(o1, ["fr_only"]),\n'
             '  o3MatchFrOnly: matchesLangFilter(o3, ["fr_only"]),\n'
+            '  o3MatchFrEn: matchesLangFilter(o3, ["fr_only", "en"]),\n'
             '  o1Lic: o1.licenseKeys,\n'
             '  o2Lic: o2.licenseKeys,\n'
             '  o2MatchCaces: matchesLicenseFilter(o2, ["caces"]),\n'
@@ -328,9 +330,11 @@ class TaxonomyTest(unittest.TestCase):
         data = json.loads(res.stdout)
         self.assertIn("it", data["o1Langs"])
         self.assertIn("en", data["o1Langs"])
-        self.assertTrue(data["o1MatchIt"])
+        self.assertFalse(data["o1MatchItOnly"])
+        self.assertTrue(data["o1MatchItEn"])
         self.assertFalse(data["o1MatchFrOnly"])
         self.assertTrue(data["o3MatchFrOnly"])
+        self.assertTrue(data["o3MatchFrEn"])
         self.assertIn("b", data["o1Lic"])
         self.assertIn("caces", data["o2Lic"])
         self.assertTrue(data["o2MatchCaces"])

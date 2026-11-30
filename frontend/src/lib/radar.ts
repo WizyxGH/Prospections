@@ -562,7 +562,11 @@ export function normalizeLicenseFilter(val: unknown): string[] {
 
 export function matchesLangFilter(tagsInfo: Pick<OfferTagsInfo, "langKeys">, selectedLangs: string[]): boolean {
   if (!selectedLangs.length) return true;
-  return selectedLangs.some((k) => (k === "fr_only" ? tagsInfo.langKeys.length === 0 : tagsInfo.langKeys.includes(k)));
+  const spoken = new Set(selectedLangs);
+  if (spoken.has("fr_only")) {
+    return tagsInfo.langKeys.every((k) => spoken.has(k));
+  }
+  return tagsInfo.langKeys.length > 0 && tagsInfo.langKeys.every((k) => spoken.has(k));
 }
 
 export function matchesLicenseFilter(
