@@ -1,6 +1,8 @@
 """Synchronisation des employeurs détectés dans les annonces vers la base CRM (`prospects`)."""
+import hashlib
 import re
 import sqlite3
+import threading
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -129,31 +131,70 @@ def _format_decision_makers(dirigeants: list) -> str:
     return "; ".join(makers) if makers else "—"
 
 
-def lookup_company_insee(name: str, dept_hint: str = "") -> Optional[dict]:
-    """Interroge l'API Annuaire des Entreprises pour enrichir un employeur (avec retry sur 429)."""
+_INSEE_LOCK = threading.Lock()
+_INSEE_LAST_CALL = 0.0
+_INSEE_MIN_INTERVAL = 0.20  # ~5 req/s max pour éviter les 429 de l'API Annuaire
+
+
+def _wait_insee_slot() -> None:
+    global _INSEE_LAST_CALL
+    with _INSEE_LOCK:
+        now = time.monotonic()
+        wait = _INSEE_MIN_INTERVAL - (now - _INSEE_LAST_CALL)
+        if wait > 0:
+            time.sleep(wait)
+        _INSEE_LAST_CALL = time.monotonic()
+
+
+def _build_fallback_prospect(name: str, dept_hint: str = "", city_hint: str = "") -> dict:
+    key = normalize_company_key(name) or name.strip().lower()
+    digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:9].upper()
+    return {
+        "siren": f"EXT-{digest}",
+        "name": name.strip(),
+        "score": 50,
+        "sector": "",
+        "naf": "",
+        "size": "",
+        "size_code": "",
+        "city": city_hint.strip(),
+        "departement": dept_hint.strip(),
+        "address": "",
+        "created": "",
+        "age_years": 0,
+        "decision_makers": "—",
+        "status": "à contacter",
+    }
+
+
+def lookup_company_insee(name: str, dept_hint: str = "", city_hint: str = "") -> Optional[dict]:
+    """Interroge l'API Annuaire des Entreprises pour enrichir un employeur (avec throttling et retry sur 429)."""
     params: Dict[str, str] = {"q": name, "per_page": "3"}
     if dept_hint:
         params["departement"] = dept_hint
-    results = []
-    for attempt in range(2):
+    results = None
+    for attempt in range(3):
         try:
+            _wait_insee_slot()
             resp = requests.get(
                 "https://recherche-entreprises.api.gouv.fr/search",
                 params=params,
                 timeout=8,
             )
-            if resp.status_code == 429:
-                time.sleep(0.8 * (attempt + 1))
+            if resp.status_code == 429 or resp.status_code >= 500:
+                time.sleep(1.0 * (attempt + 1))
                 continue
             if not resp.ok:
-                return None
+                return _build_fallback_prospect(name, dept_hint, city_hint)
             results = resp.json().get("results") or []
             break
         except Exception:
-            return None
+            time.sleep(0.5 * (attempt + 1))
 
-    if not results:
+    if results is None:
         return None
+    if not results:
+        return _build_fallback_prospect(name, dept_hint, city_hint)
 
     target_key = normalize_company_key(name)
     chosen = None
@@ -206,7 +247,7 @@ def lookup_company_insee(name: str, dept_hint: str = "") -> Optional[dict]:
     }
 
 
-def _collect_missing_employers(conn: sqlite3.Connection) -> List[Tuple[str, str]]:
+def _collect_missing_employers(conn: sqlite3.Connection) -> List[Tuple[str, str, str]]:
     existing_keys = {
         normalize_company_key(r[0])
         for r in conn.execute("SELECT name FROM prospects").fetchall()
@@ -223,7 +264,7 @@ def _collect_missing_employers(conn: sqlite3.Connection) -> List[Tuple[str, str]
         """
     ).fetchall()
 
-    missing: List[Tuple[str, str]] = []
+    missing: List[Tuple[str, str, str]] = []
     seen_keys = set(existing_keys)
     for company, location, city, _ in rows:
         if is_intermediary_company(company):
@@ -233,14 +274,14 @@ def _collect_missing_employers(conn: sqlite3.Connection) -> List[Tuple[str, str]
             continue
         seen_keys.add(key)
         dept = _infer_departement(location or "", city or "")
-        missing.append((company.strip(), dept))
+        missing.append((company.strip(), dept, (city or "").strip()))
     return missing
 
 
 def sync_companies_from_offers(
     db_path: Path = PROSPECTS_DB,
     max_lookups: int = 120,
-    max_workers: int = 3,
+    max_workers: int = 2,
 ) -> int:
     """Crée les fiches CRM manquantes pour les employeurs actifs découverts dans `offers`."""
     if not storage.db_exists(db_path):
@@ -254,7 +295,7 @@ def sync_companies_from_offers(
 
         discovered: List[dict] = []
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            futs = [pool.submit(lookup_company_insee, comp, dept) for comp, dept in candidates]
+            futs = [pool.submit(lookup_company_insee, comp, dept, city) for comp, dept, city in candidates]
             for fut in as_completed(futs):
                 rec = fut.result()
                 if rec:

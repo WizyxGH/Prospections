@@ -681,7 +681,7 @@ def get_prospects(
     size: str = "",
     min_score: int = 0,
     has_email: bool = False,
-    limit: int = 1000,
+    limit: int = 5000,
 ) -> list:
     if not storage.db_exists(PROSPECTS_DB):
         return []
@@ -1530,7 +1530,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
         print(f"Erreur d'expiration automatique des offres : {exc}")
 
     try:
-        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=1000, max_workers=4)
+        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=1500, max_workers=2)
         if added_companies > 0:
             _bump_db_version()
     except Exception as exc:

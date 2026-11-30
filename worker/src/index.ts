@@ -398,7 +398,7 @@ export default {
           let prospects: Record<string, SqlValue>[] = [];
           try {
             prospects = await db.execute(
-              `SELECT * FROM prospects WHERE ${clauses.join(" AND ")} ORDER BY score DESC LIMIT 500`,
+              `SELECT * FROM prospects WHERE ${clauses.join(" AND ")} ORDER BY score DESC LIMIT 5000`,
               params
             );
           } catch {
