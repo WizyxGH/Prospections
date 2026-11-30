@@ -1,13 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BellPlus,
   Briefcase,
   Building2,
   ChevronDown,
   Filter,
+  List,
+  Map as MapIcon,
   RotateCcw,
   X,
 } from "lucide-react";
+import type { MapMarkerItem } from "@/components/MapView";
+import { resolveCrmCoordinates, resolveOfferCoordinates } from "@/lib/geo";
+
+const MapView = lazy(() => import("@/components/MapView").then((m) => ({ default: m.MapView })));
 import { toast } from "sonner";
 import { CityAutocompleteInput, extractAvailableCities } from "@/components/CityAutocompleteInput";
 import { PaginationBar } from "@/components/PaginationBar";
@@ -178,6 +184,12 @@ export function SearchView(props: SearchViewProps) {
     return () => mq.removeEventListener("change", onChange);
   }, []);
   const listTopRef = useRef<HTMLDivElement | null>(null);
+  const [viewMode, setViewMode] = useState<"list" | "map">(() => {
+    const u = urlParams?.get("vue");
+    if (u === "carte") return "map";
+    if (u === "liste") return "list";
+    return savedFilters.viewMode === "map" ? "map" : "list";
+  });
   const [crmPage, setCrmPage] = useState(1);
   const [marketPage, setMarketPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(() =>
@@ -287,6 +299,7 @@ export function SearchView(props: SearchViewProps) {
       localStorage.setItem(
         SEARCH_FILTERS_KEY,
         JSON.stringify({
+          viewMode,
           pageSize,
           crmSelectedContracts,
           crmRecruitingOnly,
@@ -315,6 +328,7 @@ export function SearchView(props: SearchViewProps) {
       // ignore storage quota errors
     }
   }, [
+    viewMode,
     pageSize,
     crmSelectedContracts,
     crmRecruitingOnly,
@@ -346,6 +360,7 @@ export function SearchView(props: SearchViewProps) {
       if (!val || isDefault) sp.delete(k);
       else sp.set(k, val);
     };
+    setOrDel("vue", viewMode === "map" ? "carte" : "", viewMode !== "map");
     const marketFilterKeys = [
       "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
       "ecran", "horaires", "diplome", "langues", "permis", "source", "statut_offre", "date", "temps", "heures",
@@ -380,6 +395,7 @@ export function SearchView(props: SearchViewProps) {
   }, [
     props.isActiveSearchView,
     props.scope,
+    viewMode,
     marketContracts,
     marketModes,
     marketMetiers,
@@ -793,6 +809,7 @@ export function SearchView(props: SearchViewProps) {
       if (!val || isDefault) sp.delete(k);
       else sp.set(k, val);
     };
+    setOrDel("vue", viewMode === "map" ? "carte" : "", viewMode !== "map");
     const marketFilterKeys = [
       "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
       "ecran", "horaires", "diplome", "langues", "permis", "source", "statut_offre", "date", "temps", "heures",
@@ -827,6 +844,7 @@ export function SearchView(props: SearchViewProps) {
   }, [
     props.isActiveSearchView,
     props.scope,
+    viewMode,
     marketContracts,
     marketModes,
     marketMetiers,
@@ -910,6 +928,7 @@ export function SearchView(props: SearchViewProps) {
       if (!val || isDefault) sp.delete(k);
       else sp.set(k, val);
     };
+    setOrDel("vue", viewMode === "map" ? "carte" : "", viewMode !== "map");
     const marketFilterKeys = [
       "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
       "ecran", "horaires", "diplome", "langues", "permis", "source", "statut_offre", "date", "temps", "heures",
@@ -944,6 +963,7 @@ export function SearchView(props: SearchViewProps) {
   }, [
     props.isActiveSearchView,
     props.scope,
+    viewMode,
     marketContracts,
     marketModes,
     marketMetiers,
@@ -1113,6 +1133,34 @@ export function SearchView(props: SearchViewProps) {
           </div>
 
           <div className="flex items-center gap-2 text-xs">
+            <div className="inline-flex h-8 items-center rounded-md border bg-background p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                className={cn(
+                  "inline-flex h-6.5 items-center gap-1 rounded px-2 text-xs font-medium transition-colors",
+                  viewMode === "list"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <List className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Liste</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("map")}
+                className={cn(
+                  "inline-flex h-6.5 items-center gap-1 rounded px-2 text-xs font-medium transition-colors",
+                  viewMode === "map"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <MapIcon className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Carte</span>
+              </button>
+            </div>
             {props.scope === "crm" ? (
               <>
                 <Button
@@ -1189,7 +1237,35 @@ export function SearchView(props: SearchViewProps) {
                   </div>
                 </div>
                 <div className="overflow-y-auto px-4 py-3">
-                  {props.scope === "crm" ? (
+                  <div className="inline-flex h-8 items-center rounded-md border bg-background p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                className={cn(
+                  "inline-flex h-6.5 items-center gap-1 rounded px-2 text-xs font-medium transition-colors",
+                  viewMode === "list"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <List className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Liste</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("map")}
+                className={cn(
+                  "inline-flex h-6.5 items-center gap-1 rounded px-2 text-xs font-medium transition-colors",
+                  viewMode === "map"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <MapIcon className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Carte</span>
+              </button>
+            </div>
+            {props.scope === "crm" ? (
               <div className="grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs">
                   <div className="font-semibold text-foreground">Statut & Contact</div>
@@ -1495,7 +1571,35 @@ export function SearchView(props: SearchViewProps) {
         ) : (
           <Collapsible open={drawerOpen} onOpenChange={setDrawerOpen}>
             <CollapsibleContent className="pt-3">
-              {props.scope === "crm" ? (
+              <div className="inline-flex h-8 items-center rounded-md border bg-background p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                className={cn(
+                  "inline-flex h-6.5 items-center gap-1 rounded px-2 text-xs font-medium transition-colors",
+                  viewMode === "list"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <List className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Liste</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("map")}
+                className={cn(
+                  "inline-flex h-6.5 items-center gap-1 rounded px-2 text-xs font-medium transition-colors",
+                  viewMode === "map"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <MapIcon className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Carte</span>
+              </button>
+            </div>
+            {props.scope === "crm" ? (
                 <div className="grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="space-y-1.5">
                     <label className="text-xs font-medium text-muted-foreground">Type de cible</label>
@@ -1814,9 +1918,77 @@ export function SearchView(props: SearchViewProps) {
         </TabsList>
       </Tabs>
 
-      {/* Results List */}
+      {/* Results List or Map */}
       <div className="space-y-3">
-        {props.scope === "crm" ? (
+        {viewMode === "map" ? (
+          props.scope === "crm" ? (() => {
+            const located: MapMarkerItem<CrmItem>[] = [];
+            let unlocatedCount = 0;
+            for (const item of crmResults.list) {
+              const coords = resolveCrmCoordinates(item);
+              if (!coords) {
+                unlocatedCount++;
+                continue;
+              }
+              const id = item._kind === "client" ? `client-${item.siren}` : `esn-${item.linkedin_url || item.name}`;
+              located.push({
+                id,
+                title: item.name,
+                subtitle:
+                  [item.city, item._kind === "client" ? item.address : undefined].filter(Boolean).join(" · ") ||
+                  "France",
+                score: item.score || 0,
+                latitude: coords[0],
+                longitude: coords[1],
+                badge: item.status || undefined,
+                data: item,
+              });
+            }
+            return (
+              <Suspense fallback={<Card className="p-8 text-center text-xs text-muted-foreground">Chargement de la carte...</Card>}>
+                <MapView
+                  items={located}
+                  unlocatedCount={unlocatedCount}
+                  entityLabel="entreprise(s)"
+                  onOpenItem={(item) => {
+                    props.onSearchQChange((item as CrmItem).name);
+                    setViewMode("list");
+                  }}
+                />
+              </Suspense>
+            );
+          })() : (() => {
+            const located: MapMarkerItem<Offer>[] = [];
+            let unlocatedCount = 0;
+            for (const offer of filteredOffers) {
+              const coords = resolveOfferCoordinates(offer);
+              if (!coords) {
+                unlocatedCount++;
+                continue;
+              }
+              located.push({
+                id: offer.url,
+                title: offer.title,
+                subtitle: [offer.company, offer.location || offer.city, offer.rate].filter(Boolean).join(" · "),
+                score: offer.score || 0,
+                latitude: coords[0],
+                longitude: coords[1],
+                badge: getContractBadgeInfo(offer).label,
+                data: offer,
+              });
+            }
+            return (
+              <Suspense fallback={<Card className="p-8 text-center text-xs text-muted-foreground">Chargement de la carte...</Card>}>
+                <MapView
+                  items={located}
+                  unlocatedCount={unlocatedCount}
+                  entityLabel="annonce(s)"
+                  onOpenItem={(offer) => props.onSelectOffer?.(offer as Offer)}
+                />
+              </Suspense>
+            );
+          })()
+        ) : props.scope === "crm" ? (
           crmResults.list.length === 0 ? (
             <Card className="p-8 text-center text-sm text-muted-foreground">
               Aucune entreprise ne correspond à ces critères.

@@ -5,3 +5,4 @@ compatibility_date = "2025-04-01"
 [vars]
 ALLOWED_ORIGIN = "https://wizyxgh.github.io"
 SITE_URL = "https://wizyxgh.github.io/Prospections/"
+EMAIL_FROM = "Prospections <onboarding@resend.dev>"
