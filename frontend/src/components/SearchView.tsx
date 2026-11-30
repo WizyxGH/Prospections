@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BellPlus,
   Briefcase,
+  Building2,
   ChevronDown,
   Filter,
   RotateCcw,
-  Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -1582,7 +1582,7 @@ export function SearchView(props: SearchViewProps) {
       <Tabs value={props.scope} onValueChange={(v) => props.onScopeChange(v as SearchScope)}>
         <TabsList className="grid h-11 w-full grid-cols-2 p-1">
           <TabsTrigger value="crm" className="gap-2 text-sm font-medium">
-            <Users className="h-4 w-4" />
+            <Building2 className="h-4 w-4" />
             <span>Entreprises</span>
             <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
               <SlidingNumber number={crmResults.list.length} />

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ExternalLink, Flame, Star } from "lucide-react";
+import { Briefcase, Building2, ExternalLink, Flame, Layers, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -53,14 +53,17 @@ export function FavsView({
 
         <Tabs value={subfilter} onValueChange={(v) => setSubfilter(v as "all" | "offers" | "crm")}>
           <TabsList>
-            <TabsTrigger value="all" className="px-3 text-xs">
-              Tous ({favOffers.length + starredCrm.length})
+            <TabsTrigger value="all" className="gap-1.5 px-3 text-xs">
+              <Layers className="h-3.5 w-3.5" />
+              <span>Tous ({favOffers.length + starredCrm.length})</span>
             </TabsTrigger>
-            <TabsTrigger value="offers" className="px-3 text-xs">
-              Annonces ({favOffers.length})
+            <TabsTrigger value="offers" className="gap-1.5 px-3 text-xs">
+              <Briefcase className="h-3.5 w-3.5" />
+              <span>Annonces ({favOffers.length})</span>
             </TabsTrigger>
-            <TabsTrigger value="crm" className="px-3 text-xs">
-              Entreprises ({starredCrm.length})
+            <TabsTrigger value="crm" className="gap-1.5 px-3 text-xs">
+              <Building2 className="h-3.5 w-3.5" />
+              <span>Entreprises ({starredCrm.length})</span>
             </TabsTrigger>
           </TabsList>
         </Tabs>
