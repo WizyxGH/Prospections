@@ -227,7 +227,7 @@ export default {
         }
 
         if (path === "/api/offers") {
-          const limit = Math.min(Math.max(Number(url.searchParams.get("limit") || 1000), 1), 5000);
+          const limit = Math.min(Math.max(Number(url.searchParams.get("limit") || 10000), 1), 20000);
           let offers: Record<string, SqlValue>[] = [];
           const counts: Record<string, number> = {
             nouveau: 0,

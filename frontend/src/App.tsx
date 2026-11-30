@@ -240,7 +240,7 @@ export function App() {
 
   const loadOffers = useCallback(async () => {
     try {
-      const res = await fetchOffers(10000);
+      const res = await fetchOffers(20000);
       if (res && res.offers) {
         const mapped = res.offers.map((o) => ({
           ...o,
