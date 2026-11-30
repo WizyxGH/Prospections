@@ -26,17 +26,16 @@ const DISTRICT_COORDS: [RegExp, readonly [number, number]][] = [
 
 const CITY_COORDS: Record<string, readonly [number, number]> = {
   nice: [43.7102, 7.262],
-  "saint-laurent-du-var": [43.6681, 7.1881],
-  "cagnes-sur-mer": [43.6644, 7.1489],
-  "villeneuve-loubet": [43.6584, 7.1213],
+  "saint laurent du var": [43.6681, 7.1881],
+  "cagnes sur mer": [43.6644, 7.1489],
+  "villeneuve loubet": [43.6584, 7.1213],
   antibes: [43.5804, 7.1251],
-  "juan-les-pins": [43.5681, 7.1103],
+  "juan les pins": [43.5681, 7.1103],
   valbonne: [43.6414, 7.0088],
   biot: [43.6285, 7.0956],
   vallauris: [43.5798, 7.0537],
   cannes: [43.5528, 7.0174],
   mougins: [43.5999, 6.995],
-  lecanet: [43.5761, 7.0191],
   "le cannet": [43.5761, 7.0191],
   mandelieu: [43.5461, 6.9372],
   grasse: [43.6584, 6.9224],
@@ -48,13 +47,13 @@ const CITY_COORDS: Record<string, readonly [number, number]> = {
   monaco: [43.7384, 7.4246],
   menton: [43.7745, 7.4975],
   toulon: [43.1242, 5.928],
-  "la seyne-sur-mer": [43.0987, 5.8781],
+  "la seyne sur mer": [43.0987, 5.8781],
   hyeres: [43.1204, 6.1286],
   frejus: [43.4332, 6.737],
-  "saint-raphael": [43.4251, 6.768],
+  "saint raphael": [43.4251, 6.768],
   draguignan: [43.5366, 6.4648],
   marseille: [43.2965, 5.3698],
-  "aix-en-provence": [43.5297, 5.4474],
+  "aix en provence": [43.5297, 5.4474],
   pons: [45.5786, -0.5484],
   saintes: [45.7463, -0.6335],
   cognac: [45.6958, -0.3287],
@@ -62,6 +61,10 @@ const CITY_COORDS: Record<string, readonly [number, number]> = {
   "la rochelle": [46.1603, -1.1511],
   bordeaux: [44.8378, -0.5792],
   paris: [48.8566, 2.3522],
+  nanterre: [48.8924, 2.2153],
+  "boulogne billancourt": [48.8397, 2.2399],
+  "levallois perret": [48.8932, 2.2879],
+  courbevoie: [48.8973, 2.2522],
   lyon: [45.764, 4.8357],
   toulouse: [43.6047, 1.4442],
   nantes: [47.2184, -1.5536],
@@ -89,7 +92,7 @@ function normGeo(s: string): string {
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/\s+/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
 

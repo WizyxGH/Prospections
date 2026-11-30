@@ -1,7 +1,27 @@
 import type { NetworkContact, Offer, Prospect, SearchAlert } from "@/types";
-import { ALL_METIER_KEYS, JOB_TAXONOMY } from "./taxonomy.ts";
+import {
+  ALL_COMPANY_TYPES,
+  ALL_CONTRACTS,
+  ALL_METIER_KEYS,
+  ALL_MODES,
+  COMPANY_TYPE_OPTIONS,
+  CONTRACT_LABELS,
+  CONTRACT_OPTIONS,
+  JOB_TAXONOMY,
+  MODE_OPTIONS,
+} from "./taxonomy.ts";
 
-export { ALL_METIER_KEYS, JOB_TAXONOMY };
+export {
+  ALL_COMPANY_TYPES,
+  ALL_CONTRACTS,
+  ALL_METIER_KEYS,
+  ALL_MODES,
+  COMPANY_TYPE_OPTIONS,
+  CONTRACT_LABELS,
+  CONTRACT_OPTIONS,
+  JOB_TAXONOMY,
+  MODE_OPTIONS,
+};
 
 export const CRM_STATUS_LIST = [
   "à contacter",
@@ -1122,6 +1142,12 @@ const DEDUPE_COMPANY_NOISE = new Set([
   "paris", "nice", "sophia", "lyon", "sud", "est", "ouest", "nord", "cote", "d", "de", "la", "le", "les", "l", "the",
 ]);
 
+const DEDUPE_JOBBOARD_COMPANIES = new Set([
+  "hellowork", "indeed", "glassdoor", "meteojob", "francetravail", "poleemploi", "linkedin",
+  "welcometothejungle", "wttj", "apec", "cadremploi", "regionsjob", "regionjob", "monster",
+  "keljob", "talent", "jooble", "adzuna", "optioncarriere", "directemploi",
+]);
+
 function normalizeForDedupe(s: string): string {
   return (s || "")
     .normalize("NFKD")
@@ -1129,35 +1155,52 @@ function normalizeForDedupe(s: string): string {
     .toLowerCase();
 }
 
-export function offerDedupeKey(o: Pick<Offer, "title" | "company" | "location" | "city">): string {
+function isOpaqueDedupeCompany(company?: string): boolean {
+  const compLow = normalizeForDedupe(company || "");
+  if (!compLow.trim() || /(?:confidentiel|non communique|entreprise anonyme)/.test(compLow)) {
+    return true;
+  }
+  const compact = compLow.replace(/[^a-z0-9]/g, "");
+  return !compact || DEDUPE_JOBBOARD_COMPANIES.has(compact);
+}
+
+function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "city">) {
   const titleKey = normalizeForDedupe(o.title || "")
     .replace(/\(\s*(?:h\/f|f\/h|h-f|f-h|m\/f|f\/m|h\/f\/x|f\/h\/x)\s*\)|\b(?:h\/f|f\/h|h-f|f-h|m\/f|f\/m|h\/f\/x|f\/h\/x)\b/g, " ")
     .replace(/\((?:e|es|s|se|te|le|ere|rice|ne|ve)\)|[·.](?:e\.?s?|rice|se|te|ne|ve)\b/g, "")
     .replace(/\b(?:cdi|cdd|interim|freelance|stage|alternance|urgent|nouveau)\b/g, " ")
     .replace(/[^a-z0-9]+/g, "")
     .slice(0, 60);
-  if (!titleKey) return "";
-
-  const compLow = normalizeForDedupe(o.company || "");
-  if (!/(?:confidentiel|non communique|entreprise anonyme)/.test(compLow)) {
-    let words = (compLow.match(/[a-z0-9]+/g) || []).filter((w) => !DEDUPE_COMPANY_NOISE.has(w));
-    if (words.length >= 2 && words[0].length === 1) words = words.slice(1);
-    if (words[0]) return `${titleKey}::${words[0]}`;
-  }
-
   const locWords = (normalizeForDedupe(o.location || o.city || "").match(/[a-z]+/g) || []).filter(
     (w) => w !== "france" && w !== "cedex"
   );
-  return `${titleKey}::${locWords[0] || ""}`;
+  const locKey = locWords[0] || "";
+  let compWord = "";
+  if (!isOpaqueDedupeCompany(o.company)) {
+    let words = (normalizeForDedupe(o.company || "").match(/[a-z0-9]+/g) || []).filter(
+      (w) => !DEDUPE_COMPANY_NOISE.has(w)
+    );
+    if (words.length >= 2 && words[0].length === 1) words = words.slice(1);
+    compWord = words[0] || "";
+  }
+  return { titleKey, compWord, locKey };
+}
+
+export function offerDedupeKey(o: Pick<Offer, "title" | "company" | "location" | "city">): string {
+  const { titleKey, compWord, locKey } = extractDedupeParts(o);
+  if (!titleKey) return "";
+  return compWord ? `${titleKey}::${compWord}` : `${titleKey}::loc:${locKey}`;
 }
 
 export function deduplicateOffers(offers: Offer[]): Offer[] {
   const seenUrls = new Set<string>();
   const byKey = new Map<string, number>();
+  const byTitleLoc = new Map<string, number>();
   const out: Offer[] = [];
 
   const richness = (o: Offer) =>
     (o.status && o.status !== "nouveau" ? 10000 : 0) +
+    (!isOpaqueDedupeCompany(o.company) ? 500 : 0) +
     (o.details_snippet ? o.details_snippet.length : 0) +
     (o.summary ? o.summary.length : 0) +
     (o.rate ? 50 : 0) +
@@ -1166,17 +1209,34 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
   for (const o of offers) {
     const url = (o.url || "").trim();
     if (url && seenUrls.has(url)) continue;
-    const dk = offerDedupeKey(o);
-    if (dk && byKey.has(dk)) {
-      const idx = byKey.get(dk)!;
-      if (richness(o) > richness(out[idx])) {
-        out[idx] = o;
+    const { titleKey, compWord, locKey } = extractDedupeParts(o);
+    const dk = titleKey ? (compWord ? `${titleKey}::${compWord}` : `${titleKey}::loc:${locKey}`) : "";
+    const titleLocKey = titleKey ? `${titleKey}::loc:${locKey}` : "";
+
+    let prevIdx = dk ? byKey.get(dk) : undefined;
+    if (prevIdx === undefined && titleLocKey) {
+      const candidateIdx = byTitleLoc.get(titleLocKey);
+      if (candidateIdx !== undefined) {
+        const candidate = out[candidateIdx];
+        if (!compWord || isOpaqueDedupeCompany(candidate.company)) {
+          prevIdx = candidateIdx;
+        }
+      }
+    }
+
+    if (prevIdx !== undefined) {
+      if (richness(o) > richness(out[prevIdx])) {
+        out[prevIdx] = o;
+        if (dk) byKey.set(dk, prevIdx);
       }
       if (url) seenUrls.add(url);
       continue;
     }
+
+    const idx = out.length;
     if (url) seenUrls.add(url);
-    if (dk) byKey.set(dk, out.length);
+    if (dk) byKey.set(dk, idx);
+    if (titleLocKey) byTitleLoc.set(titleLocKey, idx);
     out.push(o);
   }
   return out;

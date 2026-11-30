@@ -132,3 +132,32 @@ export const JOB_TAXONOMY: JobCategory[] = [
 ];
 
 export const ALL_METIER_KEYS = JOB_TAXONOMY.flatMap((c) => c.subs.map((s) => s.key));
+
+export const CONTRACT_OPTIONS = [
+  { key: "freelance", label: "Freelance / Indépendant" },
+  { key: "cdi", label: "CDI" },
+  { key: "cdd", label: "CDD" },
+  { key: "interim", label: "Intérim" },
+  { key: "alternance", label: "Alternance" },
+  { key: "stage", label: "Stage" },
+] as const;
+
+export const MODE_OPTIONS = [
+  { key: "remote", label: "Full Remote" },
+  { key: "hybrid", label: "Hybride" },
+  { key: "onsite", label: "Sur site" },
+] as const;
+
+export const COMPANY_TYPE_OPTIONS = [
+  { key: "startup", label: "Start-up" },
+  { key: "agence", label: "Agence / Studio" },
+  { key: "grand_groupe", label: "Grand Groupe / ESN" },
+  { key: "pme", label: "PME / Local" },
+] as const;
+
+export const ALL_CONTRACTS = CONTRACT_OPTIONS.map((c) => c.key);
+export const ALL_MODES = MODE_OPTIONS.map((m) => m.key);
+export const ALL_COMPANY_TYPES = COMPANY_TYPE_OPTIONS.map((c) => c.key);
+export const CONTRACT_LABELS: Record<string, string> = Object.fromEntries(
+  CONTRACT_OPTIONS.map((c) => [c.key, c.label])
+);

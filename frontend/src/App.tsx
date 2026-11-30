@@ -23,6 +23,7 @@ import {
   updateProspectApi,
 } from "@/lib/api";
 import { applyConsultationScoring, deduplicateOffers, isProspectStarred, toggleStarProspectInStorage } from "@/lib/radar";
+import { syncUrlSearchParams } from "@/lib/url-params";
 import type {
   CrmSortBy,
   CrmTargetType,
@@ -198,31 +199,32 @@ export function App() {
   // Synchroniser les paramètres de recherche dans l'URL pour rendre le lien partageable
   useEffect(() => {
     if (activeView !== "search") return;
-    const sp = new URLSearchParams(window.location.search);
-    const setOrDel = (k: string, val: string, isDefault = false) => {
-      if (!val || isDefault) sp.delete(k);
-      else sp.set(k, val);
-    };
-    setOrDel("tab", scope, scope === "crm" && !searchQ.trim() && searchLocation === "Nice" && searchRadius === "exact");
-    setOrDel("q", searchQ.trim());
-    setOrDel("ville", searchLocation.trim(), searchLocation.trim() === "Nice" && Array.from(sp.keys()).length === 0);
-    setOrDel("rayon", searchRadius, searchRadius === "exact");
     const activeSort = scope === "market" ? marketSortBy : crmSortBy;
-    setOrDel("tri", activeSort, activeSort === "score");
-    if (scope === "crm") {
-      setOrDel("statut", crmStatus);
-      setOrDel("taille", crmSize);
-      setOrDel("score_min", crmMinScore > 0 ? String(crmMinScore) : "");
-      setOrDel("email", crmHasEmail ? "1" : "");
-      setOrDel("cible", crmTargetType, crmTargetType === "all");
-    } else {
-      for (const k of ["statut", "taille", "score_min", "email", "cible"]) sp.delete(k);
-    }
-    const qs = sp.toString();
-    const nextUrl = withBase(qs ? `/?${qs}` : "/");
-    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
-      window.history.replaceState(null, "", nextUrl);
-    }
+    const isDefaultScope = scope === "crm" && !searchQ.trim() && searchLocation === "Nice" && searchRadius === "exact";
+    syncUrlSearchParams(
+      withBase("/"),
+      [
+        { key: "tab", value: scope, isDefault: isDefaultScope },
+        { key: "q", value: searchQ.trim() },
+        {
+          key: "ville",
+          value: searchLocation.trim(),
+          isDefault: searchLocation.trim() === "Nice" && isDefaultScope,
+        },
+        { key: "rayon", value: searchRadius, isDefault: searchRadius === "exact" },
+        { key: "tri", value: activeSort, isDefault: activeSort === "score" },
+        ...(scope === "crm"
+          ? [
+              { key: "statut", value: crmStatus },
+              { key: "taille", value: crmSize },
+              { key: "score_min", value: crmMinScore > 0 ? String(crmMinScore) : "" },
+              { key: "email", value: crmHasEmail ? "1" : "" },
+              { key: "cible", value: crmTargetType, isDefault: crmTargetType === "all" },
+            ]
+          : []),
+      ],
+      scope === "crm" ? [] : ["statut", "taille", "score_min", "email", "cible"]
+    );
   }, [
     activeView,
     scope,

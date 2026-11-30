@@ -419,6 +419,22 @@ class TaxonomyTest(unittest.TestCase):
         self.assertNotIn("20000", a1)
         self.assertEqual(a2, "06000 Nice")
 
+    def test_dedupe_merges_jobboard_company_names(self):
+        script = (
+            f'import {{ deduplicateOffers }} from "{RADAR_TS.as_uri()}";\n'
+            'const offers = [\n'
+            '  { title: "Chargé de Communication Corporate et Interne Confirmé H/F", company: "Hellowork", location: "Nice", source: "Indeed", url: "https://indeed/1" },\n'
+            '  { title: "Chargé de Communication Corporate et Interne Confirmé H/F", company: "Mathez Transports Internationaux", location: "Nice", source: "HelloWork", url: "https://hw/1" },\n'
+            '];\n'
+            'const deduped = deduplicateOffers(offers);\n'
+            'process.stdout.write(JSON.stringify(deduped.map(o => o.company)));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        self.assertEqual(json.loads(res.stdout), ["Mathez Transports Internationaux"])
+
 
 if __name__ == "__main__":
     unittest.main()

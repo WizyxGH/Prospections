@@ -14,6 +14,8 @@ import { RippleButton, RippleButtonRipples } from "@/components/animate-ui/compo
 import { saveSearchAlertsApi } from "@/lib/api";
 import {
   ALL_METIER_KEYS,
+  COMPANY_TYPE_OPTIONS,
+  CONTRACT_OPTIONS,
   countAlertMatches,
   expandLegacyMetierKeys,
   formatExpRangeLabel,
@@ -22,6 +24,7 @@ import {
   JOB_TAXONOMY,
   LANG_OPTIONS,
   LICENSE_OPTIONS,
+  MODE_OPTIONS,
   normalizeLangFilter,
   normalizeLicenseFilter,
   parseWeeklyHoursRange,
@@ -30,28 +33,6 @@ import {
   WEEKLY_HOURS_MIN,
 } from "@/lib/radar";
 import type { Offer, SearchAlert } from "@/types";
-
-const COMPANY_TYPE_OPTIONS = [
-  { key: "startup", label: "Start-up" },
-  { key: "agence", label: "Agence / Studio" },
-  { key: "grand_groupe", label: "Grand Groupe / ESN" },
-  { key: "pme", label: "PME / Local" },
-];
-
-const CONTRACT_OPTIONS = [
-  { key: "freelance", label: "Freelance / Indépendant" },
-  { key: "cdi", label: "CDI" },
-  { key: "cdd", label: "CDD" },
-  { key: "interim", label: "Intérim" },
-  { key: "alternance", label: "Alternance" },
-  { key: "stage", label: "Stage" },
-];
-
-const MODE_OPTIONS = [
-  { key: "remote", label: "Full Remote" },
-  { key: "hybrid", label: "Hybride" },
-  { key: "onsite", label: "Sur site" },
-];
 
 interface AlertFormState {
   name: string;
