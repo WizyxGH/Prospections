@@ -48,7 +48,7 @@ export function PaginationBar({
           className="h-7 rounded-md border bg-background px-2 text-xs text-foreground"
         >
           <option value={25}>25 / page</option>
-          <option value={40}>40 / page</option>
+          <option value={50}>50 / page</option>
           <option value={80}>80 / page</option>
           <option value={120}>120 / page</option>
         </select>

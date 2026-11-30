@@ -189,8 +189,8 @@ export interface SearchAlert {
   work_time?: "all" | "fulltime" | "parttime";
   weekly_hours?: string;
   shift_type?: "all" | "day" | "night";
-  lang?: "all" | "fr" | "en";
-  license?: "all" | "required" | "no";
+  lang?: "all" | "fr" | "en" | string[];
+  license?: "all" | "required" | "no" | string[];
   min_salary?: number;
   min_score: number;
   frequency: "instant" | "daily" | "weekly";

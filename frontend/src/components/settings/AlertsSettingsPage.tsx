@@ -16,8 +16,13 @@ import {
   ALL_METIER_KEYS,
   countAlertMatches,
   formatExpRangeLabel,
+  formatSalaryMinLabel,
   formatWeeklyHoursLabel,
   JOB_TAXONOMY,
+  LANG_OPTIONS,
+  LICENSE_OPTIONS,
+  normalizeLangFilter,
+  normalizeLicenseFilter,
   parseWeeklyHoursRange,
   serializeWeeklyHoursRange,
   WEEKLY_HOURS_MAX,
@@ -64,8 +69,8 @@ interface AlertFormState {
   work_time: "all" | "fulltime" | "parttime";
   weekly_hours: string;
   shift_type: "all" | "day" | "night";
-  lang: "all" | "fr" | "en";
-  license: "all" | "required" | "no";
+  lang: string[];
+  license: string[];
   min_salary: number;
   min_score: number;
   frequency: "instant" | "daily" | "weekly";
@@ -88,8 +93,8 @@ const EMPTY_FORM: AlertFormState = {
   work_time: "all",
   weekly_hours: "all",
   shift_type: "all",
-  lang: "all",
-  license: "all",
+  lang: [],
+  license: [],
   min_salary: 0,
   min_score: 60,
   frequency: "daily",
@@ -108,7 +113,7 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
   const [form, setForm] = useState<AlertFormState>(EMPTY_FORM);
   const availableCities = useMemo(() => extractAvailableCities(offers), [offers]);
 
-  const toggleList = (key: "contracts" | "modes" | "metiers" | "company_types", val: string) => {
+  const toggleList = (key: "contracts" | "modes" | "metiers" | "company_types" | "lang" | "license", val: string) => {
     setForm((prev) => {
       const curr = prev[key];
       return { ...prev, [key]: curr.includes(val) ? curr.filter((x) => x !== val) : [...curr, val] };
@@ -135,8 +140,8 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
       work_time: al.work_time || "all",
       weekly_hours: al.weekly_hours || "all",
       shift_type: al.shift_type || "all",
-      lang: al.lang || "all",
-      license: al.license || "all",
+      lang: normalizeLangFilter(al.lang),
+      license: normalizeLicenseFilter(al.license),
       min_salary: al.min_salary ?? 0,
       min_score: al.min_score ?? 60,
       frequency: al.frequency || "daily",
@@ -147,7 +152,14 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
     const cleanCity = form.city.trim();
     const cleanQuery = form.query.trim();
     const cleanName = form.name.trim() || `${cleanQuery || "Toutes offres"} · ${cleanCity || "Partout"}`;
-    const payload = { ...form, name: cleanName, query: cleanQuery, city: cleanCity };
+    const payload = {
+      ...form,
+      name: cleanName,
+      query: cleanQuery,
+      city: cleanCity,
+      lang: form.lang.length ? form.lang : ("all" as const),
+      license: form.license.length ? form.license : ("all" as const),
+    };
 
     const next = editingId
       ? alerts.map((a) => (a.id === editingId ? { ...a, ...payload } : a))
@@ -273,12 +285,12 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
             />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">Contrats</label>
-              <div className="flex flex-wrap gap-2">
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-1.5 rounded-lg border bg-muted/20 p-3">
+              <label className="text-xs font-semibold text-foreground">Contrats</label>
+              <div className="flex flex-wrap gap-x-3 gap-y-1.5">
                 {CONTRACT_OPTIONS.map((ct) => (
-                  <label key={ct.key} className="flex cursor-pointer items-center gap-1 text-xs">
+                  <label key={ct.key} className="flex cursor-pointer items-center gap-1.5 text-xs">
                     <Checkbox
                       checked={form.contracts.includes(ct.key)}
                       onCheckedChange={() => toggleList("contracts", ct.key)}
@@ -288,42 +300,29 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
                 ))}
               </div>
             </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">Présence</label>
-              <div className="flex flex-wrap gap-2">
-                {MODE_OPTIONS.map((m) => (
-                  <label key={m.key} className="flex cursor-pointer items-center gap-1 text-xs">
-                    <Checkbox
-                      checked={form.modes.includes(m.key)}
-                      onCheckedChange={() => toggleList("modes", m.key)}
-                    />
-                    <span>{m.label}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-medium">
-                  <span>Pertinence min</span>
-                  <Badge variant="secondary">{form.min_score}+</Badge>
+                <label className="text-xs font-semibold text-foreground">Présence</label>
+                <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+                  {MODE_OPTIONS.map((m) => (
+                    <label key={m.key} className="flex cursor-pointer items-center gap-1.5 text-xs">
+                      <Checkbox
+                        checked={form.modes.includes(m.key)}
+                        onCheckedChange={() => toggleList("modes", m.key)}
+                      />
+                      <span>{m.label}</span>
+                    </label>
+                  ))}
                 </div>
-                <Slider
-                  min={0}
-                  max={95}
-                  step={5}
-                  value={[form.min_score]}
-                  onValueChange={(v) => setForm((f) => ({ ...f, min_score: v[0] ?? 60 }))}
-                />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">Fréquence</label>
+                <label className="text-xs font-semibold text-foreground">Fréquence</label>
                 <select
                   value={form.frequency}
                   onChange={(e) =>
                     setForm((f) => ({ ...f, frequency: e.target.value as SearchAlert["frequency"] }))
                   }
-                  className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                  className="h-8 w-full rounded-md border bg-background px-2 text-xs"
                 >
                   <option value="instant">Instantanée</option>
                   <option value="daily">Quotidienne</option>
@@ -333,7 +332,93 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-medium">
+                <span>Pertinence min</span>
+                <Badge variant="secondary">{form.min_score}+</Badge>
+              </div>
+              <Slider
+                min={0}
+                max={95}
+                step={5}
+                value={[form.min_score]}
+                onValueChange={(v) => setForm((f) => ({ ...f, min_score: v[0] ?? 60 }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-medium">
+                <span>Expérience</span>
+                <span className="tabular-nums">
+                  {formatExpRangeLabel(form.min_exp_years, form.max_exp_years)}
+                </span>
+              </div>
+              <Slider
+                min={0}
+                max={10}
+                step={1}
+                value={[form.min_exp_years, form.max_exp_years]}
+                onValueChange={(v) => {
+                  const lo = v[0] ?? 0;
+                  const hi = v[1] ?? 10;
+                  setForm((f) => ({ ...f, min_exp_years: Math.min(lo, hi), max_exp_years: Math.max(lo, hi) }));
+                }}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-medium">
+                <span>Salaire annuel min</span>
+                <span className="tabular-nums">{formatSalaryMinLabel(form.min_salary)}</span>
+              </div>
+              <Slider
+                min={0}
+                max={80000}
+                step={2000}
+                value={[form.min_salary]}
+                onValueChange={(v) => setForm((f) => ({ ...f, min_salary: v[0] ?? 0 }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-medium">
+                <span>TJM min</span>
+                <span className="tabular-nums">{form.min_tjm > 0 ? `${form.min_tjm}€` : "Tous"}</span>
+              </div>
+              <Slider
+                min={0}
+                max={900}
+                step={50}
+                value={[form.min_tjm]}
+                onValueChange={(v) => setForm((f) => ({ ...f, min_tjm: v[0] ?? 0 }))}
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <div className="flex items-center justify-between text-xs font-medium">
+                <span>Heures / semaine</span>
+                <span className="tabular-nums">
+                  {(() => {
+                    const [lo, hi] = parseWeeklyHoursRange(form.weekly_hours);
+                    return formatWeeklyHoursLabel(lo, hi);
+                  })()}
+                </span>
+              </div>
+              <Slider
+                min={WEEKLY_HOURS_MIN}
+                max={WEEKLY_HOURS_MAX}
+                step={1}
+                value={parseWeeklyHoursRange(form.weekly_hours)}
+                onValueChange={(v) => {
+                  const lo = v[0] ?? WEEKLY_HOURS_MIN;
+                  const hi = v[1] ?? WEEKLY_HOURS_MAX;
+                  setForm((f) => ({
+                    ...f,
+                    weekly_hours: serializeWeeklyHoursRange(Math.min(lo, hi), Math.max(lo, hi)),
+                  }));
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1">
               <label className="text-xs font-medium">Écran</label>
               <select
@@ -362,31 +447,6 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
                 <option value="parttime">Temps partiel</option>
               </select>
             </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-medium">
-                <span>Heures / semaine</span>
-                <span className="tabular-nums">
-                  {(() => {
-                    const [lo, hi] = parseWeeklyHoursRange(form.weekly_hours);
-                    return formatWeeklyHoursLabel(lo, hi);
-                  })()}
-                </span>
-              </div>
-              <Slider
-                min={WEEKLY_HOURS_MIN}
-                max={WEEKLY_HOURS_MAX}
-                step={1}
-                value={parseWeeklyHoursRange(form.weekly_hours)}
-                onValueChange={(v) => {
-                  const lo = v[0] ?? WEEKLY_HOURS_MIN;
-                  const hi = v[1] ?? WEEKLY_HOURS_MAX;
-                  setForm((f) => ({
-                    ...f,
-                    weekly_hours: serializeWeeklyHoursRange(Math.min(lo, hi), Math.max(lo, hi)),
-                  }));
-                }}
-              />
-            </div>
             <div className="space-y-1">
               <label className="text-xs font-medium">Horaires</label>
               <select
@@ -399,47 +459,6 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
                 <option value="all">Tous</option>
                 <option value="day">Journée</option>
                 <option value="night">Nuit / Décalés</option>
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Salaire min</label>
-              <select
-                value={form.min_salary}
-                onChange={(e) => setForm((f) => ({ ...f, min_salary: Number(e.target.value) }))}
-                className="h-8 w-full rounded-md border bg-background px-2 text-xs"
-              >
-                <option value={0}>Tous</option>
-                <option value={30000}>≥ 30k €</option>
-                <option value={40000}>≥ 40k €</option>
-                <option value={50000}>≥ 50k €</option>
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Permis B</label>
-              <select
-                value={form.license}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, license: e.target.value as AlertFormState["license"] }))
-                }
-                className="h-8 w-full rounded-md border bg-background px-2 text-xs"
-              >
-                <option value="all">Indifférent</option>
-                <option value="required">Requis</option>
-                <option value="no">Sans permis</option>
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Langue</label>
-              <select
-                value={form.lang}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, lang: e.target.value as AlertFormState["lang"] }))
-                }
-                className="h-8 w-full rounded-md border bg-background px-2 text-xs"
-              >
-                <option value="all">Toutes</option>
-                <option value="fr">Français</option>
-                <option value="en">Anglais requis</option>
               </select>
             </div>
             <div className="space-y-1">
@@ -457,37 +476,58 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
                 <option value="neutral">Non précisé</option>
               </select>
             </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-medium">
-                <span>Expérience</span>
-                <span className="tabular-nums">
-                  {formatExpRangeLabel(form.min_exp_years, form.max_exp_years)}
-                </span>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-1.5 rounded-lg border bg-muted/20 p-3 text-xs">
+              <div className="flex items-center justify-between font-semibold text-foreground">
+                <span>Langues ({form.lang.length ? `${form.lang.length} sélectionnée(s)` : "Toutes"})</span>
+                {form.lang.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, lang: [] }))}
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Toutes
+                  </button>
+                )}
               </div>
-              <Slider
-                min={0}
-                max={10}
-                step={1}
-                value={[form.min_exp_years, form.max_exp_years]}
-                onValueChange={(v) => {
-                  const lo = v[0] ?? 0;
-                  const hi = v[1] ?? 10;
-                  setForm((f) => ({ ...f, min_exp_years: Math.min(lo, hi), max_exp_years: Math.max(lo, hi) }));
-                }}
-              />
+              <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+                {LANG_OPTIONS.map((opt) => (
+                  <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
+                    <Checkbox
+                      checked={form.lang.includes(opt.key)}
+                      onCheckedChange={() => toggleList("lang", opt.key)}
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                ))}
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-medium">
-                <span>TJM min</span>
-                <span className="tabular-nums">{form.min_tjm > 0 ? `${form.min_tjm}€` : "Tous"}</span>
+            <div className="space-y-1.5 rounded-lg border bg-muted/20 p-3 text-xs">
+              <div className="flex items-center justify-between font-semibold text-foreground">
+                <span>Permis &amp; Certifs ({form.license.length ? `${form.license.length} sélectionné(s)` : "Tous"})</span>
+                {form.license.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, license: [] }))}
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Tous
+                  </button>
+                )}
               </div>
-              <Slider
-                min={0}
-                max={900}
-                step={50}
-                value={[form.min_tjm]}
-                onValueChange={(v) => setForm((f) => ({ ...f, min_tjm: v[0] ?? 0 }))}
-              />
+              <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+                {LICENSE_OPTIONS.map((opt) => (
+                  <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
+                    <Checkbox
+                      checked={form.license.includes(opt.key)}
+                      onCheckedChange={() => toggleList("license", opt.key)}
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                ))}
+              </div>
             </div>
           </div>
 

@@ -77,6 +77,7 @@ class TaxonomyTest(unittest.TestCase):
             {"title": "Architecte Réseau / Cybersécurité H/F", "summary": ""},
             {"title": "Architecte DPLG / Bâtiment H/F", "summary": ""},
             {"title": "Preparateur de Commandes E-Commerce - CDD H/F", "summary": ""},
+            {"title": "Professeur de Sciences Economiques Soc.Ses pour Cours Particuliers H/F", "summary": ""},
         ]
         tags = self._classify(cases)
         self.assertIn("industrie", tags[0])
@@ -124,6 +125,8 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(tags[32], ["it_support"])
         self.assertEqual(tags[33], ["btp"])
         self.assertEqual(tags[34], ["logistique"])
+        self.assertEqual(tags[35], ["social_edu"])
+        self.assertNotIn("it_support", tags[35])
 
     def test_license_type_detection(self):
         script = (
@@ -300,6 +303,38 @@ class TaxonomyTest(unittest.TestCase):
             ),
             "cdd",
         )
+
+    def test_multi_lang_and_license_filters(self):
+        script = (
+            f'import {{ getOfferTags, matchesLangFilter, matchesLicenseFilter }} from "{RADAR_TS.as_uri()}";\n'
+            'const o1 = getOfferTags({ title: "Réceptionniste Bilingue Italien / Anglais H/F", summary: "Permis B souhaité" });\n'
+            'const o2 = getOfferTags({ title: "Cariste CACES 3 H/F", summary: "Entrepôt Nice" });\n'
+            'const o3 = getOfferTags({ title: "Comptable Général H/F", summary: "" });\n'
+            'process.stdout.write(JSON.stringify({\n'
+            '  o1Langs: o1.langKeys,\n'
+            '  o1MatchIt: matchesLangFilter(o1, ["it"]),\n'
+            '  o1MatchFrOnly: matchesLangFilter(o1, ["fr_only"]),\n'
+            '  o3MatchFrOnly: matchesLangFilter(o3, ["fr_only"]),\n'
+            '  o1Lic: o1.licenseKeys,\n'
+            '  o2Lic: o2.licenseKeys,\n'
+            '  o2MatchCaces: matchesLicenseFilter(o2, ["caces"]),\n'
+            '  o3MatchNone: matchesLicenseFilter(o3, ["none"]),\n'
+            '}));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        data = json.loads(res.stdout)
+        self.assertIn("it", data["o1Langs"])
+        self.assertIn("en", data["o1Langs"])
+        self.assertTrue(data["o1MatchIt"])
+        self.assertFalse(data["o1MatchFrOnly"])
+        self.assertTrue(data["o3MatchFrOnly"])
+        self.assertIn("b", data["o1Lic"])
+        self.assertIn("caces", data["o2Lic"])
+        self.assertTrue(data["o2MatchCaces"])
+        self.assertTrue(data["o3MatchNone"])
 
 
 if __name__ == "__main__":

@@ -35,6 +35,7 @@ import {
   getContractBadgeInfo,
   getContractFit,
   formatExpRangeLabel,
+  formatSalaryMinLabel,
   formatWeeklyHoursLabel,
   getOfferAgeDays,
   getOfferCompanyType,
@@ -43,6 +44,12 @@ import {
   getOfferMode,
   getOfferTags,
   getOfferWeeklyHours,
+  LANG_OPTIONS,
+  LICENSE_OPTIONS,
+  matchesLangFilter,
+  matchesLicenseFilter,
+  normalizeLangFilter,
+  normalizeLicenseFilter,
   getOfferWorkTime,
   filterOffersByAlert,
   offerMatchesLocation,
@@ -168,7 +175,7 @@ export function SearchView(props: SearchViewProps) {
   const [crmPage, setCrmPage] = useState(1);
   const [marketPage, setMarketPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(() =>
-    typeof savedFilters.pageSize === "number" ? savedFilters.pageSize : 40
+    typeof savedFilters.pageSize === "number" && savedFilters.pageSize !== 40 ? savedFilters.pageSize : 50
   );
 
   // CRM local filters
@@ -220,11 +227,11 @@ export function SearchView(props: SearchViewProps) {
   const [marketDiploma, setMarketDiploma] = useState<string>(() =>
     typeof savedFilters.marketDiploma === "string" ? savedFilters.marketDiploma : "all"
   );
-  const [marketLang, setMarketLang] = useState<string>(() =>
-    typeof savedFilters.marketLang === "string" ? savedFilters.marketLang : "all"
+  const [marketLangs, setMarketLangs] = useState<string[]>(() =>
+    normalizeLangFilter(savedFilters.marketLangs ?? savedFilters.marketLang)
   );
-  const [marketLicense, setMarketLicense] = useState<string>(() =>
-    typeof savedFilters.marketLicense === "string" ? savedFilters.marketLicense : "all"
+  const [marketLicenses, setMarketLicenses] = useState<string[]>(() =>
+    normalizeLicenseFilter(savedFilters.marketLicenses ?? savedFilters.marketLicense)
   );
   const [marketSource, setMarketSource] = useState<string>(() =>
     typeof savedFilters.marketSource === "string" ? savedFilters.marketSource : "all"
@@ -262,8 +269,8 @@ export function SearchView(props: SearchViewProps) {
           marketSalaryMin,
           marketShiftType,
           marketDiploma,
-          marketLang,
-          marketLicense,
+          marketLangs,
+          marketLicenses,
           marketSource,
           marketStatus,
           marketDatePosted,
@@ -290,8 +297,8 @@ export function SearchView(props: SearchViewProps) {
     marketSalaryMin,
     marketShiftType,
     marketDiploma,
-    marketLang,
-    marketLicense,
+    marketLangs,
+    marketLicenses,
     marketSource,
     marketStatus,
     marketDatePosted,
@@ -317,8 +324,8 @@ export function SearchView(props: SearchViewProps) {
     setMarketWorkTime(al.work_time || "all");
     setMarketWeeklyHours(al.weekly_hours || "all");
     setMarketShiftType(al.shift_type || "all");
-    setMarketLang(al.lang || "all");
-    setMarketLicense(al.license || "all");
+    setMarketLangs(normalizeLangFilter(al.lang));
+    setMarketLicenses(normalizeLicenseFilter(al.license));
     setMarketSalaryMin(al.min_salary ?? 0);
     setMarketScoreMin(al.min_score ?? 0);
   }, [props.appliedAlert]);
@@ -345,8 +352,8 @@ export function SearchView(props: SearchViewProps) {
       work_time: marketWorkTime as SearchAlert["work_time"],
       weekly_hours: marketWeeklyHours,
       shift_type: marketShiftType as SearchAlert["shift_type"],
-      lang: marketLang as SearchAlert["lang"],
-      license: marketLicense as SearchAlert["license"],
+      lang: marketLangs.length ? marketLangs : "all",
+      license: marketLicenses.length ? marketLicenses : "all",
       min_salary: marketSalaryMin,
       min_score: marketScoreMin,
       frequency: "daily",
@@ -521,8 +528,8 @@ export function SearchView(props: SearchViewProps) {
           work_time: marketWorkTime as SearchAlert["work_time"],
           weekly_hours: marketWeeklyHours,
           shift_type: marketShiftType as SearchAlert["shift_type"],
-          lang: marketLang as SearchAlert["lang"],
-          license: marketLicense as SearchAlert["license"],
+          lang: marketLangs.length ? marketLangs : "all",
+          license: marketLicenses.length ? marketLicenses : "all",
           min_salary: marketSalaryMin,
           min_score: marketScoreMin,
         }
@@ -594,8 +601,8 @@ export function SearchView(props: SearchViewProps) {
       if (marketShiftType === "day" && tagsInfo.isNight) return false;
       if (marketShiftType === "night" && !tagsInfo.isNight) return false;
       if (marketDiploma !== "all" && tagsInfo.diplomaKey !== marketDiploma) return false;
-      if (marketLang !== "all" && tagsInfo.langKey !== marketLang) return false;
-      if (marketLicense !== "all" && tagsInfo.licenseKey !== marketLicense) return false;
+      if (!matchesLangFilter(tagsInfo, marketLangs)) return false;
+      if (!matchesLicenseFilter(tagsInfo, marketLicenses)) return false;
       if (marketSource !== "all" && !(o.source || "").toLowerCase().includes(marketSource)) return false;
 
       if (marketDatePosted !== "all") {
@@ -676,8 +683,8 @@ export function SearchView(props: SearchViewProps) {
     marketSalaryMin,
     marketShiftType,
     marketDiploma,
-    marketLang,
-    marketLicense,
+    marketLangs,
+    marketLicenses,
     marketSource,
     marketDatePosted,
     marketWorkTime,
@@ -709,8 +716,8 @@ export function SearchView(props: SearchViewProps) {
     if (marketSalaryMin > 0) c++;
     if (marketShiftType !== "all") c++;
     if (marketDiploma !== "all") c++;
-    if (marketLang !== "all") c++;
-    if (marketLicense !== "all") c++;
+    if (marketLangs.length > 0) c++;
+    if (marketLicenses.length > 0) c++;
     if (marketSource !== "all") c++;
     if (marketStatus !== "all") c++;
     if (marketDatePosted !== "all") c++;
@@ -730,8 +737,8 @@ export function SearchView(props: SearchViewProps) {
     marketSalaryMin,
     marketShiftType,
     marketDiploma,
-    marketLang,
-    marketLicense,
+    marketLangs,
+    marketLicenses,
     marketSource,
     marketStatus,
     marketDatePosted,
@@ -763,8 +770,8 @@ export function SearchView(props: SearchViewProps) {
       setMarketSalaryMin(0);
       setMarketShiftType("all");
       setMarketDiploma("all");
-      setMarketLang("all");
-      setMarketLicense("all");
+      setMarketLangs([]);
+      setMarketLicenses([]);
       setMarketSource("all");
       setMarketStatus("all");
       setMarketDatePosted("all");
@@ -1132,149 +1139,127 @@ export function SearchView(props: SearchViewProps) {
                   </div>
                 </div>
 
-                <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs">
-                  <div className="flex items-center justify-between font-semibold text-foreground">
-                    <span>Score min : {marketScoreMin}+</span>
-                    <span>TJM min : {marketTjmMin > 0 ? `${marketTjmMin}€` : "Tous"}</span>
+                <div className="space-y-3 rounded-lg border bg-muted/30 p-3 text-xs">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between font-semibold text-foreground">
+                      <span>Score min</span>
+                      <Badge variant="secondary">{marketScoreMin}+</Badge>
+                    </div>
+                    <Slider min={0} max={95} step={5} value={[marketScoreMin]} onValueChange={(v) => setMarketScoreMin(v[0] ?? 0)} />
                   </div>
-                  <Slider
-                    min={0}
-                    max={95}
-                    step={5}
-                    value={[marketScoreMin]}
-                    onValueChange={(v) => setMarketScoreMin(v[0] ?? 0)}
-                  />
-                  <Slider
-                    min={0}
-                    max={900}
-                    step={50}
-                    value={[marketTjmMin]}
-                    onValueChange={(v) => setMarketTjmMin(v[0] ?? 0)}
-                  />
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between font-semibold text-foreground">
+                      <span>Salaire annuel min</span>
+                      <Badge variant="secondary">{formatSalaryMinLabel(marketSalaryMin)}</Badge>
+                    </div>
+                    <Slider min={0} max={80000} step={2000} value={[marketSalaryMin]} onValueChange={(v) => setMarketSalaryMin(v[0] ?? 0)} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between font-semibold text-foreground">
+                      <span>TJM min</span>
+                      <Badge variant="secondary">{marketTjmMin > 0 ? `${marketTjmMin}€` : "Tous"}</Badge>
+                    </div>
+                    <Slider min={0} max={900} step={50} value={[marketTjmMin]} onValueChange={(v) => setMarketTjmMin(v[0] ?? 0)} />
+                  </div>
+                  <div className="space-y-1.5 rounded-md border bg-background px-2.5 py-2">
+                    <div className="flex items-center justify-between text-xs font-medium">
+                      <span>Heures / semaine</span>
+                      <span className="tabular-nums text-foreground">
+                        {(() => {
+                          const [lo, hi] = parseWeeklyHoursRange(marketWeeklyHours);
+                          return formatWeeklyHoursLabel(lo, hi);
+                        })()}
+                      </span>
+                    </div>
+                    <Slider
+                      min={WEEKLY_HOURS_MIN}
+                      max={WEEKLY_HOURS_MAX}
+                      step={1}
+                      value={parseWeeklyHoursRange(marketWeeklyHours)}
+                      onValueChange={(v) => {
+                        const lo = v[0] ?? WEEKLY_HOURS_MIN;
+                        const hi = v[1] ?? WEEKLY_HOURS_MAX;
+                        setMarketWeeklyHours(serializeWeeklyHoursRange(Math.min(lo, hi), Math.max(lo, hi)));
+                      }}
+                    />
+                  </div>
                   <div className="grid grid-cols-2 gap-2 pt-1">
-                    <select
-                      value={marketStatus}
-                      onChange={(e) => setMarketStatus(e.target.value)}
-                      className="h-7 rounded-md border bg-background px-2 text-xs"
-                    >
+                    <select value={marketStatus} onChange={(e) => setMarketStatus(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
                       <option value="all">Tous statuts</option>
                       <option value="nouveau">Nouveau</option>
                       <option value="sauvegardé">Favoris</option>
                       <option value="postulé">Postulé</option>
                       <option value="expiré">Expirées</option>
                     </select>
-                    <select
-                      value={marketSource}
-                      onChange={(e) => setMarketSource(e.target.value)}
-                      className="h-7 rounded-md border bg-background px-2 text-xs"
-                    >
+                    <select value={marketSource} onChange={(e) => setMarketSource(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
                       <option value="all">Toutes sources</option>
                       {availableSources.map((src) => (
-                        <option key={src} value={src.toLowerCase()}>
-                          {src}
-                        </option>
+                        <option key={src} value={src.toLowerCase()}>{src}</option>
                       ))}
                     </select>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={marketScreenType}
-                      onChange={(e) => setMarketScreenType(e.target.value)}
-                      className="h-7 rounded-md border bg-background px-2 text-xs"
-                    >
+                    <select value={marketScreenType} onChange={(e) => setMarketScreenType(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
                       <option value="all">Écran : Tous</option>
                       <option value="screen">Avec écran</option>
                       <option value="noscreen">Sans écran</option>
                     </select>
-                    <select
-                      value={marketDatePosted}
-                      onChange={(e) => setMarketDatePosted(e.target.value)}
-                      className="h-7 rounded-md border bg-background px-2 text-xs"
-                    >
+                    <select value={marketDatePosted} onChange={(e) => setMarketDatePosted(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
                       <option value="all">Toute date</option>
                       <option value="1">24 dernières heures</option>
                       <option value="7">7 derniers jours</option>
                       <option value="30">30 derniers jours</option>
                     </select>
-                    <select
-                      value={marketWorkTime}
-                      onChange={(e) => setMarketWorkTime(e.target.value)}
-                      className="h-7 rounded-md border bg-background px-2 text-xs"
-                    >
+                    <select value={marketWorkTime} onChange={(e) => setMarketWorkTime(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
                       <option value="all">Temps : Tous</option>
                       <option value="fulltime">Temps plein</option>
                       <option value="parttime">Temps partiel</option>
                     </select>
-                    <div className="col-span-2 space-y-1.5 rounded-md border bg-background px-2.5 py-2">
-                      <div className="flex items-center justify-between text-xs font-medium">
-                        <span>Heures / semaine</span>
-                        <span className="tabular-nums text-foreground">
-                          {(() => {
-                            const [lo, hi] = parseWeeklyHoursRange(marketWeeklyHours);
-                            return formatWeeklyHoursLabel(lo, hi);
-                          })()}
-                        </span>
-                      </div>
-                      <Slider
-                        min={WEEKLY_HOURS_MIN}
-                        max={WEEKLY_HOURS_MAX}
-                        step={1}
-                        value={parseWeeklyHoursRange(marketWeeklyHours)}
-                        onValueChange={(v) => {
-                          const lo = v[0] ?? WEEKLY_HOURS_MIN;
-                          const hi = v[1] ?? WEEKLY_HOURS_MAX;
-                          setMarketWeeklyHours(serializeWeeklyHoursRange(Math.min(lo, hi), Math.max(lo, hi)));
-                        }}
-                      />
-                    </div>
-                    <select
-                      value={marketSalaryMin}
-                      onChange={(e) => setMarketSalaryMin(Number(e.target.value))}
-                      className="h-7 rounded-md border bg-background px-2 text-xs"
-                    >
-                      <option value={0}>Salaire : Tous</option>
-                      <option value={30000}>≥ 30k € / an</option>
-                      <option value={40000}>≥ 40k € / an</option>
-                      <option value={50000}>≥ 50k € / an</option>
-                      <option value={60000}>≥ 60k € / an</option>
-                    </select>
-                    <select
-                      value={marketShiftType}
-                      onChange={(e) => setMarketShiftType(e.target.value)}
-                      className="h-7 rounded-md border bg-background px-2 text-xs"
-                    >
+                    <select value={marketShiftType} onChange={(e) => setMarketShiftType(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
                       <option value="all">Horaires : Tous</option>
                       <option value="day">Journée</option>
                       <option value="night">Nuit / Décalés</option>
                     </select>
-                    <select
-                      value={marketDiploma}
-                      onChange={(e) => setMarketDiploma(e.target.value)}
-                      className="h-7 rounded-md border bg-background px-2 text-xs"
-                    >
+                    <select value={marketDiploma} onChange={(e) => setMarketDiploma(e.target.value)} className="col-span-2 h-7 rounded-md border bg-background px-2 text-xs">
                       <option value="all">Diplôme : Tous</option>
                       <option value="required">Diplôme requis</option>
                       <option value="nobook">Book / Portfolio</option>
                       <option value="neutral">Non précisé</option>
                     </select>
-                    <select
-                      value={marketLang}
-                      onChange={(e) => setMarketLang(e.target.value)}
-                      className="h-7 rounded-md border bg-background px-2 text-xs"
-                    >
-                      <option value="all">Langue : Toutes</option>
-                      <option value="fr">Français</option>
-                      <option value="en">Anglais requis</option>
-                    </select>
-                    <select
-                      value={marketLicense}
-                      onChange={(e) => setMarketLicense(e.target.value)}
-                      className="col-span-2 h-7 rounded-md border bg-background px-2 text-xs"
-                    >
-                      <option value="all">Permis : Indifférent</option>
-                      <option value="required">Permis requis</option>
-                      <option value="no">Sans permis exigé</option>
-                    </select>
+                  </div>
+                  <div className="space-y-1.5 border-t pt-2">
+                    <div className="flex items-center justify-between font-semibold text-foreground">
+                      <span>Langues ({marketLangs.length ? `${marketLangs.length}` : "Toutes"})</span>
+                      {marketLangs.length > 0 && (
+                        <button type="button" onClick={() => setMarketLangs([])} className="text-[11px] font-medium text-primary hover:underline">
+                          Toutes
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1">
+                      {LANG_OPTIONS.map((opt) => (
+                        <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
+                          <Checkbox checked={marketLangs.includes(opt.key)} onCheckedChange={() => toggleArrayItem(marketLangs, opt.key, setMarketLangs)} />
+                          <span>{opt.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-1.5 border-t pt-2">
+                    <div className="flex items-center justify-between font-semibold text-foreground">
+                      <span>Permis &amp; Certifs ({marketLicenses.length ? `${marketLicenses.length}` : "Tous"})</span>
+                      {marketLicenses.length > 0 && (
+                        <button type="button" onClick={() => setMarketLicenses([])} className="text-[11px] font-medium text-primary hover:underline">
+                          Tous
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1">
+                      {LICENSE_OPTIONS.map((opt) => (
+                        <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
+                          <Checkbox checked={marketLicenses.includes(opt.key)} onCheckedChange={() => toggleArrayItem(marketLicenses, opt.key, setMarketLicenses)} />
+                          <span>{opt.label}</span>
+                        </label>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1454,49 +1439,33 @@ export function SearchView(props: SearchViewProps) {
                       </div>
                     ))}
                   </div>
-                  <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs">
-                    <div className="flex items-center justify-between font-semibold text-foreground">
-                      <span>Score min : {marketScoreMin}+</span>
-                      <span>TJM min : {marketTjmMin > 0 ? `${marketTjmMin}€` : "Tous"}</span>
-                    </div>
-                    <Slider min={0} max={95} step={5} value={[marketScoreMin]} onValueChange={(v) => setMarketScoreMin(v[0] ?? 0)} />
-                    <Slider min={0} max={900} step={50} value={[marketTjmMin]} onValueChange={(v) => setMarketTjmMin(v[0] ?? 0)} />
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <select value={marketStatus} onChange={(e) => setMarketStatus(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
-                        <option value="all">Tous statuts</option>
-                        <option value="nouveau">Nouveau</option>
-                        <option value="sauvegardé">Favoris</option>
-                        <option value="postulé">Postulé</option>
-                        <option value="expiré">Expirées</option>
-                      </select>
-                      <select value={marketSource} onChange={(e) => setMarketSource(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
-                        <option value="all">Toutes sources</option>
-                        {availableSources.map((src) => (
-                          <option key={src} value={src.toLowerCase()}>{src}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <select value={marketScreenType} onChange={(e) => setMarketScreenType(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
-                        <option value="all">Écran : Tous</option>
-                        <option value="screen">Avec écran</option>
-                        <option value="noscreen">Sans écran</option>
-                      </select>
-                      <select value={marketDatePosted} onChange={(e) => setMarketDatePosted(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
-                        <option value="all">Toute date</option>
-                        <option value="1">24 dernières heures</option>
-                        <option value="7">7 derniers jours</option>
-                        <option value="30">30 derniers jours</option>
-                      </select>
-                      <select value={marketWorkTime} onChange={(e) => setMarketWorkTime(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
-                        <option value="all">Temps : Tous</option>
-                        <option value="fulltime">Temps plein</option>
-                        <option value="parttime">Temps partiel</option>
-                      </select>
-                      <div className="col-span-2 space-y-1.5 rounded-md border bg-background px-2.5 py-2">
-                        <div className="flex items-center justify-between text-xs font-medium">
+                  <div className="space-y-3 rounded-lg border bg-muted/30 p-3 text-xs lg:col-span-3">
+                    <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between font-semibold text-foreground">
+                          <span>Score min</span>
+                          <Badge variant="secondary">{marketScoreMin}+</Badge>
+                        </div>
+                        <Slider min={0} max={95} step={5} value={[marketScoreMin]} onValueChange={(v) => setMarketScoreMin(v[0] ?? 0)} />
+                      </div>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between font-semibold text-foreground">
+                          <span>Salaire annuel min</span>
+                          <Badge variant="secondary">{formatSalaryMinLabel(marketSalaryMin)}</Badge>
+                        </div>
+                        <Slider min={0} max={80000} step={2000} value={[marketSalaryMin]} onValueChange={(v) => setMarketSalaryMin(v[0] ?? 0)} />
+                      </div>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between font-semibold text-foreground">
+                          <span>TJM min</span>
+                          <Badge variant="secondary">{marketTjmMin > 0 ? `${marketTjmMin}€` : "Tous"}</Badge>
+                        </div>
+                        <Slider min={0} max={900} step={50} value={[marketTjmMin]} onValueChange={(v) => setMarketTjmMin(v[0] ?? 0)} />
+                      </div>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between font-semibold text-foreground">
                           <span>Heures / semaine</span>
-                          <span className="tabular-nums text-foreground">
+                          <span className="tabular-nums">
                             {(() => {
                               const [lo, hi] = parseWeeklyHoursRange(marketWeeklyHours);
                               return formatWeeklyHoursLabel(lo, hi);
@@ -1515,12 +1484,37 @@ export function SearchView(props: SearchViewProps) {
                           }}
                         />
                       </div>
-                      <select value={marketSalaryMin} onChange={(e) => setMarketSalaryMin(Number(e.target.value))} className="h-7 rounded-md border bg-background px-2 text-xs">
-                        <option value={0}>Salaire : Tous</option>
-                        <option value={30000}>≥ 30k € / an</option>
-                        <option value={40000}>≥ 40k € / an</option>
-                        <option value={50000}>≥ 50k € / an</option>
-                        <option value={60000}>≥ 60k € / an</option>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 border-t pt-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                      <select value={marketStatus} onChange={(e) => setMarketStatus(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Tous statuts</option>
+                        <option value="nouveau">Nouveau</option>
+                        <option value="sauvegardé">Favoris</option>
+                        <option value="postulé">Postulé</option>
+                        <option value="expiré">Expirées</option>
+                      </select>
+                      <select value={marketSource} onChange={(e) => setMarketSource(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Toutes sources</option>
+                        {availableSources.map((src) => (
+                          <option key={src} value={src.toLowerCase()}>{src}</option>
+                        ))}
+                      </select>
+                      <select value={marketScreenType} onChange={(e) => setMarketScreenType(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Écran : Tous</option>
+                        <option value="screen">Avec écran</option>
+                        <option value="noscreen">Sans écran</option>
+                      </select>
+                      <select value={marketDatePosted} onChange={(e) => setMarketDatePosted(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Toute date</option>
+                        <option value="1">24 dernières heures</option>
+                        <option value="7">7 derniers jours</option>
+                        <option value="30">30 derniers jours</option>
+                      </select>
+                      <select value={marketWorkTime} onChange={(e) => setMarketWorkTime(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Temps : Tous</option>
+                        <option value="fulltime">Temps plein</option>
+                        <option value="parttime">Temps partiel</option>
                       </select>
                       <select value={marketShiftType} onChange={(e) => setMarketShiftType(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
                         <option value="all">Horaires : Tous</option>
@@ -1533,16 +1527,45 @@ export function SearchView(props: SearchViewProps) {
                         <option value="nobook">Book / Portfolio</option>
                         <option value="neutral">Non précisé</option>
                       </select>
-                      <select value={marketLang} onChange={(e) => setMarketLang(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
-                        <option value="all">Langue : Toutes</option>
-                        <option value="fr">Français</option>
-                        <option value="en">Anglais requis</option>
-                      </select>
-                      <select value={marketLicense} onChange={(e) => setMarketLicense(e.target.value)} className="col-span-2 h-7 rounded-md border bg-background px-2 text-xs">
-                        <option value="all">Permis : Indifférent</option>
-                        <option value="required">Permis requis</option>
-                        <option value="no">Sans permis exigé</option>
-                      </select>
+                    </div>
+
+                    <div className="grid gap-3 border-t pt-2.5 md:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between font-semibold text-foreground">
+                          <span>Langues ({marketLangs.length ? `${marketLangs.length} sélectionnée(s)` : "Toutes"})</span>
+                          {marketLangs.length > 0 && (
+                            <button type="button" onClick={() => setMarketLangs([])} className="text-[11px] font-medium text-primary hover:underline">
+                              Toutes
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-x-3 gap-y-1">
+                          {LANG_OPTIONS.map((opt) => (
+                            <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
+                              <Checkbox checked={marketLangs.includes(opt.key)} onCheckedChange={() => toggleArrayItem(marketLangs, opt.key, setMarketLangs)} />
+                              <span>{opt.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between font-semibold text-foreground">
+                          <span>Permis &amp; Certifs ({marketLicenses.length ? `${marketLicenses.length} sélectionné(s)` : "Tous"})</span>
+                          {marketLicenses.length > 0 && (
+                            <button type="button" onClick={() => setMarketLicenses([])} className="text-[11px] font-medium text-primary hover:underline">
+                              Tous
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-x-3 gap-y-1">
+                          {LICENSE_OPTIONS.map((opt) => (
+                            <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
+                              <Checkbox checked={marketLicenses.includes(opt.key)} onCheckedChange={() => toggleArrayItem(marketLicenses, opt.key, setMarketLicenses)} />
+                              <span>{opt.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>

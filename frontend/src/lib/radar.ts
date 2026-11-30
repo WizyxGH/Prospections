@@ -507,21 +507,79 @@ export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: strin
   return { address: baseAddress, isSirene: false };
 }
 
-const _offerTagsCache = new WeakMap<
-  Offer,
-  {
-    metierTags: { key: string; label: string; category: string }[];
-    primaryMetierTag: { key: string; label: string; category: string } | null;
-    screenKey: "screen" | "noscreen";
-    reqTags: { key: string; label: string }[];
-    diplomaKey: string;
-    langKey: string;
-    licenseKey: string;
-    isNight: boolean;
-  }
->();
+export interface OfferTagsInfo {
+  metierTags: { key: string; label: string; category: string }[];
+  primaryMetierTag: { key: string; label: string; category: string } | null;
+  screenKey: "screen" | "noscreen";
+  reqTags: { key: string; label: string }[];
+  diplomaKey: string;
+  langKey: string;
+  langKeys: string[];
+  licenseKey: string;
+  licenseKeys: string[];
+  isNight: boolean;
+}
 
-export function getOfferTags(o: Offer) {
+export const LANG_OPTIONS = [
+  { key: "fr_only", label: "Français uniquement" },
+  { key: "en", label: "Anglais" },
+  { key: "es", label: "Espagnol" },
+  { key: "it", label: "Italien" },
+  { key: "de", label: "Allemand" },
+  { key: "pt", label: "Portugais" },
+  { key: "ar", label: "Arabe" },
+  { key: "ru", label: "Russe" },
+  { key: "zh", label: "Chinois" },
+] as const;
+
+export const LICENSE_OPTIONS = [
+  { key: "none", label: "Sans permis" },
+  { key: "b", label: "Permis B" },
+  { key: "a", label: "Permis A" },
+  { key: "be", label: "Permis BE" },
+  { key: "c", label: "Permis C (PL)" },
+  { key: "ce", label: "Permis CE (SPL)" },
+  { key: "d", label: "Permis D" },
+  { key: "de", label: "Permis DE" },
+  { key: "caces", label: "CACES" },
+  { key: "fimo", label: "FIMO / FCO" },
+  { key: "other", label: "Véhiculé / Autre" },
+] as const;
+
+export function normalizeLangFilter(val: unknown): string[] {
+  if (Array.isArray(val)) return val.filter((v): v is string => typeof v === "string" && v !== "all");
+  if (val === "fr") return ["fr_only"];
+  if (val === "en") return ["en"];
+  return [];
+}
+
+export function normalizeLicenseFilter(val: unknown): string[] {
+  if (Array.isArray(val)) return val.filter((v): v is string => typeof v === "string" && v !== "all");
+  if (val === "no") return ["none"];
+  if (val === "required") return ["b", "a", "be", "c", "ce", "d", "de", "caces", "fimo", "other"];
+  return [];
+}
+
+export function matchesLangFilter(tagsInfo: Pick<OfferTagsInfo, "langKeys">, selectedLangs: string[]): boolean {
+  if (!selectedLangs.length) return true;
+  return selectedLangs.some((k) => (k === "fr_only" ? tagsInfo.langKeys.length === 0 : tagsInfo.langKeys.includes(k)));
+}
+
+export function matchesLicenseFilter(
+  tagsInfo: Pick<OfferTagsInfo, "licenseKey" | "licenseKeys">,
+  selectedLicenses: string[]
+): boolean {
+  if (!selectedLicenses.length) return true;
+  return selectedLicenses.some((k) => (k === "none" ? tagsInfo.licenseKey === "no" : tagsInfo.licenseKeys.includes(k)));
+}
+
+export function formatSalaryMinLabel(minSalary: number): string {
+  return minSalary > 0 ? `≥ ${Math.round(minSalary / 1000)}k € / an` : "Tous";
+}
+
+const _offerTagsCache = new WeakMap<Offer, OfferTagsInfo>();
+
+export function getOfferTags(o: Offer): OfferTagsInfo {
   const cached = _offerTagsCache.get(o);
   if (cached) return cached;
   const title = o.title || "";
@@ -591,27 +649,44 @@ export function getOfferTags(o: Offer) {
     diplomaKey = "nobook";
     reqTags.push({ key: "diploma_book", label: "Book requis" });
   }
-  let langKey = "fr";
-  if (/anglais|english|fluent|bilingue|international|toeic|toefl|\bus\b|\buk\b|qu[eé]bec/i.test(text)) {
-    langKey = "en";
-    reqTags.push({ key: "lang_en", label: "Anglais requis" });
-  }
-  let licenseKey = "no";
-  const licenseText = `${o.certifications || ""} ${text}`;
-  const licenseMatches: { key: string; label: string }[] = [];
-  const licenseRules: [RegExp, string, string][] = [
-    [/\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd/i, "license_ce", "Permis CE requis"],
-    [/\bpermis\s*c1?\b|\bpermis\s*(?:pl|poids\s*lourds?)\b/i, "license_c", "Permis C requis"],
-    [/\bpermis\s*de\b/i, "license_de", "Permis DE requis"],
-    [/\bpermis\s*d1?\b/i, "license_d", "Permis D requis"],
-    [/\bpermis\s*(?:be|eb)\b/i, "license_be", "Permis BE requis"],
-    [/\bpermis\s*a[12]?\b|\bpermis\s*moto\b/i, "license_a", "Permis A requis"],
-    [/\bpermis\s*b\b/i, "license_b", "Permis B requis"],
-    [/\bfimo\b|\bfco\b/i, "license_fimo", "FIMO / FCO"],
+  const langKeys: string[] = [];
+  const langRules: [RegExp, string, string][] = [
+    [/anglais|english|fluent|bilingue|toeic|toefl|\bus\b|\buk\b/i, "en", "Anglais requis"],
+    [/\b(?:espagnol|spanish|castillan)\b/i, "es", "Espagnol requis"],
+    [/\b(?:italien|italian)\b/i, "it", "Italien requis"],
+    [/\b(?:allemand|german)\b/i, "de", "Allemand requis"],
+    [/\b(?:portugais|portuguese)\b/i, "pt", "Portugais requis"],
+    [/\b(?:arabe|arabic)\b/i, "ar", "Arabe requis"],
+    [/\b(?:russe|russian)\b/i, "ru", "Russe requis"],
+    [/\b(?:chinois|mandarin|chinese)\b/i, "zh", "Chinois / Mandarin requis"],
   ];
-  for (const [reRule, key, label] of licenseRules) {
+  for (const [reLang, lKey, lLabel] of langRules) {
+    if (reLang.test(text)) {
+      langKeys.push(lKey);
+      reqTags.push({ key: `lang_${lKey}`, label: lLabel });
+    }
+  }
+  const langKey = langKeys.includes("en") ? "en" : (langKeys[0] || "fr");
+
+  let licenseKey = "no";
+  const licenseKeys: string[] = [];
+  const licenseText = `${o.certifications || ""} ${text}`;
+  const licenseMatches: { key: string; shortKey: string; label: string }[] = [];
+  const licenseRules: [RegExp, string, string, string][] = [
+    [/\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd/i, "license_ce", "ce", "Permis CE requis"],
+    [/\bpermis\s*c1?\b|\bpermis\s*(?:pl|poids\s*lourds?)\b/i, "license_c", "c", "Permis C requis"],
+    [/\bpermis\s*de\b/i, "license_de", "de", "Permis DE requis"],
+    [/\bpermis\s*d1?\b/i, "license_d", "d", "Permis D requis"],
+    [/\bpermis\s*(?:be|eb)\b/i, "license_be", "be", "Permis BE requis"],
+    [/\bpermis\s*a[12]?\b|\bpermis\s*moto\b/i, "license_a", "a", "Permis A requis"],
+    [/\bpermis\s*b\b/i, "license_b", "b", "Permis B requis"],
+    [/\bcaces\b/i, "license_caces", "caces", "CACES requis"],
+    [/\bfimo\b|\bfco\b/i, "license_fimo", "fimo", "FIMO / FCO"],
+  ];
+  for (const [reRule, key, shortKey, label] of licenseRules) {
     if (reRule.test(licenseText)) {
-      licenseMatches.push({ key, label });
+      licenseMatches.push({ key, shortKey, label });
+      licenseKeys.push(shortKey);
     }
   }
   if (licenseMatches.length > 0) {
@@ -621,6 +696,7 @@ export function getOfferTags(o: Offer) {
     }
   } else if (/permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)|v[eé]hicul[eé]|d[eé]placements?\s+(?:fr[eé]quents?|r[eé]guliers?|quotidiens?)/i.test(licenseText)) {
     licenseKey = "required";
+    licenseKeys.push("other");
     reqTags.push({ key: "license_req", label: "Permis requis" });
   }
   const isNight = isNightOrShiftWork(o);
@@ -633,7 +709,9 @@ export function getOfferTags(o: Offer) {
     reqTags,
     diplomaKey,
     langKey,
+    langKeys,
     licenseKey,
+    licenseKeys,
     isNight,
   };
   _offerTagsCache.set(o, result);
@@ -983,8 +1061,8 @@ export function filterOffersByAlert(offers: Offer[], alert: SearchAlert): Offer[
     if (alert.shift_type === "day" && tags.isNight) return false;
     if (alert.shift_type === "night" && !tags.isNight) return false;
     if (alert.diploma && alert.diploma !== "all" && tags.diplomaKey !== alert.diploma) return false;
-    if (alert.lang && alert.lang !== "all" && tags.langKey !== alert.lang) return false;
-    if (alert.license && alert.license !== "all" && tags.licenseKey !== alert.license) return false;
+    if (!matchesLangFilter(tags, normalizeLangFilter(alert.lang))) return false;
+    if (!matchesLicenseFilter(tags, normalizeLicenseFilter(alert.license))) return false;
     if (alert.work_time && alert.work_time !== "all" && getOfferWorkTime(o) !== alert.work_time) return false;
 
     if (alert.weekly_hours && alert.weekly_hours !== "all") {
