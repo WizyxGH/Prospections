@@ -806,12 +806,21 @@ export function getOfferAgeDays(o: Offer): number | null {
 
 export function getContractBadgeInfo(o: Offer): { key: string; label: string; className: string } {
   const raw = (o.contract || o.offer_type || "").toLowerCase();
-  const full = `${o.title || ""} ${o.summary || ""} ${raw}`.toLowerCase();
-  if (raw.includes("interim") || raw.includes("intérim") || /int[ée]rim/i.test(full)) {
-    return { key: "interim", label: "Intérim", className: "bg-amber-50 text-amber-700 border-amber-200" };
+  const titleLower = (o.title || "").toLowerCase();
+  const full = `${titleLower} ${o.summary || ""} ${raw}`.toLowerCase();
+  const isIndependentTitle =
+    /\b(?:ind[eé]pendante?s?|auto[- ]?entrepreneurs?|micro[- ]?entreprises?|franchis[eé]s?|franchise|mandataire\s+(?:immobilier|ind[eé]pendant)|agent\s*commercial(?:\s+(?:immobilier|automobile|ind[eé]pendant))?|vdi|apporteur\s*d['’]affaires|devenez\s*votre\s*propre\s*patron)\b/i.test(
+      titleLower
+    );
+
+  if (raw.includes("independant") || raw.includes("indépendant") || raw.includes("franchise") || isIndependentTitle) {
+    return { key: "independant", label: "Indépendant", className: "bg-teal-50 text-teal-700 border-teal-200" };
   }
-  if (raw.includes("freelance") || /\b(?:freelance|ind[eé]pendante?|auto[- ]?entrepreneur|micro[- ]?entreprise)\b/i.test(full)) {
+  if (raw.includes("freelance") || /\bfreelance\b/i.test(titleLower)) {
     return { key: "freelance", label: "Freelance", className: "bg-violet-50 text-violet-700 border-violet-200" };
+  }
+  if (raw.includes("interim") || raw.includes("intérim") || /\bint[ée]rim(?:aire)?\b/i.test(titleLower)) {
+    return { key: "interim", label: "Intérim", className: "bg-amber-50 text-amber-700 border-amber-200" };
   }
   if (raw.includes("alternan") || raw.includes("apprenti") || /\b(?:alternance|alternant|apprentissage|apprenti)\b/i.test(full)) {
     return { key: "alternance", label: "Alternance", className: "bg-purple-50 text-purple-700 border-purple-200" };

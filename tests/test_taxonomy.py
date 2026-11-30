@@ -246,6 +246,33 @@ class TaxonomyTest(unittest.TestCase):
             ],
         )
 
+    def test_independant_contract_classification(self):
+        script = (
+            f'import {{ getContractBadgeInfo }} from "{RADAR_TS.as_uri()}";\n'
+            'let raw = "";\n'
+            'for await (const c of process.stdin) raw += c;\n'
+            'const items = JSON.parse(raw);\n'
+            'process.stdout.write(JSON.stringify(items.map(o => getContractBadgeInfo(o).key)));\n'
+        )
+        cases = [
+            {"title": "RECRUTEUR INDÉPENDANT (H/F)", "contract": "interim", "summary": ""},
+            {"title": "Entrepreneur - Créez votre Entreprise de Rénovation Btob en Franchise H/F", "contract": "cdi", "summary": ""},
+            {"title": "Agent Commercial en Immobilier F/H", "contract": "cdi", "summary": ""},
+            {"title": "Apporteur d'Affaires - BTP H/F", "contract": "interim", "summary": ""},
+            {"title": "Responsable d'agence d'intérim digitale en Freelance (H/F)", "contract": "interim", "summary": ""},
+            {"title": "Ambassadeur / Ambassadrice bien-être, santé & lifestyle – Télétravail", "contract": "cdi", "summary": ""},
+            {"title": "Kfc Nice Lingostière - Manager H/F", "contract": "cdi", "summary": "Franchise KFC"},
+        ]
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            input=json.dumps(cases),
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        self.assertEqual(
+            json.loads(res.stdout),
+            ["independant", "independant", "independant", "independant", "freelance", "cdi", "cdi"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

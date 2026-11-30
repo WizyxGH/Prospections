@@ -110,9 +110,10 @@ interface SearchViewProps {
   onToggleOfferStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
 }
 
-const ALL_CONTRACTS = ["freelance", "cdi", "cdd", "interim", "alternance", "stage"];
+const ALL_CONTRACTS = ["freelance", "independant", "cdi", "cdd", "interim", "alternance", "stage"];
 const CONTRACT_LABELS: Record<string, string> = {
   freelance: "Freelance",
+  independant: "Indépendant",
   cdi: "CDI",
   cdd: "CDD",
   interim: "Intérim",
