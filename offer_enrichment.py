@@ -368,7 +368,9 @@ def fetch_offer_details(
             else:
                 reqs["experience_req"] = f"{round(months / 12)}+ ans d'exp."
 
-    base_sal = job_ld.get("baseSalary")
+    base_sal = job_ld.get("baseSalary") or job_ld.get("estimatedSalary")
+    if isinstance(base_sal, list) and base_sal:
+        base_sal = base_sal[0]
     if isinstance(base_sal, dict):
         val = base_sal.get("value") or {}
         if isinstance(val, dict) and (val.get("minValue") or val.get("value")):
@@ -377,6 +379,25 @@ def fetch_offer_details(
             unit = str(val.get("unitText") or "").upper()
             unit_lbl = {"MONTH": "/mois", "YEAR": "/an", "DAY": "/jour", "HOUR": "/h"}.get(unit, "")
             reqs["rate"] = f"{lo}–{hi} € {unit_lbl}".strip() if hi and hi != lo else f"{lo} € {unit_lbl}".strip()
+
+    edu_ld = job_ld.get("educationRequirements")
+    if edu_ld and not reqs.get("education"):
+        edu_items = edu_ld if isinstance(edu_ld, list) else [edu_ld]
+        edu_map = {
+            "bachelor": "Bac+3",
+            "master": "Bac+5",
+            "associate": "Bac+2",
+            "high school": "Bac",
+            "professional": "CAP/BEP",
+        }
+        found_edu = []
+        for item in edu_items:
+            cat = str(item.get("credentialCategory") if isinstance(item, dict) else item or "").lower()
+            for k, lbl in edu_map.items():
+                if k in cat and lbl not in found_edu:
+                    found_edu.append(lbl)
+        if found_edu:
+            reqs["education"] = ", ".join(found_edu[:2])
 
     if not reqs.get("rate"):
         rate_match = re.search(

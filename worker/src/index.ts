@@ -145,6 +145,15 @@ async function enrichOfferOnWorker(
     if (/security \| glassdoor|just a moment\.\.\.|cf-browser-verification/i.test(html.slice(0, 4000))) {
       return {};
     }
+    const finalUrl = resp.url || offerUrl;
+    const redirectedToSearch =
+      (offerUrl.includes("/emplois/") && finalUrl.includes("/emploi/recherche")) ||
+      (offerUrl.includes("/offres/recherche/detail/") && !finalUrl.includes("/detail/"));
+    if (redirectedToSearch) {
+      return { expired: true };
+    }
+    const EXPIRED_HTML_RE =
+      /n['’]est plus disponible|offre expir[ée]e|annonce expir[ée]e|offre pourvue|poste pourvu|offre a [ée]t[ée] pourvue|cette offre n['’]existe plus|no longer available|job has expired|position has been filled/i;
     const ldScripts = html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
     let bestDesc = "";
     let skillsReq = "";
@@ -195,6 +204,9 @@ async function enrichOfferOnWorker(
         skills_req: skillsReq || undefined,
         experience_req: experienceReq || undefined,
       };
+    }
+    if (EXPIRED_HTML_RE.test(html.slice(0, 25000))) {
+      return { expired: true };
     }
   } catch {
     // ignore fetch failures

@@ -316,6 +316,36 @@ def store_offers(offers: list) -> int:
         conn.close()
 
 
+def expire_stale_offers(days_unseen: int = 14, days_published: int = 45) -> int:
+    """Marque comme expirées les offres 'nouveau' absentes des collectes depuis > 14j ou publiées > 45j."""
+    if not PROSPECTS_DB.exists():
+        return 0
+    cutoff_unseen = (datetime.now() - timedelta(days=days_unseen)).isoformat(timespec="seconds")
+    cutoff_pub = (datetime.now() - timedelta(days=days_published)).strftime("%Y-%m-%d")
+    conn = get_db(PROSPECTS_DB)
+    try:
+        ensure_offers_table(conn)
+        cur = conn.execute(
+            """
+            UPDATE offers
+               SET status = 'expiré', score = 0
+             WHERE COALESCE(status, 'nouveau') = 'nouveau'
+               AND (
+                     (COALESCE(last_seen_at, '') != '' AND last_seen_at < ?)
+                  OR (length(COALESCE(published, '')) >= 10 AND substr(published, 1, 10) LIKE '____-__-__' AND substr(published, 1, 10) < ?)
+               )
+            """,
+            (cutoff_unseen, cutoff_pub),
+        )
+        affected = cur.rowcount or 0
+        if affected > 0:
+            conn.commit()
+            _bump_db_version()
+        return affected
+    finally:
+        conn.close()
+
+
 def get_stored_offers(
     q: str = "",
     contract: str = "",
@@ -1456,6 +1486,13 @@ def _run_auto_scrape(force: bool = False) -> dict:
                 print(f"Erreurs de recherche pour {city} : {'; '.join(result['errors'])}")
         except Exception as exc:
             print(f"Erreur de récupération des annonces pour {city} : {exc}")
+
+    try:
+        expired_count = expire_stale_offers()
+        if expired_count > 0:
+            print(f"Expiration automatique : {expired_count} offre(s) marquée(s) comme expirée(s).")
+    except Exception as exc:
+        print(f"Erreur d'expiration automatique des offres : {exc}")
 
     try:
         added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=1000, max_workers=4)

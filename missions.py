@@ -1497,6 +1497,11 @@ def _local_hellowork(query: str, city: str) -> List[dict]:
             card_loc = _text(card.select_one("[data-cy='localisationCard']")) if card else ""
             salary_m = re.search(r"(\d[\d\s.,]{1,8}\s*€(?:\s*[-–à]\s*\d[\d\s.,]{1,8}\s*€)?(?:\s*/\s*(?:an|mois|h|heure|j|jour))?)", card_text, re.I)
             low = card_text.lower()
+            pub_date = ""
+            if "aujourd" in low or re.search(r"il y a \d+\s*(?:heure|minute)", low):
+                pub_date = datetime.now().strftime("%Y-%m-%d")
+            elif (dm := re.search(r"il y a (\d+)\s*jour", low)):
+                pub_date = (datetime.now() - timedelta(days=int(dm.group(1)))).strftime("%Y-%m-%d")
             remote = "full" if "télétravail complet" in low or "full remote" in low else "partial" if "télétravail" in low or "hybride" in low else ""
             m = _mission(
                 parts[0] or _text(link),
@@ -1506,6 +1511,7 @@ def _local_hellowork(query: str, city: str) -> List[dict]:
                 location=card_loc or city,
                 rate=salary_m.group(1).strip() if salary_m else "",
                 remote=remote,
+                published=pub_date,
                 contract=detect_contract(parts[0] or "", low, "cdi"),
             )
             m["details"] = low[:1500]
