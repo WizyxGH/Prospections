@@ -466,11 +466,30 @@ export function getOfferAddress(offer: Offer): string {
   }
   const districtMatch = full.match(/\b(Ar[eé]nas|M[eé]ridia|Plaine du Var|Lingosti[eè]re|Riquier|Lib[eé]ration|Port de Nice|Promenade des Anglais|Cimiez|Pasteur|Saint-Roch|Carras|Nice Est|Nice Ouest|Nice Nord|Nice Centre|Vieux Nice|Garibaldi)\b/i);
   const district = districtMatch ? districtMatch[1] : null;
-  const cpMatch = full.match(/\b((?:0[1-9]|[1-8]\d|9[0-8])\d{3})\b(?:\s+([A-Za-zÀ-ÿ\- ]+))?/i);
-  if (cpMatch) {
-    const cp = cpMatch[1];
-    let cityName = cpMatch[2] ? cpMatch[2].trim() : city || loc || "Nice";
-    cityName = cityName.split(/[\s·,;()]/)[0];
+  const ADDRESS_NOISE_WORDS = new Set([
+    "clients", "client", "collaborateurs", "collaborateur", "salaries", "salariés", "employes", "employés",
+    "habitants", "personnes", "euros", "eur", "an", "ans", "km", "heures", "heure", "offres", "offre",
+    "places", "place", "postes", "poste", "m2", "k", "ans", "mois", "jours",
+  ]);
+  const primaryGeo = `${loc} ${city} ${offer.title || ""}`;
+  const snippetGeo = `${offer.summary || ""} ${(offer.details_snippet || "").slice(0, 1500)}`;
+  const findPostalMatch = (src: string) => {
+    const rx = /\b((?:0[1-9]|[1-8]\d|9[0-8])\d{3})\b(?:\s+([A-Za-zÀ-ÿ\-]+))?/gi;
+    let m: RegExpExecArray | null;
+    while ((m = rx.exec(src)) !== null) {
+      const candidateCity = (m[2] || "").trim();
+      const lowCity = candidateCity.toLowerCase();
+      if (lowCity && ADDRESS_NOISE_WORDS.has(lowCity)) continue;
+      if (lowCity === "€" || lowCity.startsWith("euro")) continue;
+      return { cp: m[1], candidateCity };
+    }
+    return null;
+  };
+  const cpHit = findPostalMatch(primaryGeo) || findPostalMatch(snippetGeo);
+  if (cpHit) {
+    const cp = cpHit.cp;
+    const rawTown = cpHit.candidateCity && cpHit.candidateCity.length >= 2 ? cpHit.candidateCity : city || loc || "Nice";
+    const cityName = rawTown.split(/[\s·,;()]/)[0];
     const formattedTown = formatCity(cityName);
     return district ? `${cp} ${formattedTown} (${district})` : `${cp} ${formattedTown}`;
   }

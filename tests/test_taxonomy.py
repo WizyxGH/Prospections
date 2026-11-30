@@ -403,6 +403,22 @@ class TaxonomyTest(unittest.TestCase):
         self.assertNotIn("service_public", tags[2])
         self.assertEqual(tags[3][0], "boutique")
 
+    def test_get_offer_address_ignores_noise_numbers(self):
+        script = (
+            f'import {{ getOfferAddress }} from "{RADAR_TS.as_uri()}";\n'
+            'const a1 = getOfferAddress({ title: "Auxiliaire de Vie Nice Nord H/F", location: "Nice", city: "Nice", details_snippet: "Rejoignez nos 20000 clients satisfaits et 35000 euros de budget" });\n'
+            'const a2 = getOfferAddress({ title: "Assistant H/F", location: "06000 Nice", city: "Nice", details_snippet: "" });\n'
+            'process.stdout.write(JSON.stringify([a1, a2]));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        a1, a2 = json.loads(res.stdout)
+        self.assertNotIn("Clients", a1)
+        self.assertNotIn("20000", a1)
+        self.assertEqual(a2, "06000 Nice")
+
 
 if __name__ == "__main__":
     unittest.main()

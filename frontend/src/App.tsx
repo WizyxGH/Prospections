@@ -100,8 +100,17 @@ const UI_STATE_KEY = "p_ui_state";
 
 export function App() {
   const initialUi = useMemo(() => readStorageCache<PersistedUiState>(UI_STATE_KEY, {}), []);
+  const initialUrlParams = useMemo(() => {
+    if (viewFromPath(window.location.pathname) !== "search") return null;
+    const sp = new URLSearchParams(window.location.search);
+    return Array.from(sp.keys()).length > 0 ? sp : null;
+  }, []);
   const [activeView, setActiveView] = useState<MainView>(() => viewFromPath(window.location.pathname));
-  const [scope, setScope] = useState<SearchScope>(() => (initialUi.scope === "market" ? "market" : "crm"));
+  const [scope, setScope] = useState<SearchScope>(() => {
+    const urlTab = initialUrlParams?.get("tab");
+    if (urlTab === "market" || urlTab === "crm") return urlTab;
+    return initialUi.scope === "market" ? "market" : "crm";
+  });
 
   const navigateView = useCallback((view: MainView) => {
     setActiveView(view);
@@ -117,26 +126,46 @@ export function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  // Search bar state
-  const [searchQ, setSearchQ] = useState(() => initialUi.searchQ ?? "");
-  const [searchLocation, setSearchLocation] = useState(() => initialUi.searchLocation ?? "Nice");
-  const [searchRadius, setSearchRadius] = useState(() => initialUi.searchRadius ?? "exact");
+  // Search bar state (URL params > localStorage > defaults)
+  const [searchQ, setSearchQ] = useState(() => initialUrlParams?.get("q") ?? initialUi.searchQ ?? "");
+  const [searchLocation, setSearchLocation] = useState(
+    () => initialUrlParams?.get("ville") ?? initialUi.searchLocation ?? "Nice"
+  );
+  const [searchRadius, setSearchRadius] = useState(
+    () => initialUrlParams?.get("rayon") ?? initialUi.searchRadius ?? "exact"
+  );
 
   // CRM state (hydrated synchronously from cache for instant display)
   const [prospects, setProspects] = useState<Prospect[]>(() => readStorageCache("p_cache_prospects", []));
   const [network, setNetwork] = useState<NetworkContact[]>(() => readStorageCache("p_cache_network", []));
-  const [crmStatus, setCrmStatus] = useState(() => initialUi.crmStatus ?? "");
-  const [crmSize, setCrmSize] = useState(() => initialUi.crmSize ?? "");
-  const [crmMinScore, setCrmMinScore] = useState(() => initialUi.crmMinScore ?? 0);
-  const [crmHasEmail, setCrmHasEmail] = useState(() => initialUi.crmHasEmail ?? false);
-  const [crmTargetType, setCrmTargetType] = useState<CrmTargetType>(() => initialUi.crmTargetType ?? "all");
-  const [crmSortBy, setCrmSortBy] = useState<CrmSortBy>(() => initialUi.crmSortBy ?? "score");
+  const [crmStatus, setCrmStatus] = useState(() => initialUrlParams?.get("statut") ?? initialUi.crmStatus ?? "");
+  const [crmSize, setCrmSize] = useState(() => initialUrlParams?.get("taille") ?? initialUi.crmSize ?? "");
+  const [crmMinScore, setCrmMinScore] = useState(() => {
+    const u = initialUrlParams?.get("score_min");
+    return u !== null ? Number(u) || 0 : (initialUi.crmMinScore ?? 0);
+  });
+  const [crmHasEmail, setCrmHasEmail] = useState(() => {
+    const u = initialUrlParams?.get("email");
+    return u !== null ? u === "1" : (initialUi.crmHasEmail ?? false);
+  });
+  const [crmTargetType, setCrmTargetType] = useState<CrmTargetType>(
+    () => (initialUrlParams?.get("cible") as CrmTargetType) || initialUi.crmTargetType || "all"
+  );
+  const [crmSortBy, setCrmSortBy] = useState<CrmSortBy>(() => {
+    const tri = initialUrlParams?.get("tri");
+    if (scope === "crm" && tri && ["score", "name", "age", "recent"].includes(tri)) return tri as CrmSortBy;
+    return initialUi.crmSortBy ?? "score";
+  });
   const [starTick, setStarTick] = useState(0);
 
   // Market state (hydrated synchronously from cache for instant display)
   const [offers, setOffers] = useState<Offer[]>(() => readStorageCache("p_cache_offers", []));
   const [totalOffersCount, setTotalOffersCount] = useState<number>(() => readStorageCache("p_cache_offers", []).length);
-  const [marketSortBy, setMarketSortBy] = useState<MarketSortBy>(() => initialUi.marketSortBy ?? "score");
+  const [marketSortBy, setMarketSortBy] = useState<MarketSortBy>(() => {
+    const tri = initialUrlParams?.get("tri");
+    if (tri && ["score", "date", "salary", "tjm"].includes(tri)) return tri as MarketSortBy;
+    return initialUi.marketSortBy ?? "score";
+  });
 
   useEffect(() => {
     writeStorageCache(UI_STATE_KEY, {
@@ -153,6 +182,49 @@ export function App() {
       marketSortBy,
     } satisfies PersistedUiState);
   }, [
+    scope,
+    searchQ,
+    searchLocation,
+    searchRadius,
+    crmStatus,
+    crmSize,
+    crmMinScore,
+    crmHasEmail,
+    crmTargetType,
+    crmSortBy,
+    marketSortBy,
+  ]);
+
+  // Synchroniser les paramètres de recherche dans l'URL pour rendre le lien partageable
+  useEffect(() => {
+    if (activeView !== "search") return;
+    const sp = new URLSearchParams(window.location.search);
+    const setOrDel = (k: string, val: string, isDefault = false) => {
+      if (!val || isDefault) sp.delete(k);
+      else sp.set(k, val);
+    };
+    setOrDel("tab", scope, scope === "crm" && !searchQ.trim() && searchLocation === "Nice" && searchRadius === "exact");
+    setOrDel("q", searchQ.trim());
+    setOrDel("ville", searchLocation.trim(), searchLocation.trim() === "Nice" && Array.from(sp.keys()).length === 0);
+    setOrDel("rayon", searchRadius, searchRadius === "exact");
+    const activeSort = scope === "market" ? marketSortBy : crmSortBy;
+    setOrDel("tri", activeSort, activeSort === "score");
+    if (scope === "crm") {
+      setOrDel("statut", crmStatus);
+      setOrDel("taille", crmSize);
+      setOrDel("score_min", crmMinScore > 0 ? String(crmMinScore) : "");
+      setOrDel("email", crmHasEmail ? "1" : "");
+      setOrDel("cible", crmTargetType, crmTargetType === "all");
+    } else {
+      for (const k of ["statut", "taille", "score_min", "email", "cible"]) sp.delete(k);
+    }
+    const qs = sp.toString();
+    const nextUrl = withBase(qs ? `/?${qs}` : "/");
+    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, [
+    activeView,
     scope,
     searchQ,
     searchLocation,
@@ -458,6 +530,7 @@ export function App() {
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <div className={activeView === "search" ? "block" : "hidden"}>
           <SearchView
+            isActiveSearchView={activeView === "search"}
             scope={scope}
             onScopeChange={setScope}
             searchQ={searchQ}
