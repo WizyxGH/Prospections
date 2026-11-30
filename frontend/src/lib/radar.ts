@@ -813,6 +813,9 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
       titleLower
     );
 
+  if (/\bint[ée]rim(?:aire)?\b/i.test(titleLower)) {
+    return { key: "interim", label: "Intérim", className: "bg-amber-50 text-amber-700 border-amber-200" };
+  }
   if (
     raw.includes("freelance") ||
     raw.includes("independant") ||
@@ -823,7 +826,7 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
   ) {
     return { key: "freelance", label: "Freelance / Indépendant", className: "bg-violet-50 text-violet-700 border-violet-200" };
   }
-  if (raw.includes("interim") || raw.includes("intérim") || /\bint[ée]rim(?:aire)?\b/i.test(titleLower)) {
+  if (raw.includes("interim") || raw.includes("intérim")) {
     return { key: "interim", label: "Intérim", className: "bg-amber-50 text-amber-700 border-amber-200" };
   }
   if (raw.includes("alternan") || raw.includes("apprenti") || /\b(?:alternance|alternant|apprentissage|apprenti)\b/i.test(full)) {
