@@ -220,6 +220,7 @@ def hellowork(kind: str, city: str) -> List[dict]:
             for link in soup.select("a[href*='/fr-fr/emplois/']"):
                 card = link.find_parent("li") or link.find_parent("div")
                 card_text = _text(card)
+                card_loc = _text(card.select_one("[data-cy='localisationCard']")) if card else ""
                 remote = "full" if "télétravail complet" in card_text.lower() else (
                     "partial" if "télétravail" in card_text.lower() else "")
                 parts = (link.get("title") or "").rsplit(" - ", 1)
@@ -228,7 +229,7 @@ def hellowork(kind: str, city: str) -> List[dict]:
                     "https://www.hellowork.com" + link["href"].split("?")[0],
                     "HelloWork",
                     company=parts[1] if len(parts) > 1 else "",
-                    location=city if location else card_text,
+                    location=card_loc or (city if location else card_text),
                     remote=remote,
                     contract=kind,
                 ))
@@ -1493,6 +1494,7 @@ def _local_hellowork(query: str, city: str) -> List[dict]:
             parts = (link.get("title") or "").rsplit(" - ", 1)
             card = link.find_parent("li") or link.find_parent("article") or link.parent
             card_text = _text(card) if card else ""
+            card_loc = _text(card.select_one("[data-cy='localisationCard']")) if card else ""
             salary_m = re.search(r"(\d[\d\s.,]{1,8}\s*€(?:\s*[-–à]\s*\d[\d\s.,]{1,8}\s*€)?(?:\s*/\s*(?:an|mois|h|heure|j|jour))?)", card_text, re.I)
             low = card_text.lower()
             remote = "full" if "télétravail complet" in low or "full remote" in low else "partial" if "télétravail" in low or "hybride" in low else ""
@@ -1501,7 +1503,7 @@ def _local_hellowork(query: str, city: str) -> List[dict]:
                 href,
                 "HelloWork",
                 company=parts[1] if len(parts) > 1 else "",
-                location=city,
+                location=card_loc or city,
                 rate=salary_m.group(1).strip() if salary_m else "",
                 remote=remote,
                 contract=detect_contract(parts[0] or "", low, "cdi"),

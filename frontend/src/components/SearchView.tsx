@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BellPlus,
   Briefcase,
@@ -149,6 +149,7 @@ export function SearchView(props: SearchViewProps) {
 
   // CRM local filters
   const [crmSelectedContracts, setCrmSelectedContracts] = useState<string[]>(["freelance", "cdi", "cdd"]);
+  const [crmRecruitingOnly, setCrmRecruitingOnly] = useState(false);
 
   // Market local filters
   const [marketContracts, setMarketContracts] = useState<string[]>(ALL_CONTRACTS);
@@ -240,6 +241,25 @@ export function SearchView(props: SearchViewProps) {
     setter(arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item]);
   };
 
+  const companyOfferCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const o of props.offers) {
+      if (o.status === "refusé" || o.status === "expiré") continue;
+      const key = (o.company || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (key) counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return counts;
+  }, [props.offers]);
+
+  const getCrmOfferCount = useCallback(
+    (it: CrmItem) => {
+      const name = it._kind === "client" ? it.name : it.company || it.name;
+      const key = (name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      return key ? companyOfferCounts.get(key) || 0 : 0;
+    },
+    [companyOfferCounts]
+  );
+
   // CRM Filtering & Sorting
   const crmResults = useMemo(() => {
     const matchingProspects = props.prospects.filter((item) => {
@@ -278,6 +298,10 @@ export function SearchView(props: SearchViewProps) {
           ? matchingNetwork.map((n) => ({ ...n, _kind: "esn" }))
           : dedupedAll;
 
+    if (crmRecruitingOnly) {
+      list = list.filter((it) => getCrmOfferCount(it) > 0);
+    }
+
     const selectedSt = props.crmStatus.toLowerCase();
     const isExplicitArchive =
       selectedSt.includes("blacklist") || selectedSt.includes("archiv") || selectedSt.includes("refus");
@@ -286,7 +310,12 @@ export function SearchView(props: SearchViewProps) {
       return isExplicitArchive || (!s.includes("blacklist") && !s.includes("archiv") && !s.includes("refus"));
     }).length;
 
-    if (props.crmSortBy === "recent") {
+    if (props.crmSortBy === "recruiting") {
+      list = [...list].sort((a, b) => {
+        const diff = getCrmOfferCount(b) - getCrmOfferCount(a);
+        return diff !== 0 ? diff : (b.score || 0) - (a.score || 0);
+      });
+    } else if (props.crmSortBy === "recent") {
       list = [...list].sort((a, b) =>
         (b.updated_at || "1970").localeCompare(a.updated_at || "1970")
       );
@@ -308,6 +337,8 @@ export function SearchView(props: SearchViewProps) {
     props.crmTargetType,
     props.crmStatus,
     props.crmSortBy,
+    crmRecruitingOnly,
+    getCrmOfferCount,
   ]);
 
   // Unique sources from offers
@@ -720,15 +751,27 @@ export function SearchView(props: SearchViewProps) {
 
           <div className="flex items-center gap-2 text-xs">
             {props.scope === "crm" ? (
-              <select
-                value={props.crmSortBy}
-                onChange={(e) => props.onCrmSortByChange(e.target.value as CrmSortBy)}
-                className="h-8 rounded-md border bg-background px-2.5 text-xs font-medium outline-none focus:ring-2 focus:ring-ring"
-              >
-                <option value="score">Pertinence</option>
-                <option value="recent">Dernière action</option>
-                <option value="name">Nom (A-Z)</option>
-              </select>
+              <>
+                <Button
+                  type="button"
+                  variant={crmRecruitingOnly ? "secondary" : "outline"}
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => setCrmRecruitingOnly((v) => !v)}
+                >
+                  Qui recrutent
+                </Button>
+                <select
+                  value={props.crmSortBy}
+                  onChange={(e) => props.onCrmSortByChange(e.target.value as CrmSortBy)}
+                  className="h-8 rounded-md border bg-background px-2.5 text-xs font-medium outline-none focus:ring-2 focus:ring-ring"
+                >
+                  <option value="score">Pertinence</option>
+                  <option value="recruiting">Qui recrutent le +</option>
+                  <option value="recent">Dernière action</option>
+                  <option value="name">Nom (A-Z)</option>
+                </select>
+              </>
             ) : (
               <select
                 value={props.marketSortBy}
