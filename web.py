@@ -16,9 +16,11 @@ import io
 import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import tarfile
+import tempfile
 import threading
 import time
 import unicodedata
@@ -1251,7 +1253,6 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "Taille d'archive invalide"}, 400 if length <= 0 else 413)
             return
 
-        body = self.rfile.read(length)
         allowed_targets = {
             "prospects.db": PROSPECTS_DB,
             "network.db": NETWORK_DB,
@@ -1262,8 +1263,23 @@ class Handler(BaseHTTPRequestHandler):
             "data/user_settings.json": storage.DATA_DIR / "user_settings.json",
         }
         synced: list[str] = []
+        storage.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        tmp_archive_path = ""
         try:
-            with tarfile.open(fileobj=io.BytesIO(body), mode="r:gz") as tar:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".tar.gz", dir=storage.DATA_DIR) as tmp_arc:
+                tmp_archive_path = tmp_arc.name
+                remaining = length
+                while remaining > 0:
+                    chunk = self.rfile.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    tmp_arc.write(chunk)
+                    remaining -= len(chunk)
+            if remaining > 0:
+                self._json({"error": "Flux d'archive incomplet"}, 400)
+                return
+
+            with tarfile.open(tmp_archive_path, mode="r:gz") as tar:
                 for member in tar.getmembers():
                     if not member.isfile():
                         continue
@@ -1276,12 +1292,19 @@ class Handler(BaseHTTPRequestHandler):
                         continue
                     target.parent.mkdir(parents=True, exist_ok=True)
                     tmp_target = target.with_suffix(target.suffix + ".tmp")
-                    tmp_target.write_bytes(src.read())
+                    with src, open(tmp_target, "wb") as dst:
+                        shutil.copyfileobj(src, dst, 65536)
                     os.replace(tmp_target, target)
                     synced.append(rel_name)
         except Exception as exc:
             self._json({"error": f"Archive invalide : {exc}"}, 400)
             return
+        finally:
+            if tmp_archive_path:
+                try:
+                    os.unlink(tmp_archive_path)
+                except OSError:
+                    pass
 
         if "data/company_domains.json" in synced:
             with _COMPANY_DOMAIN_LOCK:

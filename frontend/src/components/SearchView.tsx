@@ -5,17 +5,19 @@ import {
   ChevronDown,
   Filter,
   RotateCcw,
-  Search,
   Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { CityAutocompleteInput, extractAvailableCities } from "@/components/CityAutocompleteInput";
+import {
+  SearchAutocompleteInput,
+  extractSearchSuggestions,
+} from "@/components/SearchAutocompleteInput";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsList, TabsTrigger } from "@/components/animate-ui/components/animate/tabs";
 import {
@@ -319,6 +321,10 @@ export function SearchView(props: SearchViewProps) {
 
   // Cities with active offers for autocomplete (strictly real cities/addresses)
   const availableCities = useMemo(() => extractAvailableCities(props.offers), [props.offers]);
+  const searchSuggestions = useMemo(
+    () => extractSearchSuggestions(props.offers, props.prospects),
+    [props.offers, props.prospects]
+  );
 
   // Market Filtering & Sorting
   const filteredOffers = useMemo(() => {
@@ -615,22 +621,21 @@ export function SearchView(props: SearchViewProps) {
       {/* Unified Hero Search Card */}
       <Card className="gap-4 p-4 sm:p-5">
         <div className="grid gap-2.5 md:grid-cols-[1.5fr_1.15fr_auto]">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              value={inputQ}
-              onChange={(e) => setInputQ(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  props.onSearchQChange(inputQ);
-                  props.onTriggerSearch();
-                }
-              }}
-              placeholder="Rechercher une entreprise, métier, compétence, secteur..."
-              className="h-10 pl-9 text-sm"
-            />
-          </div>
+          <SearchAutocompleteInput
+            value={inputQ}
+            onChange={setInputQ}
+            onSelectSuggestion={(val) => {
+              setInputQ(val);
+              props.onSearchQChange(val);
+              props.onTriggerSearch();
+            }}
+            onEnter={() => {
+              props.onSearchQChange(inputQ);
+              props.onTriggerSearch();
+            }}
+            suggestionsPool={searchSuggestions}
+            placeholder="Rechercher une entreprise, métier, compétence, secteur..."
+          />
 
           <CityAutocompleteInput
             value={props.searchLocation}
