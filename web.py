@@ -42,6 +42,7 @@ import push_alerts
 import recherche
 import recommendations
 import storage
+import email_alerts
 import web_push
 from geo import build_geo_condition
 from scraper_guard import quota_guard
@@ -1283,6 +1284,25 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(result)
             except Exception as exc:
                 self._json({"error": f"Échec de l'envoi push : {exc}"}, 502)
+        elif url.path == "/api/email/test":
+            notifs = recommendations.get_user_settings().get("notifications") or {}
+            recipient = str(data.get("email_to") or notifs.get("email_to") or "").strip()
+            if not recipient or "@" not in recipient:
+                self._json({"error": "Renseignez d'abord une adresse e-mail valide."}, 409)
+                return
+            if not email_alerts.mailer_configured():
+                self._json({"error": "EMAIL_API_KEY et EMAIL_FROM non configurés."}, 503)
+                return
+            result = email_alerts.send_email(
+                to=recipient,
+                subject="Prospections · E-mail de test",
+                html_body="<p>Les alertes par e-mail de <strong>Prospections</strong> fonctionnent.</p>",
+                text_body="Les alertes par e-mail de Prospections fonctionnent.",
+            )
+            if not result.get("sent"):
+                self._json({"error": result.get("error", "Échec d'envoi e-mail.")}, 502)
+                return
+            self._json(result)
         elif url.path == "/api/settings/profile":
             current = recommendations.get_user_settings()
             profile = current.get("profile") or {}
@@ -1588,7 +1608,11 @@ def _run_auto_scrape(force: bool = False) -> dict:
     settings = recommendations.get_user_settings()
     alerts = [a for a in (settings.get("alerts") or []) if a.get("enabled")]
     notification_settings = settings.get("notifications") or {}
-    if notification_settings.get("push_enabled"):
+    push_enabled = bool(notification_settings.get("push_enabled"))
+    email_enabled = bool(notification_settings.get("email_enabled"))
+    email_to = str(notification_settings.get("email_to") or "").strip()
+
+    if push_enabled or (email_enabled and email_to):
         try:
             matching_new_offers = _filter_new_offers_by_active_alerts(
                 list(new_offers_by_url.values()),
@@ -1598,28 +1622,38 @@ def _run_auto_scrape(force: bool = False) -> dict:
             matching_new_offers = []
             print(f"Impossible de filtrer les offres selon les alertes actives : {exc}")
         if matching_new_offers:
-            try:
-                push_result = web_push.send_notification({
-                    "title": "Nouvelles annonces récupérées",
-                    "body": (
-                        f"{len(matching_new_offers)} nouvelle(s) annonce(s) "
-                        "sont disponibles dans Radar."
-                    ),
-                    "icon": "/favicon.ico",
-                    "badge": "/favicon.ico",
-                    "tag": "radar-new-offers",
-                    "data": {"url": "/"},
-                })
-                print(
-                    "Notifications push : "
-                    f"{push_result['sent']} envoyée(s), "
-                    f"{push_result['expired']} abonnement(s) expiré(s), "
-                    f"{push_result['failed']} échec(s)."
-                )
-                for error in push_result.get("errors", []):
-                    print(f"Échec d'envoi push : {error}")
-            except Exception as exc:
-                print(f"Échec d'envoi push : {exc}")
+            if push_enabled:
+                try:
+                    push_result = web_push.send_notification({
+                        "title": "Nouvelles annonces récupérées",
+                        "body": (
+                            f"{len(matching_new_offers)} nouvelle(s) annonce(s) "
+                            "sont disponibles dans Radar."
+                        ),
+                        "icon": "/favicon.ico",
+                        "badge": "/favicon.ico",
+                        "tag": "radar-new-offers",
+                        "data": {"url": "/"},
+                    })
+                    print(
+                        "Notifications push : "
+                        f"{push_result['sent']} envoyée(s), "
+                        f"{push_result['expired']} abonnement(s) expiré(s), "
+                        f"{push_result['failed']} échec(s)."
+                    )
+                    for error in push_result.get("errors", []):
+                        print(f"Échec d'envoi push : {error}")
+                except Exception as exc:
+                    print(f"Échec d'envoi push : {exc}")
+            if email_enabled and email_to:
+                try:
+                    mail_result = email_alerts.send_new_offers_email(email_to, matching_new_offers)
+                    if mail_result.get("sent"):
+                        print(f"Alerte e-mail envoyée à {email_to} ({len(matching_new_offers)} offre(s)).")
+                    else:
+                        print(f"Alerte e-mail non envoyée : {mail_result.get('error')}")
+                except Exception as exc:
+                    print(f"Échec d'envoi e-mail : {exc}")
         else:
             print("Aucune nouvelle annonce ne correspond aux alertes actives.")
 

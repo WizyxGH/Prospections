@@ -2,11 +2,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/animate-ui/components/radix/switch";
 import { RippleButton, RippleButtonRipples } from "@/components/animate-ui/components/buttons/ripple";
 import {
   requestPushPermission,
   saveNotificationSettingsApi,
+  sendEmailTestApi,
   sendPushTestApi,
   subscribeToPushApi,
   unsubscribeFromPushApi,
@@ -19,6 +21,8 @@ interface NotificationsSettingsPageProps {
 
 export function NotificationsSettingsPage({ initialNotifs }: NotificationsSettingsPageProps) {
   const [pushEnabled, setPushEnabled] = useState(Boolean(initialNotifs.push_enabled));
+  const [emailEnabled, setEmailEnabled] = useState(Boolean(initialNotifs.email_enabled));
+  const [emailTo, setEmailTo] = useState(initialNotifs.email_to || "");
   const [soundEnabled, setSoundEnabled] = useState(initialNotifs.sound_enabled !== false);
   const [quietEnabled, setQuietEnabled] = useState(Boolean(initialNotifs.quiet_hours_enabled));
   const [quietStart, setQuietStart] = useState(initialNotifs.quiet_hours_start || "22:00");
@@ -44,11 +48,18 @@ export function NotificationsSettingsPage({ initialNotifs }: NotificationsSettin
   };
 
   const handleSave = async () => {
+    const cleanEmail = emailTo.trim();
+    if (emailEnabled && (!cleanEmail || !cleanEmail.includes("@"))) {
+      toast.error("Renseignez une adresse e-mail valide pour activer les alertes par e-mail.");
+      return;
+    }
     try {
       if (pushEnabled) await subscribeToPushApi();
       const result = await saveNotificationSettingsApi({
         notifications: {
           push_enabled: pushEnabled,
+          email_enabled: emailEnabled,
+          email_to: cleanEmail,
           min_score: initialNotifs.min_score ?? 60,
           alert_frequency: initialNotifs.alert_frequency || "instant",
           sound_enabled: soundEnabled,
@@ -63,6 +74,21 @@ export function NotificationsSettingsPage({ initialNotifs }: NotificationsSettin
       toast.success("Préférences de notifications enregistrées !");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Erreur lors de l'enregistrement");
+    }
+  };
+
+  const handleTestEmail = async () => {
+    const cleanEmail = emailTo.trim();
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      toast.error("Renseignez d'abord une adresse e-mail valide.");
+      return;
+    }
+    try {
+      const result = await sendEmailTestApi(cleanEmail);
+      if (result.sent) toast.success(`E-mail de test envoyé à ${cleanEmail} !`);
+      else toast.error("L'e-mail de test n'a pas pu être envoyé.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Échec de l'envoi de l'e-mail de test.");
     }
   };
 
@@ -110,7 +136,31 @@ export function NotificationsSettingsPage({ initialNotifs }: NotificationsSettin
           <Switch checked={pushEnabled} onCheckedChange={handleTogglePush} />
         </div>
 
-        <div className="flex items-center justify-between gap-4">
+        <div className="space-y-3 border-t pt-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <div className="text-sm font-medium">Activer les alertes par e-mail</div>
+              <div className="text-xs text-muted-foreground">
+                Recevoir un récapitulatif par e-mail lors des collectes automatiques (via Resend)
+              </div>
+            </div>
+            <Switch checked={emailEnabled} onCheckedChange={setEmailEnabled} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              type="email"
+              value={emailTo}
+              onChange={(e) => setEmailTo(e.target.value)}
+              placeholder="vous@exemple.fr"
+              className="h-8 max-w-xs text-xs"
+            />
+            <Button type="button" variant="outline" size="sm" onClick={handleTestEmail}>
+              Tester l&apos;e-mail
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-4 border-t pt-4">
           <div className="space-y-0.5">
             <div className="text-sm font-medium">Son de notification</div>
             <div className="text-xs text-muted-foreground">

@@ -1,0 +1,101 @@
+"""Envoi des alertes par e-mail via l'API Resend (même mécanique que Maïoun)."""
+import html
+import os
+from typing import Dict, List
+
+import requests
+
+RESEND_API_URL = "https://api.resend.com/emails"
+DEFAULT_SITE_URL = "https://wizyxgh.github.io/Prospections/"
+
+
+def mailer_configured() -> bool:
+    return bool((os.getenv("EMAIL_API_KEY") or "").strip() and (os.getenv("EMAIL_FROM") or "").strip())
+
+
+def send_email(to: str, subject: str, html_body: str, text_body: str) -> Dict[str, object]:
+    """Envoie un e-mail transactionnel via Resend."""
+    api_key = (os.getenv("EMAIL_API_KEY") or "").strip()
+    email_from = (os.getenv("EMAIL_FROM") or "").strip()
+    recipient = (to or "").strip()
+    if not api_key or not email_from:
+        return {"sent": False, "error": "EMAIL_API_KEY et EMAIL_FROM requis."}
+    if not recipient:
+        return {"sent": False, "error": "Adresse e-mail destinataire manquante."}
+
+    resp = requests.post(
+        RESEND_API_URL,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "from": email_from,
+            "to": [recipient],
+            "subject": subject,
+            "html": html_body,
+            "text": text_body,
+        },
+        timeout=15,
+    )
+    if not resp.ok:
+        return {"sent": False, "error": f"Resend HTTP {resp.status_code}: {resp.text[:300]}"}
+    data = resp.json() if resp.content else {}
+    return {"sent": True, "id": data.get("id", "")}
+
+
+def send_new_offers_email(to: str, offers: List[dict], site_url: str = "") -> Dict[str, object]:
+    """Envoie un récapitulatif HTML + texte des nouvelles offres correspondant aux alertes."""
+    if not offers:
+        return {"sent": False, "error": "Aucune offre à envoyer."}
+
+    radar_url = (site_url or os.getenv("SITE_URL") or DEFAULT_SITE_URL).strip() or DEFAULT_SITE_URL
+    shown = offers[:25]
+    count = len(offers)
+    subject = f"Prospections · {count} nouvelle{'s' if count > 1 else ''} annonce{'s' if count > 1 else ''}"
+
+    text_lines = [
+        f"{count} nouvelle(s) annonce(s) correspondent à vos alertes :",
+        "",
+    ]
+    html_items = []
+    for o in shown:
+        title = str(o.get("title") or "Annonce")
+        company = str(o.get("company") or "Entreprise")
+        location = str(o.get("location") or o.get("city") or "France")
+        contract = str(o.get("contract") or "").upper()
+        rate = str(o.get("rate") or "").strip()
+        score = o.get("score")
+        url = str(o.get("url") or radar_url)
+
+        meta_parts = [p for p in [company, location, contract, rate, f"Score {score}" if score is not None else ""] if p]
+        meta_txt = " · ".join(meta_parts)
+        text_lines.append(f"- {title} ({meta_txt}) : {url}")
+        html_items.append(
+            f'<li style="margin-bottom:12px;">'
+            f'<a href="{html.escape(url)}" style="font-weight:600;color:#1d4ed8;text-decoration:none;">'
+            f'{html.escape(title)}</a>'
+            f'<div style="font-size:13px;color:#475569;margin-top:2px;">{html.escape(meta_txt)}</div>'
+            f'</li>'
+        )
+
+    if count > len(shown):
+        extra = count - len(shown)
+        text_lines.append(f"\n… et {extra} autre(s) annonce(s) sur Radar : {radar_url}")
+        extra_html = f'<p style="font-size:13px;color:#475569;">… et {extra} autre(s) annonce(s) dans l\'application.</p>'
+    else:
+        extra_html = ""
+
+    text_lines.append(f"\nOuvrir Prospections : {radar_url}")
+    html_body = (
+        '<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:640px;margin:0 auto;color:#0f172a;">'
+        f'<h2 style="font-size:18px;margin-bottom:8px;">{count} nouvelle{"s" if count > 1 else ""} annonce{"s" if count > 1 else ""}</h2>'
+        '<p style="font-size:14px;color:#334155;margin-top:0;">Voici les offres détectées lors de la dernière collecte automatique :</p>'
+        f'<ul style="padding-left:18px;margin:16px 0;">{"".join(html_items)}</ul>'
+        f'{extra_html}'
+        f'<p style="margin-top:20px;"><a href="{html.escape(radar_url)}" '
+        'style="display:inline-block;background:#0f172a;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-size:14px;">'
+        'Ouvrir Prospections</a></p>'
+        '</div>'
+    )
+    return send_email(to=to, subject=subject, html_body=html_body, text_body="\n".join(text_lines))

@@ -577,6 +577,15 @@ export function matchesLicenseFilter(
   return selectedLicenses.some((k) => (k === "none" ? tagsInfo.licenseKey === "no" : tagsInfo.licenseKeys.includes(k)));
 }
 
+export function expandLegacyMetierKeys(keys: string[]): string[] {
+  const out = new Set(keys);
+  if (out.has("btp") && !out.has("btp_etudes") && !out.has("btp_elec_cvc")) {
+    out.add("btp_etudes");
+    out.add("btp_elec_cvc");
+  }
+  return Array.from(out);
+}
+
 export function formatSalaryMinLabel(minSalary: number): string {
   return minSalary > 0 ? `≥ ${Math.round(minSalary / 1000)}k € / an` : "Tous";
 }
@@ -621,7 +630,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   const SCREEN_METIER_KEYS = new Set([
     "uiux", "da", "video", "social", "comm", "copy",
     "dev", "nocode", "data", "it_support", "pm", "ecom",
-    "admin", "banque", "juridique", "rh",
+    "admin", "banque", "juridique", "rh", "btp_etudes",
   ]);
   const isRemoteWork =
     o.remote === "full" ||
@@ -1038,7 +1047,8 @@ export function filterOffersByAlert(offers: Offer[], alert: SearchAlert): Offer[
 
     const tags = getOfferTags(o);
     if (alert.metiers?.length && alert.metiers.length < ALL_METIER_KEYS.length) {
-      if (!tags.metierTags.some((m) => alert.metiers!.includes(m.key))) return false;
+      const expandedMetiers = expandLegacyMetierKeys(alert.metiers);
+      if (!tags.metierTags.some((m) => expandedMetiers.includes(m.key))) return false;
     }
 
     const minExpAlert = alert.min_exp_years ?? 0;

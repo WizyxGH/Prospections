@@ -147,6 +147,8 @@ export interface RecommendationsData {
 
 export interface NotificationSettings {
   push_enabled: boolean;
+  email_enabled?: boolean;
+  email_to?: string;
   min_score: number;
   alert_frequency?: "instant" | "daily" | "weekly" | string;
   sound_enabled: boolean;

@@ -32,6 +32,7 @@ import { OfferCard } from "@/components/OfferCard";
 import {
   ALL_METIER_KEYS,
   CRM_STATUS_LIST,
+  expandLegacyMetierKeys,
   getContractBadgeInfo,
   getContractFit,
   formatExpRangeLabel,
@@ -196,7 +197,9 @@ export function SearchView(props: SearchViewProps) {
     Array.isArray(savedFilters.marketModes) ? (savedFilters.marketModes as string[]) : ALL_MODES
   );
   const [marketMetiers, setMarketMetiers] = useState<string[]>(() =>
-    Array.isArray(savedFilters.marketMetiers) ? (savedFilters.marketMetiers as string[]) : ALL_METIER_KEYS
+    Array.isArray(savedFilters.marketMetiers)
+      ? expandLegacyMetierKeys(savedFilters.marketMetiers as string[])
+      : ALL_METIER_KEYS
   );
   const [marketMinExpYears, setMarketMinExpYears] = useState<number>(() =>
     typeof savedFilters.marketMinExpYears === "number" ? savedFilters.marketMinExpYears : 0
@@ -311,7 +314,7 @@ export function SearchView(props: SearchViewProps) {
     if (!al) return;
     setMarketContracts(al.contracts?.length ? al.contracts : ALL_CONTRACTS);
     setMarketModes(al.modes?.length ? al.modes : ALL_MODES);
-    setMarketMetiers(al.metiers?.length ? al.metiers : ALL_METIER_KEYS);
+    setMarketMetiers(al.metiers?.length ? expandLegacyMetierKeys(al.metiers) : ALL_METIER_KEYS);
     setMarketCompanyTypes(al.company_types?.length ? al.company_types : ALL_COMPANY_TYPES);
     setMarketMinExpYears(al.min_exp_years ?? 0);
     setMarketMaxExpYears(al.max_exp_years ?? 10);

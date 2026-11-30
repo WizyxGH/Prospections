@@ -289,6 +289,10 @@ export async function sendPushTestApi() {
   return postJson<{ sent: number; failed: number; errors?: string[] }>("/api/push/test", {});
 }
 
+export async function sendEmailTestApi(email_to?: string) {
+  return postJson<{ sent: boolean; id?: string }>("/api/email/test", { email_to });
+}
+
 export async function sendSystemNotification(title: string, options: NotificationOptions & { data?: { url?: string } }) {
   if (!("Notification" in window) || Notification.permission !== "granted") return false;
   try {

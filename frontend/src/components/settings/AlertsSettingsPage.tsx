@@ -15,6 +15,7 @@ import { saveSearchAlertsApi } from "@/lib/api";
 import {
   ALL_METIER_KEYS,
   countAlertMatches,
+  expandLegacyMetierKeys,
   formatExpRangeLabel,
   formatSalaryMinLabel,
   formatWeeklyHoursLabel,
@@ -130,7 +131,7 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
       radius: al.radius || "25",
       contracts: al.contracts || ["freelance", "cdi"],
       modes: al.modes || ["remote", "hybrid", "onsite"],
-      metiers: al.metiers?.length ? al.metiers : ALL_METIER_KEYS,
+      metiers: al.metiers?.length ? expandLegacyMetierKeys(al.metiers) : ALL_METIER_KEYS,
       company_types: al.company_types?.length ? al.company_types : ["startup", "agence", "grand_groupe", "pme"],
       min_exp_years: al.min_exp_years ?? 0,
       max_exp_years: al.max_exp_years ?? 10,

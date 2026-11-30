@@ -123,7 +123,7 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(tags[30], ["data"])
         self.assertEqual(tags[31], ["dev"])
         self.assertEqual(tags[32], ["it_support"])
-        self.assertEqual(tags[33], ["btp"])
+        self.assertEqual(tags[33][0], "btp_etudes")
         self.assertEqual(tags[34], ["logistique"])
         self.assertEqual(tags[35], ["social_edu"])
         self.assertNotIn("it_support", tags[35])
@@ -339,6 +339,40 @@ class TaxonomyTest(unittest.TestCase):
         self.assertIn("caces", data["o2Lic"])
         self.assertTrue(data["o2MatchCaces"])
         self.assertTrue(data["o3MatchNone"])
+
+    def test_email_alerts_graceful_skip_without_env(self):
+        import os
+        import email_alerts
+
+        old_key = os.environ.pop("EMAIL_API_KEY", None)
+        old_from = os.environ.pop("EMAIL_FROM", None)
+        try:
+            self.assertFalse(email_alerts.mailer_configured())
+            res = email_alerts.send_new_offers_email("test@example.com", [{"title": "UI Designer", "url": "https://x"}])
+            self.assertFalse(res["sent"])
+        finally:
+            if old_key is not None:
+                os.environ["EMAIL_API_KEY"] = old_key
+            if old_from is not None:
+                os.environ["EMAIL_FROM"] = old_from
+
+    def test_btp_subcategories_and_no_false_positives(self):
+        cases = [
+            {"title": "Dessinateur Projeteur BIM Revit H/F", "summary": ""},
+            {"title": "Technicien Frigoriste / Chauffagiste CVC H/F", "summary": ""},
+            {"title": "Maçon coffreur / Conducteur de travaux BTP H/F", "summary": ""},
+            {"title": "Chargé de marketing digital et communication - Construction H/F", "summary": ""},
+            {"title": "Carrossier Peintre Automobile H/F", "summary": ""},
+            {"title": "Technicien Bureau d'Études Électronique - Concepteur Pcb H/F", "summary": ""},
+        ]
+        tags = self._classify(cases)
+        self.assertEqual(tags[0], ["btp_etudes"])
+        self.assertEqual(tags[1][0], "btp_elec_cvc")
+        self.assertEqual(tags[2], ["btp"])
+        self.assertNotIn("btp", tags[3])
+        self.assertNotIn("btp_etudes", tags[3])
+        self.assertEqual(tags[4], ["industrie"])
+        self.assertEqual(tags[5], ["industrie"])
 
 
 if __name__ == "__main__":

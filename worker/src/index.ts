@@ -8,11 +8,15 @@ export interface Env {
   SITE_URL?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
+  EMAIL_API_KEY?: string;
+  EMAIL_FROM?: string;
 }
 
 const DEFAULT_SETTINGS = {
   notifications: {
     push_enabled: false,
+    email_enabled: false,
+    email_to: "",
     min_score: 70,
     alert_frequency: "instant",
     sound_enabled: true,
@@ -686,6 +690,40 @@ export default {
             );
           }
           return jsonResp({ sent: result.sent, expired: result.expired, failed: result.failed, errors: result.errors }, env, req);
+        }
+
+        if (path === "/api/email/test") {
+          const settings = await getState(db, "user_settings", DEFAULT_SETTINGS);
+          const recipient = String(body.email_to || settings.notifications?.email_to || "").trim();
+          if (!recipient || !recipient.includes("@")) {
+            return jsonResp({ error: "Renseignez d'abord une adresse e-mail valide." }, env, req, 409);
+          }
+          const apiKey = (env.EMAIL_API_KEY || "").trim();
+          const emailFrom = (env.EMAIL_FROM || "").trim();
+          if (!apiKey || !emailFrom) {
+            return jsonResp({ error: "EMAIL_API_KEY et EMAIL_FROM non configurés sur le Worker." }, env, req, 503);
+          }
+          const siteUrl = (env.SITE_URL || "https://wizyxgh.github.io/Prospections/").replace(/\/+$/, "/");
+          const mailRes = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              from: emailFrom,
+              to: [recipient],
+              subject: "Prospections · E-mail de test",
+              text: `Les alertes par e-mail de Prospections fonctionnent.\n\nOuvrir Prospections : ${siteUrl}`,
+              html: `<p>Les alertes par e-mail de <strong>Prospections</strong> fonctionnent.</p><p><a href="${siteUrl}">Ouvrir Prospections</a></p>`,
+            }),
+          });
+          if (!mailRes.ok) {
+            const errTxt = await mailRes.text().catch(() => "");
+            return jsonResp({ error: `Resend HTTP ${mailRes.status}: ${errTxt.slice(0, 200)}` }, env, req, 502);
+          }
+          const mailData = (await mailRes.json().catch(() => ({}))) as { id?: string };
+          return jsonResp({ sent: true, id: mailData.id || "" }, env, req);
         }
       }
 
