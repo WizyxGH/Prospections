@@ -442,6 +442,7 @@ export function App() {
           {activeView === "offer" && (
             <OfferDetailView
               offer={resolvedOffer}
+              prospects={prospects}
               onBack={() => navigateView("search")}
               onDismiss={handleDismissOffer}
               onToggleStatus={handleToggleOfferStatus}

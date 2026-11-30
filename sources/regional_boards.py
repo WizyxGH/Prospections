@@ -202,46 +202,54 @@ def nice_metropole(kind: str, city: str) -> List[dict]:
 
 
 def crit_job(kind: str, city: str) -> List[dict]:
-    """Récupère les offres locales & intérim/CDI depuis crit-job.com."""
+    """Récupère les offres locales & intérim/CDI depuis crit-job.com (paginé)."""
     if kind not in ("cdi", "cdd", "local"):
         return []
-    resp = _get("https://www.crit-job.com/offres/", params={"localisation": city, "localisationRayon": 25})
-    if not resp:
-        return []
-    resp.encoding = "utf-8"
-    soup = BeautifulSoup(resp.text, "html.parser")
     results: List[dict] = []
     seen_urls = set()
-    for a in soup.select("a[href*='/offres/']"):
-        href_raw = a.get("href") or ""
-        if href_raw.rstrip("/").endswith("/offres") or "?" in href_raw:
-            continue
-        href = urljoin("https://www.crit-job.com", href_raw)
-        if href in seen_urls:
-            continue
-        card_txt = _text(a)
-        if not card_txt or len(card_txt) < 6:
-            continue
-        seen_urls.add(href)
-        title = _text(a.select_one("h2, h3, .title")) or card_txt.split("Contrat")[0].strip()
-        low = card_txt.lower()
-        loc_m = re.search(r"([A-ZÀ-ÖØ-Ý][A-Za-zÀ-ÖØ-öø-ÿ\s'\-]{1,35}\(\d{5}\))", card_txt)
-        sal_m = re.search(r"(\d[\d\s.,]{1,8}\s*€(?:\s*(?:à|-|–)\s*\d[\d\s.,]{1,8}\s*€)?)", card_txt)
-        rate = ""
-        if sal_m:
-            rate = sal_m.group(1).strip() + (" / h" if "salaire / heure" in low else "")
-        m = _mission(
-            title[:120],
-            href,
-            "Crit Intérim",
-            company="CRIT",
-            location=loc_m.group(1).strip() if loc_m else city,
-            rate=rate,
-            contract=detect_contract(title, low, "interim"),
-        )
-        m["details"] = low[:2000]
-        m["details_snippet"] = card_txt[:6000]
-        results.append(m)
+    for page in range(1, 6):
+        params = {"localisation": city, "localisationRayon": 25}
+        if page > 1:
+            params["page"] = page
+        resp = _get("https://www.crit-job.com/offres/", params=params)
+        if not resp:
+            break
+        resp.encoding = "utf-8"
+        soup = BeautifulSoup(resp.text, "html.parser")
+        added = 0
+        for a in soup.select("a[href*='/offres/']"):
+            href_raw = a.get("href") or ""
+            if href_raw.rstrip("/").endswith("/offres") or "?" in href_raw:
+                continue
+            href = urljoin("https://www.crit-job.com", href_raw)
+            if href in seen_urls:
+                continue
+            card_txt = _text(a)
+            if not card_txt or len(card_txt) < 6:
+                continue
+            seen_urls.add(href)
+            added += 1
+            title = _text(a.select_one("h2, h3, .title")) or card_txt.split("Contrat")[0].strip()
+            low = card_txt.lower()
+            loc_m = re.search(r"([A-ZÀ-ÖØ-Ý][A-Za-zÀ-ÖØ-öø-ÿ\s'\-]{1,35}\(\d{5}\))", card_txt)
+            sal_m = re.search(r"(\d[\d\s.,]{1,8}\s*€(?:\s*(?:à|-|–)\s*\d[\d\s.,]{1,8}\s*€)?)", card_txt)
+            rate = ""
+            if sal_m:
+                rate = sal_m.group(1).strip() + (" / h" if "salaire / heure" in low else "")
+            m = _mission(
+                title[:120],
+                href,
+                "Crit Intérim",
+                company="CRIT",
+                location=loc_m.group(1).strip() if loc_m else city,
+                rate=rate,
+                contract=detect_contract(title, low, "interim"),
+            )
+            m["details"] = low[:2000]
+            m["details_snippet"] = card_txt[:6000]
+            results.append(m)
+        if added == 0:
+            break
     return results
 
 

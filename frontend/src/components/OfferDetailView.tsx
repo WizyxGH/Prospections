@@ -28,16 +28,17 @@ import {
   formatSectorLabel,
   formatTimeAgo,
   getContractBadgeInfo,
-  getOfferAddress,
   getOfferMode,
   getOfferTags,
   getRecruiterLinkedInUrl,
+  refineOfferAddress,
 } from "@/lib/radar";
 import { cn } from "@/lib/utils";
-import type { Offer } from "@/types";
+import type { Offer, Prospect } from "@/types";
 
 interface OfferDetailViewProps {
   offer: Offer | null;
+  prospects?: Prospect[];
   onBack: () => void;
   onDismiss: (offer: Offer) => void;
   onToggleStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
@@ -45,7 +46,7 @@ interface OfferDetailViewProps {
   onSelectCompany?: (companyName: string, siren?: string) => void;
 }
 
-export function OfferDetailView({ offer: initialOffer, onBack, onDismiss, onToggleStatus, onOfferExpired, onSelectCompany }: OfferDetailViewProps) {
+export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, onDismiss, onToggleStatus, onOfferExpired, onSelectCompany }: OfferDetailViewProps) {
   const [enriched, setEnriched] = useState<Offer | null>(initialOffer);
   const [isExpired, setIsExpired] = useState(false);
   const [loading, setLoading] = useState(!initialOffer);
@@ -141,7 +142,7 @@ export function OfferDetailView({ offer: initialOffer, onBack, onDismiss, onTogg
   const mode = getOfferMode(offer);
   const modeLabel = mode === "remote" ? "Full Remote" : mode === "hybrid" ? "Hybride" : "Sur site";
   const contractInfo = getContractBadgeInfo(offer);
-  const address = getOfferAddress(offer);
+  const { address, isSirene: isSireneAddress } = refineOfferAddress(offer, prospects);
   const timeAgo = offer.first_seen_at ? formatTimeAgo(offer.first_seen_at) : formatTimeAgo(offer.published);
 
   const cleanedSummary = cleanOfferSummary(offer.summary || "", {
@@ -232,7 +233,10 @@ export function OfferDetailView({ offer: initialOffer, onBack, onDismiss, onTogg
                   <ExternalLink className="h-3 w-3" />
                 </a>
               )}
-              <span className="inline-flex items-center gap-1">
+              <span
+                className="inline-flex items-center gap-1"
+                title={isSireneAddress ? "Adresse exacte de l'établissement (Sirene)" : undefined}
+              >
                 <MapPin className="h-3.5 w-3.5 shrink-0" />
                 {mode !== "remote" ? address : offer.location || "Full Remote"}
               </span>

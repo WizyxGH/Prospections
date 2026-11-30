@@ -305,18 +305,26 @@ export function getPersonLinkedInUrl(personName: string, companyName: string): s
   return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(personName + (cleanComp ? ` "${cleanComp}"` : ""))}`;
 }
 
+const INVALID_LINKEDIN_COMPANIES = new Set([
+  "entreprise", "confidentiel", "non precise", "non communique", "anonyme", "nc", "na",
+]);
+
+function isValidLinkedInCompany(clean: string): boolean {
+  if (!clean || clean.length < 2 || /^\d+$/.test(clean)) return false;
+  const fold = clean.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  return !INVALID_LINKEDIN_COMPANIES.has(fold);
+}
+
 export function getDesignersLinkedInUrl(companyName: string): string {
   const clean = cleanCompanyName(companyName);
-  if (!clean) return "";
-  const compExpr = clean.includes(" ") ? `"${clean}"` : clean;
-  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${compExpr} ("product designer" OR "ux designer" OR "ui designer")`)}`;
+  if (!isValidLinkedInCompany(clean)) return "";
+  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(clean)}&titleFreeText=${encodeURIComponent('"product designer" OR "ux designer" OR "ui designer"')}&origin=FACETED_SEARCH`;
 }
 
 export function getRecruiterLinkedInUrl(companyName: string): string {
   const clean = cleanCompanyName(companyName);
-  if (!clean) return "";
-  const compExpr = clean.includes(" ") ? `"${clean}"` : clean;
-  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${compExpr} (recruteur OR RH OR "talent acquisition" OR recrutement)`)}`;
+  if (!isValidLinkedInCompany(clean)) return "";
+  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(clean)}&titleFreeText=${encodeURIComponent('recruteur OR "talent acquisition" OR "ressources humaines" OR recrutement OR RH OR HR')}&origin=FACETED_SEARCH`;
 }
 
 export function formatTimeAgo(isoString?: string): string {
@@ -443,7 +451,7 @@ export function getOfferMode(offer: Offer): "remote" | "hybrid" | "onsite" {
 export function getOfferAddress(offer: Offer): string {
   const loc = (offer.location || "").trim();
   const city = (offer.city || "").trim();
-  const full = `${loc} ${offer.summary || ""} ${offer.title || ""} ${offer.company || ""}`;
+  const full = `${loc} ${offer.summary || ""} ${offer.title || ""} ${offer.company || ""} ${(offer.details_snippet || "").slice(0, 1500)}`;
 
   if (/a[eé]roport(?:\s+nice)?(?:\s+c[oô]te d'azur)?/i.test(full)) {
     if (/terminal\s*1/i.test(full)) return "Aéroport Nice Côte d'Azur - Terminal 1 (06200 Nice)";
@@ -455,11 +463,11 @@ export function getOfferAddress(offer: Offer): string {
   }
   const districtMatch = full.match(/\b(Ar[eé]nas|M[eé]ridia|Plaine du Var|Lingosti[eè]re|Riquier|Lib[eé]ration|Port de Nice|Promenade des Anglais|Cimiez|Pasteur|Saint-Roch|Carras|Nice Est|Nice Ouest|Nice Nord|Nice Centre|Vieux Nice|Garibaldi)\b/i);
   const district = districtMatch ? districtMatch[1] : null;
-  const cpMatch = full.match(/\b(06\d{3}|83\d{3}|98000)\b(?:\s+([A-Za-zÀ-ÿ\- ]+))?/i);
+  const cpMatch = full.match(/\b((?:0[1-9]|[1-8]\d|9[0-8])\d{3})\b(?:\s+([A-Za-zÀ-ÿ\- ]+))?/i);
   if (cpMatch) {
     const cp = cpMatch[1];
-    let cityName = cpMatch[2] ? cpMatch[2].trim() : city || "Nice";
-    cityName = cityName.split(/[\s·,;]/)[0];
+    let cityName = cpMatch[2] ? cpMatch[2].trim() : city || loc || "Nice";
+    cityName = cityName.split(/[\s·,;()]/)[0];
     const formattedTown = formatCity(cityName);
     return district ? `${cp} ${formattedTown} (${district})` : `${cp} ${formattedTown}`;
   }
@@ -467,6 +475,33 @@ export function getOfferAddress(offer: Offer): string {
     return formatCity(loc.replace(/\s+/g, " ").replace(/\s*,\s*france$/i, "").trim());
   }
   return city ? (city.toLowerCase() === "nice" ? "06000 Nice" : formatCity(city)) : "06000 Nice";
+}
+
+export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: string; siren?: string; address?: string; city?: string; postal_code?: string }> = []): { address: string; isSirene: boolean } {
+  const baseAddress = getOfferAddress(offer);
+  if (!prospects.length) return { address: baseAddress, isSirene: false };
+
+  const compKey = normalizeForDedupe(offer.company || "").replace(/[^a-z0-9]/g, "");
+  const siren = offer.prospect_match?.siren;
+  const offerCity = normalizeForDedupe(offer.location || offer.city || "").split(/[^a-z]+/).filter((w) => w.length >= 3)[0] || "";
+
+  const match = prospects.find((p) => {
+    if (!p.address || !/\d/.test(p.address)) return false;
+    if (siren && p.siren === siren) {
+      const pCity = normalizeForDedupe(p.city || p.address || "");
+      return !offerCity || pCity.includes(offerCity);
+    }
+    if (!compKey || compKey.length < 3) return false;
+    const pKey = normalizeForDedupe(p.name || "").replace(/[^a-z0-9]/g, "");
+    if (!pKey || (pKey !== compKey && !pKey.includes(compKey) && !compKey.includes(pKey))) return false;
+    const pCity = normalizeForDedupe(p.city || p.address || "");
+    return !offerCity || pCity.includes(offerCity);
+  });
+
+  if (match?.address) {
+    return { address: match.address.trim(), isSirene: true };
+  }
+  return { address: baseAddress, isSirene: false };
 }
 
 export const JOB_TAXONOMY = [
@@ -501,9 +536,9 @@ export const JOB_TAXONOMY = [
     categoryLabel: "Tech, IT & Data",
     subs: [
       { key: "nocode", label: "No-Code & Automatisation", test: (t: string) => /no-?code|\bwebflow\b|\bframer\b|\bbubble\.io\b|\bmake\.com\b|\bzapier\b|\bairtable\b|\bn8n\b/i.test(t) },
-      { key: "dev", label: "Développement & Ingénierie Logicielle", test: (t: string) => /d[eé]veloppe(ur|use)|\bdeveloper\b|software.*engineer|d[eé]veloppement logiciel|front-?end|back-?end|fullstack|tech lead|\bangular\b|\bvba\b|\breact(?:\.?js)?\b|\bvue(?:\.?js)?\b|\bnode(?:\.?js)?\b|\bpython\b|\bjavascript\b|\btypescript\b|\bflutter\b|\bios\b|\bandroid\b|\bjava\b|c\+\+|\bphp\b|\.net\b|\bdevops\b|\bdevsecops\b|\bkubernetes\b|\bcloud\b|\bfpga\b|embarqu[eé]|testeur logiciel|\btlo\b/i.test(t) },
-      { key: "it_support", label: "IT, Systèmes, Réseaux & Cybersécurité", test: (t: string) => /administrateur (?:syst[eè]me|moodle|plm)|syst[eè]mes? et r[eé]seaux|syst[eè]mes? d['’]information|infrastructure informatique|middleware|\bplm\b|\bsi\b|\bsic\b|(?:ing[eé]nieur|administrateur|technicien)\s+r[eé]seau|technicien informatique|correspondant informatique|consultant fonctionnel|analyste fonctionnel|qa fonctionnel|support fonctionnel|mainframe|support (?:it|informatique|applicatif)|int[eé]grateur siem|consultant grc|helpdesk|cybers[eé]curit[eé]|\bcsirt\b|\bsoc\b|t[eé]l[eé]com|\bftth\b|gsm\s*-\s*radio|\berp\b|\bsap\b|dsi\b|responsable d['’]application|\btma\b/i.test(t) },
-      { key: "data", label: "Data, IA & BI", test: (t: string) => /data analyst|data scientist|data engineer|business analyst|product definition analyst|business intelligence|\bbi\b|machine learning|deep learning|computer vision|intelligence artificielle|\bia\b|power bi|tableau/i.test(t) },
+      { key: "dev", label: "Développement & Ingénierie Logicielle", test: (t: string) => /d[eé]veloppe(ur|use)|\bdeveloper\b|software.*engineer|d[eé]veloppement logiciel|architecte?\s+(?:logiciel|applicatif|technique|cloud|solutions?|web|mobile|front|back|fullstack)|front-?end|back-?end|fullstack|tech lead|\bangular\b|\bvba\b|\breact(?:\.?js)?\b|\bvue(?:\.?js)?\b|\bnode(?:\.?js)?\b|\bpython\b|\bjavascript\b|\btypescript\b|\bflutter\b|\bios\b|\bandroid\b|\bjava\b|c\+\+|\bphp\b|\.net\b|\bdevops\b|\bdevsecops\b|\bkubernetes\b|\bcloud\b|\bfpga\b|embarqu[eé]|testeur logiciel|\btlo\b/i.test(t) },
+      { key: "it_support", label: "IT, Systèmes, Réseaux & Cybersécurité", test: (t: string) => /administrateur (?:syst[eè]me|moodle|plm)|architecte?\s+(?:r[eé]seau|syst[eè]mes?|s[eé]curit[eé]|cybers[eé]curit[eé]|infra(?:structure)?|\bsi\b|\bit\b)|syst[eè]mes? et r[eé]seaux|syst[eè]mes? d['’]information|infrastructure informatique|middleware|\bplm\b|\bsi\b|\bsic\b|(?:ing[eé]nieur|administrateur|technicien)\s+r[eé]seau|technicien informatique|correspondant informatique|consultant fonctionnel|analyste fonctionnel|qa fonctionnel|support fonctionnel|mainframe|support (?:it|informatique|applicatif)|int[eé]grateur siem|consultant grc|helpdesk|cybers[eé]curit[eé]|\bcsirt\b|\bsoc\b|t[eé]l[eé]com|\bftth\b|gsm\s*-\s*radio|\berp\b|\bsap\b|dsi\b|responsable d['’]application|\btma\b/i.test(t) },
+      { key: "data", label: "Data, IA & BI", test: (t: string) => /data analyst|data scientist|data engineer|architecte?\s+(?:data|ia|donn[eé]es|bi)|business analyst|product definition analyst|business intelligence|\bbi\b|machine learning|deep learning|computer vision|intelligence artificielle|\bia\b|power bi|tableau/i.test(t) },
     ],
   },
   {
@@ -568,7 +603,7 @@ export const JOB_TAXONOMY = [
     category: "btp_industrie",
     categoryLabel: "BTP, Ingénierie & Industrie",
     subs: [
-      { key: "btp", label: "BTP, Architecture, Études & Travaux", test: (t: string) => /\bbtp\b|\bvrd\b|\btp\b|ma[çc]on|coffreur|tailleur de pierre|man(?:oe|œ|o)uvre|terrassier|pelleteur|cylindreur|calorifugeur|marbrier|agenceur|solier|ferrailleur|grutier|cordiste|(?:aide\s+|chef\s+)?sondeur|dallagiste|staffeur|[eé]chafaudeur|scaphandrier|ouvrier des fondations|charpente m[eé]tallique|ascenseurs?|\birve\b|rechercheur de fuites|plombier|plomberie|[eé]lectrici(?:en|t[eé])|menuisier|menuiser|m[eé]tallier|t[oô]lier|c[aâ]bleur|peintre|chantier|conducteur de travaux|charpentier|projeteur|dessinateur|architect|g[eé]om[eè]tre|m[eé]treur|\bcvc|\bcvcd|\bcfa\b|\bcfo\b|g[eé]nie [eé]lectrique|[eé]clairage public|tuyauterie|batteur tuyau|cuisiniste|eau potable|centraliste|travaux|bureau (?:d['’])?[eé]tudes|charg[eé] d['’][eé]tudes|[eé]tudes? de prix|coordonnateur sps|construction|couvreur|couverture|fa[çc]adier|r[eé]gleur d['’]enrob[eé]|poseur|frigoriste|chauffagiste|ventilation|g[eé]nie climatique|climati(?:cien|sation)|[eé]tanch(?:eur|euse)|bardeur|plaquiste|zingu?eur|canalisateur|tuyauteur|carrel(?:eur|age)|serrurier|r[eé]novation|b[aâ]timent|fibre optique|hydraulique|r[eé]alisation\b/i.test(t) },
+      { key: "btp", label: "BTP, Architecture, Études & Travaux", test: (t: string) => /\bbtp\b|\bvrd\b|\btp\b|ma[çc]on|coffreur|tailleur de pierre|man(?:oe|œ|o)uvre|terrassier|pelleteur|cylindreur|calorifugeur|marbrier|agenceur|solier|ferrailleur|grutier|cordiste|(?:aide\s+|chef\s+)?sondeur|dallagiste|staffeur|[eé]chafaudeur|scaphandrier|ouvrier des fondations|charpente m[eé]tallique|ascenseurs?|\birve\b|rechercheur de fuites|plombier|plomberie|[eé]lectrici(?:en|t[eé])|menuisier|menuiser|m[eé]tallier|t[oô]lier|c[aâ]bleur|peintre|chantier|conducteur de travaux|charpentier|projeteur|dessinateur|architecture(?!\s+(?:logicielle|syst[eè]me|si|cloud|data|ia|r[eé]seau|applicative))|architecte(?!\s+(?:ia|data|donn[eé]es|bi|cloud|logiciel|applicatif|technique|solutions?|web|mobile|r[eé]seau|syst[eè]mes?|s[eé]curit[eé]|cybers[eé]curit[eé]|infra(?:structure)?|\bsi\b|\bit\b))|g[eé]om[eè]tre|m[eé]treur|\bcvc|\bcvcd|\bcfa\b|\bcfo\b|g[eé]nie [eé]lectrique|[eé]clairage public|tuyauterie|batteur tuyau|cuisiniste|eau potable|centraliste|travaux|bureau (?:d['’])?[eé]tudes|charg[eé] d['’][eé]tudes|[eé]tudes? de prix|coordonnateur sps|construction|couvreur|couverture|fa[çc]adier|r[eé]gleur d['’]enrob[eé]|poseur|frigoriste|chauffagiste|ventilation|g[eé]nie climatique|climati(?:cien|sation)|[eé]tanch(?:eur|euse)|bardeur|plaquiste|zingu?eur|canalisateur|tuyauteur|carrel(?:eur|age)|serrurier|r[eé]novation|b[aâ]timent|fibre optique|hydraulique|r[eé]alisation\b/i.test(t) },
       { key: "industrie", label: "Industrie, Ingénierie & Maintenance", test: (t: string) => /technicien|maintenance|ing[eé]nieur|ing[eé]nierie|op[eé]rateur|usinage|usineur|fraiseur|programmeur cnc|perceur|soudeur|soudage|[eé]lectrom[eé]canicien|qualit[eé]|\bqse\b|hygi[eè]ne et s[eé]curit[eé]|radioprotection|chaudronnier|m[eé]canicien|m[eé]canique|carrossier|pneumatique|automobile|centre auto|v[eé]hicules? d['’]occasion|r[eé]ceptionnaire v[eé]hicules?|pi[eè]ces de rechange|atelier|production|industriel|industrialisation|automatis|process|charg[eé] d['’]essais|mesures physiques|laboratoire|m[eé]trolog(?:ie|ue)|automaticien|[eé]lectronicien|hydraulicien|atomicien|chalumiste|nacelliste|[eé]lingueur|monteur|tourneur|stratifieur|r[eé]gleur|cisailleur|plieur|t[oô]lerie|imprimeur|massicotier|ouvrier de chai|agent de chai|agente? de conditionnement|mouleuse|salaison|haloir|examens non destructifs|supervision linky|fabrication|ligne cms|con?duct(?:eur|rice) de ligne|contr[oô]leur (?:tridimensionnel|dimensionnel)|\bivvq\b|metteur au point|multitechniques?|coordinateur technique|relev[eé]\s+compteurs|installateur|concepteur (?:outillage|[eé]lectrique|machines|carte|sch[eé]mas)|hardware|propulsion|rtl designer|responsable technique|sous[- ]syst[eè]me/i.test(t) },
     ],
   },
@@ -736,7 +771,17 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
   if (singleM) {
     return parseInt(singleM[1] || singleM[2], 10);
   }
-  if (/senior|s[eé]nior|lead|expert|principal/i.test(text)) return 5;
+  const titleLow = (o.title || "").toLowerCase();
+  if (
+    /\b(?:direct(?:eur|rice)(?:\(trice\)|\/trice|\.trice)?\s+g[eé]n[eé]rale?|dg|head of|vp|vice[- ]?pr[eé]sident|chief\s+\w+\s+officer|c[eifmot]o|drh|daf|dsi)\b/i.test(titleLow) &&
+    !/adjoint/i.test(titleLow)
+  ) {
+    return 7;
+  }
+  if (/\bdirect(?:eur|rice)(?:\(trice\)|\/trice|\.trice)?\s+(?:adjoint|de\s+(?:magasin|restaurant|supermarch[eé]|boutique|camping|centre))\b|\bdirect(?:eur|rice)\s+adjoint\b/i.test(titleLow)) {
+    return 3;
+  }
+  if (/senior|s[eé]nior|lead|expert|principal|\b(?:direct(?:eur|rice)(?:\(trice\)|\/trice|\.trice)?|director)\b/i.test(text)) return 5;
   if (/confirm[eé]|interm[eé]diaire/i.test(text)) return 2;
   return null;
 }

@@ -72,6 +72,10 @@ class TaxonomyTest(unittest.TestCase):
             {"title": "Chauffeur Livreur VL / SPL H/F", "summary": ""},
             {"title": "Cariste CACES 3 / Magasinier H/F", "summary": ""},
             {"title": "Travailleur social / CESF H/F", "summary": ""},
+            {"title": "Architecte IA H/F", "summary": ""},
+            {"title": "Architecte Logiciel / Cloud H/F", "summary": ""},
+            {"title": "Architecte Réseau / Cybersécurité H/F", "summary": ""},
+            {"title": "Architecte DPLG / Bâtiment H/F", "summary": ""},
         ]
         tags = self._classify(cases)
         self.assertIn("industrie", tags[0])
@@ -114,6 +118,10 @@ class TaxonomyTest(unittest.TestCase):
         self.assertIn("transport", tags[27])
         self.assertIn("logistique", tags[28])
         self.assertIn("social_edu", tags[29])
+        self.assertEqual(tags[30], ["data"])
+        self.assertEqual(tags[31], ["dev"])
+        self.assertEqual(tags[32], ["it_support"])
+        self.assertEqual(tags[33], ["btp"])
 
     def test_license_type_detection(self):
         script = (
@@ -171,6 +179,24 @@ class TaxonomyTest(unittest.TestCase):
         self.assertGreater(scores[1], 60)
         self.assertEqual(scores[2], 60)
         self.assertEqual(scores[3], 50)
+
+    def test_director_experience_inference(self):
+        script = (
+            f'import {{ getOfferMinExperienceYears }} from "{RADAR_TS.as_uri()}";\n'
+            'const cases = [\n'
+            '  { title: "Directeur Général / VP H/F", summary: "" },\n'
+            '  { title: "Directeur d\'Agence H/F", summary: "" },\n'
+            '  { title: "Directeur Adjoint H/F", summary: "" },\n'
+            '  { title: "Directeur de Magasin H/F", summary: "2 ans d\'expérience" },\n'
+            '  { title: "Stage Assistant Directeur H/F", summary: "" },\n'
+            '];\n'
+            'process.stdout.write(JSON.stringify(cases.map(getOfferMinExperienceYears)));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        self.assertEqual(json.loads(res.stdout), [7, 5, 3, 2, 0])
 
 
 if __name__ == "__main__":

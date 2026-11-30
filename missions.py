@@ -260,18 +260,43 @@ INDEED_CARDS_RE = re.compile(
 )
 
 
-def _indeed_jobs(query: str, location: str, contract: Optional[str] = None, remote: bool = False) -> List[dict]:
-    """Cartes de résultats Indeed, lues dans le JSON que la page embarque (plus fiable que le HTML)."""
+def _indeed_jobs(
+    query: str,
+    location: str,
+    contract: Optional[str] = None,
+    remote: bool = False,
+    max_pages: int = 3,
+) -> List[dict]:
+    """Cartes de résultats Indeed paginées, lues dans le JSON que la page embarque."""
     filters = (f"jt({contract})" if contract else "") + (INDEED_REMOTE_FILTER if remote else "")
-    params = {"q": query, "l": location, **({"sc": f"0kf:{filters};"} if filters else {})}
-    response = _browser_get(f"{INDEED_URL}/jobs", params=params)
-    match = INDEED_CARDS_RE.search(response.text) if response else None
-    if not match:
-        return []
-    try:
-        return json.loads(match.group(1))["metaData"]["mosaicProviderJobCardsModel"]["results"]
-    except (KeyError, TypeError, ValueError):
-        return []
+    all_results: List[dict] = []
+    seen_keys = set()
+    for page in range(max_pages):
+        params = {"q": query, "l": location, **({"sc": f"0kf:{filters};"} if filters else {})}
+        if page > 0:
+            params["start"] = str(page * 10)
+        response = _browser_get(f"{INDEED_URL}/jobs", params=params)
+        match = INDEED_CARDS_RE.search(response.text) if response else None
+        if not match:
+            break
+        try:
+            batch = json.loads(match.group(1))["metaData"]["mosaicProviderJobCardsModel"]["results"]
+        except (KeyError, TypeError, ValueError):
+            break
+        if not batch:
+            break
+        added = 0
+        for job in batch:
+            jk = job.get("jobkey")
+            if jk and jk in seen_keys:
+                continue
+            if jk:
+                seen_keys.add(jk)
+            all_results.append(job)
+            added += 1
+        if added == 0 or len(batch) < 10:
+            break
+    return all_results
 
 
 def _indeed_mission(job: dict, kind: str) -> dict:
@@ -412,47 +437,58 @@ def _extract_glassdoor_meta(html_text: str) -> dict:
     return meta
 
 
-def _glassdoor_jobs(query: str, location_term: str, remote: bool = False) -> List[dict]:
+def _glassdoor_jobs(query: str, location_term: str, remote: bool = False, max_pages: int = 3) -> List[dict]:
     location = _glassdoor_location(location_term)
     if not location:
         return []
     place = _slug(location.get("cityName") or location.get("countryName") or location_term)
     keywords = _slug(query)
     code = ("IC" if location.get("locationType") == "C" else "IN") + str(location["locationId"])
-    url = (
+    base_url = (
         f"{GLASSDOOR_URL}/Emploi/{place}-{keywords}-emplois-SRCH_IL.0,{len(place)}_{code}"
-        f"_KO{len(place) + 1},{len(place) + 1 + len(keywords)}.htm"
+        f"_KO{len(place) + 1},{len(place) + 1 + len(keywords)}"
     )
-    response = _get(url, params={"remoteWorkType": 1} if remote else None)
-    if not response:
-        return []
-    meta_by_id = _extract_glassdoor_meta(response.text)
     jobs = []
-    for card in BeautifulSoup(response.text, "html.parser").select("li[data-jobid]"):
-        title = card.select_one("a[data-test=job-title]")
-        if not title:
-            continue
-        job_id = str(card.get("data-jobid") or "").strip()
-        if not job_id:
-            href = title.get("href", "")
-            jm = re.search(r"jl=(\d+)", href)
-            if jm:
-                job_id = jm.group(1)
-        m_info = meta_by_id.get(job_id, {})
-        pick = lambda selector: _text(card.select_one(selector))
-        jobs.append({
-            "title": _text(title),
-            "url": title.get("href", ""),
-            "company": pick("[class*=EmployerProfile_compactEmployerName]"),
-            "location": pick("[data-test=emp-location]"),
-            "salary": pick("[data-test=detailSalary]"),
-            "age": pick("[data-test=job-age]"),
-            "text": _text(card),
-            "attrs": m_info.get("attrs", []),
-            "pay_period": m_info.get("pay_period", ""),
-            "age_days": m_info.get("age_days"),
-            "description": m_info.get("description", ""),
-        })
+    seen_ids = set()
+    for page in range(1, max_pages + 1):
+        url = f"{base_url}.htm" if page == 1 else f"{base_url}_IP{page}.htm"
+        response = _get(url, params={"remoteWorkType": 1} if remote else None)
+        if not response:
+            break
+        meta_by_id = _extract_glassdoor_meta(response.text)
+        added = 0
+        for card in BeautifulSoup(response.text, "html.parser").select("li[data-jobid]"):
+            title = card.select_one("a[data-test=job-title]")
+            if not title:
+                continue
+            job_id = str(card.get("data-jobid") or "").strip()
+            if not job_id:
+                href = title.get("href", "")
+                jm = re.search(r"jl=(\d+)", href)
+                if jm:
+                    job_id = jm.group(1)
+            if job_id and job_id in seen_ids:
+                continue
+            if job_id:
+                seen_ids.add(job_id)
+            added += 1
+            m_info = meta_by_id.get(job_id, {})
+            pick = lambda selector: _text(card.select_one(selector))
+            jobs.append({
+                "title": _text(title),
+                "url": title.get("href", ""),
+                "company": pick("[class*=EmployerProfile_compactEmployerName]"),
+                "location": pick("[data-test=emp-location]"),
+                "salary": pick("[data-test=detailSalary]"),
+                "age": pick("[data-test=job-age]"),
+                "text": _text(card),
+                "attrs": m_info.get("attrs", []),
+                "pay_period": m_info.get("pay_period", ""),
+                "age_days": m_info.get("age_days"),
+                "description": m_info.get("description", ""),
+            })
+        if added == 0:
+            break
     return jobs
 
 
@@ -1606,7 +1642,10 @@ def _local_linkedin(query: str, city: str) -> List[dict]:
 
 
 def _local_indeed(query: str, city: str) -> List[dict]:
-    return [_indeed_mission(job, "cdi") for job in _indeed_jobs(query, city, INDEED_CONTRACTS["cdi"])]
+    return [
+        _indeed_mission(job, "cdi")
+        for job in _indeed_jobs(query, city, contract=None, max_pages=5 if not query else 3)
+    ]
 
 
 def _local_glassdoor(query: str, city: str) -> List[dict]:
