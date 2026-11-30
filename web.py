@@ -316,8 +316,8 @@ def store_offers(offers: list) -> int:
         conn.close()
 
 
-def expire_stale_offers(days_unseen: int = 14, days_published: int = 45, max_checks: int = 120) -> int:
-    """Vérifie en ligne les offres 'nouveau' anciennes et n'expire que celles confirmées hors ligne."""
+def expire_stale_offers(days_unseen: int = 14, days_published: int = 45, max_seconds: int = 180, max_batch: int = 600) -> int:
+    """Vérifie en ligne les offres 'nouveau' anciennes dans un budget temps et n'expire que celles hors ligne."""
     if not PROSPECTS_DB.exists():
         return 0
     cutoff_unseen = (datetime.now() - timedelta(days=days_unseen)).isoformat(timespec="seconds")
@@ -337,7 +337,7 @@ def expire_stale_offers(days_unseen: int = 14, days_published: int = 45, max_che
              ORDER BY last_seen_at ASC
              LIMIT ?
             """,
-            (cutoff_unseen, cutoff_pub, max_checks),
+            (cutoff_unseen, cutoff_pub, max_batch),
         ).fetchall()
     finally:
         conn.close()
@@ -345,7 +345,11 @@ def expire_stale_offers(days_unseen: int = 14, days_published: int = 45, max_che
     if not candidates:
         return 0
 
+    deadline = time.monotonic() + max_seconds
+
     def _verify(row):
+        if time.monotonic() >= deadline:
+            return (row["url"], "skipped")
         url = row["url"]
         res = offer_enrichment.fetch_offer_details(
             url,
@@ -358,7 +362,7 @@ def expire_stale_offers(days_unseen: int = 14, days_published: int = 45, max_che
             return (url, "online")
         return (url, "unknown")
 
-    with ThreadPoolExecutor(max_workers=10) as pool:
+    with ThreadPoolExecutor(max_workers=12) as pool:
         outcomes = list(pool.map(_verify, candidates))
 
     expired_urls = [(u,) for u, st in outcomes if st == "expired"]

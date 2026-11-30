@@ -196,7 +196,10 @@ class TaxonomyTest(unittest.TestCase):
             ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
             capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
         )
-        self.assertEqual(json.loads(res.stdout), [7, 5, 3, 2, 0])
+        self.assertEqual(json.loads(res.stdout), [None, None, None, 2, 0])
+        import recherche
+        self.assertEqual(recherche.title_adjustment("Directeur d'Agence H/F"), -15)
+        self.assertEqual(recherche.title_adjustment("Directeur Adjoint H/F"), -8)
 
 
 if __name__ == "__main__":

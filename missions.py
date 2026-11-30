@@ -1742,7 +1742,8 @@ def search_local_jobs(city: str = "Nice", limit: Optional[int] = None) -> List[O
 
     scored = []
     for job in unique.values():
-        score = job["family"].points + 30 + recherche.title_adjustment(job["title"])  # poste + lieu (toujours local)
+        loc_bonus = 30 if job.get("remote") == "full" else 25
+        score = job["family"].points + loc_bonus + recherche.title_adjustment(job["title"])
         age = _age_days(job["published"])
         score += 3 if age is None else 15 if age <= 3 else 10 if age <= 7 else 5 if age <= 30 else 0
         score += 5  # concurrence inconnue
@@ -1750,6 +1751,16 @@ def search_local_jobs(city: str = "Nice", limit: Optional[int] = None) -> List[O
             score += 5
         if not is_intermediary(job):
             score += 5
+        try:
+            import recommendations
+            penalty = recommendations.compute_penalty(
+                company=job.get("company", ""),
+                title=job.get("title", ""),
+                summary=job.get("details", ""),
+            )
+            score = max(0, score - penalty)
+        except Exception:
+            pass
         summary = f"{job['family'].nom} · " + describe(job, city)
-        scored.append((job, min(score, 100), summary))
+        scored.append((job, max(0, min(score, 100)), summary))
     return to_offers(scored, "local", city, limit)

@@ -771,17 +771,7 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
   if (singleM) {
     return parseInt(singleM[1] || singleM[2], 10);
   }
-  const titleLow = (o.title || "").toLowerCase();
-  if (
-    /\b(?:direct(?:eur|rice)(?:\(trice\)|\/trice|\.trice)?\s+g[eé]n[eé]rale?|dg|head of|vp|vice[- ]?pr[eé]sident|chief\s+\w+\s+officer|c[eifmot]o|drh|daf|dsi)\b/i.test(titleLow) &&
-    !/adjoint/i.test(titleLow)
-  ) {
-    return 7;
-  }
-  if (/\bdirect(?:eur|rice)(?:\(trice\)|\/trice|\.trice)?\s+(?:adjoint|de\s+(?:magasin|restaurant|supermarch[eé]|boutique|camping|centre))\b|\bdirect(?:eur|rice)\s+adjoint\b/i.test(titleLow)) {
-    return 3;
-  }
-  if (/senior|s[eé]nior|lead|expert|principal|\b(?:direct(?:eur|rice)(?:\(trice\)|\/trice|\.trice)?|director)\b/i.test(text)) return 5;
+  if (/senior|s[eé]nior|lead|expert|principal/i.test(text)) return 5;
   if (/confirm[eé]|interm[eé]diaire/i.test(text)) return 2;
   return null;
 }

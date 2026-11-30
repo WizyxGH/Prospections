@@ -40,6 +40,8 @@ contrats_exclus: ['alternan', 'apprenti', 'stagiaire', '\bstage\b', 'intérim', 
 ajustements_titre:
   - {motif: 'senior|sénior', points: -10}           # accessible avec 3-5 ans, mais moins probable
   - {motif: 'confirmé|confirmée|intermédiaire', points: 5}
+  - {motif: '\b(?:direct(?:eur|rice)|director|head of|vp|chief\s+\w+\s+officer)\b(?!.*(?:adjoint|artistique))', points: -15}
+  - {motif: '\bdirect(?:eur|rice)\s+adjoint\b', points: -8}
 
 # Métiers recherchés, du plus au moins prioritaire : une offre prend le premier qui correspond.
 #   points     : score « poste » sur 30 (le reste du score : lieu, concurrence, fraîcheur, bonus)
