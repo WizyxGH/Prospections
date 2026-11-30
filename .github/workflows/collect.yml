@@ -1,0 +1,42 @@
+# Collecte planifiée dans GitHub Actions (même modèle que Maioun).
+# Actif dès que `CLOUD_COLLECT_ENABLED` vaut `true` dans Settings -> Variables.
+
+name: Collecte
+
+on:
+  schedule:
+    - cron: '14 6,18 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    name: Cycle de collecte
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: ${{ vars.CLOUD_COLLECT_ENABLED == 'true' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+
+      - name: Collecter vers Turso
+        run: python web.py --auto-scrape-once
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}

@@ -493,6 +493,7 @@ LI_POST_CLIENT_RE = re.compile(
     r"(?:je recherche|nous recherchons|on recherche|nous cherchons|on cherche|je cherche|"
     r"à la recherche d['’]|a la recherche d['’]|besoin d['’]|mission freelance|"
     r"renfort|pour renforcer|qui connaît|recommandation|tjm|démarrage|we are hiring|recherché|"
+    r"on recrute|nous recrutons|je recrute|recrutons|\brecrute\b|"
     r"(?:cherche|recherche)\s+(?:un|une|des)?\s*(?:crack|pépite|profil|créat|expert|talent|designer|tueur|monstre|dev))",
     re.I,
 )
@@ -517,73 +518,105 @@ def _decode_li_post_date(url: str) -> Optional[datetime]:
 
 
 def linkedin_posts(kind: str, city: str) -> List[dict]:
-    """Signaux forts issus des posts publics LinkedIn (mots-clés élargis, marché caché)."""
-    if kind != "freelance" or cffi_requests is None:
+    """Signaux forts issus des posts publics LinkedIn (freelance, CDI, stage, alternance, marché caché)."""
+    if cffi_requests is None:
         return []
 
-    queries = [
-        'site:linkedin.com/posts "je recherche" "product designer" freelance',
-        'site:linkedin.com/posts "je recherche" "ux/ui" freelance',
-        'site:linkedin.com/posts "nous recherchons" "ux designer" freelance',
-        'site:linkedin.com/posts "besoin" "ui/ux" freelance',
-        'site:linkedin.com/posts "mission freelance" "product designer"',
-        'site:linkedin.com/posts "freelance" "design system" figma',
-        'site:linkedin.com/posts "refonte" "ux" freelance',
-        'site:linkedin.com/posts "renfort" "ux" freelance',
-        'site:linkedin.com/posts "freelance" "webdesigner" mission',
-        'site:linkedin.com/posts "freelance" "social media" mission',
-        'site:linkedin.com/posts "freelance" "ui/ux" "remote"',
-        # Strong signals for Influence & Social Media
-        'site:linkedin.com/posts "je recherche" "influence" freelance',
-        'site:linkedin.com/posts "nous recherchons" "marketing d\'influence" freelance',
-        'site:linkedin.com/posts "besoin" "créateur de contenu" freelance',
-        'site:linkedin.com/posts "je recherche" "social media manager" freelance',
-        'site:linkedin.com/posts "mission freelance" "talent manager" influence',
-        'site:linkedin.com/posts "freelance" "community manager" mission',
-        'site:linkedin.com/posts "freelance" "créateur UGC" mission',
-        'site:linkedin.com/posts "renfort" "social media" freelance',
-        'site:linkedin.com/posts "mission freelance" "chef de projet influence"',
-        'site:linkedin.com/posts "creative strategist" freelance',
-        'site:linkedin.com/posts "stratégie créative" freelance',
-        # Strong signals from founders & startups (e.g., searching for a 'crack', 'pepite', without forcing 'freelance')
-        'site:linkedin.com/posts "cherche" "crack" "ux"',
-        'site:linkedin.com/posts "cherche" "crack" "ui"',
-        'site:linkedin.com/posts "recherche" "crack" "ux"',
-        'site:linkedin.com/posts "recherche" "crack" "product design"',
-        'site:linkedin.com/posts "cherche un crack" "design"',
-        'site:linkedin.com/posts "cherche" "pépite" "ui/ux"',
-        'site:linkedin.com/posts "qui connaît" "crack" "ux"',
-        'site:linkedin.com/posts "on cherche" "crack" "ux/ui"',
-        'site:linkedin.com/posts "besoin d\'un crack" "design"',
-    ]
+    if kind == "freelance":
+        queries = [
+            'site:linkedin.com/posts "je recherche" "product designer" freelance',
+            'site:linkedin.com/posts "je recherche" "ux/ui" freelance',
+            'site:linkedin.com/posts "nous recherchons" "ux designer" freelance',
+            'site:linkedin.com/posts "besoin" "ui/ux" freelance',
+            'site:linkedin.com/posts "mission freelance" "product designer"',
+            'site:linkedin.com/posts "freelance" "design system" figma',
+            'site:linkedin.com/posts "refonte" "ux" freelance',
+            'site:linkedin.com/posts "renfort" "ux" freelance',
+            'site:linkedin.com/posts "freelance" "webdesigner" mission',
+            'site:linkedin.com/posts "freelance" "social media" mission',
+            'site:linkedin.com/posts "freelance" "ui/ux" "remote"',
+            'site:linkedin.com/posts "je recherche" "influence" freelance',
+            'site:linkedin.com/posts "nous recherchons" "marketing d\'influence" freelance',
+            'site:linkedin.com/posts "besoin" "créateur de contenu" freelance',
+            'site:linkedin.com/posts "je recherche" "social media manager" freelance',
+            'site:linkedin.com/posts "mission freelance" "talent manager" influence',
+            'site:linkedin.com/posts "freelance" "community manager" mission',
+            'site:linkedin.com/posts "freelance" "créateur UGC" mission',
+            'site:linkedin.com/posts "renfort" "social media" freelance',
+            'site:linkedin.com/posts "creative strategist" freelance',
+            'site:linkedin.com/posts "cherche" "crack" "ux"',
+            'site:linkedin.com/posts "recherche" "crack" "product design"',
+            'site:linkedin.com/posts "cherche" "pépite" "ui/ux"',
+        ]
+    else:
+        queries = [
+            'site:linkedin.com/posts "on recrute" "product designer"',
+            'site:linkedin.com/posts "nous recrutons" "ux/ui" OR "ui/ux"',
+            'site:linkedin.com/posts "je recrute" "designer" cdi',
+            'site:linkedin.com/posts "on recrute" "social media" OR "community manager"',
+            'site:linkedin.com/posts "nous recrutons" "copywriter" OR "rédacteur"',
+            'site:linkedin.com/posts "on recrute" "graphiste" OR "motion designer"',
+        ]
     if city and city.lower() != "france":
-        queries.append(f'site:linkedin.com/posts freelance designer "{city}"')
+        queries.extend([
+            f'site:linkedin.com/posts "on recrute" "{city}"',
+            f'site:linkedin.com/posts "nous recrutons" "{city}"',
+            f'site:linkedin.com/posts "je recherche" "{city}"',
+            f'site:linkedin.com/posts freelance designer "{city}"',
+        ])
+
+    def _parse_ddg_href(raw_href: str) -> str:
+        href = raw_href or ""
+        if "uddg=" in href:
+            try:
+                href = unquote(href.split("uddg=")[1].split("&")[0])
+            except Exception:
+                pass
+        return href.split("?")[0]
 
     def _fetch(q: str):
         items = []
+        time.sleep(0.35)
         try:
-            r = cffi_requests.get("https://fr.search.yahoo.com/search", params={"p": q}, impersonate="chrome124", timeout=12)
-            soup = BeautifulSoup(r.text, "html.parser")
-            for al in soup.select("div.algo, li .algo-sr"):
-                a = al.select_one("h3 a, a")
-                snip = al.select_one(".compText, p")
-                if not a:
-                    continue
-                href = a.get("href", "")
-                if "/RU=" in href:
-                    try:
-                        href = unquote(href.split("/RU=")[1].split("/RK=")[0])
-                    except Exception:
-                        pass
-                clean_href = href.split("?")[0]
-                if "linkedin.com/posts/" not in clean_href or "es.linkedin.com" in clean_href:
-                    continue
-                items.append((clean_href, a.get_text(" ", strip=True), snip.get_text(" ", strip=True) if snip else ""))
+            r = cffi_requests.get("https://html.duckduckgo.com/html/", params={"q": q, "df": "m"}, impersonate="chrome124", timeout=12)
+            if r.status_code == 200:
+                soup = BeautifulSoup(r.text, "html.parser")
+                for res_el in soup.select(".result"):
+                    a = res_el.select_one("a.result__a")
+                    snip = res_el.select_one(".result__snippet")
+                    if not a:
+                        continue
+                    clean_href = _parse_ddg_href(a.get("href", ""))
+                    if ("linkedin.com/posts/" not in clean_href and "linkedin.com/feed/update/" not in clean_href) or "es.linkedin.com" in clean_href:
+                        continue
+                    items.append((clean_href, a.get_text(" ", strip=True), snip.get_text(" ", strip=True) if snip else ""))
         except Exception:
             pass
+        if not items:
+            try:
+                r = cffi_requests.get("https://fr.search.yahoo.com/search", params={"p": q}, impersonate="chrome124", timeout=10)
+                if r.status_code == 200:
+                    soup = BeautifulSoup(r.text, "html.parser")
+                    for al in soup.select("div.algo, li .algo-sr"):
+                        a = al.select_one("h3 a, a")
+                        snip = al.select_one(".compText, p")
+                        if not a:
+                            continue
+                        href = a.get("href", "")
+                        if "/RU=" in href:
+                            try:
+                                href = unquote(href.split("/RU=")[1].split("/RK=")[0])
+                            except Exception:
+                                pass
+                        clean_href = href.split("?")[0]
+                        if ("linkedin.com/posts/" not in clean_href and "linkedin.com/feed/update/" not in clean_href) or "es.linkedin.com" in clean_href:
+                            continue
+                        items.append((clean_href, a.get_text(" ", strip=True), snip.get_text(" ", strip=True) if snip else ""))
+            except Exception:
+                pass
         return items
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         batches = list(pool.map(_fetch, queries))
 
     seen = set()
@@ -639,10 +672,11 @@ def linkedin_posts(kind: str, city: str) -> List[dict]:
                     loc = candidate_city
                     break
 
+            detected_contract = detect_contract(display_title, full_text, "cdi" if kind == "local" else kind)
             m = _mission(
                 display_title, url, "LinkedIn (Post)",
                 company=author, location=loc, remote=remote,
-                rate=rate, published=published_str, contract="freelance",
+                rate=rate, published=published_str, contract=detected_contract,
             )
             m["details"] = low
             if any(k in low for k in ("social media", "community manager", "ugc", "content", "influence", "influenceur", "créat", "talent", "tiktok", "youtube")):
@@ -1525,6 +1559,7 @@ def _local_symbiose(query: str, city: str) -> List[dict]:
 LOCAL_SOURCES = [
     lambda q, city: _france_travail(q, "cdi", city, radius=20),
     _local_hellowork, _local_meteojob, _local_wttj, _local_linkedin, _local_indeed, _local_glassdoor, _local_symbiose,
+    lambda q, city: linkedin_posts("local", city) if not q else [],
     lambda q, city: talent_com("local", city) if not q else [],
     lambda q, city: edrh_sud("local", city) if not q else [],
     lambda q, city: hosco("local", city) if not q else [],

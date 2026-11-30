@@ -1,0 +1,7 @@
+name = "prospections-api"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://wizyxgh.github.io"
+SITE_URL = "https://wizyxgh.github.io/Prospections/"

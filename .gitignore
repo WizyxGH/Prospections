@@ -15,3 +15,4 @@ data/*.json
 data/web_push_private.pem
 data/web_push_subscriptions.json
 frontend/node_modules/
+worker/node_modules/
