@@ -145,10 +145,16 @@ async function enrichOfferOnWorker(
     if (/security \| glassdoor|just a moment\.\.\.|cf-browser-verification/i.test(html.slice(0, 4000))) {
       return {};
     }
-    const finalUrl = resp.url || offerUrl;
+    const finalUrl = (resp.url || offerUrl).replace(/\/+$/, "");
     const redirectedToSearch =
       (offerUrl.includes("/emplois/") && finalUrl.includes("/emploi/recherche")) ||
-      (offerUrl.includes("/offres/recherche/detail/") && !finalUrl.includes("/detail/"));
+      (offerUrl.includes("/offres/recherche/detail/") && !finalUrl.includes("/detail/")) ||
+      (offerUrl.includes("meteojob.com/jobs/") && finalUrl.endsWith("/jobs")) ||
+      (offerUrl.includes("welcometothejungle.com/") && offerUrl.includes("/jobs/") && !finalUrl.includes("/jobs/")) ||
+      (offerUrl.includes("crit-job.com/offres/") && finalUrl.endsWith("/offres")) ||
+      (offerUrl.includes("profilculture.com/annonce/") && offerUrl.endsWith(".html") && !finalUrl.endsWith(".html")) ||
+      (offerUrl.includes("indeed.") && offerUrl.includes("/viewjob") && !finalUrl.includes("/viewjob")) ||
+      (offerUrl.includes("apec.fr/") && offerUrl.includes("/detail-offre/") && !finalUrl.includes("/detail-offre/"));
     if (redirectedToSearch) {
       return { expired: true };
     }

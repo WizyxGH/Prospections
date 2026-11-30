@@ -192,6 +192,8 @@ def _fetch_france_travail_details(
         return {"expired": True}
     if not resp.ok:
         return {}
+    if _is_redirected_to_search(url, getattr(resp, "url", "") or ""):
+        return {"expired": True}
     try:
         data = resp.json()
     except ValueError:
@@ -256,6 +258,23 @@ def _fetch_france_travail_details(
     return reqs
 
 
+def _is_redirected_to_search(orig_url: str, final_url: str) -> bool:
+    """Détecte si une fiche d'offre a redirigé vers une page liste/recherche générique."""
+    if not final_url or final_url == orig_url:
+        return False
+    f = final_url.rstrip("/")
+    return (
+        ("/emplois/" in orig_url and "/emploi/recherche" in f)
+        or ("/offres/recherche/detail/" in orig_url and "/detail/" not in f)
+        or ("meteojob.com/jobs/" in orig_url and f.endswith("/jobs"))
+        or ("welcometothejungle.com/" in orig_url and "/jobs/" in orig_url and "/jobs/" not in f)
+        or ("crit-job.com/offres/" in orig_url and f.endswith("/offres"))
+        or ("profilculture.com/annonce/" in orig_url and orig_url.endswith(".html") and not f.endswith(".html"))
+        or ("indeed." in orig_url and "/viewjob" in orig_url and "/viewjob" not in f)
+        or ("apec.fr/" in orig_url and "/detail-offre/" in orig_url and "/detail-offre/" not in f)
+    )
+
+
 def fetch_offer_details(
     url: str,
     title: str = "",
@@ -289,6 +308,8 @@ def fetch_offer_details(
         return {"expired": True}
     if not resp.ok:
         return {}
+    if _is_redirected_to_search(url, getattr(resp, "url", "") or ""):
+        return {"expired": True}
     lower_html = resp.text[:4000].lower()
     if "security | glassdoor" in lower_html or "just a moment..." in lower_html or "cf-browser-verification" in lower_html:
         return {}

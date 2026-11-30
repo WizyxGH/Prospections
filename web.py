@@ -316,32 +316,63 @@ def store_offers(offers: list) -> int:
         conn.close()
 
 
-def expire_stale_offers(days_unseen: int = 14, days_published: int = 45) -> int:
-    """Marque comme expirées les offres 'nouveau' absentes des collectes depuis > 14j ou publiées > 45j."""
+def expire_stale_offers(days_unseen: int = 14, days_published: int = 45, max_checks: int = 120) -> int:
+    """Vérifie en ligne les offres 'nouveau' anciennes et n'expire que celles confirmées hors ligne."""
     if not PROSPECTS_DB.exists():
         return 0
     cutoff_unseen = (datetime.now() - timedelta(days=days_unseen)).isoformat(timespec="seconds")
     cutoff_pub = (datetime.now() - timedelta(days=days_published)).strftime("%Y-%m-%d")
+    now = datetime.now().isoformat(timespec="seconds")
     conn = get_db(PROSPECTS_DB)
     try:
         ensure_offers_table(conn)
-        cur = conn.execute(
+        candidates = conn.execute(
             """
-            UPDATE offers
-               SET status = 'expiré', score = 0
+            SELECT url, title FROM offers
              WHERE COALESCE(status, 'nouveau') = 'nouveau'
                AND (
                      (COALESCE(last_seen_at, '') != '' AND last_seen_at < ?)
                   OR (length(COALESCE(published, '')) >= 10 AND substr(published, 1, 10) LIKE '____-__-__' AND substr(published, 1, 10) < ?)
                )
+             ORDER BY last_seen_at ASC
+             LIMIT ?
             """,
-            (cutoff_unseen, cutoff_pub),
+            (cutoff_unseen, cutoff_pub, max_checks),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    if not candidates:
+        return 0
+
+    def _verify(row):
+        url = row["url"]
+        res = offer_enrichment.fetch_offer_details(
+            url,
+            row["title"] or "",
+            headers={"User-Agent": app.USER_AGENT},
         )
-        affected = cur.rowcount or 0
-        if affected > 0:
+        if res.get("expired"):
+            return (url, "expired")
+        if res.get("details_snippet"):
+            return (url, "online")
+        return (url, "unknown")
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        outcomes = list(pool.map(_verify, candidates))
+
+    expired_urls = [(u,) for u, st in outcomes if st == "expired"]
+    online_urls = [(now, u) for u, st in outcomes if st == "online"]
+    conn = get_db(PROSPECTS_DB)
+    try:
+        if expired_urls:
+            conn.executemany("UPDATE offers SET status = 'expiré', score = 0 WHERE url = ?", expired_urls)
+        if online_urls:
+            conn.executemany("UPDATE offers SET last_seen_at = ? WHERE url = ?", online_urls)
+        if expired_urls or online_urls:
             conn.commit()
             _bump_db_version()
-        return affected
+        return len(expired_urls)
     finally:
         conn.close()
 
