@@ -11,6 +11,8 @@ from typing import Dict, List, Optional
 import requests
 import sqlite3
 
+import storage
+
 from icp import CLOSED_STATUSES, FOLLOWUP_COLUMNS, followup_steps
 
 STEPS_BY_SCOPE = {scope: followup_steps(scope) for scope in ("reseau", "prospects")}
@@ -110,7 +112,7 @@ def local_schema(db_path, table: str, key: str, columns: List[str]) -> None:
     extra = list(FOLLOWUP_COLUMNS) + [
         "status TEXT DEFAULT 'à contacter'", "notes TEXT DEFAULT ''",
     ]
-    conn = sqlite3.connect(db_path)
+    conn = storage.connect(db_path)
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA synchronous = NORMAL")
     conn.execute(

@@ -457,7 +457,7 @@ NETWORK_COLUMNS = [
 
 def save_contacts(contacts: List[Dict[str, object]]):
     followup.local_schema(DB_PATH, "network", "linkedin_url", NETWORK_COLUMNS)
-    conn = sqlite3.connect(DB_PATH)
+    conn = storage.connect(DB_PATH)
     placeholders = ", ".join("?" for _ in NETWORK_COLUMNS)
     updates = ", ".join(f"{c} = excluded.{c}" for c in NETWORK_COLUMNS if c != "linkedin_url")
     conn.executemany(

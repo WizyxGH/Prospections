@@ -58,19 +58,20 @@ _WAL_ENABLED_DBS: set[str] = set()
 _WAL_LOCK = threading.Lock()
 
 
-def get_db(path: Path) -> sqlite3.Connection:
-    """Ouvre une connexion SQLite avec WAL (initialisé une seule fois par base) et pragmas rapides."""
-    conn = sqlite3.connect(path, timeout=10.0)
+def get_db(path: Path):
+    """Ouvre une connexion SQLite locale (avec WAL) ou Turso selon la configuration."""
+    conn = storage.connect(path, timeout=10.0)
     conn.row_factory = sqlite3.Row
-    key = str(path)
-    if key not in _WAL_ENABLED_DBS:
-        with _WAL_LOCK:
-            if key not in _WAL_ENABLED_DBS:
-                conn.execute("PRAGMA journal_mode = WAL")
-                _WAL_ENABLED_DBS.add(key)
-    conn.execute("PRAGMA synchronous = NORMAL")
-    conn.execute("PRAGMA cache_size = -32000")
-    conn.execute("PRAGMA temp_store = MEMORY")
+    if isinstance(conn, sqlite3.Connection):
+        key = str(path)
+        if key not in _WAL_ENABLED_DBS:
+            with _WAL_LOCK:
+                if key not in _WAL_ENABLED_DBS:
+                    conn.execute("PRAGMA journal_mode = WAL")
+                    _WAL_ENABLED_DBS.add(key)
+        conn.execute("PRAGMA synchronous = NORMAL")
+        conn.execute("PRAGMA cache_size = -32000")
+        conn.execute("PRAGMA temp_store = MEMORY")
     return conn
 
 
@@ -914,6 +915,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
         elif url.path == "/api/config":
             self._json(config_payload())
+        elif url.path == "/api/sources/health":
+            self._json({"sources": missions.get_sources_health()})
         elif url.path == "/api/company-logo":
             name = params.get("name", "").strip()
             domain = _resolve_company_domain(name) if name else ""

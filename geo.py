@@ -90,7 +90,9 @@ def _ensure_geo_tables(conn: sqlite3.Connection, table: str) -> None:
     if table not in {"prospects", "network"}:
         raise ValueError(f"Table géographique non prise en charge : {table}")
 
-    register_geo_functions(conn)
+    is_local_sqlite = isinstance(conn, sqlite3.Connection)
+    if is_local_sqlite:
+        register_geo_functions(conn)
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS geo_city_cache (
@@ -101,16 +103,17 @@ def _ensure_geo_tables(conn: sqlite3.Connection, table: str) -> None:
         )
         """
     )
-    conn.execute(
-        """
-        CREATE VIRTUAL TABLE IF NOT EXISTS geo_city_rtree
-        USING rtree(id, min_lon, max_lon, min_lat, max_lat)
-        """
-    )
-    conn.execute(
-        f"CREATE INDEX IF NOT EXISTS idx_{table}_geo_city "
-        f"ON {table}(geo_normalize(city))"
-    )
+    if is_local_sqlite:
+        conn.execute(
+            """
+            CREATE VIRTUAL TABLE IF NOT EXISTS geo_city_rtree
+            USING rtree(id, min_lon, max_lon, min_lat, max_lat)
+            """
+        )
+        conn.execute(
+            f"CREATE INDEX IF NOT EXISTS idx_{table}_geo_city "
+            f"ON {table}(geo_normalize(city))"
+        )
 
 
 def _cache_city(
@@ -134,18 +137,20 @@ def _cache_city(
         (city_key,),
     ).fetchone()
     cache_id = row[0]
+    if isinstance(conn, sqlite3.Connection):
+        if coordinates is None:
+            conn.execute("DELETE FROM geo_city_rtree WHERE id = ?", (cache_id,))
+        else:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO geo_city_rtree
+                    (id, min_lon, max_lon, min_lat, max_lat)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (cache_id, longitude, longitude, latitude, latitude),
+            )
     if coordinates is None:
-        conn.execute("DELETE FROM geo_city_rtree WHERE id = ?", (cache_id,))
         LOGGER.warning("Aucune coordonnée de commune trouvée par la BAN pour %r.", city_key)
-    else:
-        conn.execute(
-            """
-            INSERT OR REPLACE INTO geo_city_rtree
-                (id, min_lon, max_lon, min_lat, max_lat)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            (cache_id, longitude, longitude, latitude, latitude),
-        )
 
 
 def _get_city_coordinates(
@@ -167,17 +172,32 @@ def _get_city_coordinates(
 
 
 def _cache_table_cities(conn: sqlite3.Connection, table: str) -> None:
-    rows = conn.execute(
-        f"""
-        SELECT DISTINCT geo_normalize(city)
-        FROM {table}
-        WHERE city IS NOT NULL AND TRIM(city) <> ''
-          AND geo_normalize(city) NOT IN (
-              SELECT city_key FROM geo_city_cache
-          )
-        """
-    ).fetchall()
-    missing_keys = [row[0] for row in rows if row[0]]
+    if isinstance(conn, sqlite3.Connection):
+        rows = conn.execute(
+            f"""
+            SELECT DISTINCT geo_normalize(city)
+            FROM {table}
+            WHERE city IS NOT NULL AND TRIM(city) <> ''
+              AND geo_normalize(city) NOT IN (
+                  SELECT city_key FROM geo_city_cache
+              )
+            """
+        ).fetchall()
+        missing_keys = [row[0] for row in rows if row[0]]
+    else:
+        cached = {
+            row[0]
+            for row in conn.execute("SELECT city_key FROM geo_city_cache").fetchall()
+            if row[0]
+        }
+        raw_cities = conn.execute(
+            f"SELECT DISTINCT city FROM {table} WHERE city IS NOT NULL AND TRIM(city) <> ''"
+        ).fetchall()
+        missing_keys = sorted({
+            _normalize_city(row[0])
+            for row in raw_cities
+            if _normalize_city(row[0]) and _normalize_city(row[0]) not in cached
+        })
     if not missing_keys:
         return
     if len(missing_keys) == 1:
@@ -281,28 +301,54 @@ def build_geo_condition(
     min_lat, max_lat, min_lon, max_lon = _bounding_box(
         latitude, longitude, radius_km
     )
-    bounds_sql, bounds_params = _rtree_bounds_sql(
-        min_lat, max_lat, min_lon, max_lon
-    )
+    if isinstance(conn, sqlite3.Connection):
+        bounds_sql, bounds_params = _rtree_bounds_sql(
+            min_lat, max_lat, min_lon, max_lon
+        )
+        candidates = conn.execute(
+            f"""
+            SELECT c.city_key, c.latitude, c.longitude
+            FROM geo_city_cache AS c
+            JOIN geo_city_rtree AS r ON r.id = c.id
+            WHERE {bounds_sql}
+            """,
+            bounds_params,
+        ).fetchall()
+        city_keys = [
+            row[0]
+            for row in candidates
+            if _haversine_km(latitude, longitude, row[1], row[2]) <= radius_km
+        ]
+        if not city_keys:
+            return "0", []
+
+        placeholders = ", ".join("?" for _ in city_keys)
+        return f"geo_normalize(city) IN ({placeholders})", city_keys
+
     candidates = conn.execute(
-        f"""
-        SELECT c.city_key, c.latitude, c.longitude
-        FROM geo_city_cache AS c
-        JOIN geo_city_rtree AS r ON r.id = c.id
-        WHERE {bounds_sql}
+        """
+        SELECT city_key, latitude, longitude
+        FROM geo_city_cache
+        WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+          AND latitude >= ? AND latitude <= ?
         """,
-        bounds_params,
+        (min_lat, max_lat),
     ).fetchall()
-    city_keys = [
+    matched_keys = {
         row[0]
         for row in candidates
-        if _haversine_km(latitude, longitude, row[1], row[2]) <= radius_km
-    ]
-    if not city_keys:
+        if _haversine_km(latitude, longitude, float(row[1]), float(row[2])) <= radius_km
+    }
+    if not matched_keys:
         return "0", []
-
-    placeholders = ", ".join("?" for _ in city_keys)
-    return f"geo_normalize(city) IN ({placeholders})", city_keys
+    raw_cities = conn.execute(
+        f"SELECT DISTINCT city FROM {table} WHERE city IS NOT NULL AND TRIM(city) <> ''"
+    ).fetchall()
+    matching_raw = [row[0] for row in raw_cities if _normalize_city(row[0]) in matched_keys]
+    if not matching_raw:
+        return "0", []
+    placeholders = ", ".join("?" for _ in matching_raw)
+    return f"city IN ({placeholders})", matching_raw
 
 
 def detect_hub(loc_clean: str) -> str:

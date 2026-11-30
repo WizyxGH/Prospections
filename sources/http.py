@@ -5,6 +5,7 @@ import threading
 from typing import Optional
 
 import requests
+from urllib3.util.retry import Retry
 
 from app import USER_AGENT
 
@@ -33,7 +34,14 @@ def _http_session() -> requests.Session:
     sess = getattr(_THREAD_LOCAL, "session", None)
     if sess is None:
         sess = requests.Session()
-        adapter = requests.adapters.HTTPAdapter(pool_connections=20, pool_maxsize=20)
+        retry = Retry(
+            total=2,
+            backoff_factor=0.5,
+            status_forcelist=(429, 500, 502, 503, 504),
+            allowed_methods=frozenset({"GET", "POST"}),
+            raise_on_status=False,
+        )
+        adapter = requests.adapters.HTTPAdapter(pool_connections=20, pool_maxsize=20, max_retries=retry)
         sess.mount("https://", adapter)
         sess.mount("http://", adapter)
         _THREAD_LOCAL.session = sess

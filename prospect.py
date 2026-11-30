@@ -483,7 +483,7 @@ def save_prospects(prospects: List[dict]):
     # next_action_at et relances sont ajoutées si la base a été créée avant : sans elles,
     # aucun prospect ne peut être relancé.
     followup.local_schema(DB_PATH, "prospects", "siren", COLUMNS)
-    conn = sqlite3.connect(DB_PATH)
+    conn = storage.connect(DB_PATH)
     placeholders = ", ".join("?" for _ in COLUMNS)
     updates = ", ".join(f"{c} = excluded.{c}" for c in COLUMNS if c != "siren")
     conn.executemany(
@@ -629,7 +629,7 @@ MESSAGE_COLUMNS = ["icebreaker", "email_subject", "email_1", "relance_1", "relan
 def refresh_messages() -> List[dict]:
     """Régénère les messages des prospects déjà enregistrés (après un changement de signature ou de modèle),
     sans refaire la recherche. Met aussi à jour NocoDB, sans toucher au statut ni aux notes."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = storage.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     prospects = [dict(row) for row in conn.execute("SELECT * FROM prospects")]
     for p in prospects:

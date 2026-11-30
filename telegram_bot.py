@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 import followup
 import prospect
 import network
+import storage
 from app import search_for_type
 from missions import search_local_jobs
 
@@ -129,7 +130,7 @@ def get_db_connection():
         return _PgConnection(DATABASE_URL)
     if TURSO_DATABASE_URL:
         return _TursoConnection(TURSO_DATABASE_URL, TURSO_AUTH_TOKEN)
-    conn = sqlite3.connect(DB_PATH)
+    conn = storage.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 

@@ -177,7 +177,7 @@ def enrich_missing_companies(
     if max_companies <= 0 or max_workers <= 0:
         raise ValueError("max_companies et max_workers doivent être positifs")
 
-    conn = sqlite3.connect(db_path, timeout=15)
+    conn = storage.connect(db_path, timeout=15)
     conn.row_factory = sqlite3.Row
     try:
         conn.execute(

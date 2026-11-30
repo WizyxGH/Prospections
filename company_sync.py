@@ -245,7 +245,7 @@ def sync_companies_from_offers(
     """Crée les fiches CRM manquantes pour les employeurs actifs découverts dans `offers`."""
     if not db_path.exists():
         return 0
-    conn = sqlite3.connect(db_path)
+    conn = storage.connect(db_path)
     try:
         geo.register_geo_functions(conn)
         candidates = _collect_missing_employers(conn)[:max_lookups]

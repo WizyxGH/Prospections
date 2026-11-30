@@ -406,6 +406,84 @@ class WebLogicTest(unittest.TestCase):
             {},
         )
 
+    def test_turso_http_adapter_and_local_fallback(self):
+        import os
+        import sqlite3
+        from unittest import mock
+        import storage
+
+        with tempfile.TemporaryDirectory() as tmp:
+            local_db = Path(tmp) / "test.db"
+            with mock.patch.dict(os.environ, {"TURSO_DATABASE_URL": "", "TURSO_AUTH_TOKEN": ""}):
+                self.assertFalse(storage.is_turso_enabled())
+                conn = storage.connect(local_db)
+                self.assertIsInstance(conn, sqlite3.Connection)
+                conn.close()
+
+            with mock.patch.dict(os.environ, {
+                "TURSO_DATABASE_URL": "libsql://demo-org.turso.io",
+                "TURSO_AUTH_TOKEN": "tok-123",
+            }):
+                self.assertTrue(storage.is_turso_enabled())
+                conn = storage.connect(local_db)
+                self.assertIsInstance(conn, storage.TursoConnection)
+                conn.row_factory = sqlite3.Row
+
+                with mock.patch.object(storage, "_turso_session") as sess_mock:
+                    resp = mock.MagicMock()
+                    resp.ok = True
+                    resp.json.return_value = {
+                        "results": [
+                            {
+                                "type": "ok",
+                                "response": {
+                                    "type": "execute",
+                                    "result": {
+                                        "cols": [{"name": "id"}, {"name": "title"}],
+                                        "rows": [[{"type": "integer", "value": "42"}, {"type": "text", "value": "Designer"}]],
+                                        "affected_row_count": 0,
+                                        "last_insert_rowid": None,
+                                    },
+                                },
+                            },
+                            {"type": "ok", "response": {"type": "close"}},
+                        ]
+                    }
+                    sess_mock.return_value.post.return_value = resp
+                    row = conn.execute("SELECT id, title FROM offers WHERE id = ?", (42,)).fetchone()
+                    self.assertEqual(row["id"], 42)
+                    self.assertEqual(row["title"], "Designer")
+                    self.assertEqual(dict(row), {"id": 42, "title": "Designer"})
+
+    def test_source_isolation_and_health_tracking(self):
+        import missions
+
+        def broken_source(_kind, _city):
+            raise RuntimeError("boom 503")
+
+        def ok_source(_kind, _city):
+            return [missions._mission("Product Designer H/F", "https://example.com/pd-1", "TestSrc", company="Acme", location="Nice", remote="full")]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            old_data_dir = missions.storage.DATA_DIR
+            missions.storage.DATA_DIR = Path(tmp)
+            missions._SOURCES_HEALTH.clear()
+            try:
+                old_sources = missions.SOURCES
+                missions.SOURCES = [broken_source, ok_source]
+                try:
+                    offers = missions.search_missions("cdi", "Nice")
+                finally:
+                    missions.SOURCES = old_sources
+                self.assertEqual(len(offers), 1)
+                health = missions.get_sources_health()
+                self.assertEqual(health["broken_source"]["status"], "error")
+                self.assertIn("boom 503", health["broken_source"]["error"])
+                self.assertEqual(health["ok_source"]["status"], "ok")
+                self.assertEqual(health["ok_source"]["offers_count"], 1)
+            finally:
+                missions.storage.DATA_DIR = old_data_dir
+
 
 if __name__ == "__main__":
     unittest.main()

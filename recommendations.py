@@ -178,7 +178,7 @@ def dismiss_offer(url: str, title: str = "", company: str = "", category: str = 
     # Mettre à jour le statut de cette offre dans prospects.db
     if PROSPECTS_DB.exists():
         try:
-            conn = sqlite3.connect(PROSPECTS_DB)
+            conn = storage.connect(PROSPECTS_DB)
             if url:
                 conn.execute("UPDATE offers SET status = 'rejeté', score = 0 WHERE url = ?", (url,))
             if block_company and clean_comp and clean_comp.lower() not in ("entreprise", "confidentiel", "recrutement"):
@@ -206,7 +206,7 @@ def restore_offer(url: str) -> bool:
 
     if PROSPECTS_DB.exists() and url:
         try:
-            conn = sqlite3.connect(PROSPECTS_DB)
+            conn = storage.connect(PROSPECTS_DB)
             conn.execute("UPDATE offers SET status = 'nouveau', score = 65 WHERE url = ?", (url,))
             conn.commit()
             conn.close()
@@ -224,7 +224,7 @@ def unblock_company(company: str) -> bool:
     # Restaurer le score de base pour l'entreprise
     if PROSPECTS_DB.exists() and company:
         try:
-            conn = sqlite3.connect(PROSPECTS_DB)
+            conn = storage.connect(PROSPECTS_DB)
             conn.execute(
                 "UPDATE offers SET score = MIN(100, score + 45) WHERE LOWER(company) = LOWER(?) AND status != 'rejeté'",
                 (company.strip(),)
@@ -260,7 +260,7 @@ def reset_recommendations() -> bool:
 
     if PROSPECTS_DB.exists():
         try:
-            conn = sqlite3.connect(PROSPECTS_DB)
+            conn = storage.connect(PROSPECTS_DB)
             conn.execute("UPDATE offers SET status = 'nouveau' WHERE status = 'rejeté'")
             conn.commit()
             conn.close()
@@ -340,7 +340,7 @@ def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
 
     updated = 0
     try:
-        conn = sqlite3.connect(PROSPECTS_DB)
+        conn = storage.connect(PROSPECTS_DB)
         conn.row_factory = sqlite3.Row
         try:
             conn.execute("ALTER TABLE offers ADD COLUMN base_score INTEGER")

@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from functools import lru_cache
+from pathlib import Path
 from typing import Callable, List, Optional
 from urllib.parse import quote, unquote
 
@@ -26,6 +27,7 @@ except ImportError:
 
 from app import USER_AGENT, Offer
 import recherche
+import storage
 from sources.regional_boards import (
     crit_job,
     edrh_sud,
@@ -1190,6 +1192,60 @@ def describe(mission: dict, city: str) -> str:
     return " · ".join(p for p in parts if p)
 
 
+_SOURCES_HEALTH_LOCK = threading.Lock()
+_SOURCES_HEALTH: dict = {}
+
+
+def _health_file() -> Path:
+    return storage.DATA_DIR / "sources_health.json"
+
+
+def _record_source_health(name: str, count: int, duration_s: float, error: str = "") -> None:
+    entry = {
+        "name": name,
+        "status": "error" if error else ("ok" if count > 0 else "empty"),
+        "offers_count": count,
+        "duration_s": round(duration_s, 2),
+        "error": error[:200] if error else "",
+        "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    with _SOURCES_HEALTH_LOCK:
+        _SOURCES_HEALTH[name] = entry
+        try:
+            hf = _health_file()
+            hf.parent.mkdir(parents=True, exist_ok=True)
+            hf.write_text(json.dumps(_SOURCES_HEALTH, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            pass
+
+
+def get_sources_health() -> dict:
+    with _SOURCES_HEALTH_LOCK:
+        if _SOURCES_HEALTH:
+            return dict(_SOURCES_HEALTH)
+        hf = _health_file()
+        if hf.is_file():
+            try:
+                data = json.loads(hf.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    _SOURCES_HEALTH.update(data)
+                    return dict(_SOURCES_HEALTH)
+            except (OSError, ValueError):
+                pass
+        return {}
+
+
+def _safe_run_source(name: str, fn) -> List[dict]:
+    t0 = time.time()
+    try:
+        res = fn() or []
+        _record_source_health(name, len(res), time.time() - t0)
+        return res
+    except Exception as exc:
+        _record_source_health(name, 0, time.time() - t0, error=str(exc))
+        return []
+
+
 def search_missions(kind: str, city: str = "Nice", limit: int = 10, full_remote_only: bool = False) -> List[Offer]:
     """Agrège et filtre les offres depuis toutes les sources.
 
@@ -1200,7 +1256,10 @@ def search_missions(kind: str, city: str = "Nice", limit: int = 10, full_remote_
     """
     search_city = city if not full_remote_only else "France"
     with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
-        batches = pool.map(lambda source: source(kind, search_city), SOURCES)
+        batches = pool.map(
+            lambda source: _safe_run_source(getattr(source, "__name__", "source"), lambda s=source: s(kind, search_city)),
+            SOURCES,
+        )
         missions = [mission for batch in batches for mission in batch]
 
     unique = {}
@@ -1481,7 +1540,13 @@ def search_local_jobs(city: str = "Nice", limit: Optional[int] = None) -> List[O
     local_queries = [""] + list(recherche.queries("locale"))
     tasks = [(source, query) for query in local_queries for source in LOCAL_SOURCES]
     with ThreadPoolExecutor(max_workers=12) as pool:
-        batches = pool.map(lambda task: task[0](task[1], city), tasks)
+        batches = pool.map(
+            lambda task: _safe_run_source(
+                f"local:{getattr(task[0], '__name__', 'source')}",
+                lambda t=task: t[0](t[1], city),
+            ),
+            tasks,
+        )
         jobs = [job for batch in batches for job in batch]
 
     unique = {}
