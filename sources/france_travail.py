@@ -1,5 +1,7 @@
 """Scraper France Travail (avec segmentation parallèle par type de contrat)."""
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+import re
 from typing import List
 
 from bs4 import BeautifulSoup
@@ -68,9 +70,23 @@ def _france_travail(query: str, kind: str, city: str, radius: int = 30) -> List[
                 added += 1
                 subtext = _text(card.select_one("p.subtext"))
                 company, _, location = subtext.partition(" - ")
-                title = _text(card.select_one("h2")).replace("(déjà vu)", "").strip()
+                title = _text(card.select_one("h2 .media-heading-title") or card.select_one("h2")).replace("(déjà vu)", "").strip()
                 desc = _text(card.select_one("p.description"))
-                full_text = f"{title} {desc}".lower()
+                contrat_txt = _text(card.select_one("p.contrat"))
+                date_txt = _text(card.select_one("p.date")).lower()
+                pub_date = ""
+                if "aujourd" in date_txt or re.search(r"il y a \d+\s*(?:heure|minute)", date_txt):
+                    pub_date = datetime.now().strftime("%Y-%m-%d")
+                elif "hier" in date_txt:
+                    pub_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+                elif (dm := re.search(r"il y a (\d+)\s*jour", date_txt)):
+                    pub_date = (datetime.now() - timedelta(days=int(dm.group(1)))).strftime("%Y-%m-%d")
+                sal_m = re.search(
+                    r"(\d[\d\s.,]{1,8}\s*€(?:\s*[-–à]\s*\d[\d\s.,]{1,8}\s*€)?(?:\s*/\s*(?:an|mois|h|heure|j|jour))?)",
+                    desc,
+                    re.I,
+                )
+                full_text = f"{title} {contrat_txt} {desc}".lower()
                 remote = "full" if any(k in full_text for k in ("full remote", "100% télétravail", "télétravail total", "remote")) else ""
                 mission = _mission(
                     title,
@@ -79,9 +95,13 @@ def _france_travail(query: str, kind: str, city: str, radius: int = 30) -> List[
                     company=company.strip(),
                     location=(location or city).strip(),
                     remote=remote,
+                    rate=sal_m.group(1).strip() if sal_m else "",
+                    published=pub_date,
                     contract=detect_contract(title, full_text, default_kind),
                 )
                 mission["details"] = full_text
+                if contrat_txt or desc:
+                    mission["details_snippet"] = f"{contrat_txt}\n{desc}".strip()[:6000]
                 seg_items.append((offer_id, mission))
             if len(cards) < 15 or added == 0:
                 break

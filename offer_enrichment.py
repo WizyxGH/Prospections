@@ -192,7 +192,7 @@ def _fetch_france_travail_details(
         return {"expired": True}
     if not resp.ok:
         return {}
-    if _is_redirected_to_search(url, getattr(resp, "url", "") or ""):
+    if "/offres/recherche" in (getattr(resp, "url", "") or ""):
         return {"expired": True}
     try:
         data = resp.json()
@@ -209,6 +209,21 @@ def _fetch_france_travail_details(
     cond = data.get("conditionTravailPoste")
     if isinstance(cond, str) and cond.strip():
         parts.append("Conditions de travail :\n" + cond.strip())
+    horaire = str(data.get("syntheseHoraire") or "").strip()
+    if horaire:
+        parts.append(f"Horaires : {horaire}")
+    secteur = str(data.get("syntheseSecteurActivite") or "").strip()
+    if secteur:
+        parts.append(f"Secteur : {secteur}")
+    if isinstance(data.get("listeLangue"), list) and data["listeLangue"]:
+        langs = [str(l.get("libelle") or "").strip() for l in data["listeLangue"] if isinstance(l, dict) and l.get("libelle")]
+        if langs:
+            parts.append("Langues : " + ", ".join(langs))
+    if isinstance(data.get("listeAvantages"), list) and data["listeAvantages"]:
+        avgs = [str(a.get("libelle") if isinstance(a, dict) else a).strip() for a in data["listeAvantages"] if a]
+        avgs = [a for a in avgs if a]
+        if avgs:
+            parts.append("Avantages : " + ", ".join(avgs[:6]))
     text = "\n\n".join(parts).strip()
     flat_check = re.sub(r"\s+", " ", text).strip()
     if EXPIRED_OFFER_RE.search(flat_check[:2500]):
@@ -249,6 +264,8 @@ def _fetch_france_travail_details(
     if sal:
         sal_clean = re.sub(r"\.0\b", "", sal)
         reqs["rate"] = sal_clean[:80]
+    if data.get("dateDerniereModification"):
+        reqs["published"] = str(data["dateDerniereModification"])[:32]
 
     if contract_detector:
         synthese = str(data.get("syntheseContrat") or "")
@@ -308,7 +325,7 @@ def fetch_offer_details(
         return {"expired": True}
     if not resp.ok:
         return {}
-    if _is_redirected_to_search(url, getattr(resp, "url", "") or ""):
+    if "/offres/recherche" in (getattr(resp, "url", "") or ""):
         return {"expired": True}
     lower_html = resp.text[:4000].lower()
     if "security | glassdoor" in lower_html or "just a moment..." in lower_html or "cf-browser-verification" in lower_html:
