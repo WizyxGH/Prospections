@@ -389,6 +389,20 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(tags[3], ["animalier"])
         self.assertEqual(tags[4], ["animalier"])
 
+    def test_false_positives_radiographie_bizdev_collectivite(self):
+        cases = [
+            {"title": "Technicien CND - Radiographie Rayons X H/F", "summary": ""},
+            {"title": "Business developer junior H/F", "summary": ""},
+            {"title": "Pâtissier de Collectivité Itinérant H/F", "summary": ""},
+            {"title": "Vendeur en Animalerie H/F", "summary": ""},
+        ]
+        tags = self._classify(cases)
+        self.assertNotIn("da", tags[0])
+        self.assertNotIn("dev", tags[1])
+        self.assertIn("commercial", tags[1])
+        self.assertNotIn("service_public", tags[2])
+        self.assertEqual(tags[3][0], "boutique")
+
 
 if __name__ == "__main__":
     unittest.main()
