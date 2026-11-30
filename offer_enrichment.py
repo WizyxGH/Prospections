@@ -276,6 +276,14 @@ def fetch_offer_details(
     try:
         resp = http.get(url, headers=headers, timeout=15, allow_redirects=True)
     except requests.RequestException:
+        resp = None
+    if (resp is None or resp.status_code in (403, 429)) and session is None:
+        try:
+            from curl_cffi import requests as cffi_requests
+            resp = cffi_requests.get(url, impersonate="chrome", timeout=15, allow_redirects=True)
+        except Exception:
+            pass
+    if resp is None:
         return {}
     if resp.status_code in (404, 410):
         return {"expired": True}
@@ -290,7 +298,14 @@ def fetch_offer_details(
     for tag in soup(["script", "style", "noscript", "svg", "nav", "header", "footer"]):
         tag.decompose()
 
-    ld_desc = _clean_html_description(job_ld.get("description") or "")
+    ld_parts = []
+    if job_ld.get("description"):
+        ld_parts.append(_clean_html_description(job_ld.get("description") or ""))
+    if isinstance(job_ld.get("qualifications"), str) and job_ld.get("qualifications").strip():
+        qual_txt = _clean_html_description(job_ld["qualifications"])
+        if qual_txt and qual_txt not in (ld_parts[0] if ld_parts else ""):
+            ld_parts.append("Profil recherché :\n" + qual_txt)
+    ld_desc = "\n\n".join(p for p in ld_parts if p).strip()
     site_container = (
         soup.select_one(".seven.columns.offset-by-one") if "404works.com" in url else None
     )
@@ -332,6 +347,26 @@ def fetch_offer_details(
         reqs["published"] = str(job_ld["datePosted"])[:32]
     if str(job_ld.get("jobLocationType") or "").upper() == "TELECOMMUTE":
         reqs["remote"] = "full"
+
+    ld_skills = job_ld.get("skills")
+    if ld_skills and not reqs.get("skills_req"):
+        if isinstance(ld_skills, list):
+            clean_sk = [str(s).strip() for s in ld_skills if isinstance(s, str) and s.strip()]
+            if clean_sk:
+                reqs["skills_req"] = ", ".join(clean_sk[:8])
+        elif isinstance(ld_skills, str) and ld_skills.strip():
+            reqs["skills_req"] = ld_skills.strip()[:200]
+
+    ld_exp = job_ld.get("experienceRequirements")
+    if isinstance(ld_exp, dict) and not reqs.get("experience_req"):
+        months = ld_exp.get("monthsOfExperience")
+        if isinstance(months, (int, float)):
+            if months <= 0:
+                reqs["experience_req"] = "Junior / Débutant accepté"
+            elif months < 18:
+                reqs["experience_req"] = "1+ an d'exp."
+            else:
+                reqs["experience_req"] = f"{round(months / 12)}+ ans d'exp."
 
     base_sal = job_ld.get("baseSalary")
     if isinstance(base_sal, dict):

@@ -123,7 +123,9 @@ function cleanHtmlText(raw: string): string {
     .trim();
 }
 
-async function enrichOfferOnWorker(offerUrl: string): Promise<{ details_snippet?: string; expired?: boolean }> {
+async function enrichOfferOnWorker(
+  offerUrl: string
+): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; expired?: boolean }> {
   if (!offerUrl.startsWith("http")) return {};
   try {
     const resp = await fetch(offerUrl, {
@@ -143,6 +145,8 @@ async function enrichOfferOnWorker(offerUrl: string): Promise<{ details_snippet?
     }
     const ldScripts = html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
     let bestDesc = "";
+    let skillsReq = "";
+    let experienceReq = "";
     for (const m of ldScripts) {
       try {
         const parsed = JSON.parse(m[1].trim());
@@ -163,6 +167,16 @@ async function enrichOfferOnWorker(offerUrl: string): Promise<{ details_snippet?
                 parts.push(`Profil recherché :\n${cleanHtmlText(rec.qualifications)}`);
               }
               bestDesc = parts.join("\n\n").trim();
+              if (Array.isArray(rec.skills)) {
+                skillsReq = rec.skills.filter((s): s is string => typeof s === "string" && s.trim().length > 0).slice(0, 8).join(", ");
+              } else if (typeof rec.skills === "string" && rec.skills.trim()) {
+                skillsReq = rec.skills.trim().slice(0, 200);
+              }
+              const exp = rec.experienceRequirements as Record<string, unknown> | undefined;
+              if (exp && typeof exp.monthsOfExperience === "number") {
+                const mo = exp.monthsOfExperience;
+                experienceReq = mo <= 0 ? "Junior / Débutant accepté" : mo < 18 ? "1+ an d'exp." : `${Math.round(mo / 12)}+ ans d'exp.`;
+              }
               break;
             }
             for (const v of Object.values(rec)) stack.push(v);
@@ -174,7 +188,11 @@ async function enrichOfferOnWorker(offerUrl: string): Promise<{ details_snippet?
       if (bestDesc.length >= 120) break;
     }
     if (bestDesc.length >= 40) {
-      return { details_snippet: bestDesc.slice(0, 12000) };
+      return {
+        details_snippet: bestDesc.slice(0, 12000),
+        skills_req: skillsReq || undefined,
+        experience_req: experienceReq || undefined,
+      };
     }
   } catch {
     // ignore fetch failures
@@ -294,10 +312,16 @@ export default {
               if (extra.details_snippet.length > currLen) {
                 row.details_snippet = extra.details_snippet;
               }
+              if (extra.skills_req && !String(row.skills_req || "").trim()) {
+                row.skills_req = extra.skills_req;
+              }
+              if (extra.experience_req && !String(row.experience_req || "").trim()) {
+                row.experience_req = extra.experience_req;
+              }
               row.details_fetched = 1;
               await db.execute(
-                "UPDATE offers SET details_snippet = ?, details_fetched = 1 WHERE url = ?",
-                [String(row.details_snippet || ""), row.url]
+                "UPDATE offers SET details_snippet = ?, details_fetched = 1, skills_req = COALESCE(NULLIF(skills_req, ''), ?), experience_req = COALESCE(NULLIF(experience_req, ''), ?) WHERE url = ?",
+                [String(row.details_snippet || ""), String(row.skills_req || ""), String(row.experience_req || ""), row.url]
               );
             }
           }

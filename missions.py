@@ -277,6 +277,25 @@ def _indeed_mission(job: dict, kind: str) -> dict:
     published = None
     if job.get("pubDate"):
         published = datetime.fromtimestamp(job["pubDate"] / 1000, tz=timezone.utc).isoformat()
+    tax_labels = []
+    for attr in job.get("taxonomyAttributes") or []:
+        if isinstance(attr, dict):
+            for sub in attr.get("attributes") or []:
+                if isinstance(sub, dict) and sub.get("label"):
+                    tax_labels.append(str(sub["label"]).strip())
+            if attr.get("label"):
+                tax_labels.append(str(attr["label"]).strip())
+    benefits = [str(b).strip() for b in (job.get("benefits") or []) if isinstance(b, str) and b.strip()]
+    if job.get("urgentlyHiring"):
+        benefits.append("Recrutement urgent")
+    if job.get("companyRating"):
+        reviews = job.get("companyReviewCount")
+        rating_lbl = f"Note entreprise : {job['companyRating']}/5" + (f" ({reviews} avis)" if reviews else "")
+        benefits.append(rating_lbl)
+    extra_str = " · ".join(dict.fromkeys([*tax_labels, *benefits]))
+    snippet = BeautifulSoup(job.get("snippet") or "", "html.parser").get_text(" ").strip()
+    combined = f"{snippet}\n{extra_str}".strip() if extra_str else snippet
+    detected = detect_contract(job.get("displayTitle") or job.get("title") or "", combined, kind)
     mission = _mission(
         job.get("displayTitle") or job.get("title"),
         f"{INDEED_URL}/viewjob?jk={job.get('jobkey')}",
@@ -286,12 +305,18 @@ def _indeed_mission(job: dict, kind: str) -> dict:
         remote="full" if remote_type == "REMOTE_ALWAYS" else "partial" if remote_type else "",
         rate=(job.get("salarySnippet") or {}).get("text") or "",
         published=published,
-        contract=kind,
+        contract=detected,
     )
-    snippet = BeautifulSoup(job.get("snippet") or "", "html.parser").get_text(" ").lower()
-    mission["details"] = snippet
-    mission["required_years"] = _required_years(snippet)
+    mission["details"] = combined.lower()
+    mission["required_years"] = _required_years(combined)
     mission["job_types"] = [t.lower() for t in job.get("jobTypes") or []]
+    if combined:
+        reqs = extract_requirements({"title": mission["title"], "details": combined})
+        mission["education"] = reqs.get("education", "")
+        mission["certifications"] = reqs.get("certifications", "")
+        mission["experience_req"] = reqs.get("experience_req", "")
+        mission["skills_req"] = reqs.get("skills_req", "")
+        mission["details_snippet"] = combined[:6000]
     return mission
 
 

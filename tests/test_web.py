@@ -484,6 +484,50 @@ class WebLogicTest(unittest.TestCase):
             finally:
                 missions.storage.DATA_DIR = old_data_dir
 
+    def test_hellowork_jsonld_and_indeed_taxonomy_enrichment(self):
+        import json
+        import missions
+        import offer_enrichment
+
+        ld = {
+            "@context": "https://schema.org",
+            "@type": "JobPosting",
+            "description": "<p>Missions principales du poste de Product Designer sur notre plateforme SaaS.</p>",
+            "qualifications": "<p>Master design, Figma maîtrisé.</p>",
+            "skills": ["Figma", "Design System", "UX Research"],
+            "experienceRequirements": {"@type": "OccupationalExperienceRequirements", "monthsOfExperience": 24},
+        }
+        html_doc = f'<html><head><script type="application/ld+json">{json.dumps(ld)}</script></head><body></body></html>'
+
+        class _HwSession:
+            def get(self, *args, **kwargs):
+                class _Resp:
+                    status_code = 200
+                    ok = True
+                    text = html_doc
+                return _Resp()
+
+        res = offer_enrichment.fetch_offer_details("https://www.hellowork.com/fr-fr/emplois/999.html", title="Product Designer", session=_HwSession())
+        self.assertIn("Profil recherché", res["details_snippet"])
+        self.assertIn("Figma", res["skills_req"])
+        self.assertEqual(res["experience_req"], "2+ ans d'exp.")
+
+        indeed_m = missions._indeed_mission({
+            "displayTitle": "Chauffeur SPL H/F",
+            "jobkey": "abc123",
+            "company": "Transports Sud",
+            "formattedLocation": "Nice",
+            "snippet": "Livraisons régionales.",
+            "taxonomyAttributes": [{"attributes": [{"label": "Permis CE"}]}],
+            "benefits": ["Mutuelle"],
+            "urgentlyHiring": True,
+            "companyRating": 4.2,
+            "companyReviewCount": 18,
+        }, "cdi")
+        self.assertIn("Permis CE", indeed_m["certifications"])
+        self.assertIn("Recrutement urgent", indeed_m["details_snippet"])
+        self.assertIn("4.2/5", indeed_m["details_snippet"])
+
 
 if __name__ == "__main__":
     unittest.main()
