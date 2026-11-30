@@ -906,7 +906,21 @@ def apec(kind: str, city: str) -> List[dict]:
 def _meteojob_mission(offer: dict, default_contract: str) -> dict:
     full_url = "https://www.meteojob.com" + ((offer.get("url") or {}).get("jobOffer") or "")
     salary = offer.get("salary") or {}
-    ctypes = " ".join(str(c) for c in (offer.get("contractTypes") or []))
+    ctypes_list = [str(c).upper() for c in (offer.get("contractTypes") or [])]
+    ctypes = " ".join(ctypes_list)
+    structured_contract = ""
+    if any(c.startswith("ALTERN") or c.startswith("APPREN") for c in ctypes_list):
+        structured_contract = "alternance"
+    elif any(c.startswith("STAGE") for c in ctypes_list):
+        structured_contract = "stage"
+    elif any(c.startswith("INTERIM") for c in ctypes_list):
+        structured_contract = "interim"
+    elif any(c == "CDD" or c.startswith("CDD") for c in ctypes_list):
+        structured_contract = "cdd"
+    elif any(c.startswith("INDEP") or c.startswith("FREEL") for c in ctypes_list):
+        structured_contract = "freelance"
+    elif any(c == "CDI" or c.startswith("CDI") for c in ctypes_list):
+        structured_contract = "cdi"
     desc_parts = []
     for key, prefix in (
         ("description", ""),
@@ -920,7 +934,7 @@ def _meteojob_mission(offer: dict, default_contract: str) -> dict:
             if txt:
                 desc_parts.append(prefix + txt)
     full_text = "\n\n".join(desc_parts).strip()
-    detected = detect_contract(offer.get("title") or "", f"{ctypes} {full_text[:1500]}", default_contract)
+    detected = detect_contract(offer.get("title") or "", f"{ctypes} {full_text[:1500]}", structured_contract or default_contract)
     mission = _mission(
         offer.get("title"),
         full_url,

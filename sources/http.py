@@ -24,7 +24,8 @@ ALTERNANCE_RE = re.compile(r"\b(?:alternance|alternant|alternante|apprentissage|
 INTERIM_RE = re.compile(r"\b(?:int[ée]rim(?:aire)?|mission\s*temporaire|travail\s*temporaire)\b", re.I)
 CDD_RE = re.compile(r"\b(?:cdd|durée\s*déterminée|duree\s*determinee)\b", re.I)
 FREELANCE_RE = re.compile(
-    r"\b(?:freelance|ind[eé]pendante?|auto[- ]?entrepreneur|micro[- ]?entreprise|prestation|sous-traitance|b2b|r[eé]gie|forfait)\b",
+    r"\b(?:freelance|ind[eé]pendant|auto[- ]?entrepreneur|micro[- ]?entreprise|sous[- ]?traitance|"
+    r"portage\s*salarial|franchis[eé]|agent\s*commercial|mandataire\s+immobilier|vdi|apporteur\s*d['’]affaires)\b",
     re.I,
 )
 
@@ -78,6 +79,26 @@ def _required_years(text: str) -> Optional[int]:
 
 def detect_contract(title: str, text: str = "", default_contract: str = "") -> str:
     """Détecte avec précision le type de contrat (alternance, stage, interim, cdd, freelance, cdi)."""
+    title_l = (title or "").lower()
+    # 1. Priorité au titre s'il nomme explicitement un contrat
+    if ALTERNANCE_RE.search(title_l):
+        return "alternance"
+    if STAGE_RE.search(title_l):
+        return "stage"
+    if INTERIM_RE.search(title_l):
+        return "interim"
+    if CDD_RE.search(title_l):
+        return "cdd"
+    if FREELANCE_RE.search(title_l):
+        return "freelance"
+    if re.search(r"\b(?:cdi|durée\s*indéterminée|duree\s*indeterminee)\b", title_l):
+        return "cdi"
+
+    # 2. Respecter un contrat explicitement fourni par la source si non ambigu
+    if default_contract and default_contract not in ("", "local"):
+        return default_contract
+
+    # 3. Fallback sur le texte complet si aucun contrat n'était défini
     combined = f"{title} {text}".lower()
     if ALTERNANCE_RE.search(combined):
         return "alternance"
@@ -89,8 +110,6 @@ def detect_contract(title: str, text: str = "", default_contract: str = "") -> s
         return "cdd"
     if FREELANCE_RE.search(combined):
         return "freelance"
-    if default_contract and default_contract not in ("cdi", ""):
-        return default_contract
     if re.search(r"\b(?:cdi|durée\s*indéterminée|duree\s*indeterminee)\b", combined):
         return "cdi"
     return default_contract or "cdi"
