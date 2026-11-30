@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RotateCcw, Save, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { KeywordTagsInput, parseKeywordTags } from "@/components/ui/keyword-tags-input";
 import { Switch } from "@/components/animate-ui/components/radix/switch";
 import { RippleButton, RippleButtonRipples } from "@/components/animate-ui/components/buttons/ripple";
 import { restoreOfferApi, saveProfileSettingsApi, unblockCompanyApi } from "@/lib/api";
@@ -36,21 +37,6 @@ const LICENSE_OPTIONS = [
 
 const LANGUAGE_OPTIONS = ["Français", "Anglais", "Espagnol", "Italien", "Allemand"];
 
-function parseCsvList(raw: string): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const part of raw.split(/[,;\n]+/)) {
-    const clean = part.trim().replace(/\s+/g, " ");
-    if (!clean) continue;
-    const key = clean.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push(clean);
-    }
-  }
-  return out;
-}
-
 interface ProfileSettingsPageProps {
   initialProfile: UserProfile;
   recs: RecommendationsData;
@@ -73,6 +59,14 @@ export function ProfileSettingsPage({
   const [excludedInput, setExcludedInput] = useState((initialProfile.excluded_keywords || []).join(", "));
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    setProfile(initialProfile);
+    setDiplomasInput((initialProfile.diplomas || []).join(", "));
+    setSkillsInput((initialProfile.skills || []).join(", "));
+    setCertsInput((initialProfile.certifications || []).join(", "));
+    setExcludedInput((initialProfile.excluded_keywords || []).join(", "));
+  }, [initialProfile]);
+
   const toggleList = (key: "licenses" | "languages", val: string) => {
     setProfile((prev) => {
       const current = prev[key] || [];
@@ -87,14 +81,21 @@ export function ProfileSettingsPage({
       const payload: UserProfile = {
         ...profile,
         experience_years: Math.max(0, Math.min(60, Number(profile.experience_years) || 0)),
-        diplomas: parseCsvList(diplomasInput),
-        skills: parseCsvList(skillsInput),
-        certifications: parseCsvList(certsInput),
-        excluded_keywords: parseCsvList(excludedInput),
+        diplomas: parseKeywordTags(diplomasInput),
+        skills: parseKeywordTags(skillsInput),
+        certifications: parseKeywordTags(certsInput),
+        excluded_keywords: parseKeywordTags(excludedInput),
         pitch: (profile.pitch || "").trim(),
       };
       const res = await saveProfileSettingsApi(payload);
+      if (res && res.ok === false) {
+        throw new Error("Sauvegarde refusée par le serveur");
+      }
       setProfile(payload);
+      setDiplomasInput(payload.diplomas.join(", "));
+      setSkillsInput(payload.skills.join(", "));
+      setCertsInput(payload.certifications.join(", "));
+      setExcludedInput(payload.excluded_keywords.join(", "));
       onProfileSaved(payload);
       toast.success(
         res?.rescored
@@ -188,39 +189,39 @@ export function ProfileSettingsPage({
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">Diplômes obtenus (séparés par des virgules)</label>
-              <Input
+              <label className="text-xs font-medium">Diplômes obtenus</label>
+              <KeywordTagsInput
                 value={diplomasInput}
-                onChange={(e) => setDiplomasInput(e.target.value)}
+                onChange={setDiplomasInput}
                 placeholder="Ex: Licence Communication, BTS Design..."
-                className="text-xs"
+                helperText="Appuyez sur Entrée ou virgule pour ajouter un diplôme"
               />
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-medium">Certifications & habilitations</label>
-              <Input
+              <KeywordTagsInput
                 value={certsInput}
-                onChange={(e) => setCertsInput(e.target.value)}
+                onChange={setCertsInput}
                 placeholder="Ex: CQP ASA, SST, TOEIC, Google Ads..."
-                className="text-xs"
+                helperText="Appuyez sur Entrée ou virgule pour ajouter une certification"
               />
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-medium">Compétences & outils maîtrisés</label>
-              <Input
+              <KeywordTagsInput
                 value={skillsInput}
-                onChange={(e) => setSkillsInput(e.target.value)}
+                onChange={setSkillsInput}
                 placeholder="Ex: Figma, Design System, Copywriting..."
-                className="text-xs"
+                helperText="Appuyez sur Entrée ou virgule pour ajouter une compétence"
               />
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-medium">Contraintes ou mots-clés à pénaliser</label>
-              <Input
+              <KeywordTagsInput
                 value={excludedInput}
-                onChange={(e) => setExcludedInput(e.target.value)}
+                onChange={setExcludedInput}
                 placeholder="Ex: travail de nuit, port de charges..."
-                className="text-xs"
+                helperText="Appuyez sur Entrée ou virgule pour ajouter un mot-clé"
               />
             </div>
           </div>

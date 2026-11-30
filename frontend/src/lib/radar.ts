@@ -601,8 +601,10 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   const skills = o.skills_req || "";
   const source = (o.source || "").toLowerCase();
   const contract = (o.contract || o.offer_type || "").toLowerCase();
-  const titleText = `${title} ${metier}`.toLowerCase();
-  const text = `${title} ${summary} ${metier} ${skills} ${contract} ${o.remote || ""}`.toLowerCase();
+  const stripAccents = (s: string) =>
+    s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const titleText = stripAccents(`${title} ${metier}`);
+  const text = stripAccents(`${title} ${summary} ${metier} ${skills} ${contract} ${o.remote || ""}`);
 
   const matchedSubs: { key: string; label: string; category: string }[] = [];
   for (const passText of [titleText, text]) {
