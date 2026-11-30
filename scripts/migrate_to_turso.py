@@ -4,9 +4,11 @@ Usage :
     python scripts/migrate_to_turso.py --url libsql://... --token <TURSO_AUTH_TOKEN>
 """
 import argparse
+import json
 import os
 import sqlite3
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -105,6 +107,32 @@ def main() -> int:
     turso = storage.TursoConnection(args.url, args.token, timeout=30.0)
     migrate_db(storage.PROSPECTS_DB, turso)
     migrate_db(storage.NETWORK_DB, turso)
+
+    # Migrer aussi les réglages, alertes, recommandations et abonnements push vers app_state
+    turso.execute(
+        "CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)"
+    )
+    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    state_files = {
+        "user_settings": storage.DATA_DIR / "user_settings.json",
+        "recommendations": storage.DATA_DIR / "recommendations.json",
+        "sources_health": storage.DATA_DIR / "sources_health.json",
+        "push_subscriptions": storage.DATA_DIR / "web_push_subscriptions.json",
+    }
+    for key, fpath in state_files.items():
+        if not fpath.is_file():
+            continue
+        try:
+            data = json.loads(fpath.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        turso.execute(
+            "INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            (key, json.dumps(data, ensure_ascii=False), now_iso),
+        )
+        print(f"[app_state] {key} migré")
+
     print("Migration Turso terminée.")
     return 0
 

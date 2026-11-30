@@ -50,6 +50,10 @@ _REC_CACHE: Dict[str, Any] = {"mtime": -1, "data": None}
 
 
 def get_recommendations() -> Dict[str, Any]:
+    if storage.is_turso_enabled():
+        cloud = storage.get_app_state("recommendations")
+        if isinstance(cloud, dict):
+            return cloud
     _ensure_files()
     try:
         mtime = REC_FILE.stat().st_mtime_ns
@@ -65,6 +69,9 @@ def get_recommendations() -> Dict[str, Any]:
 
 
 def save_recommendations(data: Dict[str, Any]):
+    if storage.is_turso_enabled():
+        storage.set_app_state("recommendations", data)
+        return
     _ensure_files()
     try:
         with open(REC_FILE, "w", encoding="utf-8") as f:
@@ -286,12 +293,23 @@ DEFAULT_PROFILE: Dict[str, Any] = {
 
 
 def get_user_settings() -> Dict[str, Any]:
-    _ensure_files()
     default_payload: Dict[str, Any] = {
         "notifications": {"push_enabled": False, "min_score": 70, "alert_frequency": "instant", "sound_enabled": True},
         "profile": dict(DEFAULT_PROFILE),
         "alerts": [],
     }
+    if storage.is_turso_enabled():
+        data = storage.get_app_state("user_settings")
+        if isinstance(data, dict):
+            data.setdefault("notifications", default_payload["notifications"])
+            profile = dict(DEFAULT_PROFILE)
+            profile.update(data.get("profile") or {})
+            data["profile"] = profile
+            if not isinstance(data.get("alerts"), list):
+                data["alerts"] = []
+            return data
+        return default_payload
+    _ensure_files()
     try:
         with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -309,6 +327,8 @@ def get_user_settings() -> Dict[str, Any]:
 
 
 def save_user_settings(settings: Dict[str, Any]) -> bool:
+    if storage.is_turso_enabled():
+        return storage.set_app_state("user_settings", settings)
     _ensure_files()
     try:
         with open(SETTINGS_FILE, "w", encoding="utf-8") as f:

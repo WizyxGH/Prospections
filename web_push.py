@@ -1,6 +1,7 @@
 """Local Web Push subscriptions and VAPID delivery."""
 import base64
 import json
+import os
 import threading
 from pathlib import Path
 from urllib.parse import urlparse
@@ -21,6 +22,10 @@ _ALLOWED_ENDPOINT_SUFFIXES = (
 
 def _vapid():
     from py_vapid import Vapid
+
+    env_pem = (os.getenv("VAPID_PRIVATE_KEY") or "").strip()
+    if env_pem:
+        return Vapid.from_pem(env_pem.replace("\\n", "\n").encode("utf-8"))
 
     with _key_lock:
         if not PRIVATE_KEY_FILE.exists():
@@ -90,7 +95,8 @@ def send_notification(payload: dict) -> dict:
     if not subscriptions:
         return {"sent": 0, "expired": 0, "failed": 0}
 
-    private_key = str(PRIVATE_KEY_FILE)
+    env_pem = (os.getenv("VAPID_PRIVATE_KEY") or "").strip()
+    private_key = env_pem.replace("\\n", "\n") if env_pem else str(PRIVATE_KEY_FILE)
     _vapid()
     sent = expired = failed = 0
     errors = []
@@ -124,6 +130,9 @@ def send_notification(payload: dict) -> dict:
 
 
 def _load_subscriptions() -> list:
+    if storage.is_turso_enabled():
+        cloud = storage.get_app_state("push_subscriptions", [])
+        return cloud if isinstance(cloud, list) else []
     if not SUBSCRIPTIONS_FILE.exists():
         return []
     data = json.loads(SUBSCRIPTIONS_FILE.read_text(encoding="utf-8"))
@@ -133,6 +142,9 @@ def _load_subscriptions() -> list:
 
 
 def _save_subscriptions(subscriptions: list) -> None:
+    if storage.is_turso_enabled():
+        storage.set_app_state("push_subscriptions", subscriptions)
+        return
     SUBSCRIPTIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
     temporary_file = SUBSCRIPTIONS_FILE.with_suffix(".json.tmp")
     temporary_file.write_text(

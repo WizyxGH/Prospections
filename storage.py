@@ -1,10 +1,12 @@
 """Shared paths and dual SQLite (local) / Turso (cloud) connection helper."""
 import base64
+import json
 import os
 import re
 import shutil
 import sqlite3
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -271,3 +273,45 @@ def connect(db_path: Path | str, timeout: float = 15.0) -> Any:
             raw_url = os.getenv("TURSO_NETWORK_DATABASE_URL", "").strip() or raw_url
         return TursoConnection(raw_url, os.environ["TURSO_AUTH_TOKEN"], timeout=max(timeout, 20.0))
     return sqlite3.connect(db_path, timeout=timeout)
+
+
+def get_app_state(key: str, default: Any = None) -> Any:
+    """Lit un état applicatif (settings, alertes, push) depuis Turso si actif."""
+    if not is_turso_enabled():
+        return default
+    conn = connect(PROSPECTS_DB)
+    try:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)"
+        )
+        row = conn.execute("SELECT value FROM app_state WHERE key = ?", (key,)).fetchone()
+        if row and row[0]:
+            return json.loads(row[0])
+    except Exception:
+        pass
+    finally:
+        conn.close()
+    return default
+
+
+def set_app_state(key: str, value: Any) -> bool:
+    """Écrit un état applicatif dans Turso si actif."""
+    if not is_turso_enabled():
+        return False
+    conn = connect(PROSPECTS_DB)
+    try:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)"
+        )
+        now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        conn.execute(
+            "INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            (key, json.dumps(value, ensure_ascii=False), now_iso),
+        )
+        conn.commit()
+        return True
+    except Exception:
+        return False
+    finally:
+        conn.close()
