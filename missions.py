@@ -865,6 +865,53 @@ def apec(kind: str, city: str) -> List[dict]:
     return results
 
 
+def _meteojob_mission(offer: dict, default_contract: str) -> dict:
+    full_url = "https://www.meteojob.com" + ((offer.get("url") or {}).get("jobOffer") or "")
+    salary = offer.get("salary") or {}
+    ctypes = " ".join(str(c) for c in (offer.get("contractTypes") or []))
+    desc_parts = []
+    for key, prefix in (
+        ("description", ""),
+        ("profileDescription", "Profil recherché :\n"),
+        ("companyDescription", "À propos de l'entreprise :\n"),
+    ):
+        raw_val = offer.get(key)
+        if isinstance(raw_val, str) and raw_val.strip():
+            txt = BeautifulSoup(raw_val, "html.parser").get_text(" ").strip()
+            txt = re.sub(r"\s+", " ", txt).strip()
+            if txt:
+                desc_parts.append(prefix + txt)
+    full_text = "\n\n".join(desc_parts).strip()
+    detected = detect_contract(offer.get("title") or "", f"{ctypes} {full_text[:1500]}", default_contract)
+    mission = _mission(
+        offer.get("title"),
+        full_url,
+        "Meteojob",
+        company=(offer.get("company") or {}).get("name", ""),
+        location=", ".join(l.get("name", "") for l in offer.get("locations") or []),
+        rate=_meteojob_salary(salary) or salary.get("displaySalary") or "",
+        published=offer.get("publicationDate"),
+        contract=detected,
+    )
+    if full_text:
+        mission["details"] = full_text.lower()
+        mission["details_snippet"] = full_text[:12000]
+        mission["required_years"] = _required_years(full_text)
+        reqs = extract_requirements({"title": mission["title"], "details": full_text})
+        mission["education"] = reqs.get("education", "")
+        mission["certifications"] = reqs.get("certifications", "")
+        mission["experience_req"] = reqs.get("experience_req", "")
+        mission["skills_req"] = reqs.get("skills_req", "")
+    raw_skills = [str(s).strip().title() for s in (offer.get("skills") or []) if isinstance(s, str) and s.strip()]
+    if raw_skills and not mission.get("skills_req"):
+        mission["skills_req"] = ", ".join(raw_skills[:8])
+    if offer.get("drivingLicence") and "Permis" not in (mission.get("certifications") or ""):
+        existing_c = [c.strip() for c in (mission.get("certifications") or "").split(",") if c.strip()]
+        existing_c.append("Permis B")
+        mission["certifications"] = ", ".join(existing_c[:4])
+    return mission
+
+
 def meteojob(kind: str, city: str) -> List[dict]:
     results = []
     for query in ("ux designer", "product designer"):
@@ -881,17 +928,7 @@ def meteojob(kind: str, city: str) -> List[dict]:
             is_freelance = any(c.startswith("INDEP") for c in contracts)
             if (kind == "freelance") != is_freelance:
                 continue
-            salary = offer.get("salary") or {}
-            results.append(_mission(
-                offer.get("title"),
-                "https://www.meteojob.com" + ((offer.get("url") or {}).get("jobOffer") or ""),
-                "Meteojob",
-                company=(offer.get("company") or {}).get("name", ""),
-                location=", ".join(l.get("name", "") for l in offer.get("locations") or []),
-                rate=salary.get("displaySalary") or "",
-                published=offer.get("publicationDate"),
-                contract=kind,
-            ))
+            results.append(_meteojob_mission(offer, kind))
     return results
 
 
@@ -1481,15 +1518,7 @@ def _local_meteojob(query: str, city: str) -> List[dict]:
                 continue
             seen_urls.add(full_url)
             added += 1
-            ctypes = " ".join(offer.get("contractTypes") or [])
-            results.append(_mission(
-                offer.get("title"), full_url, "Meteojob",
-                company=(offer.get("company") or {}).get("name", ""),
-                location=", ".join(l.get("name", "") for l in offer.get("locations") or []),
-                rate=_meteojob_salary(offer.get("salary") or {}),
-                published=offer.get("publicationDate"),
-                contract=detect_contract(offer.get("title") or "", ctypes, "cdi"),
-            ))
+            results.append(_meteojob_mission(offer, "cdi"))
         if added == 0:
             break
     return results

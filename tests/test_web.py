@@ -528,6 +528,21 @@ class WebLogicTest(unittest.TestCase):
         self.assertIn("Recrutement urgent", indeed_m["details_snippet"])
         self.assertIn("4.2/5", indeed_m["details_snippet"])
 
+        mj_m = missions._meteojob_mission({
+            "title": "Graphiste Print & Web H/F",
+            "url": {"jobOffer": "/fr/offre/123"},
+            "company": {"name": "Studio Sud"},
+            "locations": [{"name": "Nice"}],
+            "contractTypes": ["CDI"],
+            "description": "<p>Création de supports visuels et maquettes.</p>",
+            "profileDescription": "<p>Master design, permis B souhaité.</p>",
+            "skills": ["PHOTOSHOP", "ILLUSTRATOR"],
+            "drivingLicence": True,
+        }, "cdi")
+        self.assertIn("Création de supports visuels", mj_m["details_snippet"])
+        self.assertIn("Photoshop", mj_m["skills_req"])
+        self.assertIn("Permis B", mj_m["certifications"])
+
 
 if __name__ == "__main__":
     unittest.main()

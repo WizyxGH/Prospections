@@ -1,4 +1,5 @@
 import { TursoClient, type SqlValue } from "./turso";
+import { sendWebPushBatch, type PushSubscriptionRecord } from "./webpush";
 
 export interface Env {
   TURSO_DATABASE_URL: string;
@@ -6,6 +7,7 @@ export interface Env {
   ALLOWED_ORIGIN?: string;
   SITE_URL?: string;
   VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
 }
 
 const DEFAULT_SETTINGS = {
@@ -578,6 +580,56 @@ export default {
           const endpoint = String(body.endpoint || "");
           await setState(db, "push_subscriptions", subs.filter((s) => s.endpoint !== endpoint));
           return jsonResp({ ok: true }, env, req);
+        }
+
+        if (path === "/api/push/test") {
+          const settings = await getState(db, "user_settings", DEFAULT_SETTINGS);
+          if (!settings.notifications?.push_enabled) {
+            return jsonResp({ error: "Activez et enregistrez d'abord les notifications push." }, env, req, 409);
+          }
+          if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
+            return jsonResp({ error: "Clés VAPID non configurées sur le Worker." }, env, req, 503);
+          }
+          const subs = await getState<PushSubscriptionRecord[]>(db, "push_subscriptions", []);
+          if (subs.length === 0) {
+            return jsonResp(
+              { error: "Aucun appareil abonné. Réactivez les notifications sur ce navigateur.", sent: 0, failed: 0 },
+              env,
+              req,
+              409
+            );
+          }
+          const siteUrl = (env.SITE_URL || "https://wizyxgh.github.io/Prospections/").replace(/\/+$/, "/");
+          const result = await sendWebPushBatch(
+            subs,
+            {
+              title: "Notification push de test",
+              body: "Les notifications push de Prospections fonctionnent.",
+              icon: `${siteUrl}favicon.svg`,
+              badge: `${siteUrl}favicon.svg`,
+              tag: "radar-push-test",
+              data: { url: siteUrl },
+            },
+            env.VAPID_PUBLIC_KEY,
+            env.VAPID_PRIVATE_KEY
+          );
+          if (result.expired > 0) {
+            await setState(db, "push_subscriptions", result.remaining);
+          }
+          if (result.sent === 0) {
+            return jsonResp(
+              {
+                error: "Aucun abonnement push n'a reçu la notification.",
+                sent: result.sent,
+                failed: result.failed,
+                errors: result.errors,
+              },
+              env,
+              req,
+              result.failed ? 502 : 409
+            );
+          }
+          return jsonResp({ sent: result.sent, expired: result.expired, failed: result.failed, errors: result.errors }, env, req);
         }
       }
 

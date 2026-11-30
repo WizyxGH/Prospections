@@ -48,35 +48,71 @@ interface OfferDetailViewProps {
 export function OfferDetailView({ offer: initialOffer, onBack, onDismiss, onToggleStatus, onOfferExpired, onSelectCompany }: OfferDetailViewProps) {
   const [enriched, setEnriched] = useState<Offer | null>(initialOffer);
   const [isExpired, setIsExpired] = useState(false);
+  const [loading, setLoading] = useState(!initialOffer);
 
   useEffect(() => {
     setEnriched(initialOffer);
     setIsExpired(initialOffer?.status === "expiré");
-    if (!initialOffer) return;
-    if (initialOffer.details_fetched && (initialOffer.details_snippet || "").length >= 120) return;
+    if (initialOffer?.details_fetched && (initialOffer.details_snippet || "").length >= 120) {
+      setLoading(false);
+      return;
+    }
+
+    let queryParam = "";
+    if (initialOffer) {
+      queryParam = initialOffer.id
+        ? `id=${initialOffer.id}`
+        : `url=${encodeURIComponent(initialOffer.url)}`;
+    } else {
+      const sp = new URLSearchParams(window.location.search);
+      const idParam = sp.get("id");
+      const urlParam = sp.get("url");
+      if (idParam) queryParam = `id=${encodeURIComponent(idParam)}`;
+      else if (urlParam) queryParam = `url=${encodeURIComponent(urlParam)}`;
+    }
+    if (!queryParam) {
+      setLoading(false);
+      return;
+    }
+
     let cancelled = false;
-    const queryParam = initialOffer.id
-      ? `id=${initialOffer.id}`
-      : `url=${encodeURIComponent(initialOffer.url)}`;
+    setLoading(!initialOffer);
     fetch(apiUrl(`/api/offers/detail?${queryParam}`))
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled) return;
         if (data?.expired || data?.offer?.status === "expiré") {
           setIsExpired(true);
-          onOfferExpired?.(initialOffer.url);
+          if (initialOffer?.url || data?.offer?.url) {
+            onOfferExpired?.(initialOffer?.url || data.offer.url);
+          }
         }
         if (data?.offer) {
           setEnriched((prev) => (prev ? { ...prev, ...data.offer } : data.offer));
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
   }, [initialOffer, onOfferExpired]);
 
   const offer = enriched || initialOffer;
+
+  if (loading && !offer) {
+    return (
+      <div className="space-y-4">
+        <Button type="button" variant="ghost" size="sm" onClick={onBack} className="-ml-2 gap-1.5 text-xs">
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Retour aux annonces
+        </Button>
+        <Card className="p-8 text-center text-sm text-muted-foreground">Chargement de l&apos;annonce...</Card>
+      </div>
+    );
+  }
 
   if (!offer || isExpired) {
     return (

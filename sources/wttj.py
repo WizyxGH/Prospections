@@ -4,6 +4,7 @@ import re
 from typing import List
 from urllib.parse import quote
 
+from offer_enrichment import extract_requirements
 from sources.http import _get, _mission, _post_json, _required_years
 
 WTTJ_APP_ID = "CSEKHVMS53"
@@ -109,8 +110,19 @@ def _wttj_mission(hit: dict, kind: str) -> dict:
     full_text = re.sub(r"\s+", " ", " ".join(parts)).strip()
     if full_text:
         mission["details"] = full_text.lower()
-        mission["details_snippet"] = full_text[:6000]
+        mission["details_snippet"] = full_text[:12000]
         mission["required_years"] = _required_years(full_text)
+        reqs = extract_requirements({"title": mission["title"], "details": full_text})
+        mission["certifications"] = reqs.get("certifications", "")
+        mission["skills_req"] = reqs.get("skills_req", "")
+
+    raw_tools = [
+        (t.get("name") if isinstance(t, dict) else str(t)).strip()
+        for t in (hit.get("tools") or [])
+        if (isinstance(t, dict) and t.get("name")) or (isinstance(t, str) and t.strip())
+    ]
+    if raw_tools and not mission.get("skills_req"):
+        mission["skills_req"] = ", ".join(raw_tools[:8])
 
     exp_min = hit.get("experience_level_minimum")
     if isinstance(exp_min, (int, float)) and exp_min >= 0:
