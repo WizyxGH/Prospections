@@ -126,16 +126,23 @@ const ALL_COMPANY_TYPES = ["startup", "agence", "grand_groupe", "pme"];
 export function SearchView(props: SearchViewProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [inputQ, setInputQ] = useState(props.searchQ);
+  const lastEmittedQRef = useRef(props.searchQ);
+  const { onSearchQChange } = props;
 
   useEffect(() => {
+    if (props.searchQ === lastEmittedQRef.current) return;
+    lastEmittedQRef.current = props.searchQ;
     setInputQ(props.searchQ);
   }, [props.searchQ]);
 
   useEffect(() => {
     if (inputQ === props.searchQ) return;
-    const t = setTimeout(() => props.onSearchQChange(inputQ), 180);
+    const t = setTimeout(() => {
+      lastEmittedQRef.current = inputQ;
+      onSearchQChange(inputQ);
+    }, 180);
     return () => clearTimeout(t);
-  }, [inputQ, props]);
+  }, [inputQ, props.searchQ, onSearchQChange]);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false
   );
