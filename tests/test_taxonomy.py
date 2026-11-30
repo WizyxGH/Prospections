@@ -55,6 +55,11 @@ class TaxonomyTest(unittest.TestCase):
             {"title": "Pédodontiste / Ophtalmologue H/F", "summary": ""},
             {"title": "Commercial Sédentaire H/F", "summary": ""},
             {"title": "Reconversion Bienvenue - Commercial Sédentaire en Assurances H/F", "summary": ""},
+            {"title": "Orthoprothésiste sur mesure (H/F) - CDI", "summary": ""},
+            {"title": "Orthopédiste-Orthésiste / Podologue H/F", "summary": ""},
+            {"title": "Orthoptiste H/F", "summary": ""},
+            {"title": "Médiateur culturel / Chargé de billetterie H/F", "summary": ""},
+            {"title": "Conseiller en Gestion de Patrimoine Indépendant H/F", "summary": ""},
         ]
         tags = self._classify(cases)
         self.assertIn("industrie", tags[0])
@@ -78,6 +83,12 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(tags[11], ["commercial"])
         self.assertNotIn("medical", tags[12])
         self.assertNotIn("ecom", tags[12])
+        self.assertIn("medical", tags[13])
+        self.assertIn("medical", tags[14])
+        self.assertIn("medical", tags[15])
+        self.assertIn("event", tags[16])
+        self.assertNotIn("event", tags[17])
+        self.assertIn("banque", tags[17])
 
     def test_license_type_detection(self):
         script = (

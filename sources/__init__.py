@@ -6,6 +6,7 @@ from sources.regional_boards import (
     emploi_boulangerie,
     hosco,
     nice_metropole,
+    profilculture,
     sportyjob,
     talent_com,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "france_travail",
     "hosco",
     "nice_metropole",
+    "profilculture",
     "sportyjob",
     "talent_com",
     "welcome_to_the_jungle",

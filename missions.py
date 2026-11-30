@@ -34,6 +34,7 @@ from sources.regional_boards import (
     emploi_boulangerie,
     hosco,
     nice_metropole,
+    profilculture,
     sportyjob,
     talent_com,
 )
@@ -1052,7 +1053,7 @@ SOURCES: List[Callable[[str, str], List[dict]]] = [
     free_work, collective, welcome_to_the_jungle, lehibou, works_404, codeur, meteojob, apec,
     hellowork, france_travail, linkedin, linkedin_posts, product_jobs_anywhere, indeed, glassdoor, shakebiz,
     talent_com, edrh_sud, hosco, nice_metropole,
-    crit_job, emploi_boulangerie, sportyjob,
+    crit_job, emploi_boulangerie, sportyjob, profilculture,
 ]
 
 FRENCH_WORDS = re.compile(
@@ -1374,8 +1375,8 @@ def search_missions(kind: str, city: str = "Nice", limit: int = 10, full_remote_
             continue
         if is_abroad(mission) or not is_french(mission):
             continue
-        # Même mission publiée sur plusieurs sites : "KatchMe Consulting" et "Katchme" -> "katchm"
-        key = (re.sub(r"\W+", "", mission["title"].lower())[:40], re.sub(r"\W+", "", mission["company"].lower())[:6])
+        # Même mission publiée sur plusieurs sites (ex: Meteojob / HelloWork / France Travail)
+        key = offer_dedupe_key(mission["title"], mission["company"], mission.get("location", ""))
         if key not in unique:
             unique[key] = mission
 
@@ -1391,8 +1392,13 @@ COMPANY_NOISE = {
 
 
 def company_group(company: str) -> str:
-    """'EXALT AZUR', 'eXalt', '@eXalt Azur' -> 'exalt' ; '' si l'entreprise est inconnue."""
-    words = [w for w in re.findall(r"[a-z0-9]+", normalize_text(company)) if w not in COMPANY_NOISE]
+    """'EXALT AZUR', 'eXalt', '@eXalt Azur' -> 'exalt' ; 'E.Leclerc' -> 'leclerc' ; '' si inconnue."""
+    low = normalize_text(company)
+    if any(k in low for k in ("confidentiel", "non communique", "entreprise anonyme")):
+        return ""
+    words = [w for w in re.findall(r"[a-z0-9]+", low) if w not in COMPANY_NOISE]
+    if len(words) >= 2 and len(words[0]) == 1:
+        words = words[1:]
     return words[0] if words else ""
 
 
@@ -1400,17 +1406,45 @@ def normalize_text(text: str) -> str:
     return unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower()
 
 
+_DEDUPE_GENDER_TAG_RE = re.compile(r"\(\s*(?:h/f|f/h|h-f|f-h|m/f|f/m|h/f/x|f/h/x)\s*\)|\b(?:h/f|f/h|h-f|f-h|m/f|f/m|h/f/x|f/h/x)\b")
+_DEDUPE_INCLUSIVE_RE = re.compile(r"\((?:e|es|s|se|te|le|ere|rice|ne|ve)\)|[·.](?:e\.?s?|rice|se|te|ne|ve)\b")
+_DEDUPE_CONTRACT_TAG_RE = re.compile(r"\b(?:cdi|cdd|interim|freelance|stage|alternance|urgent|nouveau)\b")
+
+
+def normalize_title_for_dedupe(title: str) -> str:
+    """Normalise un intitulé de poste pour détecter les doublons multi-sources."""
+    t = normalize_text(title)
+    t = _DEDUPE_GENDER_TAG_RE.sub(" ", t)
+    t = _DEDUPE_INCLUSIVE_RE.sub("", t)
+    t = _DEDUPE_CONTRACT_TAG_RE.sub(" ", t)
+    return "".join(re.findall(r"[a-z0-9]+", t))[:60]
+
+
+def offer_dedupe_key(title: str, company: str, location: str = "") -> tuple:
+    """Clé canonique (intitulé normalisé, entreprise ou ville) pour dédoublonner entre jobboards."""
+    title_key = normalize_title_for_dedupe(title)
+    comp_key = company_group(company)
+    if comp_key:
+        return (title_key, comp_key)
+    loc_words = [w for w in re.findall(r"[a-z]+", normalize_text(location)) if w not in {"france", "cedex"}]
+    return (title_key, loc_words[0] if loc_words else "")
+
+
 def to_offers(scored: List[tuple], kind: str, city: str, limit: Optional[int] = None) -> List[Offer]:
-    """(mission, score, résumé) -> offres triées et dédoublonnées par URL / intitulé+entreprise."""
-    seen = set()
+    """(mission, score, résumé) -> offres triées et dédoublonnées par URL et intitulé+entreprise."""
+    seen_urls = set()
+    seen_keys = set()
     now = datetime.now().isoformat(timespec="seconds")
     offers = []
     for mission, score, summary in sorted(scored, key=lambda item: item[1], reverse=True):
         url = (mission.get("url") or "").strip()
-        dedupe_key = url or (re.sub(r"\W+", "", mission["title"].lower())[:40], company_group(mission["company"]))
-        if dedupe_key in seen:
+        dk = offer_dedupe_key(mission["title"], mission["company"], mission.get("location", ""))
+        if (url and url in seen_urls) or (dk[0] and dk in seen_keys):
             continue
-        seen.add(dedupe_key)
+        if url:
+            seen_urls.add(url)
+        if dk[0]:
+            seen_keys.add(dk)
         metier = mission.get("metier") or mission.get("family")  # recherche principale ou locale
         detected_contract = detect_contract(mission["title"], mission.get("details", ""), mission.get("contract") or kind)
         reqs = extract_requirements(mission)
@@ -1621,6 +1655,7 @@ LOCAL_SOURCES = [
     lambda q, city: crit_job("local", city) if not q else [],
     lambda q, city: emploi_boulangerie("local", city) if not q else [],
     lambda q, city: sportyjob("local", city) if not q else [],
+    lambda q, city: profilculture("local", city) if not q else [],
 ]
 
 
@@ -1653,7 +1688,7 @@ def search_local_jobs(city: str = "Nice", limit: Optional[int] = None) -> List[O
             )
         if not family or not is_local(job, city) or is_abroad(job):
             continue
-        key = (re.sub(r"\W+", "", job["title"].lower())[:40], re.sub(r"\W+", "", job["company"].lower())[:6])
+        key = offer_dedupe_key(job["title"], job["company"], job.get("location", ""))
         if key not in unique:
             job["family"] = family
             unique[key] = job

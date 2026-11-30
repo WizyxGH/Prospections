@@ -326,3 +326,52 @@ def sportyjob(kind: str, city: str) -> List[dict]:
             results.append(m)
     return results
 
+
+def profilculture(kind: str, city: str) -> List[dict]:
+    """Récupère les offres culture, patrimoine, spectacle et communication depuis profilculture.com."""
+    if kind not in ("cdi", "cdd", "freelance", "local"):
+        return []
+    results: List[dict] = []
+    seen_urls = set()
+    urls = [
+        "https://www.profilculture.com/annonce/Emplois-culture-communication-1",
+        "https://www.profilculture.com/annonce/Emplois-culture-communication-1?page=2",
+    ]
+    for url in urls:
+        resp = _get(url)
+        if not resp:
+            continue
+        resp.encoding = "utf-8"
+        soup = BeautifulSoup(resp.text, "html.parser")
+        cards = soup.select("a.link_offre[href]")
+        if not cards:
+            continue
+        for a in cards:
+            href = urljoin("https://www.profilculture.com", a.get("href") or "")
+            if not href or not href.endswith(".html") or href in seen_urls:
+                continue
+            seen_urls.add(href)
+            title = _text(a.select_one("h6, h5, h4")) or _text(a)
+            if not title:
+                continue
+            smalls = [_text(el) for el in a.select(".entity small") if _text(el)]
+            company = smalls[0] if len(smalls) >= 1 else ""
+            loc = smalls[1] if len(smalls) >= 2 else "France"
+            about_txt = _text(a.select_one(".about"))
+            low = f"{title} {company} {loc} {about_txt}".lower()
+            remote = "full" if "télétravail" in low or "remote" in low else ""
+            m = _mission(
+                title[:120],
+                href,
+                "ProfilCulture",
+                company=company,
+                location=loc,
+                remote=remote,
+                contract=detect_contract(title, about_txt.lower(), "cdi" if kind == "local" else kind),
+            )
+            m["details"] = low[:2000]
+            m["details_snippet"] = f"{title} — {company} — {loc} — {about_txt}"[:6000]
+            results.append(m)
+    return results
+
+

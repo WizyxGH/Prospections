@@ -118,4 +118,12 @@ metiers:
     titres: ['coach sportif', '[eé]ducateur sportif', 'animateur sportif', 'moniteur sportif', 'ma[iî]tre[- ]?nageur', 'fitness', 'pilates']
     exclure: []
     recherches: [locale]
+
+  - nom: Culture & Patrimoine
+    points: 15
+    requetes: ['médiateur culturel', 'musée', 'bibliothécaire', 'médiathèque', 'régisseur spectacle', 'chargé de production culturelle', 'galerie art']
+    titres: ['culturel(?:le)?', 'mus[eé]e', 'biblioth[eè]que', 'biblioth[eé]caire', 'm[eé]diath[eè]que', 'r[eé]gisseur', 'spectacle', 'th[eé][aâ]tre', 'galerie d.art', 'conservatoire', 'sc[eé]nographe', 'archiviste', 'patrimoine (?:culturel|historique)', 'espace culturel']
+    exclure: []
+    recherches: [principale, locale]
+    actif: true
     actif: true

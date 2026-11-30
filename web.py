@@ -230,22 +230,41 @@ def store_offers(offers: list) -> int:
     conn = get_db(PROSPECTS_DB)
     try:
         ensure_offers_table(conn)
+        existing_by_key = {}
+        for erow in conn.execute("SELECT url, title, company, location, city FROM offers").fetchall():
+            edk = missions.offer_dedupe_key(erow["title"] or "", erow["company"] or "", erow["location"] or erow["city"] or "")
+            if edk[0] and edk not in existing_by_key:
+                existing_by_key[edk] = erow["url"]
+
         rows = []
+        seen_urls = set()
         for o in offers:
             url = (o.get("url") or "").strip()
             if not url:
                 continue
+            title = o.get("title") or ""
+            company = o.get("company") or ""
+            location = o.get("location") or ""
+            city = o.get("city") or ""
+            dk = missions.offer_dedupe_key(title, company, location or city)
+            if dk[0] and dk in existing_by_key:
+                url = existing_by_key[dk]
+            elif dk[0]:
+                existing_by_key[dk] = url
+            if url in seen_urls:
+                continue
+            seen_urls.add(url)
             contract = missions.detect_contract(
-                o.get("title") or "",
+                title,
                 o.get("summary") or o.get("details") or "",
                 o.get("contract") or o.get("offer_type") or ""
             )
             score = int(o.get("score") or 0)
             rows.append((
                 url,
-                o.get("title") or "",
-                o.get("company") or "",
-                o.get("location") or "",
+                title,
+                company,
+                location,
                 o.get("remote") or "",
                 contract,
                 o.get("source") or "",
@@ -253,7 +272,7 @@ def store_offers(offers: list) -> int:
                 score,
                 o.get("summary") or "",
                 o.get("metier") or "",
-                o.get("city") or "",
+                city,
                 o.get("published") or "",
                 now,
                 now,
@@ -278,8 +297,8 @@ def store_offers(offers: list) -> int:
                     contract = excluded.contract,
                     source = excluded.source,
                     rate = excluded.rate,
-                    score = excluded.score,
-                    summary = excluded.summary,
+                    score = MAX(excluded.score, offers.score),
+                    summary = CASE WHEN length(excluded.summary) > length(offers.summary) THEN excluded.summary ELSE offers.summary END,
                     metier = excluded.metier,
                     city = excluded.city,
                     published = COALESCE(excluded.published, offers.published),

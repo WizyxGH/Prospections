@@ -20,7 +20,7 @@ import {
   updateOfferStatusApi,
   updateProspectApi,
 } from "@/lib/api";
-import { isProspectStarred, toggleStarProspectInStorage } from "@/lib/radar";
+import { deduplicateOffers, isProspectStarred, toggleStarProspectInStorage } from "@/lib/radar";
 import type {
   CrmSortBy,
   CrmTargetType,
@@ -242,16 +242,18 @@ export function App() {
     try {
       const res = await fetchOffers(20000);
       if (res && res.offers) {
-        const mapped = res.offers.map((o) => ({
-          ...o,
-          offer_type: o.contract || o.offer_type || "cdi",
-        }));
+        const mapped = deduplicateOffers(
+          res.offers.map((o) => ({
+            ...o,
+            offer_type: o.contract || o.offer_type || "cdi",
+          }))
+        );
         setOffers(mapped);
         writeStorageCache("p_cache_offers", mapped);
         const totalActive = res.counts
           ? (res.counts.nouveau || 0) + (res.counts.sauvegardé || 0) + (res.counts.postulé || 0)
-          : res.total || res.offers.length;
-        setTotalOffersCount(totalActive || res.offers.length);
+          : mapped.length;
+        setTotalOffersCount(Math.min(totalActive || mapped.length, mapped.length));
       }
     } catch (e) {
       console.warn("Impossible de charger les offres:", e);

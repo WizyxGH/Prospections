@@ -536,7 +536,7 @@ export const JOB_TAXONOMY = [
     category: "sante_services",
     categoryLabel: "Santé, Social & Services",
     subs: [
-      { key: "medical", label: "Médical, Pharma & Soins", test: (t: string) => /infirmi(er|ère)|m[eé]decin|chirurgien|dentiste|(?<![a-zàâäéèêëïîôöùûüç])orl(?![a-zàâäéèêëïîôöùûüç])|(?:ortho|p[eé]do|endo|paro)dontiste|(?:cardio|pneumo|ophtalmo|gyn[eé]co|dermato|neuro|rhumato|endocrino|radio|uro|n[eé]phro|gastro|h[eé]mato|onco|podo|ost[eé]o|angi)logue|p[eé]diatre|psychiatre|g[eé]riatre|anesth[eé]siste|sage-femme|ergoth[eé]rapeute|psychomotricien|di[eé]t[eé]ticien|opticien|audioproth[eé]siste|aide-soignant|soignant|clinique|h[oô]pital|(?<![a-zàâäéèêëïîôöùûüç])dentaire(?![a-zàâäéèêëïîôöùûüç])|pharmaci|pr[eé]parateur en pharmacie|(?<![a-zàâäéèêëïîôöùûüç])kin[eé](?:sith[eé]rapeute)?(?![a-zàâäéèêëïîôöùûüç])|orthophon|psychologue|radiologie|manipulateur\s+(?:en\s+radiologie|radio|irm)|ambulanci(er|ère)|brancardier|m[eé]dical|m[eé]dico-socia|(?<![a-zàâäéèêëïîôöùûüç])sant[eé](?![a-zàâäéèêëïîôöùûüç])|v[eé]t[eé]rinaire/i.test(t) },
+      { key: "medical", label: "Médical, Pharma & Soins", test: (t: string) => /infirmi(er|ère)|m[eé]decin|chirurgien|dentiste|(?<![a-zàâäéèêëïîôöùûüç])orl(?![a-zàâäéèêëïîôöùûüç])|(?:ortho|p[eé]do|endo|paro)dontiste|(?:cardio|pneumo|ophtalmo|gyn[eé]co|dermato|neuro|rhumato|endocrino|radio|uro|n[eé]phro|gastro|h[eé]mato|onco|podo|ost[eé]o|angi)logue|p[eé]diatre|psychiatre|g[eé]riatre|anesth[eé]siste|sage-femme|ergoth[eé]rapeute|psychomotricien|di[eé]t[eé]ticien|opticien|(?:audio|ortho|podo-?ortho|oculo)?proth[eé]siste|[eé]pith[eé]siste|orthop[eé]d(?:iste|ie|ique)|orth[eé](?:siste|se)|orthoptiste|ost[eé]opathe|chiropracteur|aide-soignant|soignant|clinique|h[oô]pital|(?<![a-zàâäéèêëïîôöùûüç])dentaire(?![a-zàâäéèêëïîôöùûüç])|pharmaci|pr[eé]parateur en pharmacie|(?<![a-zàâäéèêëïîôöùûüç])kin[eé](?:sith[eé]rapeute)?(?![a-zàâäéèêëïîôöùûüç])|orthophon|psychologue|radiologie|manipulateur\s+(?:en\s+radiologie|radio|irm)|ambulanci(er|ère)|brancardier|m[eé]dical|m[eé]dico-socia|(?<![a-zàâäéèêëïîôöùûüç])sant[eé](?![a-zàâäéèêëïîôöùûüç])|v[eé]t[eé]rinaire/i.test(t) },
       { key: "social_edu", label: "Social, Éducation & Petite Enfance", test: (t: string) => /[eé]ducat(eur|rice)|moniteur|aide [aà] domicile|garde d'enfants|babysit|petite enfance|cr[eè]che|auxiliaire de vie|accompagnant|enseignant|professeur|\bprof\b|donner des cours|soutien scolaire|formateur|animateur|animation|atsem|scolaire|p[eé]riscolaire|service civique/i.test(t) },
       { key: "esthetique", label: "Artisanat, Beauté & Coiffure", test: (t: string) => /fleuriste|coiff(eur|euse)|coiffure|esth[eé]ti(cien|cienne)|cosm[eé]tique|\bspa\b|masseuse|masseur|onglerie/i.test(t) },
       { key: "sport", label: "Sport, Fitness & Coaching", test: (t: string) => /coach sportif|[eé]ducateur sportif|animateur sportif|moniteur sportif|ma[iî]tre[- ]?nageur|\bsport(if|ive|s)?\b|fitness|pilates|yoga|padel|tennis|natation|gymnast/i.test(t) },
@@ -571,7 +571,7 @@ export const JOB_TAXONOMY = [
     category: "tourisme",
     categoryLabel: "Tourisme, Voyage & Culture",
     subs: [
-      { key: "event", label: "Tourisme, Voyage, Événementiel & Accueil", test: (t: string) => /touris|voyage|forfaitiste|croisi[eè]re|tour[- ]op[eé]rateur|agence de voyage|[eé]v[eé]nementiel|billetterie|mus[eé]e|exposition|charg[eé] d'accueil|conciergerie|h[oô]tesse d'accueil/i.test(t) },
+      { key: "event", label: "Tourisme, Voyage, Événementiel & Culture", test: (t: string) => /touris|voyage|forfaitiste|croisi[eè]re|tour[- ]op[eé]rateur|agence de voyage|[eé]v[eé]nementiel|billetterie|mus[eé]e|exposition|charg[eé] d'accueil|conciergerie|h[oô]tesse d'accueil|m[eé]diat(?:eur|rice)\s+culturel|culturel(?:le)?|biblioth[eè]que|biblioth[eé]caire|m[eé]diath[eè]que|th[eé][aâ]tre|spectacle|r[eé]gisseur|conservatoire|galerie d'art|archiviste|sc[eé]nographe|patrimoine\s+(?:culturel|historique)|monuments?\s+historiques?/i.test(t) },
     ],
   },
   {
@@ -1038,4 +1038,69 @@ export function filterOffersByAlert(offers: Offer[], alert: SearchAlert): Offer[
 
 export function countAlertMatches(offers: Offer[], alert: SearchAlert): number {
   return filterOffersByAlert(offers, alert).length;
+}
+
+const DEDUPE_COMPANY_NOISE = new Set([
+  "sas", "sasu", "sarl", "sa", "eurl", "group", "groupe", "holding", "france", "europe", "azur",
+  "paris", "nice", "sophia", "lyon", "sud", "est", "ouest", "nord", "cote", "d", "de", "la", "le", "les", "l", "the",
+]);
+
+function normalizeForDedupe(s: string): string {
+  return (s || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+export function offerDedupeKey(o: Pick<Offer, "title" | "company" | "location" | "city">): string {
+  const titleKey = normalizeForDedupe(o.title || "")
+    .replace(/\(\s*(?:h\/f|f\/h|h-f|f-h|m\/f|f\/m|h\/f\/x|f\/h\/x)\s*\)|\b(?:h\/f|f\/h|h-f|f-h|m\/f|f\/m|h\/f\/x|f\/h\/x)\b/g, " ")
+    .replace(/\((?:e|es|s|se|te|le|ere|rice|ne|ve)\)|[·.](?:e\.?s?|rice|se|te|ne|ve)\b/g, "")
+    .replace(/\b(?:cdi|cdd|interim|freelance|stage|alternance|urgent|nouveau)\b/g, " ")
+    .replace(/[^a-z0-9]+/g, "")
+    .slice(0, 60);
+  if (!titleKey) return "";
+
+  const compLow = normalizeForDedupe(o.company || "");
+  if (!/(?:confidentiel|non communique|entreprise anonyme)/.test(compLow)) {
+    let words = (compLow.match(/[a-z0-9]+/g) || []).filter((w) => !DEDUPE_COMPANY_NOISE.has(w));
+    if (words.length >= 2 && words[0].length === 1) words = words.slice(1);
+    if (words[0]) return `${titleKey}::${words[0]}`;
+  }
+
+  const locWords = (normalizeForDedupe(o.location || o.city || "").match(/[a-z]+/g) || []).filter(
+    (w) => w !== "france" && w !== "cedex"
+  );
+  return `${titleKey}::${locWords[0] || ""}`;
+}
+
+export function deduplicateOffers(offers: Offer[]): Offer[] {
+  const seenUrls = new Set<string>();
+  const byKey = new Map<string, number>();
+  const out: Offer[] = [];
+
+  const richness = (o: Offer) =>
+    (o.status && o.status !== "nouveau" ? 10000 : 0) +
+    (o.details_snippet ? o.details_snippet.length : 0) +
+    (o.summary ? o.summary.length : 0) +
+    (o.rate ? 50 : 0) +
+    (o.score || 0);
+
+  for (const o of offers) {
+    const url = (o.url || "").trim();
+    if (url && seenUrls.has(url)) continue;
+    const dk = offerDedupeKey(o);
+    if (dk && byKey.has(dk)) {
+      const idx = byKey.get(dk)!;
+      if (richness(o) > richness(out[idx])) {
+        out[idx] = o;
+      }
+      if (url) seenUrls.add(url);
+      continue;
+    }
+    if (url) seenUrls.add(url);
+    if (dk) byKey.set(dk, out.length);
+    out.push(o);
+  }
+  return out;
 }
