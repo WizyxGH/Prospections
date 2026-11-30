@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Copy, Pencil, Plus, Save, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, Pencil, Plus, Save, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { CityAutocompleteInput, extractAvailableCities } from "@/components/CityAutocompleteInput";
 import { Badge } from "@/components/ui/badge";
@@ -103,6 +103,7 @@ interface AlertsSettingsPageProps {
 }
 
 export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onApplyAlert }: AlertsSettingsPageProps) {
+  const [mode, setMode] = useState<"list" | "form">("list");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<AlertFormState>(EMPTY_FORM);
   const availableCities = useMemo(() => extractAvailableCities(offers), [offers]);
@@ -116,6 +117,7 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
 
   const loadIntoForm = (al: SearchAlert, isDuplicate: boolean) => {
     setEditingId(isDuplicate ? null : al.id);
+    setMode("form");
     setForm({
       name: isDuplicate ? `${al.name} (copie)` : al.name || "",
       query: al.query || "",
@@ -155,6 +157,7 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
     const wasEditing = Boolean(editingId);
     setEditingId(null);
     setForm(EMPTY_FORM);
+    setMode("list");
     try {
       const res = await saveSearchAlertsApi(next);
       if (res?.ok) {
@@ -192,17 +195,35 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
     }
   };
 
-  return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-sm">
-            {editingId ? "Modifier l'alerte de recherche" : "Nouvelle alerte de recherche"}
-          </CardTitle>
-          <CardDescription className="text-xs">
-            Enregistrez autant d&apos;alertes que souhaité avec vos critères favoris.
-          </CardDescription>
-        </CardHeader>
+  if (mode === "form") {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="gap-1.5 text-xs"
+            onClick={() => {
+              setEditingId(null);
+              setForm(EMPTY_FORM);
+              setMode("list");
+            }}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Retour aux alertes ({alerts.length})
+          </Button>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">
+              {editingId ? "Modifier l'alerte de recherche" : "Nouvelle alerte de recherche"}
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Enregistrez autant d&apos;alertes que souhaité avec vos critères favoris.
+            </CardDescription>
+          </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1">
@@ -544,18 +565,38 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
           </div>
         </CardContent>
       </Card>
+    </div>
+    );
+  }
 
+  return (
+    <div className="space-y-4">
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="flex items-center justify-between text-sm">
-            <span>Alertes enregistrées</span>
-            <Badge variant="secondary">{alerts.length}</Badge>
-          </CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <span>Alertes enregistrées</span>
+              <Badge variant="secondary">{alerts.length}</Badge>
+            </CardTitle>
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 gap-1.5 text-xs"
+              onClick={() => {
+                setEditingId(null);
+                setForm(EMPTY_FORM);
+                setMode("form");
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Nouvelle alerte
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-2">
           {alerts.length === 0 ? (
             <p className="py-2 text-xs text-muted-foreground">
-              Aucune alerte enregistrée pour le moment. Créez-en une ci-dessus pour suivre vos recherches clés.
+              Aucune alerte enregistrée pour le moment. Cliquez sur « Nouvelle alerte » pour suivre vos recherches clés.
             </p>
           ) : (
             alerts.map((al) => (

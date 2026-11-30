@@ -162,6 +162,25 @@ export default {
               "SELECT * FROM offers WHERE COALESCE(status, 'nouveau') != 'rejeté' ORDER BY score DESC, last_seen_at DESC LIMIT ?",
               [limit]
             );
+            try {
+              const pRows = await db.execute(
+                "SELECT siren, name, status, website, score, sector, size, decision_makers FROM prospects"
+              );
+              const byNorm = new Map<string, Record<string, SqlValue>>();
+              for (const p of pRows) {
+                const key = String(p.name || "").trim().toLowerCase();
+                if (key && !byNorm.has(key)) byNorm.set(key, p);
+              }
+              for (const o of offers) {
+                const compKey = String(o.company || "").trim().toLowerCase();
+                const matched = compKey ? byNorm.get(compKey) : undefined;
+                if (matched) {
+                  (o as Record<string, unknown>).prospect_match = matched;
+                }
+              }
+            } catch {
+              // ignore if prospects table missing
+            }
           } catch {
             offers = [];
           }
@@ -194,7 +213,7 @@ export default {
             params.push(minScore);
           }
           if (hasEmail) {
-            clauses.push("email IS NOT NULL AND TRIM(email) != ''");
+            clauses.push("emails IS NOT NULL AND TRIM(emails) != ''");
           }
           if (loc) {
             clauses.push("(LOWER(COALESCE(city, '')) LIKE ? OR LOWER(COALESCE(address, '')) LIKE ?)");
