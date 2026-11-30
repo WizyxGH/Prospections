@@ -851,10 +851,10 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
   if (raw.includes("freelance") || /\b(?:freelance|ind[eé]pendante?|auto[- ]?entrepreneur|micro[- ]?entreprise)\b/i.test(full)) {
     return { key: "freelance", label: "Freelance", className: "bg-violet-50 text-violet-700 border-violet-200" };
   }
-  if (raw.includes("alternan") || raw.includes("apprenti")) {
+  if (raw.includes("alternan") || raw.includes("apprenti") || /\b(?:alternance|alternant|apprentissage|apprenti)\b/i.test(full)) {
     return { key: "alternance", label: "Alternance", className: "bg-purple-50 text-purple-700 border-purple-200" };
   }
-  if (raw.includes("stage") || raw.includes("stagiaire") || raw.includes("intern")) {
+  if (raw.includes("stage") || raw.includes("stagiaire") || raw.includes("intern") || /\b(?:stages?|stagiaires?|internship)\b/i.test(full)) {
     return { key: "stage", label: "Stage", className: "bg-yellow-50 text-yellow-700 border-yellow-200" };
   }
   if (raw.includes("cdd") || raw.includes("temporaire")) {

@@ -18,7 +18,7 @@ YEARS_RE = re.compile(
     re.I,
 )
 
-STAGE_RE = re.compile(r"\b(?:stage|stagiaire|internship|intern)\b", re.I)
+STAGE_RE = re.compile(r"\b(?:stages?|stagiaires?|internship|intern)\b", re.I)
 ALTERNANCE_RE = re.compile(r"\b(?:alternance|alternant|alternante|apprentissage|apprenti|apprentie|contrat\s*pro|professionnalisation)\b", re.I)
 INTERIM_RE = re.compile(r"\b(?:int[ée]rim(?:aire)?|mission\s*temporaire|travail\s*temporaire)\b", re.I)
 CDD_RE = re.compile(r"\b(?:cdd|durée\s*déterminée|duree\s*determinee)\b", re.I)
