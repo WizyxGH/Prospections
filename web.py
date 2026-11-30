@@ -568,6 +568,7 @@ def run_search(
     remote: bool,
     force: bool = False,
     include_new_offers: bool = False,
+    enrich_from_storage: bool = True,
 ) -> dict:
     key = (tuple(sorted(types)), city.lower(), remote)
     if not force:
@@ -593,17 +594,18 @@ def run_search(
             if include_new_offers:
                 new_offers = _new_offers_before_storage(offers)
             new_count = store_offers(offers)
-            # Enrichit les offres renvoyées avec leur statut, first_seen_at et notes stockés
-            stored_map = {row["url"]: row for row in get_stored_offers(limit=len(offers) * 3)}
-            for o in offers:
-                u = o.get("url")
-                if u and u in stored_map:
-                    o["status"] = stored_map[u].get("status", "nouveau")
-                    o["notes"] = stored_map[u].get("notes", "")
-                    o["first_seen_at"] = stored_map[u].get("first_seen_at", "")
-                    o["last_seen_at"] = stored_map[u].get("last_seen_at", "")
-                    if include_new_offers:
-                        o["prospect_match"] = stored_map[u].get("prospect_match")
+            if enrich_from_storage:
+                # Enrichit les offres renvoyées avec leur statut, first_seen_at et notes stockés
+                stored_map = {row["url"]: row for row in get_stored_offers(limit=len(offers) * 3)}
+                for o in offers:
+                    u = o.get("url")
+                    if u and u in stored_map:
+                        o["status"] = stored_map[u].get("status", "nouveau")
+                        o["notes"] = stored_map[u].get("notes", "")
+                        o["first_seen_at"] = stored_map[u].get("first_seen_at", "")
+                        o["last_seen_at"] = stored_map[u].get("last_seen_at", "")
+                        if include_new_offers:
+                            o["prospect_match"] = stored_map[u].get("prospect_match")
         except Exception as error:
             errors.append(f"stockage : {error}")
 
@@ -1531,6 +1533,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
                 False,
                 force=True,
                 include_new_offers=True,
+                enrich_from_storage=False,
             )
             quota_guard.record_request(quota_key)
             total_offers += len(result.get("offers") or [])
@@ -1543,7 +1546,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
             print(f"Erreur de récupération des annonces pour {city} : {exc}")
 
     try:
-        expired_count = expire_stale_offers()
+        expired_count = expire_stale_offers(max_batch=250, max_seconds=90)
         if expired_count > 0:
             print(f"Expiration automatique : {expired_count} offre(s) marquée(s) comme expirée(s).")
     except Exception as exc:
@@ -1565,27 +1568,27 @@ def _run_auto_scrape(force: bool = False) -> dict:
                       AND source IN ('Meteojob','HelloWork','France Travail','Indeed','Glassdoor')
                     """
                 ).fetchall()
-                _fixed = 0
+                _updates = []
                 for _r in _rows:
                     _oid, _title, _snip = _r[0], _r[1] or "", _r[2] or ""
                     if not _rx_t.search(_title) and not _rx_b.search(_snip):
                         _nc = _detect_contract(_title, "", "cdi")
                         if _nc != "freelance":
-                            _conn.execute("UPDATE offers SET contract = ? WHERE id = ?", (_nc, _oid))
-                            _fixed += 1
-                if _fixed > 0:
+                            _updates.append((_nc, _oid))
+                if _updates:
+                    _conn.executemany("UPDATE offers SET contract = ? WHERE id = ?", _updates)
                     _conn.commit()
                     _bump_db_version()
-                    print(f"Nettoyage contrats freelance erronés : {_fixed} offre(s) corrigée(s).")
+                    print(f"Nettoyage contrats freelance erronés : {len(_updates)} offre(s) corrigée(s).")
             finally:
                 _conn.close()
     except Exception as exc:
         print(f"Erreur nettoyage contrats freelance : {exc}")
 
     try:
-        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=400, max_workers=2)
-        geocoded_companies = company_sync.geocode_missing_prospects(PROSPECTS_DB, max_lookups=150)
-        geocoded_offers = company_sync.geocode_missing_offers(PROSPECTS_DB, max_lookups=150)
+        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=200, max_workers=2)
+        geocoded_companies = company_sync.geocode_missing_prospects(PROSPECTS_DB, max_lookups=100)
+        geocoded_offers = company_sync.geocode_missing_offers(PROSPECTS_DB, max_lookups=100)
         if added_companies > 0 or geocoded_companies > 0 or geocoded_offers > 0:
             _bump_db_version()
     except Exception as exc:
@@ -1593,7 +1596,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
 
     try:
         profile_updates = company_profiles.enrich_missing_companies(
-            PROSPECTS_DB, max_companies=80
+            PROSPECTS_DB, max_companies=40
         )
         if profile_updates["websites_added"] or profile_updates["linkedin_added"]:
             _bump_db_version()

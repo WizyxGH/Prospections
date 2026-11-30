@@ -227,7 +227,7 @@ class TursoConnection:
         return (results[0].get("response") or {}).get("result") or {}
 
     def _execute_batch(self, stmts: list[dict]) -> None:
-        chunk_size = 100
+        chunk_size = 250
         for i in range(0, len(stmts), chunk_size):
             reqs = [{"type": "execute", "stmt": s} for s in stmts[i:i + chunk_size]]
             self._post_pipeline(reqs)

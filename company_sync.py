@@ -438,19 +438,22 @@ def geocode_missing_prospects(
             """,
             (max_lookups,),
         ).fetchall()
-        updated = 0
-        for siren, address, city, dept in rows:
-            hit = geocode_ban_address(address or "", city or dept or "", require_street_match=False)
-            if hit:
-                lat, lon, _ = hit
-                conn.execute(
-                    "UPDATE prospects SET latitude = ?, longitude = ? WHERE siren = ?",
-                    (lat, lon, siren),
-                )
-                updated += 1
-        if updated:
+        if not rows:
+            return 0
+        updates: List[Tuple[float, float, str]] = []
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futs = {
+                pool.submit(geocode_ban_address, address or "", city or dept or "", False): siren
+                for siren, address, city, dept in rows
+            }
+            for fut in as_completed(futs):
+                hit = fut.result()
+                if hit:
+                    updates.append((hit[0], hit[1], futs[fut]))
+        if updates:
+            conn.executemany("UPDATE prospects SET latitude = ?, longitude = ? WHERE siren = ?", updates)
             conn.commit()
-        return updated
+        return len(updates)
     finally:
         conn.close()
 
@@ -476,26 +479,29 @@ def geocode_missing_offers(
             """,
             (max_lookups * 3,),
         ).fetchall()
-        updated = 0
-        attempted = 0
+        candidates_geo: List[Tuple[int, str, str]] = []
         for oid, location, city, summary, snippet in rows:
-            if attempted >= max_lookups:
+            if len(candidates_geo) >= max_lookups:
                 break
             street = extract_street_address(f"{location or ''} {summary or ''} {(snippet or '')[:1500]}")
-            if not street:
-                continue
-            attempted += 1
-            hit = geocode_ban_address(street, city or location or "", require_street_match=True)
-            if hit:
-                lat, lon, _ = hit
-                conn.execute(
-                    "UPDATE offers SET latitude = ?, longitude = ? WHERE id = ?",
-                    (lat, lon, oid),
-                )
-                updated += 1
-        if updated:
+            if street:
+                candidates_geo.append((oid, street, city or location or ""))
+        if not candidates_geo:
+            return 0
+        updates: List[Tuple[float, float, int]] = []
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futs = {
+                pool.submit(geocode_ban_address, street, chint, True): oid
+                for oid, street, chint in candidates_geo
+            }
+            for fut in as_completed(futs):
+                hit = fut.result()
+                if hit:
+                    updates.append((hit[0], hit[1], futs[fut]))
+        if updates:
+            conn.executemany("UPDATE offers SET latitude = ?, longitude = ? WHERE id = ?", updates)
             conn.commit()
-        return updated
+        return len(updates)
     finally:
         conn.close()
 
@@ -525,9 +531,17 @@ def sync_companies_from_offers(
                     discovered.append(rec)
 
         now = datetime.now().isoformat(timespec="seconds")
-        inserted = 0
-        for rec in discovered:
-            cur = conn.execute(
+        rows_to_insert = [
+            (
+                rec["siren"], rec["name"], rec["score"], rec["sector"], rec["naf"],
+                rec["size"], rec["size_code"], rec["city"], rec["departement"],
+                rec["address"], rec.get("latitude"), rec.get("longitude"), rec["created"], rec["age_years"],
+                rec["decision_makers"], rec["status"], now,
+            )
+            for rec in discovered
+        ]
+        if rows_to_insert:
+            conn.executemany(
                 """
                 INSERT OR IGNORE INTO prospects (
                     siren, name, score, sector, naf, size, size_code,
@@ -535,15 +549,9 @@ def sync_companies_from_offers(
                     decision_makers, status, updated_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (
-                    rec["siren"], rec["name"], rec["score"], rec["sector"], rec["naf"],
-                    rec["size"], rec["size_code"], rec["city"], rec["departement"],
-                    rec["address"], rec.get("latitude"), rec.get("longitude"), rec["created"], rec["age_years"],
-                    rec["decision_makers"], rec["status"], now,
-                ),
+                rows_to_insert,
             )
-            inserted += cur.rowcount
-        conn.commit()
-        return inserted
+            conn.commit()
+        return len(rows_to_insert)
     finally:
         conn.close()
