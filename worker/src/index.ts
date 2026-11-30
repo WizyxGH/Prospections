@@ -305,9 +305,16 @@ export default {
               [limit]
             );
             try {
-              const pRows = await db.execute(
-                "SELECT siren, name, status, website, score, sector, size, decision_makers FROM prospects"
-              );
+              let pRows: Record<string, SqlValue>[];
+              try {
+                pRows = await db.execute(
+                  "SELECT siren, name, status, website, score, sector, size, decision_makers, address, city, latitude, longitude FROM prospects"
+                );
+              } catch {
+                pRows = await db.execute(
+                  "SELECT siren, name, status, website, score, sector, size, decision_makers FROM prospects"
+                );
+              }
               const byNorm = new Map<string, Record<string, SqlValue>>();
               for (const p of pRows) {
                 const exact = String(p.name || "").trim().toLowerCase();

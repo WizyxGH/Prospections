@@ -1584,7 +1584,8 @@ def _run_auto_scrape(force: bool = False) -> dict:
 
     try:
         added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=400, max_workers=2)
-        if added_companies > 0:
+        geocoded_companies = company_sync.geocode_missing_prospects(PROSPECTS_DB, max_lookups=150)
+        if added_companies > 0 or geocoded_companies > 0:
             _bump_db_version()
     except Exception as exc:
         print(f"Erreur de synchronisation des entreprises : {exc}")

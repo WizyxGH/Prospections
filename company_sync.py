@@ -229,6 +229,13 @@ def lookup_company_insee(name: str, dept_hint: str = "", city_hint: str = "") ->
         score += 5
 
     sec_code = (chosen.get("section_activite_principale") or "").strip().upper()
+    lat_raw = siege.get("latitude")
+    lon_raw = siege.get("longitude")
+    try:
+        lat = float(lat_raw) if lat_raw not in (None, "") else None
+        lon = float(lon_raw) if lon_raw not in (None, "") else None
+    except (TypeError, ValueError):
+        lat, lon = None, None
     return {
         "siren": siren,
         "name": (chosen.get("nom_complet") or name).strip(),
@@ -240,6 +247,8 @@ def lookup_company_insee(name: str, dept_hint: str = "", city_hint: str = "") ->
         "city": city,
         "departement": dept,
         "address": (siege.get("adresse") or "").strip(),
+        "latitude": lat,
+        "longitude": lon,
         "created": created,
         "age_years": age_years,
         "decision_makers": _format_decision_makers(chosen.get("dirigeants") or []),
@@ -278,6 +287,68 @@ def _collect_missing_employers(conn: sqlite3.Connection) -> List[Tuple[str, str,
     return missing
 
 
+def ensure_prospects_geo_columns(conn: sqlite3.Connection) -> None:
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(prospects)").fetchall()}
+    for col in ("latitude", "longitude"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE prospects ADD COLUMN {col} REAL")
+    conn.commit()
+
+
+def geocode_missing_prospects(
+    db_path: Path = PROSPECTS_DB,
+    max_lookups: int = 150,
+) -> int:
+    """Géocode via la BAN les entreprises sans latitude/longitude."""
+    if not storage.db_exists(db_path):
+        return 0
+    conn = storage.connect(db_path)
+    try:
+        ensure_prospects_geo_columns(conn)
+        rows = conn.execute(
+            """
+            SELECT siren, address, city, departement
+            FROM prospects
+            WHERE (latitude IS NULL OR longitude IS NULL)
+              AND (COALESCE(TRIM(address), '') != '' OR COALESCE(TRIM(city), '') != '')
+            ORDER BY score DESC
+            LIMIT ?
+            """,
+            (max_lookups,),
+        ).fetchall()
+        updated = 0
+        for siren, address, city, dept in rows:
+            query = " ".join(p for p in [address or "", city or "", dept or ""] if p).strip()
+            if not query:
+                continue
+            try:
+                resp = requests.get(
+                    "https://api-adresse.data.gouv.fr/search/",
+                    params={"q": query, "limit": "1"},
+                    timeout=6,
+                )
+                if not resp.ok:
+                    continue
+                feats = resp.json().get("features") or []
+                if not feats:
+                    continue
+                coords = (feats[0].get("geometry") or {}).get("coordinates") or []
+                if len(coords) >= 2:
+                    lon, lat = float(coords[0]), float(coords[1])
+                    conn.execute(
+                        "UPDATE prospects SET latitude = ?, longitude = ? WHERE siren = ?",
+                        (lat, lon, siren),
+                    )
+                    updated += 1
+            except Exception:
+                continue
+        if updated:
+            conn.commit()
+        return updated
+    finally:
+        conn.close()
+
+
 def sync_companies_from_offers(
     db_path: Path = PROSPECTS_DB,
     max_lookups: int = 120,
@@ -288,6 +359,7 @@ def sync_companies_from_offers(
         return 0
     conn = storage.connect(db_path)
     try:
+        ensure_prospects_geo_columns(conn)
         geo.register_geo_functions(conn)
         candidates = _collect_missing_employers(conn)[:max_lookups]
         if not candidates:
@@ -308,14 +380,14 @@ def sync_companies_from_offers(
                 """
                 INSERT OR IGNORE INTO prospects (
                     siren, name, score, sector, naf, size, size_code,
-                    city, departement, address, created, age_years,
+                    city, departement, address, latitude, longitude, created, age_years,
                     decision_makers, status, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     rec["siren"], rec["name"], rec["score"], rec["sector"], rec["naf"],
                     rec["size"], rec["size_code"], rec["city"], rec["departement"],
-                    rec["address"], rec["created"], rec["age_years"],
+                    rec["address"], rec.get("latitude"), rec.get("longitude"), rec["created"], rec["age_years"],
                     rec["decision_makers"], rec["status"], now,
                 ),
             )

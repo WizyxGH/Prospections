@@ -19,6 +19,10 @@ export interface ProspectMatchSummary {
   sector?: string;
   size?: string;
   decision_makers?: string;
+  address?: string;
+  city?: string;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface NetworkConnection {
@@ -40,6 +44,8 @@ export interface Prospect {
   city?: string;
   departement?: string;
   address?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   website?: string;
   careers_url?: string;
   linkedin?: string;
@@ -95,6 +101,8 @@ export interface Offer {
   title: string;
   company: string;
   location?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   remote?: string;
   contract?: string;
   offer_type?: string;

@@ -115,11 +115,25 @@ export function resolveTextCoordinates(text: string): readonly [number, number] 
 }
 
 export function resolveOfferCoordinates(offer: Offer): readonly [number, number] | null {
-  const combined = [offer.location, offer.city, offer.title].filter(Boolean).join(" ");
+  if (typeof offer.latitude === "number" && typeof offer.longitude === "number") {
+    return [offer.latitude, offer.longitude];
+  }
+  const pm = offer.prospect_match;
+  if (pm && typeof pm.latitude === "number" && typeof pm.longitude === "number") {
+    const offerLoc = normGeo(`${offer.location || ""} ${offer.city || ""}`);
+    const pmCity = normGeo(pm.city || "");
+    if (!offerLoc || !pmCity || offerLoc.includes(pmCity) || pmCity.includes(offerLoc)) {
+      return [pm.latitude, pm.longitude];
+    }
+  }
+  const combined = [offer.location, offer.city, pm?.address, pm?.city, offer.title].filter(Boolean).join(" ");
   return resolveTextCoordinates(combined);
 }
 
 export function resolveCrmCoordinates(item: CrmItem): readonly [number, number] | null {
+  if (item._kind === "client" && typeof item.latitude === "number" && typeof item.longitude === "number") {
+    return [item.latitude, item.longitude];
+  }
   const parts =
     item._kind === "client"
       ? [item.address, item.city, item.departement ? `${item.departement}000` : ""]
