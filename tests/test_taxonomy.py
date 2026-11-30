@@ -374,6 +374,21 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(tags[4], ["industrie"])
         self.assertEqual(tags[5], ["industrie"])
 
+    def test_animalier_no_eleveur_substring_false_positives(self):
+        cases = [
+            {"title": "Infirmier Préleveur à Domicile H/F", "summary": ""},
+            {"title": "Technicien Préleveur d'Air H/F", "summary": ""},
+            {"title": "RELEVEURS DE COMPTEURS (06) (H/F/D)", "summary": ""},
+            {"title": "Toiletteur H/F", "summary": ""},
+            {"title": "Éleveur canin H/F", "summary": ""},
+        ]
+        tags = self._classify(cases)
+        self.assertNotIn("animalier", tags[0])
+        self.assertNotIn("animalier", tags[1])
+        self.assertNotIn("animalier", tags[2])
+        self.assertEqual(tags[3], ["animalier"])
+        self.assertEqual(tags[4], ["animalier"])
+
 
 if __name__ == "__main__":
     unittest.main()
