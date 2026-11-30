@@ -450,6 +450,21 @@ class TaxonomyTest(unittest.TestCase):
         self.assertTrue(company_sync._same_city("Saint-Laurent-du-Var", "saint laurent du var"))
         self.assertTrue(company_sync._one_typo_apart("smolett", "smollett"))
 
+    def test_restauration_vs_hotellerie_split(self):
+        cases = [
+            {"title": "Serveur / Chef de rang H/F", "summary": ""},
+            {"title": "Cuisinier / Commis de cuisine H/F", "summary": ""},
+            {"title": "Réceptionniste Hôtel de nuit H/F", "summary": ""},
+            {"title": "Femme de chambre / Gouvernante H/F", "summary": ""},
+            {"title": "Equipier Magasin N2 - Animalerie - Jardin H/F", "summary": ""},
+        ]
+        tags = self._classify(cases)
+        self.assertEqual(tags[0], ["restauration"])
+        self.assertEqual(tags[1], ["restauration"])
+        self.assertEqual(tags[2], ["hotellerie"])
+        self.assertEqual(tags[3], ["hotellerie"])
+        self.assertNotIn("restauration", tags[4])
+
 
 if __name__ == "__main__":
     unittest.main()

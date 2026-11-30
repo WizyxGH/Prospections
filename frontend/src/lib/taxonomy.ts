@@ -58,10 +58,11 @@ export const JOB_TAXONOMY: JobCategory[] = [
   },
   {
     category: "bouche",
-    categoryLabel: "Restauration & Métiers de bouche",
+    categoryLabel: "Restauration, Hôtellerie & Métiers de bouche",
     subs: [
       { key: "boulangerie", label: "Boulangerie, Pâtisserie & Métiers de bouche", test: (t: string) => /boulang[eè]r(?:ie)?|p[aâ]tissier|p[aâ]tisserie|tourier|bouch[eè]r|charcutier|traiteur|fromager|poissonn?ier|poissonnerie|tonnelier/i.test(t) },
-      { key: "restauration", label: "Restauration, Service & Hôtellerie", test: (t: string) => /restauration|restaurant|cantine|buvetier|\brunner\b|serveu(r|se)|barman|barista|chef de rang|chef de partie|chef g[eé]rant|responsable de salle|responsable de plonge|sushi(?:man|woman)?|pr[eé]parations froides|cuisine|cuisini(?:er|ère)|commis|plongeur|h[oô]tel|r[eé]ceptionniste|(?:chef(?:\(fe\)|e)?|responsable|premier)\s+de\s+r[eé]ception|gour?vernante?|femme de chambre|valet de chambre|[eé]quipier|pizza[iï]olo|sommelier/i.test(t) },
+      { key: "restauration", label: "Restauration, Cuisine & Bar", test: (t: string) => /restauration|restaurant|cantine|buvetier|\brunner\b|serveu(r|se)|barman|barista|chef de rang|chef de partie|chef g[eé]rant|responsable de salle|responsable de plonge|sushi(?:man|woman)?|pr[eé]parations froides|cuisine|cuisini(?:er|ère)|commis|plongeur|[eé]quipier\s+(?:de\s+restauration|polyvalent\s+.*restauration|fast[- ]food)|pizza[iï]olo|sommelier|ma[iî]tre d['’]h[oô]tel/i.test(t) },
+      { key: "hotellerie", label: "Hôtellerie & Hébergement", test: (t: string) => /\bh[oô]tel(?:lerie|ier|i[eè]re)?\b|r[eé]ceptionniste|(?:chef(?:\(fe\)|e)?|responsable|premier)\s+de\s+r[eé]ception|night\s*audit|gour?vernante?|femme de chambre|valet de chambre|h[eé]bergement|r[eé]sidence h[oô]teli[eè]re/i.test(t) },
     ],
   },
   {
