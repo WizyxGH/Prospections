@@ -9,6 +9,7 @@ import { ScoreBadge } from "@/components/ScoreBadge";
 import {
   cleanCompanyName,
   cleanOfferSummary,
+  formatSectorLabel,
   formatTimeAgo,
   getContractBadgeInfo,
   getOfferAddress,
@@ -110,7 +111,7 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
                   </a>
                 )}
                 {offer.prospect_match?.sector && (
-                  <span>· {offer.prospect_match.sector}</span>
+                  <span>· {formatSectorLabel(offer.prospect_match.sector)}</span>
                 )}
                 {offer.prospect_match?.size && (
                   <span className="text-muted-foreground/80">· {offer.prospect_match.size}</span>

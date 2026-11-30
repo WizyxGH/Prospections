@@ -316,7 +316,7 @@ def store_offers(offers: list) -> int:
         conn.close()
 
 
-def expire_stale_offers(days_unseen: int = 14, days_published: int = 45, max_seconds: int = 180, max_batch: int = 600) -> int:
+def expire_stale_offers(days_unseen: int = 14, days_published: int = 30, max_seconds: int = 180, max_batch: int = 600) -> int:
     """Vérifie en ligne les offres 'nouveau' anciennes dans un budget temps et n'expire que celles hors ligne."""
     if not PROSPECTS_DB.exists():
         return 0

@@ -48,8 +48,9 @@ _SKILL_PATTERNS = [
 ]
 
 EXPIRED_OFFER_RE = re.compile(
-    r"n['’]est plus disponible|offre expir[ée]e|annonce expir[ée]e|offre pourvue|poste pourvu|"
-    r"cette offre n['’]existe plus|no longer available|job has expired|position has been filled|"
+    r"n['’]est plus disponible|offre expir[ée]e|annonce expir[ée]e|emploi expir[ée]|offre pourvue|poste pourvu|"
+    r"cette offre n['’]existe plus|n['’]accepte plus les candidatures|no longer accepting applications|"
+    r"no longer available|job has expired|position has been filled|"
     r"page introuvable|offre supprim[ée]e",
     re.I,
 )
