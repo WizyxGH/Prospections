@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BellPlus,
   Briefcase,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Filter,
   RotateCcw,
   Users,
@@ -144,8 +146,10 @@ export function SearchView(props: SearchViewProps) {
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
-  const [crmLimit, setCrmLimit] = useState(40);
-  const [marketLimit, setMarketLimit] = useState(40);
+  const listTopRef = useRef<HTMLDivElement | null>(null);
+  const [crmPage, setCrmPage] = useState(1);
+  const [marketPage, setMarketPage] = useState(1);
+  const [pageSize, setPageSize] = useState(40);
 
   // CRM local filters
   const [crmSelectedContracts, setCrmSelectedContracts] = useState<string[]>(["freelance", "cdi", "cdd"]);
@@ -647,8 +651,18 @@ export function SearchView(props: SearchViewProps) {
     }
   };
 
+  const crmTotalPages = Math.max(1, Math.ceil(crmResults.list.length / pageSize));
+  const marketTotalPages = Math.max(1, Math.ceil(filteredOffers.length / pageSize));
+  const safeCrmPage = Math.min(crmPage, crmTotalPages);
+  const safeMarketPage = Math.min(marketPage, marketTotalPages);
+
+  const goToPage = (setter: (p: number) => void, nextPage: number) => {
+    setter(nextPage);
+    listTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
-    <div className="space-y-5">
+    <div ref={listTopRef} className="space-y-5">
       {/* Unified Hero Search Card */}
       <Card className="gap-4 p-4 sm:p-5">
         <div className="grid gap-2.5 md:grid-cols-[1.5fr_1.15fr_auto]">
@@ -1444,7 +1458,9 @@ export function SearchView(props: SearchViewProps) {
             </Card>
           ) : (
             <>
-              {crmResults.list.slice(0, crmLimit).map((item) => {
+              {crmResults.list
+                .slice((safeCrmPage - 1) * pageSize, safeCrmPage * pageSize)
+                .map((item) => {
                 const key =
                   item._kind === "client"
                     ? `client-${item.siren}`
@@ -1461,18 +1477,18 @@ export function SearchView(props: SearchViewProps) {
                   />
                 );
               })}
-              {crmResults.list.length > crmLimit && (
-                <div className="flex justify-center pt-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setCrmLimit((n) => n + 40)}
-                  >
-                    Afficher plus ({crmResults.list.length - crmLimit} restantes)
-                  </Button>
-                </div>
-              )}
+              <PaginationBar
+                page={safeCrmPage}
+                totalPages={crmTotalPages}
+                totalItems={crmResults.list.length}
+                pageSize={pageSize}
+                onPageChange={(p) => goToPage(setCrmPage, p)}
+                onPageSizeChange={(sz) => {
+                  setPageSize(sz);
+                  setCrmPage(1);
+                  setMarketPage(1);
+                }}
+              />
             </>
           )
         ) : filteredOffers.length === 0 ? (
@@ -1488,7 +1504,9 @@ export function SearchView(props: SearchViewProps) {
           </Card>
         ) : (
           <>
-            {filteredOffers.slice(0, marketLimit).map((offer) => (
+            {filteredOffers
+              .slice((safeMarketPage - 1) * pageSize, safeMarketPage * pageSize)
+              .map((offer) => (
               <OfferCard
                 key={offer.url}
                 offer={offer}
@@ -1498,21 +1516,122 @@ export function SearchView(props: SearchViewProps) {
                 onToggleStatus={props.onToggleOfferStatus}
               />
             ))}
-            {filteredOffers.length > marketLimit && (
-              <div className="flex justify-center pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setMarketLimit((n) => n + 40)}
-                >
-                  Afficher plus ({filteredOffers.length - marketLimit} restantes)
-                </Button>
-              </div>
-            )}
+            <PaginationBar
+              page={safeMarketPage}
+              totalPages={marketTotalPages}
+              totalItems={filteredOffers.length}
+              pageSize={pageSize}
+              onPageChange={(p) => goToPage(setMarketPage, p)}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz);
+                setCrmPage(1);
+                setMarketPage(1);
+              }}
+            />
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+interface PaginationBarProps {
+  page: number;
+  totalPages: number;
+  totalItems: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
+}
+
+function PaginationBar({
+  page,
+  totalPages,
+  totalItems,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+}: PaginationBarProps) {
+  if (totalItems === 0) return null;
+  const start = (page - 1) * pageSize + 1;
+  const end = Math.min(page * pageSize, totalItems);
+
+  const pages: Array<number | "ellipsis"> = [];
+  if (totalPages <= 7) {
+    for (let i = 1; i <= totalPages; i++) pages.push(i);
+  } else {
+    pages.push(1);
+    if (page > 3) pages.push("ellipsis");
+    for (let i = Math.max(2, page - 1); i <= Math.min(totalPages - 1, page + 1); i++) {
+      pages.push(i);
+    }
+    if (page < totalPages - 2) pages.push("ellipsis");
+    pages.push(totalPages);
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4 text-xs">
+      <div className="flex items-center gap-2 text-muted-foreground">
+        <span>
+          {start}–{end} sur {totalItems.toLocaleString("fr-FR")} résultats
+        </span>
+        <select
+          value={pageSize}
+          onChange={(e) => onPageSizeChange(Number(e.target.value))}
+          aria-label="Résultats par page"
+          className="h-7 rounded-md border bg-background px-2 text-xs text-foreground"
+        >
+          <option value={25}>25 / page</option>
+          <option value={40}>40 / page</option>
+          <option value={80}>80 / page</option>
+          <option value={120}>120 / page</option>
+        </select>
+      </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center gap-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2"
+            disabled={page <= 1}
+            onClick={() => onPageChange(page - 1)}
+            aria-label="Page précédente"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </Button>
+          {pages.map((p, idx) =>
+            p === "ellipsis" ? (
+              <span key={`e-${idx}`} className="px-1.5 text-muted-foreground">
+                …
+              </span>
+            ) : (
+              <Button
+                key={p}
+                type="button"
+                variant={p === page ? "default" : "outline"}
+                size="sm"
+                className="h-7 min-w-7 px-2 text-xs"
+                onClick={() => onPageChange(p)}
+              >
+                {p}
+              </Button>
+            )
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2"
+            disabled={page >= totalPages}
+            onClick={() => onPageChange(page + 1)}
+            aria-label="Page suivante"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
