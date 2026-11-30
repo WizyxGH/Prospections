@@ -125,9 +125,13 @@ async function encryptWebPushPayload(sub: PushSubscriptionRecord, payloadBytes: 
     true,
     ["deriveBits"]
   )) as CryptoKeyPair;
-  const serverPubRaw = new Uint8Array(await crypto.subtle.exportKey("raw", serverKeys.publicKey));
+  const serverPubRaw = new Uint8Array((await crypto.subtle.exportKey("raw", serverKeys.publicKey)) as ArrayBuffer);
   const sharedSecret = new Uint8Array(
-    await crypto.subtle.deriveBits({ name: "ECDH", public: clientPubKey }, serverKeys.privateKey, 256)
+    await crypto.subtle.deriveBits(
+      { name: "ECDH", public: clientPubKey } as unknown as Parameters<typeof crypto.subtle.deriveBits>[0],
+      serverKeys.privateKey,
+      256
+    )
   );
 
   const keyInfo = concatBytes(
