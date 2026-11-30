@@ -257,9 +257,9 @@ class TaxonomyTest(unittest.TestCase):
         cases = [
             {"title": "RECRUTEUR INDÉPENDANT (H/F)", "contract": "interim", "summary": ""},
             {"title": "Entrepreneur - Créez votre Entreprise de Rénovation Btob en Franchise H/F", "contract": "cdi", "summary": ""},
-            {"title": "Agent Commercial en Immobilier F/H", "contract": "cdi", "summary": ""},
-            {"title": "Apporteur d'Affaires - BTP H/F", "contract": "interim", "summary": ""},
-            {"title": "Responsable d'agence d'intérim digitale en Freelance (H/F)", "contract": "interim", "summary": ""},
+            {"title": "Agent Commercial en Immobilier F/H", "contract": "", "summary": ""},
+            {"title": "Apporteur d'Affaires - BTP H/F", "contract": "local", "summary": ""},
+            {"title": "Responsable d'agence d'intérim digitale en Freelance (H/F)", "contract": "", "summary": ""},
             {"title": "Ambassadeur / Ambassadrice bien-être, santé & lifestyle – Télétravail", "contract": "cdi", "summary": ""},
             {"title": "Kfc Nice Lingostière - Manager H/F", "contract": "cdi", "summary": "Franchise KFC"},
         ]
@@ -270,7 +270,7 @@ class TaxonomyTest(unittest.TestCase):
         )
         self.assertEqual(
             json.loads(res.stdout),
-            ["freelance", "freelance", "freelance", "freelance", "interim", "cdi", "cdi"],
+            ["interim", "cdi", "freelance", "freelance", "interim", "cdi", "cdi"],
         )
 
 

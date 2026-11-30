@@ -805,38 +805,46 @@ export function getOfferAgeDays(o: Offer): number | null {
 }
 
 export function getContractBadgeInfo(o: Offer): { key: string; label: string; className: string } {
-  const raw = (o.contract || o.offer_type || "").toLowerCase();
+  const raw = (o.contract || o.offer_type || "").trim().toLowerCase();
   const titleLower = (o.title || "").toLowerCase();
   const full = `${titleLower} ${o.summary || ""} ${raw}`.toLowerCase();
-  const isIndependentTitle =
-    /\b(?:ind[eé]pendante?s?|auto[- ]?entrepreneurs?|micro[- ]?entreprises?|franchis[eé]s?|franchise|mandataire\s+(?:immobilier|ind[eé]pendant)|agent\s*commercial(?:\s+(?:immobilier|automobile|ind[eé]pendant))?|vdi|apporteur\s*d['’]affaires|devenez\s*votre\s*propre\s*patron)\b/i.test(
-      titleLower
-    );
 
-  if (/\bint[ée]rim(?:aire)?\b/i.test(titleLower)) {
-    return { key: "interim", label: "Intérim", className: "bg-amber-50 text-amber-700 border-amber-200" };
-  }
-  if (
-    raw.includes("freelance") ||
-    raw.includes("independant") ||
-    raw.includes("indépendant") ||
-    raw.includes("franchise") ||
-    isIndependentTitle ||
-    /\bfreelance\b/i.test(titleLower)
-  ) {
-    return { key: "freelance", label: "Freelance / Indépendant", className: "bg-violet-50 text-violet-700 border-violet-200" };
-  }
+  // 1. Respecter strictement le type de contrat s'il est déjà défini
   if (raw.includes("interim") || raw.includes("intérim")) {
     return { key: "interim", label: "Intérim", className: "bg-amber-50 text-amber-700 border-amber-200" };
   }
-  if (raw.includes("alternan") || raw.includes("apprenti") || /\b(?:alternance|alternant|apprentissage|apprenti)\b/i.test(full)) {
+  if (raw.includes("freelance") || raw.includes("independant") || raw.includes("indépendant") || raw.includes("franchise")) {
+    return { key: "freelance", label: "Freelance / Indépendant", className: "bg-violet-50 text-violet-700 border-violet-200" };
+  }
+  if (raw.includes("alternan") || raw.includes("apprenti")) {
     return { key: "alternance", label: "Alternance", className: "bg-purple-50 text-purple-700 border-purple-200" };
   }
-  if (raw.includes("stage") || raw.includes("stagiaire") || raw.includes("intern") || /\b(?:stages?|stagiaires?|internship)\b/i.test(full)) {
+  if (raw.includes("stage") || raw.includes("stagiaire") || raw.includes("intern")) {
     return { key: "stage", label: "Stage", className: "bg-yellow-50 text-yellow-700 border-yellow-200" };
   }
   if (raw.includes("cdd") || raw.includes("temporaire")) {
     return { key: "cdd", label: "CDD", className: "bg-sky-50 text-sky-700 border-sky-200" };
+  }
+  if (raw.includes("cdi") || raw.includes("permanent")) {
+    return { key: "cdi", label: "CDI", className: "bg-blue-50 text-blue-700 border-blue-200" };
+  }
+
+  // 2. Fallback si aucun contrat connu n'est défini
+  const isIndependentTitle =
+    /\b(?:ind[eé]pendante?s?|auto[- ]?entrepreneurs?|micro[- ]?entreprises?|franchis[eé]s?|franchise|mandataire\s+(?:immobilier|ind[eé]pendant)|agent\s*commercial(?:\s+(?:immobilier|automobile|ind[eé]pendant))?|vdi|apporteur\s*d['’]affaires|devenez\s*votre\s*propre\s*patron)\b/i.test(
+      titleLower
+    );
+  if (/\bint[ée]rim(?:aire)?\b/i.test(titleLower)) {
+    return { key: "interim", label: "Intérim", className: "bg-amber-50 text-amber-700 border-amber-200" };
+  }
+  if (isIndependentTitle || /\bfreelance\b/i.test(titleLower)) {
+    return { key: "freelance", label: "Freelance / Indépendant", className: "bg-violet-50 text-violet-700 border-violet-200" };
+  }
+  if (/\b(?:alternance|alternant|apprentissage|apprenti)\b/i.test(full)) {
+    return { key: "alternance", label: "Alternance", className: "bg-purple-50 text-purple-700 border-purple-200" };
+  }
+  if (/\b(?:stages?|stagiaires?|internship)\b/i.test(full)) {
+    return { key: "stage", label: "Stage", className: "bg-yellow-50 text-yellow-700 border-yellow-200" };
   }
   return { key: "cdi", label: "CDI", className: "bg-blue-50 text-blue-700 border-blue-200" };
 }
