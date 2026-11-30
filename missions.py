@@ -306,19 +306,33 @@ def indeed(kind: str, city: str) -> List[dict]:
 GLASSDOOR_URL = "https://www.glassdoor.fr"
 GLASSDOOR_FREELANCE_RE = re.compile(r"freelance|indépendant|independant|portage|\bmission\b", re.I)
 GLASSDOOR_NOT_CDI_RE = re.compile(r"freelance|indépendant|alternance|apprenti|\bstage\b|stagiaire|\bcdd\b|intérim", re.I)
+_GLASSDOOR_LOCATION_FALLBACKS = {
+    "nice": {"cityName": "Nice", "locationType": "C", "locationId": 2475994},
+    "paris": {"cityName": "Paris", "locationType": "C", "locationId": 2881970},
+    "lyon": {"cityName": "Lyon", "locationType": "C", "locationId": 2472959},
+    "marseille": {"cityName": "Marseille", "locationType": "C", "locationId": 2475890},
+    "toulouse": {"cityName": "Toulouse", "locationType": "C", "locationId": 2476402},
+    "bordeaux": {"cityName": "Bordeaux", "locationType": "C", "locationId": 2471516},
+    "nantes": {"cityName": "Nantes", "locationType": "C", "locationId": 2475948},
+    "lille": {"cityName": "Lille", "locationType": "C", "locationId": 2472844},
+    "toulon": {"cityName": "Toulon", "locationType": "C", "locationId": 2476395},
+    "france": {"countryName": "France", "locationType": "N", "locationId": 86},
+}
 
 
 @lru_cache(maxsize=32)
 def _glassdoor_location(term: str) -> Optional[dict]:
-    """Identifiant Glassdoor d'une ville ou d'un pays, via leur autocomplétion (rien d'écrit en dur)."""
+    """Identifiant Glassdoor d'une ville ou d'un pays, via leur autocomplétion avec repli local."""
     response = _get(
         f"{GLASSDOOR_URL}/autocomplete/location",
         params={"term": term, "maxLocationsToReturn": 1, "locationTypeFilters": "CITY,COUNTRY", "caller": "jobs"},
     )
     try:
-        return response.json()[0] if response else None
+        if response:
+            return response.json()[0]
     except (IndexError, ValueError):
-        return None
+        pass
+    return _GLASSDOOR_LOCATION_FALLBACKS.get(normalize_text(term).strip())
 
 
 def _slug(text: str) -> str:
@@ -352,10 +366,19 @@ def _extract_glassdoor_meta(html_text: str) -> dict:
                 attrs.append(val)
         period_m = re.search(r'"payPeriod"\s*:\s*"(MONTHLY|YEARLY|HOURLY)"', clean)
         age_m = re.search(r'"ageInDays"\s*:\s*(\d+)', clean)
+        desc_m = re.search(r'"(?:jobDescription|descriptionSnippet)"\s*:\s*"((?:\\.|[^"\\]){40,})"', clean)
+        desc_text = ""
+        if desc_m:
+            try:
+                raw_desc = json.loads(f'"{desc_m.group(1)}"')
+                desc_text = re.sub(r"\s+", " ", BeautifulSoup(raw_desc, "html.parser").get_text(" ")).strip()
+            except Exception:
+                desc_text = ""
         meta[lid] = {
             "attrs": attrs,
             "pay_period": period_m.group(1) if period_m else "",
             "age_days": int(age_m.group(1)) if age_m else None,
+            "description": desc_text,
         }
     return meta
 
@@ -399,6 +422,7 @@ def _glassdoor_jobs(query: str, location_term: str, remote: bool = False) -> Lis
             "attrs": m_info.get("attrs", []),
             "pay_period": m_info.get("pay_period", ""),
             "age_days": m_info.get("age_days"),
+            "description": m_info.get("description", ""),
         })
     return jobs
 
@@ -406,7 +430,10 @@ def _glassdoor_jobs(query: str, location_term: str, remote: bool = False) -> Lis
 def _glassdoor_mission(job: dict, kind: str) -> dict:
     attrs = job.get("attrs") or []
     attrs_str = " · ".join(attrs)
-    combined_text = f"{job['text']} {attrs_str}".strip()
+    base_desc = (job.get("description") or "").strip()
+    card_text = (job.get("text") or "").strip()
+    main_text = base_desc if len(base_desc) >= len(card_text) else f"{card_text}\n{base_desc}".strip() if base_desc else card_text
+    combined_text = f"{main_text} {attrs_str}".strip()
     lower_combined = combined_text.lower()
 
     if job["location"].lower() in ("télétravail", "teletravail", "remote") or "télétravail" in lower_combined or "full remote" in lower_combined:
@@ -434,14 +461,15 @@ def _glassdoor_mission(job: dict, kind: str) -> dict:
     )
     mission["details"] = combined_text.lower()
     mission["required_years"] = _required_years(combined_text)
-    if attrs:
-        reqs = extract_requirements({"title": job["title"], "details": combined_text})
-        mission["education"] = reqs.get("education", "")
-        mission["certifications"] = reqs.get("certifications", "")
-        mission["experience_req"] = reqs.get("experience_req", "")
-        skill_attrs = [a for a in attrs if a.lower() not in ("en présentiel", "hybride", "télétravail", "cdd", "cdi", "stage", "alternance", "intérim", "temps plein", "temps partiel") and not a.lower().startswith("niveau ")]
-        mission["skills_req"] = reqs.get("skills_req") or ", ".join(skill_attrs[:8])
-        mission["details_snippet"] = f"{job['text'][:5500]} | Attributs : {attrs_str}"[:6000]
+    reqs = extract_requirements({"title": job["title"], "details": combined_text})
+    mission["education"] = reqs.get("education", "")
+    mission["certifications"] = reqs.get("certifications", "")
+    mission["experience_req"] = reqs.get("experience_req", "")
+    skill_attrs = [a for a in attrs if a.lower() not in ("en présentiel", "hybride", "télétravail", "cdd", "cdi", "stage", "alternance", "intérim", "temps plein", "temps partiel") and not a.lower().startswith("niveau ")]
+    mission["skills_req"] = reqs.get("skills_req") or ", ".join(skill_attrs[:8])
+    if main_text or attrs_str:
+        snippet_core = main_text[:5500]
+        mission["details_snippet"] = f"{snippet_core} | Attributs : {attrs_str}"[:6000] if attrs_str else snippet_core[:6000]
     return mission
 
 

@@ -657,9 +657,31 @@ export function getOfferTags(o: Offer) {
     reqTags.push({ key: "lang_en", label: "Anglais requis" });
   }
   let licenseKey = "no";
-  if (/permis b|permis obligatoire|v[eé]hicul[eé]|d[eé]placements? (fr[eé]quents?|r[eé]guliers?|quotidiens?)/i.test(text)) {
+  const licenseText = `${o.certifications || ""} ${text}`;
+  const licenseMatches: { key: string; label: string }[] = [];
+  const licenseRules: [RegExp, string, string][] = [
+    [/\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd/i, "license_ce", "Permis CE requis"],
+    [/\bpermis\s*c1?\b|\bpermis\s*(?:pl|poids\s*lourds?)\b/i, "license_c", "Permis C requis"],
+    [/\bpermis\s*de\b/i, "license_de", "Permis DE requis"],
+    [/\bpermis\s*d1?\b/i, "license_d", "Permis D requis"],
+    [/\bpermis\s*(?:be|eb)\b/i, "license_be", "Permis BE requis"],
+    [/\bpermis\s*a[12]?\b|\bpermis\s*moto\b/i, "license_a", "Permis A requis"],
+    [/\bpermis\s*b\b/i, "license_b", "Permis B requis"],
+    [/\bfimo\b|\bfco\b/i, "license_fimo", "FIMO / FCO"],
+  ];
+  for (const [reRule, key, label] of licenseRules) {
+    if (reRule.test(licenseText)) {
+      licenseMatches.push({ key, label });
+    }
+  }
+  if (licenseMatches.length > 0) {
     licenseKey = "required";
-    reqTags.push({ key: "license_req", label: "Permis B requis" });
+    for (const m of licenseMatches.slice(0, 3)) {
+      reqTags.push({ key: m.key, label: m.label });
+    }
+  } else if (/permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)|v[eé]hicul[eé]|d[eé]placements?\s+(?:fr[eé]quents?|r[eé]guliers?|quotidiens?)/i.test(licenseText)) {
+    licenseKey = "required";
+    reqTags.push({ key: "license_req", label: "Permis requis" });
   }
   const isNight = isNightOrShiftWork(o);
   if (isNight) reqTags.push({ key: "night", label: "Nuit / Décalé" });

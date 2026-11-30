@@ -377,8 +377,27 @@ def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
             if excluded and any(ex in text for ex in excluded):
                 delta -= 35
 
-            # Permis B / Véhicule
-            if re.search(r"permis\s*b|permis\s*obligatoire|v[eé]hicul[eé]", text):
+            # Permis de conduire (spécifique ou générique)
+            req_licenses = []
+            for pat, lbl in (
+                (r"\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd", "permis ce"),
+                (r"\bpermis\s*c1?\b|\bpermis\s*(?:pl|poids\s*lourds?)\b", "permis c"),
+                (r"\bpermis\s*de\b", "permis de"),
+                (r"\bpermis\s*d1?\b", "permis d"),
+                (r"\bpermis\s*(?:be|eb)\b", "permis be"),
+                (r"\bpermis\s*a[12]?\b|\bpermis\s*moto\b", "permis a"),
+                (r"\bpermis\s*b\b", "permis b"),
+            ):
+                if re.search(pat, text):
+                    req_licenses.append(lbl)
+            if req_licenses:
+                has_required = any(
+                    any(req in l for l in licenses)
+                    or (req == "permis b" and has_permis_b)
+                    for req in req_licenses
+                )
+                delta += 5 if has_required else -25
+            elif re.search(r"permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)|v[eé]hicul[eé]", text):
                 delta += 5 if has_permis_b else -25
 
             # Langue anglaise

@@ -79,6 +79,41 @@ class TaxonomyTest(unittest.TestCase):
         self.assertNotIn("medical", tags[12])
         self.assertNotIn("ecom", tags[12])
 
+    def test_license_type_detection(self):
+        script = (
+            f'import {{ getOfferTags }} from "{RADAR_TS.as_uri()}";\n'
+            'let raw = "";\n'
+            'for await (const c of process.stdin) raw += c;\n'
+            'const items = JSON.parse(raw);\n'
+            'const out = items.map(o => {\n'
+            '  const t = getOfferTags(o);\n'
+            '  return { licenseKey: t.licenseKey, labels: t.reqTags.map(r => r.label) };\n'
+            '});\n'
+            'process.stdout.write(JSON.stringify(out));\n'
+        )
+        cases = [
+            {"title": "Chauffeur SPL H/F", "summary": "Permis CE et FIMO à jour", "certifications": ""},
+            {"title": "Conducteur de car H/F", "summary": "Permis D obligatoire", "certifications": ""},
+            {"title": "Technicien itinérant H/F", "summary": "Véhiculé pour déplacements quotidiens", "certifications": ""},
+        ]
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            input=json.dumps(cases),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=15,
+            check=True,
+        )
+        out = json.loads(res.stdout)
+        self.assertEqual(out[0]["licenseKey"], "required")
+        self.assertIn("Permis CE requis", out[0]["labels"])
+        self.assertIn("FIMO / FCO", out[0]["labels"])
+        self.assertEqual(out[1]["licenseKey"], "required")
+        self.assertIn("Permis D requis", out[1]["labels"])
+        self.assertEqual(out[2]["licenseKey"], "required")
+        self.assertIn("Permis requis", out[2]["labels"])
+
 
 if __name__ == "__main__":
     unittest.main()

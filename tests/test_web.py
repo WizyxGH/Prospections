@@ -309,6 +309,13 @@ class WebLogicTest(unittest.TestCase):
             missions.extract_requirements({"title": "Chargé de com", "details": "Expérience exigée : 2 an(s) minimum"})["experience_req"],
             "2+ ans d'exp.",
         )
+        pl_reqs = missions.extract_requirements({
+            "title": "Chauffeur SPL H/F",
+            "details": "Permis CE obligatoire, FIMO/FCO à jour, véhiculé.",
+        })
+        self.assertIn("Permis CE", pl_reqs["certifications"])
+        self.assertIn("FIMO / FCO", pl_reqs["certifications"])
+        self.assertNotIn("Permis B", pl_reqs["certifications"])
         self.assertEqual(
             missions.extract_requirements({"title": "Designer", "details": "Vous justifiez de 3 à 5 ans d'expérience"})["experience_req"],
             "3–5 ans d'exp.",
@@ -356,6 +363,48 @@ class WebLogicTest(unittest.TestCase):
             self.assertEqual(updated, 1)
             offers = web.get_stored_offers()
             self.assertGreater(offers[0]["score"], 60)
+
+    def test_glassdoor_enrichment_and_cloudflare_guard(self):
+        import missions
+        import offer_enrichment
+
+        sample_html = (
+            '{"listingId":123456,"payPeriod":"YEARLY","ageInDays":2,'
+            '"descriptionSnippet":"<p>Poste UI/UX Designer avec Figma et Anglais.</p>",'
+            '"attributes":[{"key":"C1","value":"CDI"},{"key":"C2","value":"Figma"}]}'
+        )
+        meta = missions._extract_glassdoor_meta(sample_html)
+        self.assertIn("123456", meta)
+        self.assertIn("Figma", meta["123456"]["description"])
+
+        mission = missions._glassdoor_mission({
+            "title": "UI/UX Designer H/F",
+            "url": "https://www.glassdoor.fr/job-listing/test.htm?jl=123456",
+            "company": "Studio",
+            "location": "Nice",
+            "salary": "40 k €",
+            "age": "2j",
+            "text": "Studio Nice 40 k €",
+            "attrs": [],
+            "pay_period": "YEARLY",
+            "age_days": 2,
+            "description": "Conception UI/UX avec Figma et Design System.",
+        }, "cdi")
+        self.assertIn("Figma", mission["details_snippet"])
+        self.assertIn("Figma", mission["skills_req"])
+
+        class _CfSession:
+            def get(self, *args, **kwargs):
+                class _Resp:
+                    status_code = 200
+                    ok = True
+                    text = "<!doctype html><html><head><title>Security | Glassdoor</title></head><body>Just a moment...</body></html>"
+                return _Resp()
+
+        self.assertEqual(
+            offer_enrichment.fetch_offer_details("https://www.glassdoor.fr/job-listing/x.htm", session=_CfSession()),
+            {},
+        )
 
 
 if __name__ == "__main__":

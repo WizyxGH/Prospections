@@ -15,6 +15,17 @@ _EDU_PATTERNS = [
     (r"\b(?:baccalaur[eé]at|niveau\s+bac|\bbac\b)\b", "Bac"),
 ]
 
+_LICENSE_PATTERNS = [
+    (r"\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd", "Permis CE"),
+    (r"\bpermis\s*c1?\b|\bpermis\s*(?:pl|poids\s*lourds?)\b", "Permis C"),
+    (r"\bpermis\s*de\b", "Permis DE"),
+    (r"\bpermis\s*d1?\b", "Permis D"),
+    (r"\bpermis\s*(?:be|eb)\b", "Permis BE"),
+    (r"\bpermis\s*a[12]?\b|\bpermis\s*moto\b", "Permis A"),
+    (r"\bpermis\s*b\b", "Permis B"),
+    (r"\bfimo\b|\bfco\b", "FIMO / FCO"),
+]
+
 _CERT_PATTERNS = [
     (r"\bcqp\s*asa\b", "CQP ASA"),
     (r"\bsst\b|sauveteur\s+secouriste", "SST"),
@@ -25,7 +36,6 @@ _CERT_PATTERNS = [
     (r"\bbafa\b", "BAFA"),
     (r"\bbnssa\b", "BNSSA"),
     (r"\bps[ce]1\b", "PSC1"),
-    (r"\bpermis\s*b\b|permis\s*obligatoire|v[eé]hicul[eé]", "Permis B"),
     (r"\bportfolio\b|\bbook\b", "Portfolio / Book"),
 ]
 
@@ -57,6 +67,14 @@ def extract_requirements(mission: dict) -> dict:
             education.append(label)
 
     certifications = []
+    has_specific_license = False
+    for pat, label in _LICENSE_PATTERNS:
+        if re.search(pat, text, re.I) and label not in certifications:
+            certifications.append(label)
+            if label.startswith("Permis "):
+                has_specific_license = True
+    if not has_specific_license and re.search(r"permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)|v[eé]hicul[eé]", text, re.I):
+        certifications.append("Permis B")
     for pat, label in _CERT_PATTERNS:
         if re.search(pat, text, re.I) and label not in certifications:
             certifications.append(label)
@@ -262,6 +280,9 @@ def fetch_offer_details(
     if resp.status_code in (404, 410):
         return {"expired": True}
     if not resp.ok:
+        return {}
+    lower_html = resp.text[:4000].lower()
+    if "security | glassdoor" in lower_html or "just a moment..." in lower_html or "cf-browser-verification" in lower_html:
         return {}
     soup = BeautifulSoup(resp.text, "html.parser")
     job_ld = _extract_jsonld_job(soup)

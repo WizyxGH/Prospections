@@ -1086,8 +1086,8 @@ export function SearchView(props: SearchViewProps) {
                       onChange={(e) => setMarketLicense(e.target.value)}
                       className="col-span-2 h-7 rounded-md border bg-background px-2 text-xs"
                     >
-                      <option value="all">Permis B : Indifférent</option>
-                      <option value="required">Permis B requis</option>
+                      <option value="all">Permis : Indifférent</option>
+                      <option value="required">Permis requis</option>
                       <option value="no">Sans permis exigé</option>
                     </select>
                   </div>
@@ -1354,8 +1354,8 @@ export function SearchView(props: SearchViewProps) {
                         <option value="en">Anglais requis</option>
                       </select>
                       <select value={marketLicense} onChange={(e) => setMarketLicense(e.target.value)} className="col-span-2 h-7 rounded-md border bg-background px-2 text-xs">
-                        <option value="all">Permis B : Indifférent</option>
-                        <option value="required">Permis B requis</option>
+                        <option value="all">Permis : Indifférent</option>
+                        <option value="required">Permis requis</option>
                         <option value="no">Sans permis exigé</option>
                       </select>
                     </div>
