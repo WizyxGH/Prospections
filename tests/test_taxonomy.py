@@ -53,6 +53,8 @@ class TaxonomyTest(unittest.TestCase):
             {"title": "Coach Sportif / Éducateur Sportif H/F", "summary": ""},
             {"title": "Cardiologue H/F - Nice 06", "summary": ""},
             {"title": "Pédodontiste / Ophtalmologue H/F", "summary": ""},
+            {"title": "Commercial Sédentaire H/F", "summary": ""},
+            {"title": "Reconversion Bienvenue - Commercial Sédentaire en Assurances H/F", "summary": ""},
         ]
         tags = self._classify(cases)
         self.assertIn("industrie", tags[0])
@@ -73,6 +75,9 @@ class TaxonomyTest(unittest.TestCase):
         self.assertIn("sport", tags[8])
         self.assertIn("medical", tags[9])
         self.assertIn("medical", tags[10])
+        self.assertEqual(tags[11], ["commercial"])
+        self.assertNotIn("medical", tags[12])
+        self.assertNotIn("ecom", tags[12])
 
 
 if __name__ == "__main__":

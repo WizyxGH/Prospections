@@ -493,7 +493,7 @@ export const JOB_TAXONOMY = [
       { key: "social", label: "Social Media & Influence", test: (t: string) => /social m[eé]dia|community manag|influence|tiktok|instagram|r[eé]seaux sociaux|\bugc\b|content creator|cr[eé]at(eur|rice) de contenu/i.test(t) },
       { key: "comm", label: "Marketing, Communication & SEO", test: (t: string) => /marketing|charg[eé](?:\(e\)|e)? de comm|communication|relations presse|presse|promotion|brand manager|digital manager|\bseo\b|\bsea\b|trafic manager/i.test(t) },
       { key: "copy", label: "Copywriting & Rédaction", test: (t: string) => /copywrit|ux writ|r[eé]dact|concepteur.r[eé]dacteur|storytelling|content manager|content design|journaliste|[eé]ditorial/i.test(t) },
-      { key: "ecom", label: "E-Commerce & Acquisition", test: (t: string) => /shopify|e-commerce|ecommerce|conversion|\bcro\b|growth|acquisition|meta ads|google ads|marketplace|merchandising/i.test(t) },
+      { key: "ecom", label: "E-Commerce & Acquisition", test: (t: string) => /shopify|e-commerce|ecommerce|\bconversion\b|\bcro\b|\bgrowth\b|acquisition|meta ads|google ads|marketplace|merchandising/i.test(t) },
     ],
   },
   {
@@ -502,7 +502,7 @@ export const JOB_TAXONOMY = [
     subs: [
       { key: "nocode", label: "No-Code & Automatisation", test: (t: string) => /no-?code|\bwebflow\b|\bframer\b|\bbubble\.io\b|\bmake\.com\b|\bzapier\b|\bairtable\b|\bn8n\b/i.test(t) },
       { key: "dev", label: "Développement & Ingénierie Logicielle", test: (t: string) => /d[eé]veloppe(ur|use)|\bdeveloper\b|software.*engineer|d[eé]veloppement logiciel|front-?end|back-?end|fullstack|\breact(?:\.?js)?\b|\bvue(?:\.?js)?\b|\bnode(?:\.?js)?\b|\bpython\b|\bjavascript\b|\btypescript\b|\bflutter\b|\bios\b|\bandroid\b|\bjava\b|c\+\+|\bphp\b|\.net\b|\bdevops\b|\bcloud\b|\bfpga\b|embarqu[eé]/i.test(t) },
-      { key: "it_support", label: "IT, Systèmes, Réseaux & Cybersécurité", test: (t: string) => /administrateur syst[eè]me|syst[eè]mes? et r[eé]seaux|technicien informatique|support (?:it|informatique|applicatif)|helpdesk|cybers[eé]curit[eé]|r[eé]seau|t[eé]l[eé]com|\berp\b|\bsap\b|dsi\b|responsable d'application|\btma\b/i.test(t) },
+      { key: "it_support", label: "IT, Systèmes, Réseaux & Cybersécurité", test: (t: string) => /administrateur syst[eè]me|syst[eè]mes? et r[eé]seaux|(?:ing[eé]nieur|administrateur|technicien)\s+r[eé]seau|technicien informatique|support (?:it|informatique|applicatif)|helpdesk|cybers[eé]curit[eé]|t[eé]l[eé]com|\berp\b|\bsap\b|dsi\b|responsable d'application|\btma\b/i.test(t) },
       { key: "data", label: "Data, IA & BI", test: (t: string) => /data analyst|data scientist|data engineer|business intelligence|\bbi\b|machine learning|deep learning|computer vision|intelligence artificielle|\bia\b|power bi|tableau/i.test(t) },
     ],
   },
@@ -536,9 +536,9 @@ export const JOB_TAXONOMY = [
     category: "sante_services",
     categoryLabel: "Santé, Social & Services",
     subs: [
-      { key: "medical", label: "Médical, Pharma & Soins", test: (t: string) => /infirmi(er|ère)|m[eé]decin|chirurgien|dentiste|(?:ortho|p[eé]do|endo|paro)dontiste|(?:cardio|pneumo|ophtalmo|gyn[eé]co|dermato|neuro|rhumato|endocrino|radio|uro|n[eé]phro|gastro|h[eé]mato|onco|podo|ost[eé]o|angi)logue|p[eé]diatre|psychiatre|g[eé]riatre|anesth[eé]siste|sage-femme|ergoth[eé]rapeute|psychomotricien|di[eé]t[eé]ticien|opticien|audioproth[eé]siste|aide-soignant|soignant|clinique|h[oô]pital|dentaire|pharmaci|pr[eé]parateur en pharmacie|kin[eé]|orthophon|psychologue|radiologie|manipulateur\s+(?:en\s+radiologie|radio|irm)|ambulanci(er|ère)|brancardier|m[eé]dical|m[eé]dico-socia|sant[eé]|v[eé]t[eé]rinaire/i.test(t) },
+      { key: "medical", label: "Médical, Pharma & Soins", test: (t: string) => /infirmi(er|ère)|m[eé]decin|chirurgien|dentiste|(?<![a-zàâäéèêëïîôöùûüç])orl(?![a-zàâäéèêëïîôöùûüç])|(?:ortho|p[eé]do|endo|paro)dontiste|(?:cardio|pneumo|ophtalmo|gyn[eé]co|dermato|neuro|rhumato|endocrino|radio|uro|n[eé]phro|gastro|h[eé]mato|onco|podo|ost[eé]o|angi)logue|p[eé]diatre|psychiatre|g[eé]riatre|anesth[eé]siste|sage-femme|ergoth[eé]rapeute|psychomotricien|di[eé]t[eé]ticien|opticien|audioproth[eé]siste|aide-soignant|soignant|clinique|h[oô]pital|(?<![a-zàâäéèêëïîôöùûüç])dentaire(?![a-zàâäéèêëïîôöùûüç])|pharmaci|pr[eé]parateur en pharmacie|(?<![a-zàâäéèêëïîôöùûüç])kin[eé](?:sith[eé]rapeute)?(?![a-zàâäéèêëïîôöùûüç])|orthophon|psychologue|radiologie|manipulateur\s+(?:en\s+radiologie|radio|irm)|ambulanci(er|ère)|brancardier|m[eé]dical|m[eé]dico-socia|(?<![a-zàâäéèêëïîôöùûüç])sant[eé](?![a-zàâäéèêëïîôöùûüç])|v[eé]t[eé]rinaire/i.test(t) },
       { key: "social_edu", label: "Social, Éducation & Petite Enfance", test: (t: string) => /[eé]ducat(eur|rice)|moniteur|aide [aà] domicile|garde d'enfants|babysit|petite enfance|cr[eè]che|auxiliaire de vie|accompagnant|enseignant|professeur|\bprof\b|donner des cours|soutien scolaire|formateur|animateur|animation|atsem|scolaire|p[eé]riscolaire|service civique/i.test(t) },
-      { key: "esthetique", label: "Artisanat, Beauté & Coiffure", test: (t: string) => /fleuriste|coiff(eur|euse)|coiffure|esth[eé]ti(cien|cienne)|cosm[eé]tique|spa\b|masseuse|masseur|onglerie/i.test(t) },
+      { key: "esthetique", label: "Artisanat, Beauté & Coiffure", test: (t: string) => /fleuriste|coiff(eur|euse)|coiffure|esth[eé]ti(cien|cienne)|cosm[eé]tique|\bspa\b|masseuse|masseur|onglerie/i.test(t) },
       { key: "sport", label: "Sport, Fitness & Coaching", test: (t: string) => /coach sportif|[eé]ducateur sportif|animateur sportif|moniteur sportif|ma[iî]tre[- ]?nageur|\bsport(if|ive|s)?\b|fitness|pilates|yoga|padel|tennis|natation|gymnast/i.test(t) },
       { key: "services", label: "Propreté, Entretien & Services généraux", test: (t: string) => /nettoyage|agent d'entretien|propret[eé]|m[eé]nage|m[eé]nag[eè]re|laveur|gardien|services g[eé]n[eé]raux|polyvalent|jardinier|paysagiste|aide [aà] domicile|auxiliaire/i.test(t) },
     ],

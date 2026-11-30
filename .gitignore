@@ -2,13 +2,16 @@
 __pycache__/
 *.pyc
 .env
-jobs.db
+*.db
+*.db-wal
+*.db-shm
 prospects*.csv
 reseau*.csv
 linkedin_archive/
 scratch/
 cloudflared.exe
 *.log
+data/*.json
 data/web_push_private.pem
 data/web_push_subscriptions.json
 frontend/node_modules/

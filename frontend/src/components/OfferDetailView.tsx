@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiUrl } from "@/lib/api";
 import {
   ArrowLeft,
   Award,
@@ -53,7 +54,7 @@ export function OfferDetailView({ offer: initialOffer, onBack, onDismiss, onTogg
     setIsExpired(initialOffer?.status === "expiré");
     if (!initialOffer) return;
     let cancelled = false;
-    fetch(`/api/offers/detail?url=${encodeURIComponent(initialOffer.url)}`)
+    fetch(apiUrl(`/api/offers/detail?url=${encodeURIComponent(initialOffer.url)}`))
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled) return;

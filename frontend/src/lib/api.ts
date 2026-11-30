@@ -9,6 +9,12 @@ import type {
   UserSettings,
 } from "@/types";
 
+const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+
+export function apiUrl(path: string): string {
+  return `${API_BASE}${path}`;
+}
+
 export async function fetchProspects(params: {
   q?: string;
   loc?: string;
@@ -22,7 +28,7 @@ export async function fetchProspects(params: {
   Object.entries(params).forEach(([k, v]) => {
     if (v !== undefined) sp.set(k, v);
   });
-  const res = await fetch(`/api/prospects?${sp.toString()}`, { signal });
+  const res = await fetch(apiUrl(`/api/prospects?${sp.toString()}`), { signal });
   const data = await res.json();
   return data.prospects || [];
 }
@@ -37,19 +43,19 @@ export async function fetchNetwork(params: {
   Object.entries(params).forEach(([k, v]) => {
     if (v !== undefined) sp.set(k, v);
   });
-  const res = await fetch(`/api/network?${sp.toString()}`, { signal });
+  const res = await fetch(apiUrl(`/api/network?${sp.toString()}`), { signal });
   const data = await res.json();
   return data.network || [];
 }
 
 export async function fetchOffers(limit = 1000): Promise<{ offers: Offer[]; total: number; counts: OfferCounts }> {
-  const res = await fetch(`/api/offers?limit=${limit}`);
+  const res = await fetch(apiUrl(`/api/offers?limit=${limit}`));
   return res.json();
 }
 
 async function postJson<T = Record<string, unknown>>(endpoint: string, payload: unknown): Promise<T> {
   const attempt = async () => {
-    const res = await fetch(endpoint, {
+    const res = await fetch(apiUrl(endpoint), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -96,7 +102,7 @@ export async function dismissOfferApi(payload: {
   category?: string;
   keyword?: string;
 }) {
-  const res = await fetch("/api/offers/dismiss", {
+  const res = await fetch(apiUrl("/api/offers/dismiss"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -111,7 +117,7 @@ export async function updateProspectApi(payload: {
   next_action_at?: string;
   relances?: number;
 }) {
-  const res = await fetch("/api/prospects/update", {
+  const res = await fetch(apiUrl("/api/prospects/update"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -120,7 +126,7 @@ export async function updateProspectApi(payload: {
 }
 
 export async function markProspectSentApi(siren: string): Promise<Prospect> {
-  const res = await fetch("/api/prospects/sent", {
+  const res = await fetch(apiUrl("/api/prospects/sent"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ siren }),
@@ -133,7 +139,7 @@ export async function updateNetworkApi(payload: {
   status?: string;
   notes?: string;
 }) {
-  const res = await fetch("/api/network/update", {
+  const res = await fetch(apiUrl("/api/network/update"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -142,12 +148,12 @@ export async function updateNetworkApi(payload: {
 }
 
 export async function fetchRecommendations(): Promise<RecommendationsData> {
-  const res = await fetch("/api/recommendations");
+  const res = await fetch(apiUrl("/api/recommendations"));
   return res.json();
 }
 
 export async function unblockCompanyApi(company: string) {
-  return fetch("/api/recommendations/unblock-company", {
+  return fetch(apiUrl("/api/recommendations/unblock-company"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ company }),
@@ -155,7 +161,7 @@ export async function unblockCompanyApi(company: string) {
 }
 
 export async function unblockKeywordApi(keyword: string) {
-  return fetch("/api/recommendations/unblock-keyword", {
+  return fetch(apiUrl("/api/recommendations/unblock-keyword"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ keyword }),
@@ -163,7 +169,7 @@ export async function unblockKeywordApi(keyword: string) {
 }
 
 export async function restoreOfferApi(url: string) {
-  return fetch("/api/recommendations/restore", {
+  return fetch(apiUrl("/api/recommendations/restore"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ url }),
@@ -171,11 +177,11 @@ export async function restoreOfferApi(url: string) {
 }
 
 export async function resetRecommendationsApi() {
-  return fetch("/api/recommendations/reset", { method: "POST" });
+  return fetch(apiUrl("/api/recommendations/reset"), { method: "POST" });
 }
 
 export async function fetchUserSettings(): Promise<UserSettings> {
-  const res = await fetch("/api/settings");
+  const res = await fetch(apiUrl("/api/settings"));
   return res.json();
 }
 
@@ -184,7 +190,7 @@ export async function saveNotificationSettingsApi(settings: UserSettings) {
 }
 
 export async function saveProfileSettingsApi(profile: UserProfile) {
-  const res = await fetch("/api/settings/profile", {
+  const res = await fetch(apiUrl("/api/settings/profile"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ profile }),
@@ -199,7 +205,7 @@ export async function saveSearchAlertsApi(alerts: SearchAlert[]) {
 export async function initServiceWorker() {
   if ("serviceWorker" in navigator) {
     try {
-      await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
     } catch {
       // ignore SW registration failure in dev
     }
@@ -232,8 +238,8 @@ export async function subscribeToPushApi(): Promise<void> {
     throw new Error("L'autorisation de notification est requise.");
   }
 
-  const registration = await navigator.serviceWorker.register("/sw.js");
-  const keyResponse = await fetch("/api/push/public-key");
+  const registration = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
+  const keyResponse = await fetch(apiUrl("/api/push/public-key"));
   const keyData = await keyResponse.json();
   if (!keyResponse.ok || typeof keyData.publicKey !== "string") {
     throw new Error(typeof keyData.error === "string" ? keyData.error : "Clé push indisponible.");
@@ -248,7 +254,7 @@ export async function subscribeToPushApi(): Promise<void> {
 
 export async function unsubscribeFromPushApi(): Promise<void> {
   if (!("serviceWorker" in navigator)) return;
-  const registration = await navigator.serviceWorker.getRegistration("/");
+  const registration = await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL);
   const subscription = await registration?.pushManager.getSubscription();
   if (!subscription) return;
   await postJson("/api/push/unsubscribe", { endpoint: subscription.endpoint });

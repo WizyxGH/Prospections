@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { formatCompanyName, getAvatarColors, getEntityDomain, getInitials } from "@/lib/radar";
 import { cn } from "@/lib/utils";
+import { apiUrl } from "@/lib/api";
 
 interface EntityAvatarProps {
   name?: string;
@@ -42,7 +43,7 @@ export function EntityAvatar({
       `https://unavatar.io/${encodeURIComponent(domain)}`
     );
   } else if (isClient && nameStr && !["Entreprise", "Contact", "—", "-"].includes(nameStr)) {
-    candidates.push(`/api/company-logo?name=${encodeURIComponent(nameStr)}`);
+    candidates.push(apiUrl(`/api/company-logo?name=${encodeURIComponent(nameStr)}`));
   }
 
   const imgSrc = candidateIdx < candidates.length ? candidates[candidateIdx] : null;

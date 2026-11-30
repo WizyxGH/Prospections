@@ -887,6 +887,17 @@ def _resolve_company_domain(company_name: str) -> str:
 
 
 class Handler(BaseHTTPRequestHandler):
+    def _send_cors_headers(self):
+        cors_origin = os.getenv("CORS_ORIGIN", "*")
+        self.send_header("Access-Control-Allow-Origin", cors_origin)
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._send_cors_headers()
+        self.end_headers()
+
     def do_GET(self):
         url = urlparse(self.path)
         params = {key: values[-1] for key, values in parse_qs(url.query).items()}
@@ -1270,6 +1281,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", cache_control)
+        self._send_cors_headers()
         self.end_headers()
         self.wfile.write(payload)
 
