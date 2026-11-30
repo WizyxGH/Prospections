@@ -521,7 +521,7 @@ export interface OfferTagsInfo {
 }
 
 export const LANG_OPTIONS = [
-  { key: "fr_only", label: "Français uniquement" },
+  { key: "fr_only", label: "Français" },
   { key: "en", label: "Anglais" },
   { key: "es", label: "Espagnol" },
   { key: "it", label: "Italien" },
