@@ -1240,6 +1240,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(304)
             self.send_header("ETag", etag)
             self.send_header("Cache-Control", "no-cache")
+            self._send_cors_headers()
             self.end_headers()
             return
         if not entry or entry[0] != ver:
@@ -1264,6 +1265,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("ETag", etag)
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Content-Length", str(len(payload)))
+        self._send_cors_headers()
         self.end_headers()
         self.wfile.write(payload)
 
