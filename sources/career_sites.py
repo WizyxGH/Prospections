@@ -9,7 +9,7 @@ from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 
 import storage
-from app import PROSPECTS_DB
+from storage import PROSPECTS_DB
 from sources.http import _get, _mission, _text, detect_contract
 
 _ATS_PATTERNS = {
