@@ -1587,6 +1587,8 @@ def _local_hellowork(query: str, city: str) -> List[dict]:
             parts = (link.get("title") or "").rsplit(" - ", 1)
             card = link.find_parent("li") or link.find_parent("article") or link.parent
             card_text = _text(card) if card else ""
+            card_text = re.sub(r"ajouter\s+l['’]offre.*?aux\s+favoris\s*", "", card_text, flags=re.I)
+            card_text = re.sub(r"\bvoir\s+l['’]offre\b", "", card_text, flags=re.I).strip()
             card_loc = _text(card.select_one("[data-cy='localisationCard']")) if card else ""
             salary_m = re.search(r"(\d[\d\s.,]{1,8}\s*€(?:\s*[-–à]\s*\d[\d\s.,]{1,8}\s*€)?(?:\s*/\s*(?:an|mois|h|heure|j|jour))?)", card_text, re.I)
             low = card_text.lower()

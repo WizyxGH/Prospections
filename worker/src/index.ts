@@ -453,7 +453,12 @@ export default {
             : await db.execute("SELECT * FROM offers WHERE url = ? LIMIT 1", [offerUrl]);
           const row = rows[0];
           if (!row) return jsonResp({ error: "Offre introuvable" }, env, req, 404);
-          if (row.status !== "expiré" && !row.details_fetched && typeof row.url === "string") {
+          const currSnippet = String(row.details_snippet || "").trim();
+          const needsEnrich =
+            !row.details_fetched ||
+            currSnippet.length < 250 ||
+            /^ajouter l['’]offre/i.test(currSnippet);
+          if (row.status !== "expiré" && needsEnrich && typeof row.url === "string") {
             const extra = await enrichOfferOnWorker(row.url);
             if (extra.expired) {
               row.status = "expiré";

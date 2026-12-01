@@ -65,7 +65,7 @@ _SOURCE_OR_INTERMEDIARY_RE = re.compile(
     r"entreprise\s*anonyme|n/?a|nc)$|"
     r"\b(?:adecco|manpower|randstad|synergie|proman|start\s*people|actual|expectra|"
     r"michael\s*page|page\s*personnel|hays|robert\s*half|ras\s*int[eé]rim|temporis|"
-    r"supplay|partnaire|crit\s*int[eé]rim|kelly\s*services?|springs?|cabinet\s+de\s+recrutement)\b",
+    r"supplay|partnaire|crit\s*int[eé]rim|kelly\s*services?|springs?|asap\.work|cabinet\s+de\s+recrutement)\b",
     re.I,
 )
 

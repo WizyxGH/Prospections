@@ -20,7 +20,7 @@ PROSPECTS_DB = storage.PROSPECTS_DB
 _INTERMEDIARY_RE = re.compile(
     r"\b(int[ée]rim|temporaire|manpower|adecco|randstad|start\s*people|adwork|actual\s*group|"
     r"crit|synergie|proman|supplay|ras\s*int[ée]rim|partnaire|kelly|page\s*personnel|michael\s*page|"
-    r"hays|fed\s|expectra|robert\s*half|adsearch|symbiose\s*emploi|iscod|studi|ecole|école|cfa|"
+    r"hays|fed\s|expectra|robert\s*half|adsearch|asap\.work|symbiose\s*emploi|iscod|studi|ecole|école|cfa|"
     r"cabinet\s+de\s+recrutement|recrutement|esn|ssii)\b",
     re.I,
 )
