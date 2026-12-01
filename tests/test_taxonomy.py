@@ -82,6 +82,8 @@ class TaxonomyTest(unittest.TestCase):
             {"title": "Technicien Télécommunications H/F", "summary": ""},
             {"title": "Conducteur de presse hydraulique H/F", "summary": ""},
             {"title": "CDD Développeur de Territoire Don du Sang Alpes Maritimes H/F", "summary": ""},
+            {"title": "Vendeur Rayon Sport H/F", "summary": ""},
+            {"title": "Réceptionniste Club Fitness H/F", "summary": ""},
         ]
         tags = self._classify(cases)
         self.assertIn("industrie", tags[0])
@@ -138,6 +140,8 @@ class TaxonomyTest(unittest.TestCase):
         self.assertNotIn("comm", tags[38])
         self.assertEqual(tags[39], ["commercial"])
         self.assertNotIn("dev", tags[39])
+        self.assertNotIn("sport", tags[40])
+        self.assertNotIn("sport", tags[41])
 
     def test_license_type_detection(self):
         script = (
