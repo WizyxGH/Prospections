@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/animate-ui/components/animate/tabs";
 import { EntityAvatar } from "@/components/EntityAvatar";
-import { ScoreBadge } from "@/components/ScoreBadge";
 import { cleanCompanyName, formatCity, formatSectorLabel, getContractBadgeInfo } from "@/lib/radar";
 import type { Offer, Prospect } from "@/types";
 
@@ -139,7 +138,6 @@ export function FavsView({
                           </div>
 
                           <div className="flex shrink-0 items-center gap-1.5">
-                            <ScoreBadge score={o.score} />
                             <Button
                               type="button"
                               variant="outline"
@@ -203,7 +201,6 @@ export function FavsView({
                   >
                     <Card className="flex flex-row items-center justify-between gap-3 p-4">
                       <div className="flex min-w-0 items-center gap-3">
-                        <ScoreBadge score={p.score} />
                         <EntityAvatar name={p.name} website={p.website} linkedin={p.linkedin} />
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">

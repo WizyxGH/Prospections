@@ -54,6 +54,7 @@ interface CrmCardProps {
   onStatusChange: (item: CrmItem, newStatus: string) => Promise<void>;
   onSaveNotes: (item: CrmItem, notes: string) => Promise<void>;
   onMarkSent: (item: CrmItem) => Promise<void>;
+  showScore?: boolean;
 }
 
 function getStatusBadgeClass(statusText: string): string {
@@ -84,6 +85,7 @@ export const CrmCard = memo(function CrmCard({
   onStatusChange,
   onSaveNotes,
   onMarkSent,
+  showScore = false,
 }: CrmCardProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [notes, setNotes] = useState(item.notes || "");
@@ -199,7 +201,7 @@ export const CrmCard = memo(function CrmCard({
               className="flex w-full cursor-pointer items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-muted/30"
             >
               <div className="flex min-w-0 items-center gap-3">
-                <ScoreBadge score={item.score} />
+                {showScore && <ScoreBadge score={item.score} />}
 
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">

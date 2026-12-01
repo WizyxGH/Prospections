@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { RippleButton, RippleButtonRipples } from "@/components/animate-ui/components/buttons/ripple";
 import { EntityAvatar } from "@/components/EntityAvatar";
-import { ScoreBadge } from "@/components/ScoreBadge";
 import {
   cleanCompanyName,
   cleanOfferSummary,
@@ -145,11 +144,6 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
 
           {/* Top Actions */}
           <div className="flex shrink-0 items-center gap-1.5">
-            <ScoreBadge
-              score={offer.score}
-              title={`Pertinence offre : ${offer.score || 0}/100`}
-            />
-
             <Button
               type="button"
               variant="outline"

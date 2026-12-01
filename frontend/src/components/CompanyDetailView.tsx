@@ -117,6 +117,7 @@ export function CompanyDetailView({
           onStatusChange={onCrmStatusUpdate}
           onSaveNotes={onCrmSaveNotes}
           onMarkSent={onCrmMarkSent}
+          showScore={true}
         />
       ) : (
         <Card className="p-5 sm:p-6">

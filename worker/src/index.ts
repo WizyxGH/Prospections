@@ -303,9 +303,19 @@ export default {
               const st = String(r.st || "nouveau");
               if (st in counts) counts[st] = Number(r.cnt || 0);
             }
-            const baseSql =
-              "SELECT * FROM offers WHERE COALESCE(status, 'nouveau') != 'rejeté' ORDER BY CASE WHEN COALESCE(status, 'nouveau') = 'expiré' THEN 1 ELSE 0 END ASC, first_seen_at DESC, score DESC";
-            offers = limit > 0 ? await db.execute(`${baseSql} LIMIT ?`, [limit]) : await db.execute(baseSql);
+            const orderClause =
+              "FROM offers WHERE COALESCE(status, 'nouveau') != 'rejeté' ORDER BY CASE WHEN COALESCE(status, 'nouveau') = 'expiré' THEN 1 ELSE 0 END ASC, first_seen_at DESC, score DESC" +
+              (limit > 0 ? " LIMIT ?" : "");
+            const args = limit > 0 ? [limit] : [];
+            const colsWithGeo =
+              "id, url, title, company, location, remote, contract, source, rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes, education, certifications, experience_req, skills_req, details_fetched, latitude, longitude, '' AS details_snippet";
+            const colsNoGeo =
+              "id, url, title, company, location, remote, contract, source, rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes, education, certifications, experience_req, skills_req, details_fetched, '' AS details_snippet";
+            try {
+              offers = await db.execute(`SELECT ${colsWithGeo} ${orderClause}`, args);
+            } catch {
+              offers = await db.execute(`SELECT ${colsNoGeo} ${orderClause}`, args);
+            }
             try {
               let pRows: Record<string, SqlValue>[];
               try {

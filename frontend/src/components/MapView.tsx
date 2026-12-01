@@ -4,7 +4,6 @@ import "leaflet/dist/leaflet.css";
 import { Expand, Layers, MapPin, Minimize2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ScoreBadge } from "@/components/ScoreBadge";
 import { clusterByPixelGrid, type MapCluster } from "@/lib/map-clusters";
 import { DEFAULT_MAP_CENTER } from "@/lib/geo";
 
@@ -283,7 +282,6 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
                       </Badge>
                     )}
                   </div>
-                  <ScoreBadge score={item.score} className="shrink-0 text-[11px]" />
                 </button>
               ))}
             </div>
