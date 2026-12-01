@@ -316,7 +316,11 @@ async function enrichOfferOnWorker(
     }
     const strippedHtml = html
       .replace(/<(script|style|noscript|svg|nav|header|footer)\b[^>]*>[\s\S]*?<\/\1>/gi, " ");
+    const hwMatch =
+      strippedHtml.match(/data-truncate-text-target=["']content["'][^>]*>([\s\S]*?)<\/section>/i) ||
+      strippedHtml.match(/data-cy=["']jobDescription["'][^>]*>([\s\S]*?)<\/div>/i);
     const mainMatch =
+      hwMatch ||
       strippedHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) ||
       strippedHtml.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i) ||
       strippedHtml.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
@@ -454,12 +458,11 @@ export default {
           const row = rows[0];
           if (!row) return jsonResp({ error: "Offre introuvable" }, env, req, 404);
           const currSnippet = String(row.details_snippet || "").trim();
-          const needsEnrich =
-            !row.details_fetched ||
-            currSnippet.length < 250 ||
+          const isPollutedSnippet =
             /^ajouter l['’]offre/i.test(currSnippet) ||
             currSnippet.includes("side-panel#") ||
             currSnippet.includes("pagehide@window");
+          const needsEnrich = !row.details_fetched || currSnippet.length < 250 || isPollutedSnippet;
           if (row.status !== "expiré" && needsEnrich && typeof row.url === "string") {
             const extra = await enrichOfferOnWorker(row.url);
             if (extra.expired) {
@@ -467,8 +470,8 @@ export default {
               row.score = 0;
               await db.execute("UPDATE offers SET status = 'expiré', score = 0 WHERE url = ?", [row.url]);
             } else if (extra.details_snippet) {
-              const currLen = String(row.details_snippet || "").length;
-              if (extra.details_snippet.length > currLen) {
+              const currLen = currSnippet.length;
+              if (isPollutedSnippet || extra.details_snippet.length > currLen) {
                 row.details_snippet = extra.details_snippet;
               }
               if (extra.skills_req && !String(row.skills_req || "").trim()) {
