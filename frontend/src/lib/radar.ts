@@ -673,20 +673,20 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     "dev", "nocode", "data", "it_support", "pm", "ecom",
     "admin", "banque", "juridique", "rh", "btp_etudes",
   ]);
-  const isRemoteWork =
+  const isFullRemoteWork =
     o.remote === "full" ||
-    o.remote === "partial" ||
-    /\b(?:100\s*%?\s*(?:t[eé]l[eé]travail|remote)|full\s*remote|t[eé]l[eé]travail\s*(?:total|complet)|[àa]\s*distance|en\s*ligne|e-?learning)\b/i.test(text);
-  const isPhysicalTitle = /\b(?:terrain|prospection\s*terrain|itin[eé]rant|chantier|atelier|usine|entrep[oô]t|magasin|boutique|showroom|point\s*de\s*vente|rayon|caisse|pr[eé]parateur\s*de\s*commandes?|cariste|manutentionnaire|magasinier|livreur|chauffeur|conducteur|serveur|barman|cuisinier|boulanger|p[aâ]tissier|coiffeur|esth[eé]ticien|ma[çc]on|plombier|[eé]lectricien|m[eé]canicien|infirmier|aide[- ]soignant|m[eé]decin|agent\s*d['’]entretien|femme\s*de\s*chambre|agent\s*de\s*s[eé]curit[eé]|jardinier|paysagiste|toiletteur|vendeur|caissier|h[oô]te(?:sse)?\s*(?:d['’]accueil|de\s*caisse))\b/i.test(titleText);
+    /\b(?:100\s*%?\s*(?:t[eé]l[eé]travail|remote)|full\s*remote|t[eé]l[eé]travail\s*(?:total|complet)|(?:travail|poste|emploi|cours|enseignement|professeur|formation)\s+[àa]\s+distance|cours\s+en\s+ligne|e-?learning)\b/i.test(text);
+  const isRemoteWork = isFullRemoteWork || o.remote === "partial";
+  const isPhysicalTitle = /\b(?:terrain|prospection\s*terrain|itin[eé]rant|chantier|atelier|usine|entrep[oô]t|magasin|boutique|showroom|point\s*de\s*vente|rayon|caisse|pr[eé]parat(?:eur|rice)\s*de\s*commandes?|cariste|manutentionnaire|magasini(?:er|[eè]re)|livreu(?:r|se)|chauffeu(?:r|se)|conduct(?:eur|rice)|serveu(?:r|se)|barman|barmaid|barista|plongeu(?:r|se)|cuisini(?:er|[eè]re)|boulang(?:er|[eè]re)|p[aâ]tissi(?:er|[eè]re)|coiffeu(?:r|se)|esth[eé]ticien(?:ne)?|ma[çc]on|plombier|[eé]lectricien(?:ne)?|m[eé]canicien(?:ne)?|infirmi(?:er|[eè]re)|aide[- ]soignant(?:e)?|m[eé]decin|agent\s*d['’]entretien|femme\s*de\s*chambre|valet\s*de\s*chambre|agent\s*de\s*s[eé]curit[eé]|jardini(?:er|[eè]re)|paysagiste|toiletteu(?:r|se)|vendeu(?:r|se)|caissi(?:er|[eè]re)|h[oô]te(?:sse)?\s*(?:d['’]accueil|de\s*caisse)|[eé]quipi(?:er|[eè]re)|aide\s*[àa]\s*domicile|auxiliaire\s*de\s*vie|fibre\s*optique|\bftth\b|raccordement|installateur)\b/i.test(titleText);
   const isScreenTitle = /\b(?:dessinateur|projeteur|dao|cao|bim|autocad|revit|t[eé]l[eé]surveillance|t[eé]l[eé]conseil\w*|t[eé]l[eé]op[eé]rateur|t[eé]l[eé]prospect\w*|hotline|helpdesk|support\s*(?:client|n[123]|informatique)|community\s*manager|graphiste|motion\s*design\w*|ui[\/\s]?ux|ux[\/\s]?ui|webmaster|d[eé]veloppeur|programmeur|data\s*(?:analyst|scientist|engineer)|comptable|contr[oô]leur\s*de\s*gestion|juriste|secr[eé]taire|assistant(?:e)?\s*(?:administrati\w*|de\s*direction|rh|commercial\w*\s*s[eé]dentaire)|commercial\w*\s*s[eé]dentaire|inside\s*sales|sdr|bdr|concepteur\s*p[eé]dagogique)\b/i.test(titleText);
   const isScreenWork = /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product\s*(?:design|manager|owner)|designer?|figma|maquette|wireframe|\bweb\b|digital|social\s*media|community|content|ugc|vid[eé]o|motion|graphi|direction artistique|\bda\b|copywrit|r[eé]dac|seo|e-?commerce|shopify|no-?code|\bdev\b|d[eé]velopp|logiciel|saas|front-?end|back-?end|informatique|comptab|juridique|administratif/i.test(text);
 
   let screenKey: "screen" | "noscreen";
-  if (isRemoteWork || isScreenTitle) {
+  if (isFullRemoteWork || isScreenTitle) {
     screenKey = "screen";
   } else if (isPhysicalTitle) {
     screenKey = "noscreen";
-  } else if (SCREEN_METIER_KEYS.has(primaryKey)) {
+  } else if (isRemoteWork || SCREEN_METIER_KEYS.has(primaryKey)) {
     screenKey = "screen";
   } else if (primaryKey === "autre" && isScreenWork) {
     screenKey = "screen";

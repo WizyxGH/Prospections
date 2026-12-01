@@ -317,8 +317,20 @@ def _indeed_mission(job: dict, kind: str) -> dict:
             for sub in attr.get("attributes") or []:
                 if isinstance(sub, dict) and sub.get("label"):
                     tax_labels.append(str(sub["label"]).strip())
-            if attr.get("label"):
-                tax_labels.append(str(attr["label"]).strip())
+
+    req_labels = []
+    req_model = job.get("jobCardRequirementsModel") or {}
+    if isinstance(req_model, dict):
+        for rlist_key in ("jobOnlyRequirements", "jobTagRequirements", "screenerQuestionRequirements"):
+            for req in req_model.get(rlist_key) or []:
+                if isinstance(req, dict) and req.get("label"):
+                    lbl = str(req["label"]).replace("\xa0", " ").strip()
+                    if lbl:
+                        req_labels.append(lbl)
+        for req_txt in req_model.get("requirements") or []:
+            if isinstance(req_txt, str) and req_txt.strip():
+                req_labels.append(req_txt.replace("\xa0", " ").strip())
+
     benefits = [str(b).strip() for b in (job.get("benefits") or []) if isinstance(b, str) and b.strip()]
     if job.get("urgentlyHiring"):
         benefits.append("Recrutement urgent")
@@ -326,18 +338,36 @@ def _indeed_mission(job: dict, kind: str) -> dict:
         reviews = job.get("companyReviewCount")
         rating_lbl = f"Note entreprise : {job['companyRating']}/5" + (f" ({reviews} avis)" if reviews else "")
         benefits.append(rating_lbl)
-    extra_str = " · ".join(dict.fromkeys([*tax_labels, *benefits]))
+
+    job_types_lbl = [str(t).strip() for t in (job.get("jobTypes") or []) if isinstance(t, str) and t.strip()]
+    extra_parts = list(dict.fromkeys([*job_types_lbl, *req_labels, *tax_labels, *benefits]))
+    extra_str = " · ".join(extra_parts)
     snippet = BeautifulSoup(job.get("snippet") or "", "html.parser").get_text(" ").strip()
-    combined = f"{snippet}\n{extra_str}".strip() if extra_str else snippet
+    combined = f"{snippet}\n{extra_str}".strip() if (snippet and extra_str) else (snippet or extra_str)
+
+    rate_txt = ((job.get("salarySnippet") or {}).get("text") or "").replace("\xa0", " ").replace("\u202f", " ").strip()
+    if not rate_txt and isinstance(job.get("extractedSalary"), dict):
+        es = job["extractedSalary"]
+        smin, smax, stype = es.get("min"), es.get("max"), (es.get("type") or "").upper()
+        unit = "/an" if stype == "YEARLY" else "/mois" if stype == "MONTHLY" else "/h" if stype == "HOURLY" else ""
+        if smin and smax and smin != smax:
+            rate_txt = f"{int(smin)}–{int(smax)} €{unit}"
+        elif smin or smax:
+            rate_txt = f"{int(smin or smax)} €{unit}"
+
+    loc_txt = (job.get("formattedLocation") or "").strip()
+    if not loc_txt:
+        loc_txt = " ".join(p for p in [str(job.get("jobLocationPostal") or "").strip(), str(job.get("jobLocationCity") or "").strip()] if p)
+
     detected = detect_contract(job.get("displayTitle") or job.get("title") or "", combined, kind)
     mission = _mission(
         job.get("displayTitle") or job.get("title"),
         f"{INDEED_URL}/viewjob?jk={job.get('jobkey')}",
         "Indeed",
         company=job.get("company") or "",
-        location=job.get("formattedLocation") or "",
+        location=loc_txt,
         remote="full" if remote_type == "REMOTE_ALWAYS" else "partial" if remote_type else "",
-        rate=(job.get("salarySnippet") or {}).get("text") or "",
+        rate=rate_txt,
         published=published,
         contract=detected,
     )
