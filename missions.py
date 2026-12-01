@@ -1573,7 +1573,6 @@ def _local_hellowork(query: str, city: str) -> List[dict]:
         params: dict = {"l": city, "p": page}
         if query:
             params["k"] = query
-            params["c"] = "CDI"
         response = _get("https://www.hellowork.com/fr-fr/emploi/recherche.html", params=params)
         if not response:
             break

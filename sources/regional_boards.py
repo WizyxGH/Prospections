@@ -141,21 +141,24 @@ def hosco(kind: str, city: str) -> List[dict]:
         return results
     soup = BeautifulSoup(resp.text, "html.parser")
     for a in soup.select("a[href*='/fr/emplois/']"):
-        href_raw = a.get("href") or ""
-        if len(href_raw.strip("/").split("/")) < 4:
+        href_raw = (a.get("href") or "").split("?")[0]
+        parts = href_raw.strip("/").split("/")
+        if len(parts) < 4 or parts[2] in ("a", "chez", "location", "page"):
             continue
         href = urljoin("https://www.hosco.com", href_raw)
         if href in seen_urls:
             continue
         title = _text(a)
-        if not title or len(title) < 4:
+        if not title or len(title) < 4 or title.lower().startswith("emplois "):
             continue
         seen_urls.add(href)
-        card = a.parent.parent if a.parent and a.parent.parent else a.parent
+        card = a.find_parent("article") or a.find_parent("li") or (a.parent.parent if a.parent and a.parent.parent else a.parent)
         lines = [ln.strip() for ln in (card.get_text("\n") if card else "").splitlines() if ln.strip()]
+        if len(lines) > 25:
+            lines = [title]
         company = lines[0] if lines and lines[0] != title and "il y a" not in lines[0].lower() else ""
-        loc = next((ln for ln in lines if "france" in ln.lower() or city.lower() in ln.lower()), city)
-        full_txt = " ".join(lines) or title
+        loc = next((ln for ln in lines if "," in ln or "france" in ln.lower() or city.lower() in ln.lower()), "")
+        full_txt = " · ".join(lines) or title
         low = full_txt.lower()
         m = _mission(
             title,
@@ -199,6 +202,22 @@ def nice_metropole(kind: str, city: str) -> List[dict]:
         m["details"] = low
         m["details_snippet"] = title
         results.append(m)
+
+    if results:
+        from concurrent.futures import ThreadPoolExecutor
+        import offer_enrichment
+
+        def _enrich_nm(item: dict) -> None:
+            extra = offer_enrichment.fetch_offer_details(item["url"], item["title"])
+            if extra.get("details_snippet"):
+                item["details_snippet"] = extra["details_snippet"]
+                item["details"] = extra["details_snippet"].lower()[:2000]
+            for k in ("education", "certifications", "experience_req", "skills_req"):
+                if extra.get(k):
+                    item[k] = extra[k]
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(_enrich_nm, results))
     return results
 
 
