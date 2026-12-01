@@ -58,6 +58,42 @@ EXPIRED_OFFER_RE = re.compile(
     re.I,
 )
 
+_SOURCE_OR_INTERMEDIARY_RE = re.compile(
+    r"^(?:hellowork|indeed|france\s*travail|p[oô]le\s*emploi|meteojob|linkedin|glassdoor|"
+    r"welcome\s*to\s*the\s*jungle|wttj|apec|cadremploi|regionsjob|monster|keljob|"
+    r"talent\.com|jooble|adzuna|optioncarriere|directemploi|confidentiel|non\s*communiqu[eé]|"
+    r"entreprise\s*anonyme|n/?a|nc)$|"
+    r"\b(?:adecco|manpower|randstad|synergie|proman|start\s*people|actual|expectra|"
+    r"michael\s*page|page\s*personnel|hays|robert\s*half|ras\s*int[eé]rim|temporis|"
+    r"supplay|partnaire|crit\s*int[eé]rim|kelly\s*services?|springs?|cabinet\s+de\s+recrutement)\b",
+    re.I,
+)
+
+
+def _clean_real_company(raw: str) -> str:
+    """Retourne le nom d'entreprise s'il ne s'agit ni d'un job-board, ni d'un intermédiaire générique."""
+    name = html.unescape(re.sub(r"\s+", " ", (raw or "")).strip(" -–|:.,"))
+    if len(name) < 2 or len(name) > 90:
+        return ""
+    if _SOURCE_OR_INTERMEDIARY_RE.search(name):
+        return ""
+    return name
+
+
+def _extract_client_company_from_text(text: str) -> str:
+    """Tente d'extraire le nom de l'entreprise cliente mentionnée dans une annonce d'intermédiaire."""
+    if not text:
+        return ""
+    m = re.search(
+        r"(?:notre\s+client|entreprise\s+utilisatrice|pour\s+le\s+compte\s+de|recrutons\s+pour)\s*[,:]?\s*"
+        r"(?:la\s+soci[eé]t[eé]|le\s+groupe|l['’]entreprise)?\s*"
+        r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,45}?)(?=[,.;\n]|(?:\s+(?:recrute|recherche|bas[eé]|situ[eé]|un\s+poste|dans\s+le\s+cadre))|$)",
+        text[:2500],
+    )
+    if not m:
+        return ""
+    return _clean_real_company(m.group(1))
+
 
 def extract_requirements(mission: dict) -> dict:
     """Extrait les prérequis structurés (diplômes, certifications, expérience, compétences) depuis l'annonce."""
@@ -237,6 +273,12 @@ def _fetch_france_travail_details(
 
     reqs = extract_requirements({"title": title or data.get("intituleOffre") or "", "details": flat_check[:12000]})
     reqs["details_snippet"] = text[:6000]
+    ent_obj = data.get("entreprise") if isinstance(data.get("entreprise"), dict) else {}
+    ft_comp = _clean_real_company(str(ent_obj.get("nom") or ""))
+    if not ft_comp:
+        ft_comp = _extract_client_company_from_text(flat_check)
+    if ft_comp:
+        reqs["company"] = ft_comp
 
     # Prérequis structurés fournis directement par France Travail
     if not reqs.get("education") and isinstance(data.get("listeFormation"), list):
@@ -331,7 +373,7 @@ def fetch_offer_details(
         return {}
     final_url = (getattr(resp, "url", "") or "").lower()
     src_url = url.lower()
-    if (
+    if final_url and (
         "/offres/recherche" in final_url
         or "/emploi/recherche" in final_url
         or ("hellowork.com" in src_url and "/emplois/" in src_url and "/emplois/" not in final_url)
@@ -394,6 +436,16 @@ def fetch_offer_details(
 
     reqs = extract_requirements({"title": title, "details": flat_check[:12000]})
     reqs["details_snippet"] = text[:12000]
+
+    hiring_org = job_ld.get("hiringOrganization")
+    ld_comp = ""
+    if isinstance(hiring_org, dict):
+        ld_comp = _clean_real_company(str(hiring_org.get("name") or ""))
+    elif isinstance(hiring_org, str):
+        ld_comp = _clean_real_company(hiring_org)
+    real_comp = ld_comp or _extract_client_company_from_text(flat_check)
+    if real_comp:
+        reqs["company"] = real_comp
 
     emp_type = str(job_ld.get("employmentType") or "")
     if contract_detector:

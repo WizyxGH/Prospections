@@ -224,11 +224,14 @@ def hellowork(kind: str, city: str) -> List[dict]:
                 remote = "full" if "télétravail complet" in card_text.lower() else (
                     "partial" if "télétravail" in card_text.lower() else "")
                 parts = (link.get("title") or "").rsplit(" - ", 1)
+                raw_comp = parts[1].strip() if len(parts) > 1 else ""
+                if raw_comp.lower() in (city.lower(), "hellowork", "confidentiel", "non communiqué"):
+                    raw_comp = ""
                 results.append(_mission(
                     parts[0] or _text(link),
                     "https://www.hellowork.com" + link["href"].split("?")[0],
                     "HelloWork",
-                    company=parts[1] if len(parts) > 1 else "",
+                    company=raw_comp,
                     location=card_loc,
                     remote=remote,
                     contract=kind,
@@ -1556,11 +1559,14 @@ def _local_hellowork(query: str, city: str) -> List[dict]:
             elif (dm := re.search(r"il y a (\d+)\s*jour", low)):
                 pub_date = (datetime.now() - timedelta(days=int(dm.group(1)))).strftime("%Y-%m-%d")
             remote = "full" if "télétravail complet" in low or "full remote" in low else "partial" if "télétravail" in low or "hybride" in low else ""
+            raw_comp = parts[1].strip() if len(parts) > 1 else ""
+            if raw_comp.lower() in (city.lower(), "hellowork", "confidentiel", "non communiqué"):
+                raw_comp = ""
             m = _mission(
                 parts[0] or _text(link),
                 href,
                 "HelloWork",
-                company=parts[1] if len(parts) > 1 else "",
+                company=raw_comp,
                 location=card_loc,
                 rate=salary_m.group(1).strip() if salary_m else "",
                 remote=remote,

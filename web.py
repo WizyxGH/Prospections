@@ -292,7 +292,13 @@ def store_offers(offers: list) -> int:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nouveau', '', ?, ?, ?, ?, ?)
                 ON CONFLICT(url) DO UPDATE SET
                     title = excluded.title,
-                    company = excluded.company,
+                    company = CASE
+                        WHEN excluded.company != '' AND (
+                            offers.company IS NULL OR offers.company = ''
+                            OR LOWER(offers.company) IN ('hellowork','indeed','france travail','pôle emploi','meteojob','linkedin','glassdoor','confidentiel','entreprise anonyme','non communiqué')
+                        ) THEN excluded.company
+                        ELSE offers.company
+                    END,
                     location = excluded.location,
                     remote = excluded.remote,
                     contract = excluded.contract,
@@ -1078,8 +1084,16 @@ class Handler(BaseHTTPRequestHandler):
                         for k in ("education", "certifications", "experience_req", "skills_req", "rate"):
                             if extra.get(k) and not (o.get(k) or "").strip():
                                 o[k] = extra[k]
+                        cur_comp = (o.get("company") or "").strip()
+                        if extra.get("company") and (
+                            not cur_comp
+                            or company_sync.is_intermediary_company(cur_comp)
+                            or offer_enrichment._SOURCE_OR_INTERMEDIARY_RE.search(cur_comp)
+                        ):
+                            o["company"] = extra["company"]
                         conn.execute(
                             """UPDATE offers SET
+                                company = CASE WHEN ? != '' THEN ? ELSE company END,
                                 details_snippet = CASE WHEN LENGTH(COALESCE(details_snippet, '')) < LENGTH(?) THEN ? ELSE details_snippet END,
                                 details_fetched = CASE WHEN ? != '' THEN 1 ELSE details_fetched END,
                                 education = COALESCE(NULLIF(education, ''), ?),
@@ -1089,6 +1103,8 @@ class Handler(BaseHTTPRequestHandler):
                                 rate = COALESCE(NULLIF(rate, ''), ?)
                                WHERE url = ?""",
                             (
+                                o.get("company") or "",
+                                o.get("company") or "",
                                 o.get("details_snippet") or "",
                                 o.get("details_snippet") or "",
                                 extra.get("details_snippet") or "",
