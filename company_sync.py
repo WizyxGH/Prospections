@@ -167,12 +167,18 @@ def _build_fallback_prospect(name: str, dept_hint: str = "", city_hint: str = ""
     }
 
 
-def lookup_company_insee(name: str, dept_hint: str = "", city_hint: str = "") -> Optional[dict]:
-    """Interroge l'API Annuaire des Entreprises pour enrichir un employeur (avec throttling et retry sur 429)."""
-    params: Dict[str, str] = {"q": name, "per_page": "3"}
+def _clean_insee_query(name: str) -> str:
+    """Nettoie un nom d'entreprise avant requête INSEE (retire '(06)', '- Nice', mentions légales)."""
+    cleaned = re.sub(r"\s*\(\s*\d{2,5}\s*\)\s*$", "", (name or "").strip())
+    cleaned = re.sub(r"\s+-\s+(?:nice|toulon|cannes|antibes|monaco|sophia[- ]antipolis|france)\s*$", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"\b(?:sasu?|sarl|eurl|sa|sci)\b", " ", cleaned, flags=re.I)
+    return re.sub(r"\s+", " ", cleaned).strip() or (name or "").strip()
+
+
+def _fetch_insee_results(query: str, dept_hint: str = "") -> Optional[list]:
+    params: Dict[str, str] = {"q": query, "per_page": "5"}
     if dept_hint:
         params["departement"] = dept_hint
-    results = None
     for attempt in range(3):
         try:
             _wait_insee_slot()
@@ -185,14 +191,23 @@ def lookup_company_insee(name: str, dept_hint: str = "", city_hint: str = "") ->
                 time.sleep(1.0 * (attempt + 1))
                 continue
             if not resp.ok:
-                return _build_fallback_prospect(name, dept_hint, city_hint)
-            results = resp.json().get("results") or []
-            break
+                return []
+            return resp.json().get("results") or []
         except Exception:
             time.sleep(0.5 * (attempt + 1))
+    return None
 
+
+def lookup_company_insee(name: str, dept_hint: str = "", city_hint: str = "") -> Optional[dict]:
+    """Interroge l'API Annuaire des Entreprises pour enrichir un employeur (avec repli national et établissement local)."""
+    query = _clean_insee_query(name)
+    results = _fetch_insee_results(query, dept_hint)
     if results is None:
         return None
+    if not results and dept_hint:
+        results = _fetch_insee_results(query, "")
+        if results is None:
+            return None
     if not results:
         return _build_fallback_prospect(name, dept_hint, city_hint)
 
@@ -212,8 +227,21 @@ def lookup_company_insee(name: str, dept_hint: str = "", city_hint: str = "") ->
         return None
 
     siege = chosen.get("siege") or {}
-    city = (siege.get("libelle_commune") or "").strip()
-    dept = (siege.get("departement") or dept_hint or "").strip()
+    local_est = None
+    for est in chosen.get("matching_etablissements") or []:
+        if not isinstance(est, dict):
+            continue
+        est_city = (est.get("libelle_commune") or "").strip()
+        est_dept = (est.get("departement") or "").strip()
+        if city_hint and est_city and _same_city(city_hint, est_city):
+            local_est = est
+            break
+        if dept_hint and est_dept == dept_hint and local_est is None:
+            local_est = est
+    loc_src = local_est or siege
+
+    city = (loc_src.get("libelle_commune") or siege.get("libelle_commune") or "").strip()
+    dept = (loc_src.get("departement") or siege.get("departement") or dept_hint or "").strip()
     size_code = str(chosen.get("tranche_effectif_salarie") or siege.get("tranche_effectif_salarie") or "").strip()
     naf = (chosen.get("activite_principale") or siege.get("activite_principale") or "").strip()
     created = (chosen.get("date_creation") or "").strip()
@@ -229,8 +257,8 @@ def lookup_company_insee(name: str, dept_hint: str = "", city_hint: str = "") ->
         score += 5
 
     sec_code = (chosen.get("section_activite_principale") or "").strip().upper()
-    lat_raw = siege.get("latitude")
-    lon_raw = siege.get("longitude")
+    lat_raw = loc_src.get("latitude") or siege.get("latitude")
+    lon_raw = loc_src.get("longitude") or siege.get("longitude")
     try:
         lat = float(lat_raw) if lat_raw not in (None, "") else None
         lon = float(lon_raw) if lon_raw not in (None, "") else None
@@ -246,7 +274,7 @@ def lookup_company_insee(name: str, dept_hint: str = "", city_hint: str = "") ->
         "size_code": size_code,
         "city": city,
         "departement": dept,
-        "address": (siege.get("adresse") or "").strip(),
+        "address": (loc_src.get("adresse") or siege.get("adresse") or "").strip(),
         "latitude": lat,
         "longitude": lon,
         "created": created,
@@ -553,5 +581,89 @@ def sync_companies_from_offers(
             )
             conn.commit()
         return len(rows_to_insert)
+    finally:
+        conn.close()
+
+
+def refresh_incomplete_prospects(
+    db_path: Path = PROSPECTS_DB,
+    max_lookups: int = 60,
+    max_workers: int = 2,
+) -> int:
+    """Complète les fiches prospects incomplètes (EXT-... ou sans secteur/adresse) via l'API INSEE."""
+    if not storage.db_exists(db_path):
+        return 0
+    conn = storage.connect(db_path)
+    try:
+        ensure_prospects_geo_columns(conn)
+        rows = conn.execute(
+            """
+            SELECT siren, name, departement, city
+            FROM prospects
+            WHERE siren LIKE 'EXT-%'
+               OR (COALESCE(TRIM(sector), '') = '' AND COALESCE(TRIM(address), '') = '')
+            ORDER BY CASE WHEN siren LIKE 'EXT-%' THEN 0 ELSE 1 END, score DESC
+            LIMIT ?
+            """,
+            (max_lookups,),
+        ).fetchall()
+        if not rows:
+            return 0
+
+        existing_sirens = {
+            r[0] for r in conn.execute("SELECT siren FROM prospects WHERE siren NOT LIKE 'EXT-%'").fetchall()
+        }
+        candidates = [(r[0], r[1] or "", r[2] or "", r[3] or "") for r in rows if (r[1] or "").strip()]
+        if not candidates:
+            return 0
+
+        updates: List[Tuple] = []
+        now = datetime.now().isoformat(timespec="seconds")
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futs = {
+                pool.submit(lookup_company_insee, name, dept, city): (old_siren, name)
+                for old_siren, name, dept, city in candidates
+            }
+            for fut in as_completed(futs):
+                old_siren, _ = futs[fut]
+                rec = fut.result()
+                if not rec or str(rec.get("siren") or "").startswith("EXT-"):
+                    continue
+                new_siren = rec["siren"]
+                target_siren = old_siren if (old_siren.startswith("EXT-") and new_siren in existing_sirens) else new_siren
+                existing_sirens.add(target_siren)
+                updates.append((
+                    target_siren, rec["name"], rec["score"], rec["sector"], rec["naf"],
+                    rec["size"], rec["size_code"], rec["city"], rec["departement"],
+                    rec["address"], rec.get("latitude"), rec.get("longitude"),
+                    rec["created"], rec["age_years"], rec["decision_makers"], now, old_siren,
+                ))
+
+        if updates:
+            conn.executemany(
+                """
+                UPDATE prospects SET
+                    siren = ?,
+                    name = COALESCE(NULLIF(?, ''), name),
+                    score = MAX(COALESCE(score, 0), ?),
+                    sector = COALESCE(NULLIF(sector, ''), ?),
+                    naf = COALESCE(NULLIF(naf, ''), ?),
+                    size = COALESCE(NULLIF(size, ''), ?),
+                    size_code = COALESCE(NULLIF(size_code, ''), ?),
+                    city = COALESCE(NULLIF(city, ''), ?),
+                    departement = COALESCE(NULLIF(departement, ''), ?),
+                    address = COALESCE(NULLIF(address, ''), ?),
+                    latitude = COALESCE(latitude, ?),
+                    longitude = COALESCE(longitude, ?),
+                    created = COALESCE(NULLIF(created, ''), ?),
+                    age_years = CASE WHEN COALESCE(age_years, 0) = 0 THEN ? ELSE age_years END,
+                    decision_makers = CASE WHEN COALESCE(decision_makers, '—') IN ('', '—') THEN ? ELSE decision_makers END,
+                    updated_at = ?
+                WHERE siren = ?
+                """,
+                updates,
+            )
+            conn.commit()
+        return len(updates)
     finally:
         conn.close()
