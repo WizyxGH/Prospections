@@ -364,10 +364,19 @@ export function getRecruiterLinkedInUrl(companyName: string): string {
 export function formatTimeAgo(isoString?: string): string {
   if (!isoString) return "";
   try {
-    const d = new Date(isoString.replace(" ", "T"));
+    const normalized = isoString.trim().replace(" ", "T");
+    const d = new Date(normalized);
     if (isNaN(d.getTime())) return "";
-    const diffDays = Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24));
-    if (diffDays <= 0) return "aujourd'hui";
+    const diffMs = Math.max(0, Date.now() - d.getTime());
+    const hasTime = /[T ]\d{2}:\d{2}/.test(isoString);
+    if (diffMs < 86_400_000) {
+      if (!hasTime) return "aujourd'hui";
+      const diffMin = Math.floor(diffMs / 60_000);
+      if (diffMin < 1) return "à l'instant";
+      if (diffMin < 60) return `il y a ${diffMin} min`;
+      return `il y a ${Math.floor(diffMs / 3_600_000)} h`;
+    }
+    const diffDays = Math.floor(diffMs / 86_400_000);
     if (diffDays === 1) return "hier";
     return `il y a ${diffDays} j`;
   } catch {
