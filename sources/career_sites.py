@@ -1,0 +1,292 @@
+"""Scraper automatique des pages carrières & ATS (Lever, Greenhouse, SmartRecruiters, Teamtailor, JSON-LD) depuis les sites des prospects."""
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import html
+import json
+import re
+from typing import Dict, List, Optional, Tuple
+from urllib.parse import urljoin, urlparse
+
+from bs4 import BeautifulSoup
+
+import storage
+from app import PROSPECTS_DB
+from sources.http import _get, _mission, _text, detect_contract
+
+_ATS_PATTERNS = {
+    "lever": re.compile(r"https?://jobs\.lever\.co/([a-zA-Z0-9._-]+)", re.I),
+    "greenhouse": re.compile(r"https?://(?:boards|job-boards)(?:\.eu)?\.greenhouse\.io/([a-zA-Z0-9._-]+)", re.I),
+    "smartrecruiters": re.compile(r"https?://(?:jobs|careers)\.smartrecruiters\.com/([a-zA-Z0-9._-]+)", re.I),
+    "teamtailor": re.compile(r"(https?://[a-zA-Z0-9.-]+\.teamtailor\.com)", re.I),
+    "taleez": re.compile(r"https?://(?:www\.)?taleez\.com/careers/([a-zA-Z0-9._-]+)", re.I),
+}
+
+_CAREER_LINK_RE = re.compile(
+    r"\b(?:carri[eè]res?|recrutement|nous\s+rejoindre|rejoignez[- ]nous|careers?|jobs?|offres?\s+d['’]emploi)\b",
+    re.I,
+)
+
+
+def _strip_html(raw_html: str) -> str:
+    if not raw_html:
+        return ""
+    txt = BeautifulSoup(html.unescape(raw_html), "html.parser").get_text("\n")
+    lines = [re.sub(r"\s+", " ", l).strip() for l in txt.splitlines()]
+    return "\n".join(l for l in lines if l)
+
+
+def _fetch_lever(slug: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    resp = _get(f"https://api.lever.co/v0/postings/{slug}", params={"mode": "json"})
+    if not resp:
+        return []
+    try:
+        items = resp.json()
+    except ValueError:
+        return []
+    if not isinstance(items, list):
+        return []
+    out = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = (item.get("text") or "").strip()
+        url = (item.get("hostedUrl") or "").strip()
+        if not title or not url:
+            continue
+        cats = item.get("categories") or {}
+        loc = (cats.get("location") or default_loc or "").strip()
+        commitment = (cats.get("commitment") or "").strip()
+        workplace = (item.get("workplaceType") or "").lower()
+        remote = "full" if "remote" in workplace else ("partial" if "hybrid" in workplace else "")
+        desc = _strip_html(item.get("description") or item.get("descriptionPlain") or "")
+        low = f"{title} {commitment} {desc}".lower()
+        detected = detect_contract(title, f"{commitment} {low}", "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            continue
+        m = _mission(title, url, "Carrière (Lever)", company=company, location=loc, remote=remote, contract=detected)
+        m["details"] = low[:2000]
+        m["details_snippet"] = desc[:6000]
+        out.append(m)
+    return out
+
+
+def _fetch_greenhouse(slug: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    resp = _get(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs", params={"content": "true"})
+    if not resp:
+        return []
+    try:
+        data = resp.json()
+    except ValueError:
+        return []
+    items = data.get("jobs") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        return []
+    out = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = (item.get("title") or "").strip()
+        url = (item.get("absolute_url") or "").strip()
+        if not title or not url:
+            continue
+        loc = ((item.get("location") or {}).get("name") or default_loc or "").strip()
+        desc = _strip_html(item.get("content") or "")
+        low = f"{title} {loc} {desc}".lower()
+        remote = "full" if "remote" in low or "télétravail complet" in low else ("partial" if "hybride" in low or "télétravail" in low else "")
+        detected = detect_contract(title, low, "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            continue
+        m = _mission(title, url, "Carrière (Greenhouse)", company=company, location=loc, remote=remote, contract=detected)
+        m["details"] = low[:2000]
+        m["details_snippet"] = desc[:6000]
+        out.append(m)
+    return out
+
+
+def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    resp = _get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings", params={"limit": "50"})
+    if not resp:
+        return []
+    try:
+        data = resp.json()
+    except ValueError:
+        return []
+    items = data.get("content") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        return []
+    out = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = (item.get("name") or "").strip()
+        jid = item.get("id") or ""
+        if not title or not jid:
+            continue
+        url = f"https://jobs.smartrecruiters.com/{slug}/{jid}"
+        loc_obj = item.get("location") or {}
+        loc = (loc_obj.get("city") or loc_obj.get("country") or default_loc or "").strip()
+        remote = "full" if loc_obj.get("remote") else ""
+        emp = ((item.get("typeOfEmployment") or {}).get("label") or "").strip()
+        published = (item.get("releasedDate") or "")[:10]
+        low = f"{title} {emp} {loc}".lower()
+        detected = detect_contract(title, f"{emp} {low}", "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            continue
+        m = _mission(title, url, "Carrière (SmartRecruiters)", company=company, location=loc, remote=remote, published=published, contract=detected)
+        m["details"] = low
+        out.append(m)
+    return out
+
+
+def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    out = []
+    for script in soup.select("script[type='application/ld+json']"):
+        raw = (script.string or script.get_text() or "").strip()
+        if not raw or "JobPosting" not in raw:
+            continue
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            continue
+        stack = data if isinstance(data, list) else [data]
+        for node in stack:
+            if not isinstance(node, dict):
+                continue
+            if "@graph" in node and isinstance(node["@graph"], list):
+                stack.extend(node["@graph"])
+                continue
+            if node.get("@type") != "JobPosting":
+                continue
+            title = (node.get("title") or "").strip()
+            url = (node.get("url") or page_url).strip()
+            if not title:
+                continue
+            loc = default_loc
+            jl = node.get("jobLocation")
+            if isinstance(jl, list) and jl:
+                jl = jl[0]
+            if isinstance(jl, dict):
+                addr = jl.get("address") or {}
+                if isinstance(addr, dict):
+                    loc = (addr.get("addressLocality") or loc or "").strip()
+            desc = _strip_html(node.get("description") or "")
+            emp = str(node.get("employmentType") or "")
+            low = f"{title} {emp} {desc}".lower()
+            detected = detect_contract(title, f"{emp} {low}", "cdi" if kind == "local" else kind)
+            if kind in ("cdi", "cdd", "freelance") and detected != kind:
+                continue
+            remote = "full" if str(node.get("jobLocationType") or "").upper() == "TELECOMMUTE" else ""
+            m = _mission(title, url, "Site Carrière", company=company, location=loc, remote=remote, published=(node.get("datePosted") or "")[:10], contract=detected)
+            m["details"] = low[:2000]
+            m["details_snippet"] = desc[:6000]
+            out.append(m)
+    return out
+
+
+def _scrape_company_career(name: str, website: str, default_loc: str, kind: str) -> List[dict]:
+    base = website.strip()
+    if not base:
+        return []
+    if not base.startswith(("http://", "https://")):
+        base = f"https://{base}"
+
+    resp = _get(base)
+    if not resp:
+        return []
+    html_txt = resp.text
+    for ats, rx in _ATS_PATTERNS.items():
+        m = rx.search(html_txt)
+        if m:
+            slug = m.group(1)
+            if ats == "lever":
+                return _fetch_lever(slug, name, default_loc, kind)
+            if ats == "greenhouse":
+                return _fetch_greenhouse(slug, name, default_loc, kind)
+            if ats == "smartrecruiters":
+                return _fetch_smartrecruiters(slug, name, default_loc, kind)
+
+    soup = BeautifulSoup(html_txt, "html.parser")
+    jobs = _extract_jsonld_jobs(soup, resp.url, name, default_loc, kind)
+    if jobs:
+        return jobs
+
+    # Chercher un lien Carrières / Recrutement sur la page d'accueil
+    career_urls: List[str] = []
+    base_host = urlparse(resp.url).netloc.lower()
+    for a in soup.select("a[href]"):
+        href = (a.get("href") or "").strip()
+        if not href or href.startswith(("#", "mailto:", "tel:", "javascript:")):
+            continue
+        label = _text(a)
+        if _CAREER_LINK_RE.search(href) or _CAREER_LINK_RE.search(label):
+            full = urljoin(resp.url, href)
+            if full not in career_urls:
+                career_urls.append(full)
+                if len(career_urls) >= 2:
+                    break
+
+    if not career_urls:
+        parsed = urlparse(resp.url)
+        career_urls = [f"{parsed.scheme}://{base_host}/recrutement", f"{parsed.scheme}://{base_host}/careers"]
+
+    for cu in career_urls[:2]:
+        c_resp = _get(cu)
+        if not c_resp:
+            continue
+        c_html = c_resp.text
+        for ats, rx in _ATS_PATTERNS.items():
+            m = rx.search(c_html)
+            if m:
+                slug = m.group(1)
+                if ats == "lever":
+                    return _fetch_lever(slug, name, default_loc, kind)
+                if ats == "greenhouse":
+                    return _fetch_greenhouse(slug, name, default_loc, kind)
+                if ats == "smartrecruiters":
+                    return _fetch_smartrecruiters(slug, name, default_loc, kind)
+        c_soup = BeautifulSoup(c_html, "html.parser")
+        c_jobs = _extract_jsonld_jobs(c_soup, c_resp.url, name, default_loc, kind)
+        if c_jobs:
+            return c_jobs
+    return []
+
+
+def career_sites_jobs(kind: str, city: str, max_sites: int = 35) -> List[dict]:
+    """Scrape les pages carrières & ATS publics des prospects ayant un site web connu."""
+    if kind not in ("cdi", "cdd", "freelance", "local") or not storage.db_exists(PROSPECTS_DB):
+        return []
+    conn = storage.connect(PROSPECTS_DB)
+    try:
+        rows = conn.execute(
+            """
+            SELECT name, website, city
+            FROM prospects
+            WHERE COALESCE(TRIM(website), '') != ''
+              AND COALESCE(status, 'à contacter') NOT IN ('blacklist', 'ne recrute pas')
+            ORDER BY CASE WHEN LOWER(COALESCE(city, '')) LIKE ? THEN 0 ELSE 1 END, score DESC
+            LIMIT ?
+            """,
+            (f"%{(city or '').strip().lower()}%", max_sites),
+        ).fetchall()
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+    targets: List[Tuple[str, str, str]] = [(r[0] or "", r[1] or "", r[2] or city) for r in rows if (r[0] or "").strip() and (r[1] or "").strip()]
+    if not targets:
+        return []
+
+    results: List[dict] = []
+    seen_urls = set()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futs = [pool.submit(_scrape_company_career, name, web, pcity, kind) for name, web, pcity in targets]
+        for fut in as_completed(futs):
+            try:
+                for item in fut.result() or []:
+                    u = item.get("url")
+                    if u and u not in seen_urls:
+                        seen_urls.add(u)
+                        results.append(item)
+            except Exception:
+                continue
+    return results

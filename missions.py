@@ -28,6 +28,7 @@ except ImportError:
 from app import USER_AGENT, Offer
 import recherche
 import storage
+from sources.career_sites import career_sites_jobs
 from sources.regional_boards import (
     crit_job,
     edrh_sud,
@@ -1141,7 +1142,7 @@ SOURCES: List[Callable[[str, str], List[dict]]] = [
     free_work, collective, welcome_to_the_jungle, lehibou, works_404, codeur, meteojob, apec,
     hellowork, france_travail, linkedin, linkedin_posts, product_jobs_anywhere, indeed, glassdoor, shakebiz,
     talent_com, edrh_sud, hosco, nice_metropole,
-    crit_job, emploi_boulangerie, sportyjob, profilculture, elan_hugodecrypte,
+    crit_job, emploi_boulangerie, sportyjob, profilculture, elan_hugodecrypte, career_sites_jobs,
 ]
 
 FRENCH_WORDS = re.compile(
@@ -1764,6 +1765,7 @@ LOCAL_SOURCES = [
     lambda q, city: sportyjob("local", city) if not q else [],
     lambda q, city: profilculture("local", city) if not q else [],
     lambda q, city: elan_hugodecrypte("local", city) if not q else [],
+    lambda q, city: career_sites_jobs("local", city) if not q else [],
 ]
 
 
