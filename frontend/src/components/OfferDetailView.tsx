@@ -69,7 +69,10 @@ const SECTION_RULES: { kind: OfferSectionKind; title: string; re: RegExp }[] = [
 ];
 
 function parseOfferSections(raw: string): OfferSection[] {
-  const lines = (raw || "")
+  const normalized = (raw || "")
+    .replace(/\\r\\n|\\n/g, "\n")
+    .replace(/\\t/g, " ");
+  const lines = normalized
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);

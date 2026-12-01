@@ -205,7 +205,8 @@ def _extract_jsonld_job(soup: BeautifulSoup) -> dict:
 def _clean_html_description(raw_html: str) -> str:
     if not raw_html:
         return ""
-    frag = BeautifulSoup(html.unescape(raw_html), "html.parser")
+    normalized = raw_html.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", " ")
+    frag = BeautifulSoup(html.unescape(normalized), "html.parser")
     for br in frag.find_all(["br", "p", "li", "h2", "h3", "h4"]):
         br.insert_before("\n")
     txt = frag.get_text(" ")
