@@ -176,6 +176,8 @@ export interface UserProfile {
   certifications: string[];
   has_portfolio: boolean;
   excluded_keywords: string[];
+  excluded_companies?: string[];
+  exclude_companies_completely?: boolean;
   experience_years: number;
   experience_level: "junior" | "mid" | "senior";
   pitch: string;

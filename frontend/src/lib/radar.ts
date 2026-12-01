@@ -1,4 +1,4 @@
-import type { NetworkContact, Offer, Prospect, SearchAlert } from "@/types";
+import type { NetworkContact, Offer, Prospect, SearchAlert, UserProfile } from "@/types";
 import {
   ALL_COMPANY_TYPES,
   ALL_CONTRACTS,
@@ -1231,6 +1231,35 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
     (o.rate ? 50 : 0) +
     (o.score || 0);
 
+  const mergeOffers = (winner: Offer, loser: Offer): Offer => ({
+    ...winner,
+    company:
+      !isOpaqueDedupeCompany(winner.company) || isOpaqueDedupeCompany(loser.company)
+        ? winner.company
+        : loser.company,
+    location: winner.location || loser.location,
+    rate: winner.rate || loser.rate,
+    remote: winner.remote || loser.remote,
+    published: winner.published || loser.published,
+    education: winner.education || loser.education,
+    certifications: winner.certifications || loser.certifications,
+    experience_req: winner.experience_req || loser.experience_req,
+    skills_req: winner.skills_req || loser.skills_req,
+    summary: (loser.summary || "").length > (winner.summary || "").length ? loser.summary : winner.summary,
+    details_snippet:
+      (loser.details_snippet || "").length > (winner.details_snippet || "").length
+        ? loser.details_snippet
+        : winner.details_snippet,
+    prospect_match: winner.prospect_match || loser.prospect_match,
+    score: Math.max(winner.score || 0, loser.score || 0),
+    first_seen_at:
+      winner.first_seen_at && loser.first_seen_at
+        ? winner.first_seen_at < loser.first_seen_at
+          ? winner.first_seen_at
+          : loser.first_seen_at
+        : winner.first_seen_at || loser.first_seen_at,
+  });
+
   for (const o of offers) {
     const url = (o.url || "").trim();
     if (url && seenUrls.has(url)) continue;
@@ -1250,10 +1279,9 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
     }
 
     if (prevIdx !== undefined) {
-      if (richness(o) > richness(out[prevIdx])) {
-        out[prevIdx] = o;
-        if (dk) byKey.set(dk, prevIdx);
-      }
+      const existing = out[prevIdx];
+      out[prevIdx] = richness(o) > richness(existing) ? mergeOffers(o, existing) : mergeOffers(existing, o);
+      if (dk) byKey.set(dk, prevIdx);
       if (url) seenUrls.add(url);
       continue;
     }
@@ -1443,4 +1471,31 @@ export function offerMatchesDuration(o: Offer, durationKey: string): boolean {
     default:
       return true;
   }
+}
+
+export function applyProfileExclusions(offers: Offer[], profile?: UserProfile | null): Offer[] {
+  const excluded = (profile?.excluded_companies || [])
+    .map((t) => normalizeForDedupe(t).trim())
+    .filter(Boolean);
+  if (!offers.length || !excluded.length) return offers;
+  const hideCompletely = Boolean(profile?.exclude_companies_completely);
+
+  const matchesExcluded = (o: Offer): boolean => {
+    const hay = normalizeForDedupe(
+      `${o.company || ""} ${o.prospect_match?.name || ""} ${o.prospect_match?.sector || ""} ${o.title || ""} ${o.summary || ""} ${o.details_snippet || ""}`
+    );
+    return excluded.some((term) => hay.includes(term));
+  };
+
+  if (hideCompletely) {
+    return offers.filter((o) => !matchesExcluded(o));
+  }
+
+  return offers.map((o) => {
+    if (!matchesExcluded(o)) return o;
+    const base = typeof o.base_score === "number" ? o.base_score : o.score || 0;
+    const nextScore = Math.max(0, base - 50);
+    if (nextScore === o.score && o.base_score === base) return o;
+    return { ...o, base_score: base, score: nextScore };
+  });
 }

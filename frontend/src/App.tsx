@@ -14,6 +14,7 @@ import {
   fetchNetwork,
   fetchOffers,
   fetchProspects,
+  fetchUserSettings,
   fetchViewedOffersApi,
   initServiceWorker,
   markProspectSentApi,
@@ -22,7 +23,7 @@ import {
   updateOfferStatusApi,
   updateProspectApi,
 } from "@/lib/api";
-import { applyConsultationScoring, deduplicateOffers, isProspectStarred, toggleStarProspectInStorage } from "@/lib/radar";
+import { applyConsultationScoring, applyProfileExclusions, deduplicateOffers, isProspectStarred, toggleStarProspectInStorage } from "@/lib/radar";
 import { syncUrlSearchParams } from "@/lib/url-params";
 import type {
   CrmSortBy,
@@ -34,6 +35,7 @@ import type {
   Prospect,
   SearchAlert,
   SearchScope,
+  UserProfile,
 } from "@/types";
 
 const VIEW_PATHS: Record<MainView, string> = {
@@ -161,6 +163,7 @@ export function App() {
 
   // Market state (hydrated synchronously from cache for instant display)
   const [offers, setOffers] = useState<Offer[]>(() => readStorageCache("p_cache_offers", []));
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [totalOffersCount, setTotalOffersCount] = useState<number>(() => readStorageCache("p_cache_offers", []).length);
   const [marketSortBy, setMarketSortBy] = useState<MarketSortBy>(() => {
     const tri = initialUrlParams?.get("tri");
@@ -247,7 +250,10 @@ export function App() {
   );
 
   const isOfferViewed = useCallback((url: string) => viewedUrls.has(url), [viewedUrls]);
-  const scoredOffers = useMemo(() => applyConsultationScoring(offers, viewedUrls), [offers, viewedUrls]);
+  const scoredOffers = useMemo(
+    () => applyProfileExclusions(applyConsultationScoring(offers, viewedUrls), userProfile),
+    [offers, viewedUrls, userProfile]
+  );
 
   const handleOpenOffer = useCallback((offer: Offer) => {
     setSelectedOffer(offer);
@@ -387,6 +393,11 @@ export function App() {
   useEffect(() => {
     initServiceWorker();
     loadOffers();
+    fetchUserSettings()
+      .then((s) => {
+        if (s?.profile) setUserProfile(s.profile);
+      })
+      .catch(() => {});
     fetchViewedOffersApi().then((cloudUrls) => {
       if (!cloudUrls.length) {
         const local = readStorageCache<string[]>("p_viewed_offers", []);
@@ -632,6 +643,7 @@ export function App() {
               onNavigate={navigateView}
               onOffersChanged={loadOffers}
               onApplyAlert={handleApplyAlert}
+              onProfileChange={setUserProfile}
             />
           )}
         </Suspense>

@@ -118,6 +118,16 @@ def compute_penalty(company: str = "", title: str = "", metier: str = "", summar
                 kw_penalty += 15
         penalty += min(kw_penalty, 40)
 
+    try:
+        prof = get_user_settings().get("profile") or {}
+        ex_comps = [str(x).strip().lower() for x in (prof.get("excluded_companies") or []) if str(x).strip()]
+        if ex_comps:
+            hay = f"{clean_comp} {title} {summary}".lower()
+            if any(term in hay for term in ex_comps):
+                penalty += 100 if prof.get("exclude_companies_completely") else 50
+    except Exception:
+        pass
+
     return penalty
 
 
@@ -286,6 +296,8 @@ DEFAULT_PROFILE: Dict[str, Any] = {
     "certifications": [],
     "has_portfolio": False,
     "excluded_keywords": [],
+    "excluded_companies": [],
+    "exclude_companies_completely": False,
     "experience_years": 0,
     "experience_level": "mid",
     "pitch": "",
@@ -351,6 +363,8 @@ def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
     skills = [s.strip().lower() for s in (profile.get("skills") or []) if str(s).strip()]
     certs = [c.strip().lower() for c in (profile.get("certifications") or []) if str(c).strip()]
     excluded = [x.strip().lower() for x in (profile.get("excluded_keywords") or []) if str(x).strip()]
+    excluded_companies = [x.strip().lower() for x in (profile.get("excluded_companies") or []) if str(x).strip()]
+    exclude_completely = bool(profile.get("exclude_companies_completely"))
     has_portfolio = bool(profile.get("has_portfolio", True))
     has_permis_b = any("permis b" in l or "véhicul" in l or "vehicul" in l for l in licenses)
     speaks_english = any("anglais" in lg or "english" in lg for lg in languages)
@@ -438,6 +452,9 @@ def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
 
             if comp in disliked_companies:
                 delta -= 45
+
+            if excluded_companies and any(ex in comp or ex in text for ex in excluded_companies):
+                delta -= 100 if exclude_completely else 50
 
             new_score = max(0, min(100, int(base) + delta))
             conn.execute("UPDATE offers SET score = ? WHERE url = ?", (new_score, row["url"]))

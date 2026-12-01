@@ -30,6 +30,8 @@ const DEFAULT_SETTINGS = {
     certifications: [],
     has_portfolio: false,
     excluded_keywords: [],
+    excluded_companies: [],
+    exclude_companies_completely: false,
     experience_years: 0,
     experience_level: "mid",
     pitch: "",

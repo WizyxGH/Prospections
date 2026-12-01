@@ -22,6 +22,8 @@ export const DEFAULT_PROFILE: UserProfile = {
   certifications: [],
   has_portfolio: false,
   excluded_keywords: [],
+  excluded_companies: [],
+  exclude_companies_completely: false,
   experience_years: 0,
   experience_level: "mid",
   pitch: "",
@@ -57,6 +59,7 @@ export function ProfileSettingsPage({
   const [skillsInput, setSkillsInput] = useState((initialProfile.skills || []).join(", "));
   const [certsInput, setCertsInput] = useState((initialProfile.certifications || []).join(", "));
   const [excludedInput, setExcludedInput] = useState((initialProfile.excluded_keywords || []).join(", "));
+  const [excludedCompaniesInput, setExcludedCompaniesInput] = useState((initialProfile.excluded_companies || []).join(", "));
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -65,6 +68,7 @@ export function ProfileSettingsPage({
     setSkillsInput((initialProfile.skills || []).join(", "));
     setCertsInput((initialProfile.certifications || []).join(", "));
     setExcludedInput((initialProfile.excluded_keywords || []).join(", "));
+    setExcludedCompaniesInput((initialProfile.excluded_companies || []).join(", "));
   }, [initialProfile]);
 
   const toggleList = (key: "licenses" | "languages", val: string) => {
@@ -85,6 +89,8 @@ export function ProfileSettingsPage({
         skills: parseKeywordTags(skillsInput),
         certifications: parseKeywordTags(certsInput),
         excluded_keywords: parseKeywordTags(excludedInput),
+        excluded_companies: parseKeywordTags(excludedCompaniesInput),
+        exclude_companies_completely: Boolean(profile.exclude_companies_completely),
         pitch: (profile.pitch || "").trim(),
       };
       const res = await saveProfileSettingsApi(payload);
@@ -96,6 +102,7 @@ export function ProfileSettingsPage({
       setSkillsInput(payload.skills.join(", "));
       setCertsInput(payload.certifications.join(", "));
       setExcludedInput(payload.excluded_keywords.join(", "));
+      setExcludedCompaniesInput((payload.excluded_companies || []).join(", "));
       onProfileSaved(payload);
       toast.success(
         res?.rescored
@@ -222,6 +229,32 @@ export function ProfileSettingsPage({
                 onChange={setExcludedInput}
                 placeholder="Ex: travail de nuit, port de charges..."
                 helperText="Appuyez sur Entrée ou virgule pour ajouter un mot-clé"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2.5 rounded-lg border bg-muted/20 p-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">
+                Entreprises, secteurs ou valeurs à écarter
+              </label>
+              <KeywordTagsInput
+                value={excludedCompaniesInput}
+                onChange={setExcludedCompaniesInput}
+                placeholder="Ex: tabac, vape, cigarette électronique, Philip Morris..."
+                helperText="Applique un fort malus (-50 pts) si le nom d'entreprise, secteur ou texte contient l'un de ces termes"
+              />
+            </div>
+            <div className="flex items-center justify-between border-t pt-2">
+              <div className="space-y-0.5">
+                <div className="text-xs font-medium">Exclure complètement ces annonces</div>
+                <div className="text-[11px] text-muted-foreground">
+                  Masque totalement les offres correspondantes au lieu d&apos;appliquer seulement un malus
+                </div>
+              </div>
+              <Switch
+                checked={Boolean(profile.exclude_companies_completely)}
+                onCheckedChange={(v) => setProfile((prev) => ({ ...prev, exclude_companies_completely: v }))}
               />
             </div>
           </div>
