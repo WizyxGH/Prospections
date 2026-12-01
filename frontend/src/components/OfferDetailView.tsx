@@ -9,6 +9,7 @@ import {
   Check,
   ExternalLink,
   EyeOff,
+  FileText,
   GraduationCap,
   MapPin,
   Sparkles,
@@ -35,6 +36,105 @@ import {
 } from "@/lib/radar";
 import { cn } from "@/lib/utils";
 import type { Offer, Prospect } from "@/types";
+
+type OfferSectionKind = "entreprise" | "missions" | "profil" | "avantages" | "details";
+
+interface OfferSection {
+  kind: OfferSectionKind;
+  title: string;
+  lines: string[];
+}
+
+const SECTION_RULES: { kind: OfferSectionKind; title: string; re: RegExp }[] = [
+  {
+    kind: "entreprise",
+    title: "À propos de l'entreprise",
+    re: /^(?:[àa]\s+propos(?:\s+de\s+l['’]entreprise)?|qui\s+sommes[- ]?nous|pr[eé]sentation\s+de\s+l['’]entreprise|notre\s+entreprise|l['’]entreprise|about\s+us)\s*:?\s*(.*)$/i,
+  },
+  {
+    kind: "missions",
+    title: "Missions & Poste",
+    re: /^(?:vos\s+missions|missions(?:\s+principales)?|descriptif\s+du\s+poste|description\s+du\s+poste|le\s+poste|vos\s+responsabilit[eé]s|responsabilit[eé]s|activit[eé]s\s+principales|ce\s+que\s+vous\s+ferez|role|responsibilities)\s*:?\s*(.*)$/i,
+  },
+  {
+    kind: "profil",
+    title: "Profil recherché",
+    re: /^(?:profil(?:\s+recherch[eé])?|votre\s+profil|comp[eé]tences(?:\s+requises|\s+attendues)?|pr[eé]requis|qualifications|exp[eé]rience(?:\s+souhait[eé]e)?|savoir[- ][eê]tre|requirements|who\s+you\s+are)\s*:?\s*(.*)$/i,
+  },
+  {
+    kind: "avantages",
+    title: "Conditions & Avantages",
+    re: /^(?:conditions(?:\s+de\s+travail)?|avantages|ce\s+que\s+nous\s+offrons|r[eé]mun[eé]ration(?:\s*&\s*avantages)?|horaires|modalit[eé]s|processus\s+de\s+recrutement|benefits|what\s+we\s+offer|secteur|langues)\s*:?\s*(.*)$/i,
+  },
+];
+
+function parseOfferSections(raw: string): OfferSection[] {
+  const lines = (raw || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (!lines.length) return [];
+
+  const buckets = new Map<OfferSectionKind, OfferSection>();
+  let current: OfferSectionKind = "details";
+
+  const pushLine = (kind: OfferSectionKind, title: string, line: string) => {
+    let sec = buckets.get(kind);
+    if (!sec) {
+      sec = { kind, title, lines: [] };
+      buckets.set(kind, sec);
+    }
+    sec.lines.push(line);
+  };
+
+  for (const line of lines) {
+    let matchedRule: (typeof SECTION_RULES)[number] | null = null;
+    let remainder = "";
+    for (const rule of SECTION_RULES) {
+      const m = line.match(rule.re);
+      if (m && (line.includes(":") || line.length <= 65)) {
+        matchedRule = rule;
+        remainder = (m[1] || "").trim();
+        break;
+      }
+    }
+    if (matchedRule) {
+      current = matchedRule.kind;
+      if (remainder) {
+        const prefix = /^(horaires|secteur|langues)\b/i.test(line) ? `${line.split(":")[0].trim()} : ` : "";
+        pushLine(current, matchedRule.title, `${prefix}${remainder}`);
+      } else if (!buckets.has(current)) {
+        buckets.set(current, { kind: current, title: matchedRule.title, lines: [] });
+      }
+      continue;
+    }
+    const fallbackTitle =
+      current === "details"
+        ? "Présentation de l'offre"
+        : SECTION_RULES.find((r) => r.kind === current)?.title || "Détails de l'annonce";
+    pushLine(current, fallbackTitle, line);
+  }
+
+  const order: OfferSectionKind[] = ["entreprise", "details", "missions", "profil", "avantages"];
+  return order
+    .map((k) => buckets.get(k))
+    .filter((s): s is OfferSection => Boolean(s && s.lines.length > 0));
+}
+
+function SectionIcon({ kind }: { kind: OfferSectionKind }) {
+  switch (kind) {
+    case "entreprise":
+      return <Building2 className="h-4 w-4 text-primary" />;
+    case "missions":
+      return <Briefcase className="h-4 w-4 text-primary" />;
+    case "profil":
+      return <GraduationCap className="h-4 w-4 text-primary" />;
+    case "avantages":
+      return <Sparkles className="h-4 w-4 text-primary" />;
+    default:
+      return <FileText className="h-4 w-4 text-primary" />;
+  }
+}
 
 interface OfferDetailViewProps {
   offer: Offer | null;
@@ -383,19 +483,48 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
           </Card>
         </div>
 
-        {(offer.details_snippet || cleanedSummary) && (
-          <div className="space-y-2 rounded-xl border bg-muted/15 p-4">
-            <h2 className="text-sm font-semibold text-foreground">Détails de l&apos;annonce</h2>
-            {offer.details_snippet && (
-              <p className="whitespace-pre-line text-sm leading-relaxed text-foreground/90">
-                {offer.details_snippet}
-              </p>
-            )}
-            {cleanedSummary && cleanedSummary !== offer.details_snippet && (
-              <p className="text-xs leading-relaxed text-muted-foreground">{cleanedSummary}</p>
-            )}
-          </div>
-        )}
+        {(offer.details_snippet || cleanedSummary) && (() => {
+          const rawText = offer.details_snippet || cleanedSummary || "";
+          const sections = parseOfferSections(rawText);
+          return (
+            <div className="space-y-3">
+              {sections.length > 0 ? (
+                <div className="grid gap-3">
+                  {sections.map((sec) => (
+                    <div key={sec.kind} className="space-y-2 rounded-xl border bg-muted/15 p-4">
+                      <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                        <SectionIcon kind={sec.kind} />
+                        {sec.title}
+                      </h2>
+                      <div className="space-y-1.5 text-sm leading-relaxed text-foreground/90">
+                        {sec.lines.map((line, idx) => {
+                          const isBullet = /^[-•*▪‣]\s+/.test(line);
+                          if (isBullet) {
+                            return (
+                              <div key={idx} className="flex items-start gap-2 pl-1">
+                                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />
+                                <span>{line.replace(/^[-•*▪‣]\s+/, "")}</span>
+                              </div>
+                            );
+                          }
+                          return <p key={idx}>{line}</p>;
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-2 rounded-xl border bg-muted/15 p-4">
+                  <h2 className="text-sm font-semibold text-foreground">Détails de l&apos;annonce</h2>
+                  <p className="whitespace-pre-line text-sm leading-relaxed text-foreground/90">{rawText}</p>
+                </div>
+              )}
+              {cleanedSummary && offer.details_snippet && cleanedSummary !== offer.details_snippet && (
+                <p className="px-1 text-xs leading-relaxed text-muted-foreground">{cleanedSummary}</p>
+              )}
+            </div>
+          );
+        })()}
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
           <div className="flex flex-wrap items-center gap-2">
