@@ -1,5 +1,6 @@
 """Scrapers pour Talent.com, eDRH Sud, Hosco, Nice Côte d'Azur, Crit, EmploiBoulangerie et Sportyjob."""
 import re
+import unicodedata
 from typing import List
 from urllib.parse import urljoin
 
@@ -386,6 +387,109 @@ def profilculture(kind: str, city: str) -> List[dict]:
             m["details"] = low[:2000]
             m["details_snippet"] = f"{title} — {company} — {loc} — {about_txt}"[:6000]
             results.append(m)
+    return results
+
+
+def _slugify_city(city: str) -> str:
+    raw = unicodedata.normalize("NFKD", city or "").encode("ascii", "ignore").decode().lower().strip()
+    return re.sub(r"[^a-z0-9]+", "-", raw).strip("-")
+
+
+def elan_hugodecrypte(kind: str, city: str) -> List[dict]:
+    """Récupère les offres d'Élan par HugoDécrypte (jobs.hugodecrypte.com) autour de la ville."""
+    if kind not in ("cdi", "cdd", "freelance", "local"):
+        return []
+    city_slug = _slugify_city(city)
+    if not city_slug:
+        return []
+    results: List[dict] = []
+    seen_urls = set()
+    contract_re = re.compile(r"^(?:cdi|cdd|alternance|stage|freelance|int[eé]rim|vie|apprentissage)$", re.I)
+    meta_re = re.compile(r"^(?:bac\b|[><=]\s*\d+\s*ans?|temps\s+(?:plein|partiel)|.*t[eé]l[eé]travail)", re.I)
+
+    for page in range(1, 6):
+        url = f"https://jobs.hugodecrypte.com/offres/ville-{city_slug}"
+        if page > 1:
+            url += f"?page={page}"
+        resp = _get(url)
+        if not resp:
+            break
+        resp.encoding = "utf-8"
+        soup = BeautifulSoup(resp.text, "html.parser")
+        cards = [
+            a for a in soup.select("a[href*='/entreprises/']")
+            if "/offres/" in (a.get("href") or "")
+        ]
+        if not cards:
+            break
+        added = 0
+        for a in cards:
+            href = urljoin("https://jobs.hugodecrypte.com", a.get("href") or "").split("?")[0]
+            if not href or href in seen_urls:
+                continue
+            seen_urls.add(href)
+            added += 1
+
+            title = _text(a.select_one("h2"))
+            if not title:
+                aria = (a.get("aria-label") or "").strip()
+                title = re.sub(r"^Voir l'offre\s*:\s*", "", aria, flags=re.I).strip()
+            if not title:
+                continue
+
+            comp_el = a.select_one("p.text-xs.font-medium") or a.select_one("p")
+            company = _text(comp_el)
+            badges = [_text(p) for p in a.select("span p") if _text(p)]
+            if not badges:
+                badges = [_text(sp) for sp in a.select("span") if _text(sp)]
+
+            contract_txt = ""
+            loc = ""
+            edu = ""
+            exp = ""
+            remote = ""
+            for b in badges:
+                bl = b.lower()
+                if not contract_txt and contract_re.match(b.strip()):
+                    contract_txt = b.strip()
+                elif "télétravail" in bl:
+                    if "pas de télétravail" in bl:
+                        remote = ""
+                    elif "complet" in bl or "100%" in bl or "total" in bl:
+                        remote = "full"
+                    else:
+                        remote = "partial"
+                elif bl.startswith("bac"):
+                    edu = b.strip()
+                elif re.match(r"^[><=]\s*\d+\s*ans?$", bl):
+                    exp = b.strip()
+                elif not loc and not meta_re.match(b.strip()):
+                    loc = b.strip()
+
+            full_txt = " · ".join([p for p in [company, title, *badges] if p])
+            low = full_txt.lower()
+            detected_c = detect_contract(title, f"{contract_txt} {low}", "cdi" if kind == "local" else kind)
+            if kind in ("cdi", "cdd", "freelance") and detected_c != kind:
+                continue
+
+            m = _mission(
+                title[:140],
+                href,
+                "Élan (HugoDécrypte)",
+                company=company,
+                location=loc or city,
+                remote=remote,
+                contract=detected_c,
+            )
+            m["details"] = low[:2000]
+            m["details_snippet"] = full_txt[:6000]
+            if edu:
+                m["education"] = edu
+            if exp:
+                m["experience_req"] = exp
+            results.append(m)
+        if added == 0:
+            break
     return results
 
 

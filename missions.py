@@ -31,6 +31,7 @@ import storage
 from sources.regional_boards import (
     crit_job,
     edrh_sud,
+    elan_hugodecrypte,
     emploi_boulangerie,
     hosco,
     nice_metropole,
@@ -1110,7 +1111,7 @@ SOURCES: List[Callable[[str, str], List[dict]]] = [
     free_work, collective, welcome_to_the_jungle, lehibou, works_404, codeur, meteojob, apec,
     hellowork, france_travail, linkedin, linkedin_posts, product_jobs_anywhere, indeed, glassdoor, shakebiz,
     talent_com, edrh_sud, hosco, nice_metropole,
-    crit_job, emploi_boulangerie, sportyjob, profilculture,
+    crit_job, emploi_boulangerie, sportyjob, profilculture, elan_hugodecrypte,
 ]
 
 FRENCH_WORDS = re.compile(
@@ -1726,6 +1727,7 @@ LOCAL_SOURCES = [
     lambda q, city: emploi_boulangerie("local", city) if not q else [],
     lambda q, city: sportyjob("local", city) if not q else [],
     lambda q, city: profilculture("local", city) if not q else [],
+    lambda q, city: elan_hugodecrypte("local", city) if not q else [],
 ]
 
 
