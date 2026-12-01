@@ -24,14 +24,31 @@ NO_RESULT_RETRY_DAYS = 30
 ERROR_RETRY_HOURS = 24
 _LOGGER = logging.getLogger(__name__)
 _STOP_WORDS = {
-    "agence", "company", "entreprise", "france", "groupe", "group", "sas", "sarl", "sasu",
-    "sa", "the", "les", "des", "pour", "and",
+    "agence", "company", "entreprise", "etablissements", "exploitation", "france",
+    "groupe", "group", "holding", "sas", "sarl", "sasu", "sa", "sci", "eurl",
+    "societe", "ste", "the", "les", "des", "pour", "and", "chez",
 }
 _NON_COMPANY_HOSTS = {
-    "annuaire-entreprises.data.gouv.fr", "facebook.com", "fr.linkedin.com", "instagram.com",
-    "linkedin.com", "pagesjaunes.fr", "societe.com", "twitter.com", "wikipedia.org",
-    "welcome-to-the-jungle.com", "welcometothejungle.com", "youtube.com",
+    "annuaire-entreprises.data.gouv.fr", "apec.fr", "bodacc.fr", "cadremploi.fr",
+    "facebook.com", "fr.linkedin.com", "francetravail.fr", "glassdoor.com", "glassdoor.fr",
+    "hellowork.com", "indeed.com", "indeed.fr", "infogreffe.fr", "instagram.com",
+    "journaldunet.com", "keljob.com", "kompass.com", "lefigaro.fr", "linkedin.com",
+    "manageo.fr", "mappy.com", "meteojob.com", "pagesjaunes.fr", "pappers.fr",
+    "societe.com", "tiktok.com", "tripadvisor.fr", "twitter.com", "verif.com",
+    "welcome-to-the-jungle.com", "welcometothejungle.com", "wikipedia.org",
+    "x.com", "yelp.fr", "youtube.com",
 }
+
+
+def _clean_search_name(name: str) -> str:
+    cleaned = re.sub(r"\([^)]*\)", " ", name or "")
+    cleaned = re.sub(
+        r"\b(?:sasu?|sarl|eurl|sa|sci|soci[eé]t[eé]\s+d['’]exploitation(?:\s+des\s+[eé]tablissements)?)\b",
+        " ",
+        cleaned,
+        flags=re.I,
+    )
+    return re.sub(r"\s+", " ", cleaned).strip() or (name or "").strip()
 
 
 def _normalized(value: str) -> str:
@@ -114,26 +131,43 @@ def _website_score(url: str, text: str, tokens: list[str]) -> int:
     host = (parsed.hostname or "").lower().removeprefix("www.")
     if not host or any(host == blocked or host.endswith("." + blocked) for blocked in _NON_COMPANY_HOSTS):
         return -1
-    host_words = _normalized(re.sub(r"\.(com|fr|net|org|io|eu|co|tech|ai|app|biz|info)$", "", host)).split()
+    host_stem = re.sub(r"\.(com|fr|net|org|io|eu|co|tech|ai|app|biz|info)$", "", host)
+    host_words = _normalized(host_stem).split()
+    host_flat = re.sub(r"[^a-z0-9]", "", host_stem)
     host_hits = len(set(tokens) & set(host_words))
+    if not host_hits and tokens:
+        concat_hits = sum(1 for t in tokens if t in host_flat)
+        if concat_hits >= min(2, len(tokens)):
+            host_hits = concat_hits
     text_words = set(_normalized(text).split())
     text_hits = len(set(tokens) & text_words)
     if not host_hits and (not tokens or text_hits != len(set(tokens))):
         return -1
-    return host_hits * 4 + text_hits
+    root_bonus = 2 if parsed.path in ("", "/") else 0
+    return host_hits * 4 + text_hits + root_bonus
 
 
-def find_company_profiles(name: str, need_website: bool = True, need_linkedin: bool = True) -> dict:
+def _root_website_url(url: str) -> str:
+    parsed = urlparse(url)
+    if parsed.scheme in ("http", "https") and parsed.netloc:
+        return f"{parsed.scheme}://{parsed.netloc}"
+    return url.rstrip("/")
+
+
+def find_company_profiles(name: str, need_website: bool = True, need_linkedin: bool = True, city: str = "") -> dict:
     """Cherche les coordonnées publiques sans retenir les annuaires ou les profils personnels."""
-    tokens = _company_tokens(name)
+    search_name = _clean_search_name(name)
+    tokens = _company_tokens(search_name) or _company_tokens(name)
     if not tokens:
         return {"website": "", "linkedin": ""}
 
+    city_hint = (city or "").strip()
     queries = []
     if need_website:
-        queries.append(("website", f'"{name}" site officiel'))
+        q_web = f"{search_name} {city_hint} site officiel".strip() if city_hint else f"{search_name} site officiel"
+        queries.append(("website", q_web))
     if need_linkedin:
-        queries.append(("linkedin", f'"{name}" LinkedIn'))
+        queries.append(("linkedin", f"{search_name} LinkedIn"))
 
     profiles = {"website": "", "linkedin": ""}
     errors = []
@@ -147,13 +181,13 @@ def find_company_profiles(name: str, need_website: bool = True, need_linkedin: b
 
         if kind == "website":
             candidates = [
-                (_website_score(url, text, tokens), url)
+                (_website_score(url, text, tokens), _root_website_url(url))
                 for url, text in results
                 if not _is_company_linkedin(url, tokens)
             ]
             candidates = [(score, url) for score, url in candidates if score >= 0]
             if candidates:
-                profiles["website"] = max(candidates, key=lambda item: item[0])[1].rstrip("/")
+                profiles["website"] = max(candidates, key=lambda item: item[0])[1]
         else:
             for url, _ in results:
                 if _is_company_linkedin(url, tokens):
@@ -196,7 +230,7 @@ def enrich_missing_companies(
         }
         rows = conn.execute(
             """
-            SELECT p.siren, p.name, p.website, p.linkedin
+            SELECT p.siren, p.name, p.website, p.linkedin, p.city
             FROM prospects p
             LEFT JOIN company_profile_lookups l ON l.siren = p.siren
             WHERE (COALESCE(TRIM(p.website), '') = '' OR COALESCE(TRIM(p.linkedin), '') = '')
@@ -222,6 +256,7 @@ def enrich_missing_companies(
                     row["name"] or "",
                     not bool(row["website"]),
                     not bool(row["linkedin"]),
+                    row["city"] or "",
                 ): row
                 for row in rows
             }
@@ -231,28 +266,36 @@ def enrich_missing_companies(
 
         websites_added = linkedin_added = 0
         attempted_at = datetime.now().isoformat(timespec="seconds")
+        prospect_updates = []
+        lookup_updates = []
         for siren, (row, profile) in results.items():
             website = profile.get("website") or ""
             linkedin = profile.get("linkedin") or ""
             websites_added += int(not row["website"] and bool(website))
             linkedin_added += int(not row["linkedin"] and bool(linkedin))
-            conn.execute(
+            if website or linkedin:
+                prospect_updates.append((website, linkedin, siren))
+            status = "error" if profile.get("had_error") else "done"
+            lookup_updates.append((siren, attempted_at, status))
+
+        if prospect_updates:
+            conn.executemany(
                 """
                 UPDATE prospects
                 SET website = CASE WHEN COALESCE(TRIM(website), '') = '' THEN ? ELSE website END,
                     linkedin = CASE WHEN COALESCE(TRIM(linkedin), '') = '' THEN ? ELSE linkedin END
                 WHERE siren = ?
                 """,
-                (website, linkedin, siren),
+                prospect_updates,
             )
-            status = "error" if profile.get("had_error") else "done"
-            conn.execute(
+        if lookup_updates:
+            conn.executemany(
                 """
                 INSERT INTO company_profile_lookups (siren, attempted_at, status)
                 VALUES (?, ?, ?)
                 ON CONFLICT (siren) DO UPDATE SET attempted_at = excluded.attempted_at, status = excluded.status
                 """,
-                (siren, attempted_at, status),
+                lookup_updates,
             )
         conn.commit()
         return {

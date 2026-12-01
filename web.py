@@ -1614,7 +1614,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
 
     try:
         profile_updates = company_profiles.enrich_missing_companies(
-            PROSPECTS_DB, max_companies=40
+            PROSPECTS_DB, max_companies=80, max_workers=4
         )
         if profile_updates["websites_added"] or profile_updates["linkedin_added"]:
             _bump_db_version()
