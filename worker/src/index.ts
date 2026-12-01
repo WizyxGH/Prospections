@@ -146,10 +146,85 @@ function isRedirectedToSearch(offerUrl: string, finalUrl: string): boolean {
   return rules.some(([applies, redirected]) => applies && redirected);
 }
 
+async function enrichFranceTravailOnWorker(
+  offerUrl: string
+): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; location?: string; expired?: boolean }> {
+  const m = offerUrl.match(/candidat\.francetravail\.fr\/offres\/recherche\/detail\/([A-Za-z0-9]+)/i);
+  if (!m) return {};
+  const apiUrl = `https://candidat.francetravail.fr/api-descriptifoffre/offre/${m[1]}`;
+  try {
+    const resp = await fetch(apiUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Accept: "application/json",
+        Referer: offerUrl,
+      },
+      redirect: "follow",
+    });
+    if (resp.status === 404 || resp.status === 410 || (resp.url || "").includes("/offres/recherche")) {
+      return { expired: true };
+    }
+    if (!resp.ok) return {};
+    const data = (await resp.json()) as Record<string, unknown>;
+    if (!data || typeof data !== "object") return {};
+    const parts: string[] = [];
+    if (typeof data.descriptif === "string" && data.descriptif.trim()) {
+      parts.push(data.descriptif.trim());
+    }
+    if (typeof data.descriptionEntreprise === "string" && data.descriptionEntreprise.trim()) {
+      parts.push(`À propos de l'entreprise :\n${data.descriptionEntreprise.trim()}`);
+    }
+    if (typeof data.conditionTravailPoste === "string" && data.conditionTravailPoste.trim()) {
+      parts.push(`Conditions de travail :\n${data.conditionTravailPoste.trim()}`);
+    }
+    if (typeof data.syntheseHoraire === "string" && data.syntheseHoraire.trim()) {
+      parts.push(`Horaires : ${data.syntheseHoraire.trim()}`);
+    }
+    if (typeof data.syntheseSecteurActivite === "string" && data.syntheseSecteurActivite.trim()) {
+      parts.push(`Secteur : ${data.syntheseSecteurActivite.trim()}`);
+    }
+    if (Array.isArray(data.listeLangue) && data.listeLangue.length) {
+      const langs = data.listeLangue
+        .map((l) => (l && typeof l === "object" ? String((l as Record<string, unknown>).libelle || "").trim() : ""))
+        .filter(Boolean);
+      if (langs.length) parts.push(`Langues : ${langs.join(", ")}`);
+    }
+    if (Array.isArray(data.listeAvantages) && data.listeAvantages.length) {
+      const avgs = data.listeAvantages
+        .map((a) => (a && typeof a === "object" ? String((a as Record<string, unknown>).libelle || "").trim() : String(a || "").trim()))
+        .filter(Boolean);
+      if (avgs.length) parts.push(`Avantages : ${avgs.slice(0, 6).join(", ")}`);
+    }
+    const text = parts.join("\n\n").trim();
+    if (!text) return {};
+    let skillsReq = "";
+    if (Array.isArray(data.listeCompetence) && data.listeCompetence.length) {
+      skillsReq = data.listeCompetence
+        .map((c) => (c && typeof c === "object" ? String((c as Record<string, unknown>).libelle || "").trim() : ""))
+        .filter(Boolean)
+        .slice(0, 8)
+        .join(", ");
+    }
+    const expObj = data.experience && typeof data.experience === "object" ? (data.experience as Record<string, unknown>) : {};
+    const expLabel = String(data.experienceProfil || expObj.syntheseExperience || "").trim().slice(0, 60);
+    return {
+      details_snippet: text.slice(0, 6000),
+      skills_req: skillsReq,
+      experience_req: expLabel,
+    };
+  } catch {
+    return {};
+  }
+}
+
 async function enrichOfferOnWorker(
   offerUrl: string
 ): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; location?: string; expired?: boolean }> {
   if (!offerUrl.startsWith("http")) return {};
+  if (/candidat\.francetravail\.fr\/offres\/recherche\/detail\//i.test(offerUrl)) {
+    const ft = await enrichFranceTravailOnWorker(offerUrl);
+    if (ft.expired || ft.details_snippet) return ft;
+  }
   try {
     const resp = await fetch(offerUrl, {
       headers: {
