@@ -543,6 +543,46 @@ class WebLogicTest(unittest.TestCase):
         self.assertIn("Photoshop", mj_m["skills_req"])
         self.assertIn("Permis B", mj_m["certifications"])
 
+    def test_expired_offer_detection(self):
+        import offer_enrichment
+        class _Resp:
+            def __init__(self, status_code=200, url="", text=""):
+                self.status_code = status_code
+                self.ok = 200 <= status_code < 400
+                self.url = url
+                self.text = text
+                self.headers = {"Content-Type": "text/html; charset=utf-8"}
+
+        class _Sess:
+            def __init__(self, resp):
+                self._resp = resp
+
+            def get(self, *_args, **_kwargs):
+                return self._resp
+
+        # 1. Redirection HelloWork vers page de recherche -> expiré
+        r1 = offer_enrichment.fetch_offer_details(
+            "https://www.hellowork.com/fr-fr/emplois/123.html",
+            session=_Sess(_Resp(200, "https://www.hellowork.com/fr-fr/emploi/recherche.html", "<html></html>")),
+        )
+        self.assertTrue(r1.get("expired"))
+
+        # 2. JSON-LD validThrough dépassé -> expiré
+        html_vt = '<html><head><script type="application/ld+json">{"@type":"JobPosting","validThrough":"2020-01-01","description":"Longue description valide de plus de cent vingt caractères pour tester la détection de date expirée sur la fiche."}</script></head><body><main>Offre</main></body></html>'
+        r2 = offer_enrichment.fetch_offer_details(
+            "https://www.hellowork.com/fr-fr/emplois/456.html",
+            session=_Sess(_Resp(200, "https://www.hellowork.com/fr-fr/emplois/456.html", html_vt)),
+        )
+        self.assertTrue(r2.get("expired"))
+
+        # 3. Bannière DOM "Cette offre a expiré" même si JSON-LD a une description >= 120 chars
+        html_banner = '<html><head><script type="application/ld+json">{"@type":"JobPosting","description":"Longue description valide de plus de cent vingt caractères toujours présente dans le script JSON-LD de la page."}</script></head><body><main><div class="alert">Cette offre a expiré</div></main></body></html>'
+        r3 = offer_enrichment.fetch_offer_details(
+            "https://www.hellowork.com/fr-fr/emplois/789.html",
+            session=_Sess(_Resp(200, "https://www.hellowork.com/fr-fr/emplois/789.html", html_banner)),
+        )
+        self.assertTrue(r3.get("expired"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -285,7 +285,8 @@ export default {
         }
 
         if (path === "/api/offers") {
-          const limit = Math.min(Math.max(Number(url.searchParams.get("limit") || 10000), 1), 20000);
+          const limitParam = url.searchParams.get("limit");
+          const limit = limitParam && Number(limitParam) > 0 ? Math.max(Number(limitParam), 1) : 0;
           let offers: Record<string, SqlValue>[] = [];
           const counts: Record<string, number> = {
             nouveau: 0,
@@ -300,10 +301,9 @@ export default {
               const st = String(r.st || "nouveau");
               if (st in counts) counts[st] = Number(r.cnt || 0);
             }
-            offers = await db.execute(
-              "SELECT * FROM offers WHERE COALESCE(status, 'nouveau') != 'rejeté' ORDER BY CASE WHEN COALESCE(status, 'nouveau') = 'expiré' THEN 1 ELSE 0 END ASC, first_seen_at DESC, score DESC LIMIT ?",
-              [limit]
-            );
+            const baseSql =
+              "SELECT * FROM offers WHERE COALESCE(status, 'nouveau') != 'rejeté' ORDER BY CASE WHEN COALESCE(status, 'nouveau') = 'expiré' THEN 1 ELSE 0 END ASC, first_seen_at DESC, score DESC";
+            offers = limit > 0 ? await db.execute(`${baseSql} LIMIT ?`, [limit]) : await db.execute(baseSql);
             try {
               let pRows: Record<string, SqlValue>[];
               try {

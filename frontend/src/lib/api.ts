@@ -48,8 +48,9 @@ export async function fetchNetwork(params: {
   return data.network || [];
 }
 
-export async function fetchOffers(limit = 1000): Promise<{ offers: Offer[]; total: number; counts: OfferCounts }> {
-  const res = await fetch(apiUrl(`/api/offers?limit=${limit}`));
+export async function fetchOffers(limit = 0): Promise<{ offers: Offer[]; total: number; counts: OfferCounts }> {
+  const qs = limit > 0 ? `?limit=${limit}` : "";
+  const res = await fetch(apiUrl(`/api/offers${qs}`));
   return res.json();
 }
 

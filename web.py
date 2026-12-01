@@ -317,7 +317,7 @@ def store_offers(offers: list) -> int:
         conn.close()
 
 
-def expire_stale_offers(days_unseen: int = 14, days_published: int = 30, max_seconds: int = 180, max_batch: int = 600) -> int:
+def expire_stale_offers(days_unseen: int = 5, days_published: int = 21, max_seconds: int = 180, max_batch: int = 0) -> int:
     """Vérifie en ligne les offres 'nouveau' anciennes dans un budget temps et n'expire que celles hors ligne."""
     if not PROSPECTS_DB.exists():
         return 0
@@ -327,8 +327,7 @@ def expire_stale_offers(days_unseen: int = 14, days_published: int = 30, max_sec
     conn = get_db(PROSPECTS_DB)
     try:
         ensure_offers_table(conn)
-        candidates = conn.execute(
-            """
+        sql = """
             SELECT url, title FROM offers
              WHERE COALESCE(status, 'nouveau') = 'nouveau'
                AND (
@@ -336,10 +335,12 @@ def expire_stale_offers(days_unseen: int = 14, days_published: int = 30, max_sec
                   OR (length(COALESCE(published, '')) >= 10 AND substr(published, 1, 10) LIKE '____-__-__' AND substr(published, 1, 10) < ?)
                )
              ORDER BY last_seen_at ASC
-             LIMIT ?
-            """,
-            (cutoff_unseen, cutoff_pub, max_batch),
-        ).fetchall()
+        """
+        params: tuple = (cutoff_unseen, cutoff_pub)
+        if max_batch and max_batch > 0:
+            sql += " LIMIT ?"
+            params = (cutoff_unseen, cutoff_pub, max_batch)
+        candidates = conn.execute(sql, params).fetchall()
     finally:
         conn.close()
 
@@ -1546,7 +1547,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
             print(f"Erreur de récupération des annonces pour {city} : {exc}")
 
     try:
-        expired_count = expire_stale_offers(max_batch=250, max_seconds=90)
+        expired_count = expire_stale_offers(max_batch=0, max_seconds=120)
         if expired_count > 0:
             print(f"Expiration automatique : {expired_count} offre(s) marquée(s) comme expirée(s).")
     except Exception as exc:

@@ -2,6 +2,7 @@
 import html
 import json
 import re
+from datetime import datetime
 from typing import Callable, Optional
 
 import requests
@@ -48,9 +49,11 @@ _SKILL_PATTERNS = [
 ]
 
 EXPIRED_OFFER_RE = re.compile(
-    r"n['’]est plus disponible|offre expir[ée]e|annonce expir[ée]e|emploi expir[ée]|offre pourvue|poste pourvu|"
-    r"cette offre n['’]existe plus|n['’]accepte plus les candidatures|no longer accepting applications|"
-    r"no longer available|job has expired|position has been filled|"
+    r"n['’]est plus disponible|n['’]est plus en ligne|n['’]est plus ouverte|"
+    r"(?:offre|annonce|poste)\s+(?:expir[ée]e?|a\s+expir[ée]|est\s+pourvue?|pourvue?|cl[oô]tur[ée]e?)|"
+    r"emploi expir[ée]|cette offre n['’]existe plus|ce poste est pourvu|recrutement cl[oô]tur[ée]|"
+    r"(?:ne\s+sont\s+plus|n['’]accepte\s+plus)\s+(?:les\s+)?candidatures|candidatures?\s+(?:cl[oô]tur[ée]es?|ferm[ée]es?)|"
+    r"no longer accepting applications|no longer available|(?:this\s+)?job has expired|position has been filled|"
     r"page introuvable|offre supprim[ée]e",
     re.I,
 )
@@ -326,7 +329,14 @@ def fetch_offer_details(
         return {"expired": True}
     if not resp.ok:
         return {}
-    if "/offres/recherche" in (getattr(resp, "url", "") or ""):
+    final_url = (getattr(resp, "url", "") or "").lower()
+    src_url = url.lower()
+    if (
+        "/offres/recherche" in final_url
+        or "/emploi/recherche" in final_url
+        or ("hellowork.com" in src_url and "/emplois/" in src_url and "/emplois/" not in final_url)
+        or ("welcometothejungle.com" in src_url and "/jobs/" in src_url and "/jobs/" not in final_url)
+    ):
         return {"expired": True}
     from sources.http import ensure_response_encoding
     ensure_response_encoding(resp)
@@ -335,6 +345,9 @@ def fetch_offer_details(
         return {}
     soup = BeautifulSoup(resp.text, "html.parser")
     job_ld = _extract_jsonld_job(soup)
+    valid_through = str(job_ld.get("validThrough") or "").strip()[:10]
+    if re.match(r"^\d{4}-\d{2}-\d{2}$", valid_through) and valid_through < datetime.now().strftime("%Y-%m-%d"):
+        return {"expired": True}
 
     for tag in soup(["script", "style", "noscript", "svg", "nav", "header", "footer"]):
         tag.decompose()
@@ -369,9 +382,12 @@ def fetch_offer_details(
         or soup
     )
     dom_text = _clean_html_description(str(container)) if container else ""
+    flat_dom_check = re.sub(r"\s+", " ", dom_text).strip()
+    if EXPIRED_OFFER_RE.search(flat_dom_check[:4000]):
+        return {"expired": True}
     text = ld_desc if len(ld_desc) >= 120 else (dom_text or ld_desc)
     flat_check = re.sub(r"\s+", " ", text).strip()
-    if EXPIRED_OFFER_RE.search(flat_check[:2500]):
+    if EXPIRED_OFFER_RE.search(flat_check[:4000]):
         return {"expired": True}
     if len(flat_check) < 40:
         return {}

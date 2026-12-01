@@ -364,7 +364,7 @@ export function App() {
 
   const loadOffers = useCallback(async () => {
     try {
-      const res = await fetchOffers(20000);
+      const res = await fetchOffers(0);
       if (res && res.offers) {
         const mapped = deduplicateOffers(
           res.offers.map((o) => ({
