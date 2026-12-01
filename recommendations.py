@@ -193,7 +193,7 @@ def dismiss_offer(url: str, title: str = "", company: str = "", category: str = 
     save_recommendations(data)
 
     # Mettre à jour le statut de cette offre dans prospects.db
-    if PROSPECTS_DB.exists():
+    if storage.db_exists(PROSPECTS_DB):
         try:
             conn = storage.connect(PROSPECTS_DB)
             if url:
@@ -221,7 +221,7 @@ def restore_offer(url: str) -> bool:
     data["dismissed_offers"] = [o for o in data.get("dismissed_offers", []) if o.get("url") != url]
     save_recommendations(data)
 
-    if PROSPECTS_DB.exists() and url:
+    if storage.db_exists(PROSPECTS_DB) and url:
         try:
             conn = storage.connect(PROSPECTS_DB)
             conn.execute("UPDATE offers SET status = 'nouveau', score = 65 WHERE url = ?", (url,))
@@ -239,7 +239,7 @@ def unblock_company(company: str) -> bool:
     save_recommendations(data)
 
     # Restaurer le score de base pour l'entreprise
-    if PROSPECTS_DB.exists() and company:
+    if storage.db_exists(PROSPECTS_DB) and company:
         try:
             conn = storage.connect(PROSPECTS_DB)
             conn.execute(
@@ -275,7 +275,7 @@ def reset_recommendations() -> bool:
     }
     save_recommendations(data)
 
-    if PROSPECTS_DB.exists():
+    if storage.db_exists(PROSPECTS_DB):
         try:
             conn = storage.connect(PROSPECTS_DB)
             conn.execute("UPDATE offers SET status = 'nouveau' WHERE status = 'rejeté'")

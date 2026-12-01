@@ -224,7 +224,7 @@ def ensure_indexes():
 
 def store_offers(offers: list) -> int:
     """Stocke ou met à jour les offres dans SQLite en préservant le statut et les notes utilisateur."""
-    if not offers or not PROSPECTS_DB.exists():
+    if not offers or not storage.db_exists(PROSPECTS_DB):
         return 0
     now = datetime.now().isoformat(timespec="seconds")
     saved = 0
@@ -325,7 +325,7 @@ def store_offers(offers: list) -> int:
 
 def expire_stale_offers(days_unseen: int = 5, days_published: int = 21, max_seconds: int = 180, max_batch: int = 0) -> int:
     """Vérifie en ligne les offres 'nouveau' anciennes dans un budget temps et n'expire que celles hors ligne."""
-    if not PROSPECTS_DB.exists():
+    if not storage.db_exists(PROSPECTS_DB):
         return 0
     cutoff_unseen = (datetime.now() - timedelta(days=days_unseen)).isoformat(timespec="seconds")
     cutoff_pub = (datetime.now() - timedelta(days=days_published)).strftime("%Y-%m-%d")
@@ -501,7 +501,7 @@ def get_stored_offers(
 
 
 def _new_offers_before_storage(offers: list) -> list:
-    if not offers or not PROSPECTS_DB.exists():
+    if not offers or not storage.db_exists(PROSPECTS_DB):
         return []
     by_url = {}
     for offer in offers:
@@ -535,7 +535,7 @@ _filter_new_offers_by_active_alerts = push_alerts.filter_new_offers_by_active_al
 
 def update_offer(url: str, status: str = None, notes: str = None) -> bool:
     """Met à jour le statut ou les notes d'une offre enregistrée."""
-    if not PROSPECTS_DB.exists() or not url:
+    if not storage.db_exists(PROSPECTS_DB) or not url:
         return False
     conn = get_db(PROSPECTS_DB)
     try:
@@ -643,8 +643,8 @@ def config_payload() -> dict:
             "city": recherche.DEFAULT_CITY,
             "metiers": [{"nom": m.nom, "recherches": list(m.recherches)} for m in recherche.METIERS],
             "types": list(SEARCH_TYPES),
-            "has_prospects": PROSPECTS_DB.exists(),
-            "has_network": NETWORK_DB.exists(),
+            "has_prospects": storage.db_exists(PROSPECTS_DB),
+            "has_network": storage.db_exists(NETWORK_DB),
         }
     return _CONFIG_CACHE
 
