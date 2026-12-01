@@ -155,9 +155,10 @@ def extract_requirements(mission: dict) -> dict:
         elif re.search(r"\bjunior\b", text, re.I):
             experience_req = "Junior"
 
+    skills_text = re.sub(r"https?://\S+|www\.\S+", " ", text)
     skills = [
         sk for sk in _SKILL_PATTERNS
-        if re.search(rf"(?<!\w){re.escape(sk.lower())}(?!\w)", text)
+        if re.search(rf"(?<![.\w/]){re.escape(sk.lower())}(?!\w)", skills_text)
     ]
 
     snippet = re.sub(r"\s+", " ", details).strip()[:6000]

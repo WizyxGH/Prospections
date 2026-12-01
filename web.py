@@ -159,6 +159,14 @@ def ensure_offers_table(conn: sqlite3.Connection):
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_status ON offers(status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_company ON offers(company)")
     try:
+        conn.execute(
+            "UPDATE offers SET skills_req = '' "
+            "WHERE skills_req = 'HTML' AND url LIKE '%.html%' "
+            "AND lower(COALESCE(details_snippet, '')) NOT LIKE '%html%'"
+        )
+    except Exception:
+        pass
+    try:
         conn.execute("""
             CREATE VIRTUAL TABLE IF NOT EXISTS offers_fts USING fts5(
                 title, company, summary, notes, details_snippet, skills_req, education, experience_req,
