@@ -1001,12 +1001,37 @@ export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: 
   if (!cityInput || radiusSelect === "all") return true;
 
   const rawLoc = (o.location || "").trim();
-  const isGenericLoc = !rawLoc || ["france", "remote", "télétravail", "full remote"].includes(rawLoc.toLowerCase());
-  const primaryLoc = (isGenericLoc ? (o.city || rawLoc) : rawLoc).toLowerCase();
-  const fullGeoText = `${primaryLoc} ${o.title || ""}`.toLowerCase();
-  const geoTarget = radiusSelect === "exact" && primaryLoc && !isGenericLoc ? primaryLoc : fullGeoText;
+  const rawAddr = (o.prospect_match?.address || "").trim();
+  const isGenericLoc =
+    !rawLoc ||
+    /^(france|remote|t[eé]l[eé]travail|full remote|paca|provence[- ]alpes[- ]c[oô]te d'azur|alpes[- ]maritimes|c[oô]te d'azur|auvergne[- ]rh[oô]ne[- ]alpes.*)$/i.test(
+      rawLoc
+    );
+  if (radiusSelect === "exact" && isGenericLoc && !rawAddr) {
+    return false;
+  }
+
+  const primaryLoc = (isGenericLoc ? (rawAddr || o.city || rawLoc) : rawLoc).toLowerCase();
+  const fullGeoText = `${primaryLoc} ${rawAddr} ${o.title || ""}`.toLowerCase();
+  const geoTarget = radiusSelect === "exact" && primaryLoc ? primaryLoc : fullGeoText;
 
   if (cityInput === "nice" || cityInput === "06000") {
+    if (radiusSelect === "exact") {
+      const addrZips = rawAddr.match(/\b\d{5}\b/g);
+      if (addrZips && addrZips.length > 0 && !addrZips.some((z) => /^06[0-3]00$/.test(z))) {
+        return false;
+      }
+      const otherCitiesRe = /\b(cannes|antibes|valbonne|sophia[- ]antipolis|cagnes(?:-sur-mer)?|saint[- ]laurent(?:-du-var)?|monaco|monte[- ]carlo|menton|grasse|carros|villefranche(?:-sur-mer)?|beaulieu(?:-sur-mer)?|eze|la trinit[eé]|vence|vallauris|golfe[- ]juan|biot|mougins|mandelieu|villeneuve[- ]loubet|toulon|marseille|paris|lyon)\b/i;
+      if (rawAddr && otherCitiesRe.test(rawAddr) && !/\bnice\b|06[0-3]00/i.test(rawAddr)) {
+        return false;
+      }
+      if (otherCitiesRe.test(rawLoc) && !/^\s*nice\b|06[0-3]00/i.test(rawLoc)) {
+        return false;
+      }
+      if (!rawAddr && /\bnice\s*-\s*06\b/i.test(rawLoc) && otherCitiesRe.test(o.title || "")) {
+        return false;
+      }
+    }
     const patterns: Record<string, RegExp> = {
       exact: /\bnice\b|06000|06100|06200|06300|a[eé]roport\s*nice/i,
       "10": /\bnice\b|saint[- ]laurent|cagnes|villefranche|beaulieu|\beze\b|carros|trinit[eé]|06000|06100|06200|06300/i,

@@ -229,7 +229,7 @@ def hellowork(kind: str, city: str) -> List[dict]:
                     "https://www.hellowork.com" + link["href"].split("?")[0],
                     "HelloWork",
                     company=parts[1] if len(parts) > 1 else "",
-                    location=card_loc or (city if location else card_text),
+                    location=card_loc,
                     remote=remote,
                     contract=kind,
                 ))
@@ -1558,7 +1558,7 @@ def _local_hellowork(query: str, city: str) -> List[dict]:
                 href,
                 "HelloWork",
                 company=parts[1] if len(parts) > 1 else "",
-                location=card_loc or city,
+                location=card_loc,
                 rate=salary_m.group(1).strip() if salary_m else "",
                 remote=remote,
                 published=pub_date,

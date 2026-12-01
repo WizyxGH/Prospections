@@ -301,7 +301,7 @@ export default {
               if (st in counts) counts[st] = Number(r.cnt || 0);
             }
             offers = await db.execute(
-              "SELECT * FROM offers WHERE COALESCE(status, 'nouveau') != 'rejeté' ORDER BY score DESC, last_seen_at DESC LIMIT ?",
+              "SELECT * FROM offers WHERE COALESCE(status, 'nouveau') != 'rejeté' ORDER BY CASE WHEN COALESCE(status, 'nouveau') = 'expiré' THEN 1 ELSE 0 END ASC, first_seen_at DESC, score DESC LIMIT ?",
               [limit]
             );
             try {

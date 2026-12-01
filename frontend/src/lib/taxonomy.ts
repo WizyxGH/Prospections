@@ -103,7 +103,7 @@ export const JOB_TAXONOMY: JobCategory[] = [
     categoryLabel: "Immobilier, Banque & Assurance",
     subs: [
       { key: "immo", label: "Immobilier, Syndic & Copropriété", test: (t: string) => /immobilier|immo(?:bili[eè]re)?\b|gestion locative|copropri[eé]t[eé]|syndic|mandataire|diagnostics? immobiliers?|agent(?:\(e\))?\s+de\s+visites?|transaction habitation|responsable de r[eé]sidence|responsable de programmes|r[eé]sidence [eé]tudiante|agent[·.]?e de proximit[eé]|responsable de proximit[eé]/i.test(t) },
-      { key: "banque", label: "Banque, Assurance & Finance", test: (t: string) => /conseiller(?:\(ère\)|ère)?\s*(?:-\s*ere\s*)?(?:client[eè]le|bancaire|accueil|patrimonial|mutualiste)|banqu(?:e|ier)|assurance|gestion de patrimoine|courtier|charg[eé](?:\(e\)|e)?\s+de\s+client[eè]le|charg[eé]\s+d'indemnisation|souscription iard|expert dommage|centre d'affaires|financements?\s+structur[eé]s|fp&a|sinistres|audit|financier|portfolio manager/i.test(t) },
+      { key: "banque", label: "Banque, Assurance & Finance", test: (t: string) => /conseiller(?:\(ère\)|ère)?\s*(?:-\s*ere\s*)?(?:client[eè]le|bancaire|accueil|patrimonial|mutualiste)|banqu(?:e|ier)|assurance|gestion de patrimoine|courtier|charg[eé](?:\(e\)|e)?\s+de\s+client[eè]le|charg[eé]\s+d'indemnisation|souscription iard|expert dommage|centre d'affaires|financements?\s+structur[eé]s|fp&a|sinistres|audit(?:\s+(?:financier|comptable|interne|externe|bancaire|patrimonial|de\s+gestion|l[eé]gal))|auditeur(?:\(trice\)|trice)?\s+(?:financier|comptable|interne|externe|bancaire|patrimonial|l[eé]gal)|financier|portfolio manager/i.test(t) },
     ],
   },
   {
