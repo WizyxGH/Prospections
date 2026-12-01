@@ -311,6 +311,21 @@ async function enrichOfferOnWorker(
     if (EXPIRED_HTML_RE.test(html.slice(0, 25000))) {
       return { expired: true };
     }
+    const strippedHtml = html
+      .replace(/<(script|style|noscript|svg|nav|header|footer)\b[^>]*>[\s\S]*?<\/\1>/gi, " ");
+    const mainMatch =
+      strippedHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) ||
+      strippedHtml.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i) ||
+      strippedHtml.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
+    const domText = cleanHtmlText(mainMatch ? mainMatch[1] : strippedHtml);
+    if (EXPIRED_HTML_RE.test(domText.slice(0, 4000))) {
+      return { expired: true };
+    }
+    if (domText.length >= 120) {
+      return {
+        details_snippet: domText.slice(0, 12000),
+      };
+    }
   } catch {
     // ignore fetch failures
   }
