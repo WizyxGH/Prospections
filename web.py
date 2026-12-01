@@ -1597,6 +1597,19 @@ def _run_auto_scrape(force: bool = False) -> dict:
                     _conn.commit()
                     _bump_db_version()
                     print(f"Nettoyage contrats freelance erronés : {len(_updates)} offre(s) corrigée(s).")
+                _conn.execute(
+                    """
+                    DELETE FROM offers
+                    WHERE source = 'Hosco'
+                      AND (
+                            title LIKE 'Emplois %'
+                         OR url LIKE '%/fr/emplois/a/%'
+                         OR url LIKE '%/fr/emplois/chez/%'
+                         OR details_snippet LIKE '%Emplacements%Département%'
+                      )
+                    """
+                )
+                _conn.commit()
             finally:
                 _conn.close()
     except Exception as exc:
