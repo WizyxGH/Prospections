@@ -383,7 +383,7 @@ def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
         conn.execute("UPDATE offers SET base_score = score WHERE base_score IS NULL")
 
         rows = conn.execute(
-            "SELECT url, title, company, summary, education, certifications, experience_req, skills_req, details_snippet, base_score, status FROM offers WHERE status != 'rejeté'"
+            "SELECT url, title, company, contract, summary, education, certifications, experience_req, skills_req, details_snippet, base_score, status FROM offers WHERE status != 'rejeté'"
         ).fetchall()
         for row in rows:
             base = row["base_score"] if row["base_score"] is not None else 50
@@ -455,6 +455,9 @@ def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
 
             if excluded_companies and any(ex in comp or ex in text for ex in excluded_companies):
                 delta -= 100 if exclude_completely else 50
+
+            from sources.http import contract_stability_delta
+            delta += contract_stability_delta(row["contract"] if "contract" in row.keys() else "", text)
 
             new_score = max(0, min(100, int(base) + delta))
             conn.execute("UPDATE offers SET score = ? WHERE url = ?", (new_score, row["url"]))

@@ -127,6 +127,32 @@ def detect_contract(title: str, text: str = "", default_contract: str = "") -> s
     return default_contract or "cdi"
 
 
+def contract_stability_delta(contract: str, text: str = "") -> int:
+    """Ajuste le score selon la stabilité et la durée du contrat (+CDI/long terme, -court/temporaire)."""
+    c = (contract or "").strip().lower()
+    low = (text or "").lower()
+    has_long_term = bool(
+        re.search(r"\b(?:long(?:ue)?\s+terme|p[eé]renne|temps\s+plein|35h|39h|[eé]volutif|pr[eé][- ]?embauche|renouvelable)\b", low)
+        or re.search(r"\b(?:[6-9]|1[0-9]|2[0-4])\s*mois\b|\b[12]\s*ans?\b", low)
+    )
+    has_short_term = bool(
+        re.search(r"\b(?:saisonnier|saison|extra|vacation|ponctuel|remplacement\s+court|[1-3]\s*semaines?|[12]\s*mois)\b", low)
+    )
+    if c == "cdi":
+        return 12 if re.search(r"\b(?:temps\s+plein|35h|39h|p[eé]renne|long(?:ue)?\s+terme|[eé]volutif)\b", low) else 10
+    if c == "alternance":
+        return 4
+    if c == "cdd":
+        if has_long_term and not has_short_term:
+            return 4
+        return -4 if has_short_term else 0
+    if c == "freelance":
+        return 4 if has_long_term else 0
+    if c in ("interim", "stage"):
+        return 0 if re.search(r"\b(?:pr[eé][- ]?embauche|[eé]volutif\s*(?:vers|en)?\s*cdi|embauche\s+[àa]\s+la\s+cl[eé])\b", low) else -6
+    return 0
+
+
 def _mission(title, url, source, company="", location="", remote="", rate="", published=None, contract="") -> dict:
     t = re.sub(r"\s+", " ", html.unescape(title or "")).strip()
     detected_contract = detect_contract(t, "", contract)

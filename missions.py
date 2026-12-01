@@ -1279,6 +1279,12 @@ def score_mission(mission: dict, city: str, full_remote_only: bool = False) -> i
     if not is_intermediary(mission):
         score += 5  # client direct : offre moins relayée qu'une annonce de cabinet / ESN
 
+    from sources.http import contract_stability_delta
+    score += contract_stability_delta(
+        mission.get("contract") or "",
+        f"{mission.get('title') or ''} {mission.get('details') or ''} {mission.get('summary') or ''}",
+    )
+
     # Pénalité critères non souhaités / "Je ne suis pas intéressé"
     try:
         import recommendations
@@ -1776,6 +1782,11 @@ def search_local_jobs(city: str = "Nice", limit: Optional[int] = None) -> List[O
             score += 5
         if not is_intermediary(job):
             score += 5
+        from sources.http import contract_stability_delta
+        score += contract_stability_delta(
+            job.get("contract") or "",
+            f"{job.get('title') or ''} {job.get('details') or ''}",
+        )
         try:
             import recommendations
             penalty = recommendations.compute_penalty(
