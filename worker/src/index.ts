@@ -120,8 +120,8 @@ function cleanHtmlText(raw: string): string {
   return raw
     .replace(/\\r\\n|\\n/g, "\n")
     .replace(/\\t/g, " ")
-    .replace(/<\/?(?:br|p|li|h[1-6]|div)[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
+    .replace(/<\/?(?:br|p|li|h[1-6]|div)(?:\s+(?:[^>"']|"[^"]*"|'[^']*')*)?>/gi, "\n")
+    .replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, " ")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
@@ -457,7 +457,9 @@ export default {
           const needsEnrich =
             !row.details_fetched ||
             currSnippet.length < 250 ||
-            /^ajouter l['’]offre/i.test(currSnippet);
+            /^ajouter l['’]offre/i.test(currSnippet) ||
+            currSnippet.includes("side-panel#") ||
+            currSnippet.includes("pagehide@window");
           if (row.status !== "expiré" && needsEnrich && typeof row.url === "string") {
             const extra = await enrichOfferOnWorker(row.url);
             if (extra.expired) {
