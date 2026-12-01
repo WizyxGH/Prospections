@@ -1,9 +1,8 @@
 import { memo } from "react";
-import { Check, ExternalLink, Eye, EyeOff, MapPin, Star, Users } from "lucide-react";
+import { ExternalLink, Eye, EyeOff, MapPin, Star, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { RippleButton, RippleButtonRipples } from "@/components/animate-ui/components/buttons/ripple";
 import { EntityAvatar } from "@/components/EntityAvatar";
 import {
   cleanCompanyName,
@@ -14,7 +13,6 @@ import {
   getOfferAddress,
   getOfferMode,
   getOfferTags,
-  getRecruiterLinkedInUrl,
 } from "@/lib/radar";
 import { cn } from "@/lib/utils";
 import type { Offer } from "@/types";
@@ -32,7 +30,6 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
   const cleanCompany = cleanCompanyName(offer.company || "");
   const displayCompany = offer.prospect_match?.name || cleanCompany || "Entreprise";
   const website = offer.prospect_match?.website;
-  const recruiterUrl = getRecruiterLinkedInUrl(cleanCompany);
 
   const isFav = offer.status === "sauvegardé";
   const isApplied = offer.status === "postulé";
@@ -75,15 +72,7 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1.5">
             <h3 className="min-w-0 break-words text-base font-semibold leading-snug text-foreground">
-              <a
-                href={offer.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                className="break-words hover:text-primary hover:underline"
-              >
-                {offer.title}
-              </a>
+              {offer.title}
             </h3>
 
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
@@ -267,45 +256,6 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
             {descriptionText}
           </p>
         )}
-
-        {/* Footer Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant={isApplied ? "secondary" : "outline"}
-              size="sm"
-              className={cn(
-                "h-8 gap-1.5 text-xs",
-                isApplied && "border-emerald-200 bg-emerald-50 font-semibold text-emerald-700 hover:bg-emerald-100"
-              )}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleStatus(offer, "postulé");
-              }}
-            >
-              <Check className="h-3.5 w-3.5" />
-              {isApplied ? "Postulé" : "Postuler"}
-            </Button>
-
-            {recruiterUrl && (
-              <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" asChild>
-                <a href={recruiterUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
-                  <Users className="h-3.5 w-3.5" />
-                  Recruteurs
-                </a>
-              </Button>
-            )}
-          </div>
-
-          <RippleButton size="sm" className="h-8 gap-1.5 text-xs" asChild>
-            <a href={offer.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
-              Consulter l&apos;offre
-              <ExternalLink className="h-3.5 w-3.5" />
-              <RippleButtonRipples />
-            </a>
-          </RippleButton>
-        </div>
       </Card>
     </div>
   );
