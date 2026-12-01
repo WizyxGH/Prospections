@@ -40,12 +40,15 @@ export function EntityAvatar({
       list.push((photo_url || avatar_url) as string);
     } else if (domain) {
       list.push(
-        `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`,
-        `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`,
-        `https://unavatar.io/${encodeURIComponent(domain)}`
+        `https://unavatar.io/${encodeURIComponent(domain)}?fallback=false`,
+        `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`,
+        `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`
       );
     } else if (isClient && nameStr && !["Entreprise", "Contact", "—", "-"].includes(nameStr)) {
       list.push(apiUrl(`/api/company-logo?name=${encodeURIComponent(nameStr)}`));
+      if (photo_url || avatar_url) {
+        list.push((photo_url || avatar_url) as string);
+      }
     }
     return list;
   }, [isClient, photo_url, avatar_url, domain, nameStr]);
@@ -81,7 +84,9 @@ export function EntityAvatar({
           alt={nameStr}
           decoding="async"
           onLoad={(e) => {
-            if (e.currentTarget.naturalWidth > 0) {
+            const w = e.currentTarget.naturalWidth;
+            const isGenericGoogleGlobe = imgSrc.includes("google.com/s2/favicons") && w <= 16;
+            if (w > 0 && !isGenericGoogleGlobe) {
               setLoadedSrc(imgSrc);
             } else {
               setLoadedSrc(null);

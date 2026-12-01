@@ -512,3 +512,111 @@ def elan_hugodecrypte(kind: str, city: str) -> List[dict]:
     return results
 
 
+_EXTRACADABRA_POSTAL_CODES = {
+    "nice": "06000,06100,06200,06300",
+    "toulon": "83000,83100,83200",
+    "paris": ",".join(f"750{i:02d}" for i in range(1, 21)),
+    "lyon": ",".join(f"6900{i}" for i in range(1, 10)),
+    "marseille": ",".join(f"130{i:02d}" for i in range(1, 11)),
+    "bordeaux": "33000,33100,33200,33300",
+    "toulouse": "31000,31100,31200,31300,31400,31500",
+    "lille": "59000,59800",
+    "nantes": "44000,44100,44200,44300",
+}
+
+
+def extracadabra(kind: str, city: str) -> List[dict]:
+    """Récupère les offres HCR / retail / événementiel depuis l'API publique Extracadabra."""
+    if kind not in ("cdi", "cdd", "interim", "local"):
+        return []
+    city_key = (city or "").strip().lower()
+    postal_filter = _EXTRACADABRA_POSTAL_CODES.get(city_key, "")
+    results: List[dict] = []
+    seen_urls = set()
+    unit_map = {"HOUR": "/h", "MONTH": "/mois", "YEAR": "/an", "DAY": "/jour"}
+
+    for page in range(1, 6):
+        params: dict = {"page": page}
+        if postal_filter:
+            params["filter[postal_code]"] = postal_filter
+        resp = _get(
+            "https://apiv4.extracadabra.com/api/job-offers",
+            params=params,
+            headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"},
+        )
+        if not resp:
+            break
+        try:
+            payload = resp.json()
+        except ValueError:
+            break
+        offers = payload.get("offers") or []
+        if not offers:
+            break
+        for item in offers:
+            if not isinstance(item, dict) or item.get("is_expired"):
+                continue
+            slug = str(item.get("slug") or "").strip()
+            if not slug:
+                continue
+            href = f"https://www.extracadabra.com/trouver-un-job/emploi/offre/{slug}"
+            if href in seen_urls:
+                continue
+            seen_urls.add(href)
+
+            qual = item.get("qualification") if isinstance(item.get("qualification"), dict) else {}
+            cat = item.get("category") if isinstance(item.get("category"), dict) else {}
+            qual_name = str(qual.get("name") or "").strip()
+            cat_name = str(cat.get("name") or "").strip()
+            title = f"{qual_name} - {cat_name}" if qual_name and cat_name else (qual_name or cat_name)
+            if not title:
+                continue
+
+            etab = item.get("etab") if isinstance(item.get("etab"), dict) else {}
+            company = re.sub(r"^[\s\-–]+|[\s\-–]+$", "", str(etab.get("name") or "")).strip()
+            item_city = str(item.get("city") or "").strip()
+            postal = str(item.get("postal_code") or "").strip()
+            loc = f"{postal} {item_city}".strip() or city
+            if city_key and city_key != "france" and not postal_filter and city_key not in loc.lower():
+                continue
+
+            raw_desc = str(item.get("enriched_description") or etab.get("presentation") or "")
+            raw_desc = raw_desc.split("Avec Extracadabra, trouver un job")[0]
+            desc_txt = _text(BeautifulSoup(raw_desc.replace("<br>", "\n"), "html.parser")) if raw_desc else ""
+
+            sal = item.get("salary") if isinstance(item.get("salary"), dict) else {}
+            amount = sal.get("amount")
+            unit_lbl = unit_map.get(str(sal.get("period_unit") or "").upper(), "")
+            rate = f"{amount} € {unit_lbl}".strip() if amount else ""
+
+            ctype = str(item.get("contract_type") or "").strip().lower()
+            detected_c = detect_contract(title, f"{ctype} {desc_txt[:500]}", "cdi" if kind == "local" else kind)
+            if kind in ("cdi", "cdd", "interim") and detected_c != kind:
+                continue
+
+            m = _mission(
+                title[:140],
+                href,
+                "Extracadabra",
+                company=company,
+                location=loc,
+                rate=rate,
+                published=str(item.get("publication_date") or "")[:10],
+                contract=detected_c,
+            )
+            m["details"] = f"{title} {company} {desc_txt}".lower()[:2000]
+            if desc_txt:
+                m["details_snippet"] = desc_txt[:6000]
+            coords = item.get("location")
+            if isinstance(coords, list) and len(coords) == 2:
+                try:
+                    m["latitude"] = float(coords[0])
+                    m["longitude"] = float(coords[1])
+                except (TypeError, ValueError):
+                    pass
+            results.append(m)
+        if not payload.get("has_next_page"):
+            break
+    return results
+
+

@@ -236,6 +236,11 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
     );
   }
 
+  const displayTitle = (offer.title || "")
+    .replace(/\b(H\s*\/\s*F)\s*\(\s*H\s*\/\s*F\s*\)/gi, "$1")
+    .replace(/(\(\s*H\s*\/\s*F\s*\))\s*\(\s*H\s*\/\s*F\s*\)/gi, "$1");
+  const rawExpReq = typeof offer.experience_req === "string" ? offer.experience_req.trim() : "";
+  const expReq = rawExpReq && rawExpReq !== "[object Object]" ? rawExpReq : "";
   const tagsInfo = getOfferTags(offer);
   const cleanCompany = cleanCompanyName(offer.company || "");
   const displayCompany = offer.prospect_match?.name || cleanCompany || "Entreprise";
@@ -296,7 +301,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
               )}
             </div>
 
-            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">{offer.title}</h1>
+            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">{displayTitle}</h1>
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
               {onSelectCompany ? (
@@ -403,9 +408,9 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
                     Formation : {offer.education}
                   </Badge>
                 )}
-                {offer.experience_req && (
+                {expReq && (
                   <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-700">
-                    Expérience : {offer.experience_req}
+                    Expérience : {expReq}
                   </Badge>
                 )}
                 {offer.certifications && (
@@ -423,7 +428,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
                   </Badge>
                 ))}
                 {!offer.education &&
-                  !offer.experience_req &&
+                  !expReq &&
                   !offer.certifications &&
                   tagsInfo.reqTags.length === 0 && (
                     <span className="text-muted-foreground">Aucun prérequis spécifique détecté dans l&apos;annonce.</span>

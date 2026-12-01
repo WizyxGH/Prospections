@@ -163,6 +163,17 @@ export function getEntityDomain(item: { website?: string; company?: string; name
     ["softeam", "softeam.fr"], ["youstock", "youstock.fr"], ["bodyguard", "bodyguard.ai"],
     ["trainsweateat", "trainsweateat.com"], ["epicnpoc", "epicnpoc.com"], ["harissa", "harissastudio.com"],
     ["artich", "artich.io"], ["basta", "app-basta.com"], ["onpush", "onpush.fr"],
+    ["barrière", "groupebarriere.com"], ["barriere", "groupebarriere.com"], ["joa", "joa.fr"],
+    ["metro", "metro.fr"], ["carrefour", "carrefour.fr"], ["auchan", "auchan.fr"],
+    ["leclerc", "e.leclerc"], ["fnac", "fnac.com"], ["cultura", "cultura.com"],
+    ["sephora", "sephora.fr"], ["boulanger", "boulanger.com"], ["lidl", "lidl.fr"],
+    ["picard", "picard.fr"], ["accor", "accor.com"], ["sodexo", "sodexo.com"],
+    ["elior", "elior.fr"], ["thales", "thalesgroup.com"], ["orange", "orange.com"],
+    ["bouygues", "bouygues.com"], ["vinci", "vinci.com"], ["sncf", "sncf.com"],
+    ["edf", "edf.fr"], ["engie", "engie.com"], ["veolia", "veolia.com"],
+    ["air france", "airfrance.fr"], ["michelin", "michelin.com"], ["l'oréal", "loreal.com"],
+    ["loreal", "loreal.com"], ["lvmh", "lvmh.com"], ["hermes", "hermes.com"],
+    ["chanel", "chanel.com"], ["extracadabra", "extracadabra.com"],
   ];
   for (const [k, dom] of known) {
     if (comp.includes(k) || li.includes(k)) return dom;

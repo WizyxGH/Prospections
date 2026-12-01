@@ -303,7 +303,11 @@ def _fetch_france_travail_details(
             reqs["certifications"] = ", ".join(existing_cert[:4])
 
     exp_obj = data.get("experience") if isinstance(data.get("experience"), dict) else {}
-    exp_label = data.get("experienceProfil") or exp_obj.get("syntheseExperience") or ""
+    raw_exp_profil = data.get("experienceProfil")
+    if isinstance(raw_exp_profil, dict):
+        exp_label = raw_exp_profil.get("experience") or raw_exp_profil.get("libelle") or exp_obj.get("syntheseExperience") or ""
+    else:
+        exp_label = raw_exp_profil or exp_obj.get("syntheseExperience") or ""
     if not reqs.get("experience_req") and isinstance(exp_label, str) and exp_label.strip():
         reqs["experience_req"] = exp_label.strip()[:60]
 

@@ -962,19 +962,48 @@ def _resolve_company_domain(company_name: str) -> str:
 
     domain = ""
     try:
-        req = urllib.request.Request(
-            f"https://autocomplete.clearbit.com/v1/companies/suggest?query={quote(company_name.strip())}",
-            headers={"User-Agent": "Mozilla/5.0"},
-        )
-        with urllib.request.urlopen(req, timeout=3) as resp:
-            items = json.loads(resp.read().decode("utf-8"))
-            for item in items or []:
-                d = (item.get("domain") or "").strip().lower()
-                if d and not any(d == h or d.endswith("." + h) for h in _IGNORED_LOGO_HOSTS):
-                    domain = d
-                    break
+        conn = _db_connect()
+        try:
+            row = conn.execute(
+                "SELECT website FROM prospects WHERE lower(name) = ? AND website IS NOT NULL AND website != '' LIMIT 1",
+                (key,),
+            ).fetchone()
+            if row and row["website"]:
+                parsed = urlparse(row["website"] if "://" in row["website"] else f"https://{row['website']}")
+                host = (parsed.netloc or "").lower().removeprefix("www.")
+                if host and not any(host == h or host.endswith("." + h) for h in _IGNORED_LOGO_HOSTS):
+                    domain = host
+        finally:
+            conn.close()
     except Exception:
-        domain = ""
+        pass
+
+    if not domain:
+        try:
+            req = urllib.request.Request(
+                f"https://autocomplete.clearbit.com/v1/companies/suggest?query={quote(company_name.strip())}",
+                headers={"User-Agent": "Mozilla/5.0"},
+            )
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                items = json.loads(resp.read().decode("utf-8"))
+                q_tokens = {t for t in re.findall(r"[a-z0-9]{3,}", key)}
+                fr_match = ""
+                fallback_match = ""
+                for item in items or []:
+                    d = (item.get("domain") or "").strip().lower()
+                    item_name = re.sub(r"\s+", " ", (item.get("name") or "").strip().lower())
+                    if not d or any(d == h or d.endswith("." + h) for h in _IGNORED_LOGO_HOSTS):
+                        continue
+                    item_tokens = {t for t in re.findall(r"[a-z0-9]{3,}", item_name)}
+                    if q_tokens and item_tokens and not (q_tokens & item_tokens) and key not in item_name:
+                        continue
+                    if d.endswith(".fr") and not fr_match:
+                        fr_match = d
+                    elif not fallback_match:
+                        fallback_match = d
+                domain = fr_match or fallback_match
+        except Exception:
+            domain = ""
 
     with _COMPANY_DOMAIN_LOCK:
         _COMPANY_DOMAIN_CACHE[key] = domain
@@ -1016,7 +1045,7 @@ class Handler(BaseHTTPRequestHandler):
             domain = _resolve_company_domain(name) if name else ""
             if domain:
                 self.send_response(302)
-                self.send_header("Location", f"https://www.google.com/s2/favicons?domain={quote(domain)}&sz=64")
+                self.send_header("Location", f"https://unavatar.io/{quote(domain)}?fallback=false")
                 self.send_header("Cache-Control", "public, max-age=86400")
                 self.end_headers()
             else:
@@ -1082,11 +1111,17 @@ class Handler(BaseHTTPRequestHandler):
                         if extra.get("details_snippet"):
                             o["details_fetched"] = 1
                         for k in ("education", "certifications", "experience_req", "skills_req", "rate"):
-                            if extra.get(k) and not (o.get(k) or "").strip():
-                                o[k] = extra[k]
+                            val = extra.get(k)
+                            if isinstance(val, dict):
+                                val = val.get("experience") or val.get("libelle") or val.get("name") or ""
+                            val_str = str(val).strip() if val is not None else ""
+                            cur_val = str(o.get(k) or "").strip()
+                            if val_str and (not cur_val or cur_val == "[object Object]"):
+                                o[k] = val_str
                         cur_comp = (o.get("company") or "").strip()
                         if extra.get("company") and (
                             not cur_comp
+                            or re.fullmatch(r"\d{2,3}|2[AB]", cur_comp, re.I)
                             or company_sync.is_intermediary_company(cur_comp)
                             or offer_enrichment._SOURCE_OR_INTERMEDIARY_RE.search(cur_comp)
                         ):
