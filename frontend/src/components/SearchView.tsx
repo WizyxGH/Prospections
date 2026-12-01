@@ -64,6 +64,7 @@ import {
   normalizeLicenseFilter,
   getOfferWorkTime,
   filterOffersByAlert,
+  offerMatchesDuration,
   offerMatchesLocation,
   parseWeeklyHoursRange,
   serializeWeeklyHoursRange,
@@ -286,6 +287,13 @@ export function SearchView(props: SearchViewProps) {
   const [marketWeeklyHours, setMarketWeeklyHours] = useState<string>(
     () => urlParams?.get("heures") ?? (typeof savedFilters.marketWeeklyHours === "string" ? savedFilters.marketWeeklyHours : "all")
   );
+  const [marketDuration, setMarketDuration] = useState<string>(
+    () => urlParams?.get("duree") ?? (typeof savedFilters.marketDuration === "string" ? savedFilters.marketDuration : "all")
+  );
+  const showDurationFilter =
+    marketContracts.length > 0 &&
+    marketContracts.length < ALL_CONTRACTS.length &&
+    marketContracts.some((c) => c !== "cdi");
 
   useEffect(() => {
     try {
@@ -315,6 +323,7 @@ export function SearchView(props: SearchViewProps) {
           marketDatePosted,
           marketWorkTime,
           marketWeeklyHours,
+          marketDuration,
         })
       );
     } catch {
@@ -344,13 +353,14 @@ export function SearchView(props: SearchViewProps) {
     marketDatePosted,
     marketWorkTime,
     marketWeeklyHours,
+    marketDuration,
   ]);
 
   useEffect(() => {
     if (props.isActiveSearchView === false) return;
     const marketFilterKeys = [
       "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "source", "statut_offre", "date", "temps", "heures",
+      "ecran", "horaires", "diplome", "langues", "permis", "source", "statut_offre", "date", "temps", "heures", "duree",
     ];
     syncUrlSearchParams(
       window.location.pathname,
@@ -376,6 +386,7 @@ export function SearchView(props: SearchViewProps) {
               { key: "date", value: marketDatePosted, isDefault: marketDatePosted === "all" },
               { key: "temps", value: marketWorkTime, isDefault: marketWorkTime === "all" },
               { key: "heures", value: marketWeeklyHours, isDefault: marketWeeklyHours === "all" },
+              { key: "duree", value: marketDuration, isDefault: marketDuration === "all" || !showDurationFilter },
             ]
           : []),
       ],
@@ -404,6 +415,8 @@ export function SearchView(props: SearchViewProps) {
     marketDatePosted,
     marketWorkTime,
     marketWeeklyHours,
+    marketDuration,
+    showDurationFilter,
   ]);
 
   useEffect(() => {
@@ -644,6 +657,7 @@ export function SearchView(props: SearchViewProps) {
             if (ageDays === null || ageDays > maxDays) return false;
           }
           if (marketStatus !== "all" && status !== marketStatus) return false;
+          if (showDurationFilter && marketDuration !== "all" && !offerMatchesDuration(o, marketDuration)) return false;
           return true;
         })
       : unique.filter((o) => {
@@ -668,6 +682,9 @@ export function SearchView(props: SearchViewProps) {
       const cInfo = getContractBadgeInfo(o);
       if (marketContracts.length > 0 && marketContracts.length < ALL_CONTRACTS.length) {
         if (!marketContracts.includes(cInfo.key)) return false;
+      }
+      if (showDurationFilter && marketDuration !== "all" && !offerMatchesDuration(o, marketDuration)) {
+        return false;
       }
 
       if (marketModes.length > 0 && marketModes.length < ALL_MODES.length) {
@@ -789,13 +806,14 @@ export function SearchView(props: SearchViewProps) {
     marketDatePosted,
     marketWorkTime,
     marketWeeklyHours,
+    marketDuration,
   ]);
 
   useEffect(() => {
     if (props.isActiveSearchView === false) return;
     const marketFilterKeys = [
       "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "source", "statut_offre", "date", "temps", "heures",
+      "ecran", "horaires", "diplome", "langues", "permis", "source", "statut_offre", "date", "temps", "heures", "duree",
     ];
     syncUrlSearchParams(
       window.location.pathname,
@@ -821,6 +839,7 @@ export function SearchView(props: SearchViewProps) {
               { key: "date", value: marketDatePosted, isDefault: marketDatePosted === "all" },
               { key: "temps", value: marketWorkTime, isDefault: marketWorkTime === "all" },
               { key: "heures", value: marketWeeklyHours, isDefault: marketWeeklyHours === "all" },
+              { key: "duree", value: marketDuration, isDefault: marketDuration === "all" || !showDurationFilter },
             ]
           : []),
       ],
@@ -849,6 +868,8 @@ export function SearchView(props: SearchViewProps) {
     marketDatePosted,
     marketWorkTime,
     marketWeeklyHours,
+    marketDuration,
+    showDurationFilter,
   ]);
 
   // Active filter count for the active scope
@@ -883,6 +904,7 @@ export function SearchView(props: SearchViewProps) {
     if (marketDatePosted !== "all") c++;
     if (marketWorkTime !== "all") c++;
     if (marketWeeklyHours !== "all") c++;
+    if (showDurationFilter && marketDuration !== "all") c++;
     return c;
   }, [
     marketContracts,
@@ -904,13 +926,14 @@ export function SearchView(props: SearchViewProps) {
     marketDatePosted,
     marketWorkTime,
     marketWeeklyHours,
+    marketDuration,
   ]);
 
   useEffect(() => {
     if (props.isActiveSearchView === false) return;
     const marketFilterKeys = [
       "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "source", "statut_offre", "date", "temps", "heures",
+      "ecran", "horaires", "diplome", "langues", "permis", "source", "statut_offre", "date", "temps", "heures", "duree",
     ];
     syncUrlSearchParams(
       window.location.pathname,
@@ -936,6 +959,7 @@ export function SearchView(props: SearchViewProps) {
               { key: "date", value: marketDatePosted, isDefault: marketDatePosted === "all" },
               { key: "temps", value: marketWorkTime, isDefault: marketWorkTime === "all" },
               { key: "heures", value: marketWeeklyHours, isDefault: marketWeeklyHours === "all" },
+              { key: "duree", value: marketDuration, isDefault: marketDuration === "all" || !showDurationFilter },
             ]
           : []),
       ],
@@ -964,6 +988,8 @@ export function SearchView(props: SearchViewProps) {
     marketDatePosted,
     marketWorkTime,
     marketWeeklyHours,
+    marketDuration,
+    showDurationFilter,
   ]);
 
   const activeFilterCount = props.scope === "crm" ? crmFilterCount : marketFilterCount;
@@ -997,6 +1023,7 @@ export function SearchView(props: SearchViewProps) {
       setMarketDatePosted("all");
       setMarketWorkTime("all");
       setMarketWeeklyHours("all");
+      setMarketDuration("all");
       props.onMarketSortByChange("score");
     }
   };
@@ -1339,6 +1366,23 @@ export function SearchView(props: SearchViewProps) {
                       </label>
                     ))}
                   </div>
+                  {showDurationFilter && (
+                    <div className="space-y-1 border-t pt-2">
+                      <div className="font-medium text-foreground">Durée du contrat</div>
+                      <select
+                        value={marketDuration}
+                        onChange={(e) => setMarketDuration(e.target.value)}
+                        className="h-7 w-full rounded-md border bg-background px-2 text-xs"
+                      >
+                        <option value="all">Toutes durées</option>
+                        <option value="lt1">Moins d&apos;1 mois</option>
+                        <option value="1_3">1 à 3 mois</option>
+                        <option value="3_6">3 à 6 mois</option>
+                        <option value="6_12">6 à 12 mois</option>
+                        <option value="gt12">Plus de 12 mois</option>
+                      </select>
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-2 border-t pt-2">
                     {[
                       { k: "remote", l: "Full Remote" },
@@ -1673,6 +1717,23 @@ export function SearchView(props: SearchViewProps) {
                         </label>
                       ))}
                     </div>
+                    {showDurationFilter && (
+                      <div className="space-y-1 border-t pt-2">
+                        <div className="font-medium text-foreground">Durée du contrat</div>
+                        <select
+                          value={marketDuration}
+                          onChange={(e) => setMarketDuration(e.target.value)}
+                          className="h-7 w-full rounded-md border bg-background px-2 text-xs"
+                        >
+                          <option value="all">Toutes durées</option>
+                          <option value="lt1">Moins d&apos;1 mois</option>
+                          <option value="1_3">1 à 3 mois</option>
+                          <option value="3_6">3 à 6 mois</option>
+                          <option value="6_12">6 à 12 mois</option>
+                          <option value="gt12">Plus de 12 mois</option>
+                        </select>
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-2 border-t pt-2">
                       {[
                         { k: "remote", l: "Full Remote" },

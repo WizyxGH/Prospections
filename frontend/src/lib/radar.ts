@@ -1369,3 +1369,78 @@ export function applyConsultationScoring(offers: Offer[], viewedUrls: Set<string
   if (!profile) return offers;
   return offers.map((o) => scoreOfferWithConsultation(o, profile));
 }
+
+export function getOfferDurationMonths(o: Offer): { minMonths: number; maxMonths: number } | null {
+  const text = `${o.title || ""} ${o.contract || ""} ${o.summary || ""} ${o.details_snippet || ""}`;
+  if (!text.trim()) return null;
+
+  const parseNum = (s: string) => parseFloat(s.replace(",", "."));
+
+  // 1. Mois (ex: "3 à 6 mois", "6 mois")
+  const mRange = text.match(/\b(\d+(?:[.,]\d+)?)\s*(?:[àa]|-|–)\s*(\d+(?:[.,]\d+)?)\s*mois\b/i);
+  if (mRange) {
+    const a = parseNum(mRange[1]);
+    const b = parseNum(mRange[2]);
+    if (a > 0 && b >= a && b <= 60) return { minMonths: a, maxMonths: b };
+  }
+  const mSingle = text.match(/(?:dur[eé]e|contrat|mission|cdd|int[eé]rim|stage|alternance|remplacement|pendant|pour)?\s*(?:de\s*|d['’]\s*|:\s*)?\b(\d+(?:[.,]\d+)?)\s*mois\b/i);
+  if (mSingle) {
+    const v = parseNum(mSingle[1]);
+    if (v > 0 && v <= 60) return { minMonths: v, maxMonths: v };
+  }
+
+  // 2. Semaines (ex: "2 semaines", "1 à 4 semaines")
+  const wRange = text.match(/\b(\d+)\s*(?:[àa]|-|–)\s*(\d+)\s*semaines?\b/i);
+  if (wRange) {
+    const a = Number(wRange[1]) / 4.33;
+    const b = Number(wRange[2]) / 4.33;
+    if (a > 0 && b >= a && b <= 60) return { minMonths: a, maxMonths: b };
+  }
+  const wSingle = text.match(/\b(\d+)\s*semaines?\b/i);
+  if (wSingle) {
+    const v = Number(wSingle[1]) / 4.33;
+    if (v > 0 && v <= 60) return { minMonths: v, maxMonths: v };
+  }
+
+  // 3. Jours en contexte de mission/contrat
+  const dRange = text.match(/(?:dur[eé]e|mission|contrat|cdd|int[eé]rim|stage|remplacement|pendant|pour)\s*(?:de\s*|d['’]\s*|:\s*)?(\d+)\s*(?:[àa]|-|–)\s*(\d+)\s*jours?\b/i);
+  if (dRange) {
+    const a = Number(dRange[1]) / 30;
+    const b = Number(dRange[2]) / 30;
+    if (a > 0 && b >= a && b <= 60) return { minMonths: a, maxMonths: b };
+  }
+  const dSingle = text.match(/(?:dur[eé]e|mission|contrat|cdd|int[eé]rim|stage|remplacement|pendant|pour)\s*(?:de\s*|d['’]\s*|:\s*)?(\d+)\s*jours?\b/i);
+  if (dSingle) {
+    const v = Number(dSingle[1]) / 30;
+    if (v > 0 && v <= 60) return { minMonths: v, maxMonths: v };
+  }
+
+  // 4. Années en contexte de contrat/durée
+  const ySingle = text.match(/(?:dur[eé]e|contrat|cdd|alternance|apprentissage|mission|pendant|pour)\s*(?:de\s*|d['’]\s*|:\s*)?(\d+(?:[.,]\d+)?)\s*ans?\b|\b(\d+(?:[.,]\d+)?)\s*ans?\s*(?:d['’]alternance|d['’]apprentissage|de\s*cdd|de\s*contrat)/i);
+  if (ySingle) {
+    const v = parseNum(ySingle[1] || ySingle[2]) * 12;
+    if (v > 0 && v <= 60) return { minMonths: v, maxMonths: v };
+  }
+
+  return null;
+}
+
+export function offerMatchesDuration(o: Offer, durationKey: string): boolean {
+  if (!durationKey || durationKey === "all") return true;
+  const d = getOfferDurationMonths(o);
+  if (!d) return false;
+  switch (durationKey) {
+    case "lt1":
+      return d.minMonths < 1;
+    case "1_3":
+      return d.maxMonths >= 1 && d.minMonths <= 3;
+    case "3_6":
+      return d.maxMonths >= 3 && d.minMonths <= 6;
+    case "6_12":
+      return d.maxMonths >= 6 && d.minMonths <= 12;
+    case "gt12":
+      return d.maxMonths > 12;
+    default:
+      return true;
+  }
+}
