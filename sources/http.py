@@ -49,11 +49,27 @@ def _http_session() -> requests.Session:
     return sess
 
 
+def ensure_response_encoding(response):
+    """Évite le repli ISO-8859-1 de requests quand le serveur HTML omet charset=utf-8."""
+    if response is None:
+        return response
+    headers = getattr(response, "headers", None) or {}
+    ctype = str(headers.get("Content-Type") or headers.get("content-type") or "").lower()
+    enc = (getattr(response, "encoding", None) or "").lower()
+    if "charset=" not in ctype and (not enc or enc in ("iso-8859-1", "latin-1", "ascii")):
+        apparent = getattr(response, "apparent_encoding", None)
+        try:
+            response.encoding = apparent or "utf-8"
+        except Exception:
+            pass
+    return response
+
+
 def _get(url: str, **kwargs) -> Optional[requests.Response]:
     try:
         response = _http_session().get(url, headers=kwargs.pop("headers", HEADERS), timeout=15, **kwargs)
         response.raise_for_status()
-        return response
+        return ensure_response_encoding(response)
     except requests.RequestException:
         return None
 

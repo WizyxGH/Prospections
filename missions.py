@@ -247,7 +247,10 @@ def _browser_get(url: str, **kwargs):
         return None
     try:
         response = browser_requests.get(url, impersonate="chrome", timeout=20, **kwargs)
-        return response if response.status_code == 200 else None
+        if response.status_code != 200:
+            return None
+        from sources.http import ensure_response_encoding
+        return ensure_response_encoding(response)
     except Exception:  # curl_cffi lève ses propres exceptions réseau
         return None
 

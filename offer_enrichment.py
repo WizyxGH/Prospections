@@ -328,6 +328,8 @@ def fetch_offer_details(
         return {}
     if "/offres/recherche" in (getattr(resp, "url", "") or ""):
         return {"expired": True}
+    from sources.http import ensure_response_encoding
+    ensure_response_encoding(resp)
     lower_html = resp.text[:4000].lower()
     if "security | glassdoor" in lower_html or "just a moment..." in lower_html or "cf-browser-verification" in lower_html:
         return {}
