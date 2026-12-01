@@ -368,6 +368,25 @@ def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
     has_portfolio = bool(profile.get("has_portfolio", True))
     has_permis_b = any("permis b" in l or "véhicul" in l or "vehicul" in l for l in licenses)
     speaks_english = any("anglais" in lg or "english" in lg for lg in languages)
+    profile_domain_text = " ".join([*diplomas, *skills, *certs, str(profile.get("pitch") or "").lower()])
+    has_profile_domain_info = bool(diplomas or skills)
+
+    _SPECIALIZED_DIPLOMA_DOMAINS = (
+        (r"(?:formation|dipl[oô]me|bts|dut|licence|master|bac\s*\+\s*[2-5])[^.\n]{0,60}\b(?:comptabilit[eé]|compta|gestion|finance|audit|cgo|dcg|dscg|cca)\b|\b(?:bts\s+cgo|dcg|dscg|master\s+cca)\b",
+         r"comptabilit|compta|finance|audit|gestion|cgo|dcg|dscg|cca"),
+        (r"(?:formation|dipl[oô]me|licence|master|bac\s*\+\s*[2-5])[^.\n]{0,60}\b(?:droit|juridique|notariat|avocat|djce|crfpa)\b|\b(?:master\s+droit|djce|crfpa|capa)\b",
+         r"droit|juridique|notariat|avocat|djce|crfpa|capa"),
+        (r"(?:formation|dipl[oô]me|master|doctorat)[^.\n]{0,60}\b(?:m[eé]decine|pharmacie|infirmier|soins|kin[eé]sith[eé]rapie|sage-femme|ifsi)\b|\b(?:dipl[oô]me\s+d['’][eé]tat\s+infirmier|ifsi)\b",
+         r"m[eé]decin|pharma|infirmier|soins|kin[eé]|sage-femme|ifsi|sant[eé]"),
+        (r"(?:formation|dipl[oô]me|master|bac\s*\+\s*5)[^.\n]{0,60}\b(?:architecture|dplg|hmonp)\b|\b(?:architecte\s+(?:dplg|hmonp)|dipl[oô]me\s+d['’]architecte)\b",
+         r"architect|dplg|hmonp"),
+        (r"(?:formation|dipl[oô]me|bts|dut|licence|master|ing[eé]nieur)[^.\n]{0,60}\b(?:g[eé]nie\s+civil|b[aâ]timent|travaux\s+publics|g[eé]om[eè]tre|cvc|g[eé]nie\s+climatique)\b",
+         r"g[eé]nie\s+civil|b[aâ]timent|btp|travaux\s+publics|g[eé]om[eè]tre|cvc"),
+        (r"(?:formation|dipl[oô]me|bts|dut|licence|master|bac\s*\+\s*[2-5])[^.\n]{0,60}\b(?:ressources\s+humaines|paie|\brh\b)\b",
+         r"ressources\s+humaines|paie|\brh\b"),
+        (r"(?:formation|dipl[oô]me|bts|dut|licence|master|ing[eé]nieur)[^.\n]{0,60}\b(?:informatique|g[eé]nie\s+logiciel|cybers[eé]curit[eé]|data\s+science)\b",
+         r"informatique|logiciel|d[eé]velopp|cybers[eé]curit|data|ing[eé]nieur|miage|epitech|42"),
+    )
 
     recs = get_recommendations()
     disliked_companies = {c.lower() for c in recs.get("disliked_companies", []) if c}
@@ -438,13 +457,30 @@ def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
             if re.search(r"anglais|english|fluent|bilingue|toeic|toefl", text):
                 delta += 6 if speaks_english else -20
 
-            # Niveau d'études
-            if re.search(r"bac\s*\+\s*5|master|ing[eé]nieur", text):
-                delta += 5 if user_edu >= 5 else -15
+            # Niveau d'études (gère les fourchettes ex: "Bac+2 à Bac+5" -> niveau min requis = Bac+2)
+            req_edu = 0
+            if re.search(r"bac\s*\+\s*2|bts|dut|deug", text):
+                req_edu = 3
             elif re.search(r"bac\s*\+\s*[34]|licence|bachelor", text):
+                req_edu = 4
+            elif re.search(r"bac\s*\+\s*5|master|ing[eé]nieur", text):
+                req_edu = 5
+            if req_edu == 5:
+                delta += 5 if user_edu >= 5 else -15
+            elif req_edu == 4:
                 delta += 4 if user_edu >= 4 else -12
-            elif re.search(r"bac\s*\+\s*2|bts|dut", text):
+            elif req_edu == 3:
                 delta += 3 if user_edu >= 3 else -10
+
+            # Domaine de formation spécialisé (évite de valoriser un Bac+3 Design sur un Bac+3 Compta)
+            if has_profile_domain_info:
+                for req_dom_re, user_dom_re in _SPECIALIZED_DIPLOMA_DOMAINS:
+                    if re.search(req_dom_re, text):
+                        if re.search(user_dom_re, profile_domain_text):
+                            delta += 6
+                        else:
+                            delta -= 25
+                        break
 
             # Portfolio / Book
             if has_portfolio and re.search(r"portfolio|book", text):
