@@ -1588,3 +1588,113 @@ def cultura(kind: str, city: str) -> List[dict]:
             m["details_snippet"] = desc_text[:6000]
         results.append(m)
     return results
+
+
+_MAJOR_SMARTRECRUITERS_BRANDS = (
+    ("GroupementMousquetaires", "Intermarché / Mousquetaires"),
+    ("GroupementMousquetaires3", "Groupement Mousquetaires"),
+    ("Boulanger", "Boulanger"),
+    ("GaleriesLafayette", "Galeries Lafayette"),
+    ("Conforama", "Conforama"),
+    ("Kiabi", "Kiabi"),
+    ("Accor", "Accor"),
+    ("Courir", "Courir"),
+    ("Sodexo", "Sodexo"),
+)
+
+_BRAND_SUBCITIES = {
+    "nice": ("Nice", "Saint-Laurent-du-Var", "Cagnes-sur-Mer", "Antibes", "Cannes", "Carros"),
+    "toulon": ("Toulon", "La Garde", "La Seyne-sur-Mer", "La Valette-du-Var", "Hyères", "Ollioules"),
+    "saintes": ("Saintes", "Pons", "Cognac", "Royan", "La Rochelle"),
+    "pons": ("Pons", "Saintes", "Cognac", "Royan"),
+}
+
+
+def major_brand_portals(kind: str, city: str) -> List[dict]:
+    """Offres des portails carrières SmartRecruiters de grandes enseignes (Intermarché, Boulanger, Accor, Kiabi, Conforama, Courir, Sodexo, Galeries Lafayette)."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    city_l = (city or "").strip().lower()
+    subcities = _BRAND_SUBCITIES.get(city_l, (city,) if city else ())
+    if not subcities:
+        return []
+
+    def _fetch_brand_city(task: tuple) -> List[dict]:
+        slug, brand_name, sub_city = task
+        resp = _get(
+            f"https://api.smartrecruiters.com/v1/companies/{slug}/postings",
+            params={"country": "fr", "city": sub_city, "limit": 100},
+        )
+        if not resp:
+            return []
+        try:
+            items = (resp.json() or {}).get("content") or []
+        except ValueError:
+            return []
+        found: List[dict] = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            title = (item.get("name") or "").strip()
+            jid = (item.get("id") or "").strip()
+            if not title or not jid:
+                continue
+            loc_obj = item.get("location") or {}
+            loc_city = (loc_obj.get("city") or sub_city or "").strip()
+            loc_addr = (loc_obj.get("address") or "").strip()
+            loc_str = f"{loc_addr}, {loc_city}".strip(", ") if loc_addr and loc_city.lower() not in loc_addr.lower() else (loc_addr or loc_city)
+            remote = "full" if loc_obj.get("remote") else ""
+            emp = ((item.get("typeOfEmployment") or {}).get("label") or "").strip()
+            published = (item.get("releasedDate") or "")[:10]
+            url = f"https://jobs.smartrecruiters.com/{slug}/{jid}"
+
+            desc_text = ""
+            d_resp = _get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings/{jid}")
+            if d_resp:
+                try:
+                    sections = ((d_resp.json() or {}).get("jobAd") or {}).get("sections") or {}
+                    parts = []
+                    for key in ("companyDescription", "jobDescription", "qualifications", "additionalInformation"):
+                        html_txt = ((sections.get(key) or {}).get("text") or "").strip()
+                        if html_txt:
+                            parts.append(BeautifulSoup(html_txt, "html.parser").get_text("\n", strip=True))
+                    desc_text = "\n\n".join(p for p in parts if p).strip()
+                except ValueError:
+                    pass
+
+            combined = f"{title} {emp} {desc_text}".lower()
+            detected = detect_contract(title, f"{emp} {combined[:2000]}", "cdi" if kind == "local" else kind)
+            if kind in ("cdi", "cdd") and detected != kind:
+                continue
+            m = _mission(
+                title,
+                url,
+                brand_name,
+                company=brand_name,
+                location=loc_str or sub_city,
+                remote=remote,
+                published=published or None,
+                contract=detected,
+            )
+            m["details"] = combined[:4000]
+            if desc_text:
+                m["details_snippet"] = desc_text[:6000]
+            found.append(m)
+        return found
+
+    tasks = [
+        (slug, brand_name, sub_city)
+        for slug, brand_name in _MAJOR_SMARTRECRUITERS_BRANDS
+        for sub_city in subcities
+    ]
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        batches = list(pool.map(_fetch_brand_city, tasks))
+
+    results: List[dict] = []
+    seen_urls = set()
+    for batch in batches:
+        for m in batch:
+            if m["url"] not in seen_urls:
+                seen_urls.add(m["url"])
+                results.append(m)
+    return results
