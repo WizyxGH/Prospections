@@ -3,46 +3,30 @@ import html
 import json
 import re
 from datetime import datetime
+from pathlib import Path
 from typing import Callable, Optional
 
 import requests
 from bs4 import BeautifulSoup
 
-_EDU_PATTERNS = [
-    (r"\b(?:bac\s*\+\s*5|master|m2|(?:dipl[oô]me|formation|[eé]cole)\s+d['’]ing[eé]nieur|[eé]cole\s+de\s+commerce)\b", "Bac+5 / Master"),
-    (r"\b(?:bac\s*\+\s*[34]|licence|bachelor|m1|\bbut\b)\b", "Bac+3 / Licence"),
-    (r"\b(?:bac\s*\+\s*2|bts|dut|deust)\b", "Bac+2 / BTS-DUT"),
-    (r"\b(?:cap|bep|bp\s+coiffure|titre\s+professionnel)\b", "CAP / BEP"),
-    (r"\b(?:baccalaur[eé]at|niveau\s+bac|\bbac\b)\b", "Bac"),
-]
+_RULES_PATH = Path(__file__).resolve().parent / "config" / "requirements_rules.json"
+_RULES_DATA = json.loads(_RULES_PATH.read_text(encoding="utf-8"))
 
-_LICENSE_PATTERNS = [
-    (r"\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd", "Permis CE"),
-    (r"\bpermis\s*c1?\b|\bpermis\s*(?:pl|poids\s*lourds?)\b", "Permis C"),
-    (r"\bpermis\s*de\b", "Permis DE"),
-    (r"\bpermis\s*d1?\b", "Permis D"),
-    (r"\bpermis\s*(?:be|eb)\b", "Permis BE"),
-    (r"\bpermis\s*a[12]?\b|\bpermis\s*moto\b", "Permis A"),
-    (r"\bpermis\s*b\b", "Permis B"),
-    (r"\bfimo\b|\bfco\b", "FIMO / FCO"),
-]
+_EDU_PATTERNS = [(r["pattern"], r["label"]) for r in _RULES_DATA["education_levels"]]
+
+_LICENSE_PATTERNS = [(r["pattern"], r["label"]) for r in _RULES_DATA["licenses"]]
 
 _CERT_PATTERNS = [
-    (r"\bccand\b", "CCAND"),
-    (r"\bacaced\b", "ACACED"),
-    (r"\bcqp\s*asa\b", "CQP ASA"),
-    (r"\bssiap\s*[123]?\b", "SSIAP"),
-    (r"\bsst\b|sauveteur\s+secouriste", "SST"),
+    (r["pattern"], r["label"])
+    for r in _RULES_DATA["certifications"]
+    if r["key"] != "caces"
+] + [
     (r"\btoeic\b", "TOEIC"),
     (r"\btoefl\b", "TOEFL"),
     (r"\bcaces\b", "CACES"),
-    (r"\bhabilitation\s+[eé]lectrique\b", "Habilitation électrique"),
-    (r"\bbafa\b", "BAFA"),
-    (r"\bbnssa\b", "BNSSA"),
     (r"\bps[ce]1\b", "PSC1"),
-    (r"\bstcw\b", "STCW"),
+    (r"\bbnssa\b", "BNSSA"),
     (r"\beng1\b", "ENG1"),
-    (r"carte\s+professionnelle\s+(?:vtc|s[eé]curit[eé]|cnaps|agent\s+immobilier)", "Carte pro"),
     (r"\bportfolio\b|\bbook\b", "Portfolio / Book"),
 ]
 

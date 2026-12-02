@@ -1,0 +1,53 @@
+{
+  "education_levels": [
+    {
+      "level": 5,
+      "label": "Bac+5 / Master",
+      "pattern": "\\b(?:bac\\s*\\+\\s*5|master|m2|(?:dipl[oô]me|formation|[eé]cole)\\s+d['’]ing[eé]nieur|[eé]cole\\s+de\\s+(?:commerce|design|web))\\b"
+    },
+    {
+      "level": 4,
+      "label": "Bac+3 / Licence",
+      "pattern": "\\b(?:bac\\s*\\+\\s*[34]|licence|bachelor|m1|but)\\b"
+    },
+    {
+      "level": 3,
+      "label": "Bac+2 / BTS-DUT",
+      "pattern": "\\b(?:bac\\s*\\+\\s*2|bts|dut|deust)\\b"
+    },
+    {
+      "level": 2,
+      "label": "Bac",
+      "pattern": "\\b(?:baccalaur[eé]at|bac\\s+pro(?:fessionnel)?|niveau\\s+bac|bac)\\b"
+    },
+    {
+      "level": 1,
+      "label": "CAP / BEP",
+      "pattern": "\\b(?:cap|bep|bp\\s+coiffure|titre\\s+professionnel|dipl[oô]me\\s+d['’][eé]tat|deavs|deaes|bpjeps|dejeps)\\b"
+    }
+  ],
+  "certifications": [
+    { "key": "ccand", "label": "CCAND", "pattern": "\\bccand\\b" },
+    { "key": "acaced", "label": "ACACED", "pattern": "\\bacaced\\b" },
+    { "key": "cqp_asa", "label": "CQP ASA", "pattern": "\\bcqp\\s*asa\\b" },
+    { "key": "ssiap", "label": "SSIAP", "pattern": "\\bssiap\\s*[123]?\\b" },
+    { "key": "sst", "label": "SST", "pattern": "\\bsst\\b|\\bps[ce]1\\b|sauveteur\\s+secouriste" },
+    { "key": "habil_elec", "label": "Habilitation électrique", "pattern": "\\bhabilitation\\s+[eé]lectrique\\b|\\bh0b0\\b|\\bb[12]v\\b" },
+    { "key": "bafa", "label": "BAFA", "pattern": "\\bbafa\\b|\\bbnssa\\b" },
+    { "key": "carte_pro", "label": "Carte pro", "pattern": "carte\\s+professionnelle\\s+(?:vtc|s[eé]curit[eé]|cnaps|agent\\s+immobilier)" },
+    { "key": "stcw", "label": "STCW", "pattern": "\\bstcw\\b|\\beng1\\b" },
+    { "key": "caces", "label": "CACES", "pattern": "\\bcaces\\b" },
+    { "key": "haccp", "label": "HACCP", "pattern": "\\bhaccp\\b|hygi[eè]ne\\s+alimentaire" },
+    { "key": "aipr", "label": "AIPR", "pattern": "\\baipr\\b" }
+  ],
+  "licenses": [
+    { "short": "ce", "label": "Permis CE", "pattern": "\\bpermis\\s*(?:ce|ec)\\b|super\\s*poids\\s*lourd" },
+    { "short": "c", "label": "Permis C", "pattern": "\\bpermis\\s*c1?\\b|\\bpermis\\s*(?:pl|poids\\s*lourds?)\\b" },
+    { "short": "de", "label": "Permis DE", "pattern": "\\bpermis\\s*de\\b" },
+    { "short": "d", "label": "Permis D", "pattern": "\\bpermis\\s*d1?\\b" },
+    { "short": "be", "label": "Permis BE", "pattern": "\\bpermis\\s*(?:be|eb)\\b" },
+    { "short": "a", "label": "Permis A", "pattern": "\\bpermis\\s*a[12]?\\b|\\bpermis\\s*moto\\b" },
+    { "short": "b", "label": "Permis B", "pattern": "\\bpermis\\s*b\\b" },
+    { "short": "fimo", "label": "FIMO / FCO", "pattern": "\\bfimo\\b|\\bfco\\b" }
+  ]
+}

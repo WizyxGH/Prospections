@@ -1,4 +1,4 @@
-# Collecte planifiée dans GitHub Actions (même modèle que Maioun).
+# Collecte planifiée dans GitHub Actions (parallélisée par ville).
 # Actif dès que `CLOUD_COLLECT_ENABLED` vaut `true` dans Settings -> Variables.
 
 name: Collecte
@@ -17,10 +17,14 @@ permissions:
 
 jobs:
   collect:
-    name: Cycle de collecte
+    name: Collecte (${{ matrix.city }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     if: ${{ vars.CLOUD_COLLECT_ENABLED == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        city: [Nice, Toulon, Saintes]
 
     steps:
       - uses: actions/checkout@v4
@@ -33,8 +37,8 @@ jobs:
       - name: Installer les dépendances
         run: pip install -r requirements.txt
 
-      - name: Collecter vers Turso
-        run: python web.py --auto-scrape-once
+      - name: Collecter ${{ matrix.city }} vers Turso
+        run: python web.py --auto-scrape-once --city "${{ matrix.city }}" --skip-post
         env:
           PYTHONUNBUFFERED: "1"
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
@@ -44,3 +48,31 @@ jobs:
           EMAIL_API_KEY: ${{ secrets.EMAIL_API_KEY }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM }}
           SITE_URL: https://wizyxgh.github.io/Prospections/
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
+
+  finalize:
+    name: Expiration & Synchro Entreprises
+    needs: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    if: ${{ always() && vars.CLOUD_COLLECT_ENABLED == 'true' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+
+      - name: Finaliser vers Turso
+        run: python web.py --finalize-only
+        env:
+          PYTHONUNBUFFERED: "1"
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}

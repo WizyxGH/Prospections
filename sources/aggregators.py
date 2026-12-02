@@ -1,0 +1,170 @@
+"""Connecteurs API officiels d'agrégation (Adzuna France, SerpApi Google Jobs)."""
+import os
+from typing import List
+
+from sources.http import _get, _mission, _post_json, detect_contract
+
+
+def _normalize_city(city: str) -> str:
+    raw = (city or "").strip()
+    return raw if raw and raw.lower() != "france" else "Nice"
+
+
+def adzuna_jobs(kind: str, city: str, max_pages: int = 2) -> List[dict]:
+    """Récupère les offres Adzuna France si ADZUNA_APP_ID et ADZUNA_APP_KEY sont définis."""
+    app_id = os.getenv("ADZUNA_APP_ID", "").strip()
+    app_key = os.getenv("ADZUNA_APP_KEY", "").strip()
+    if not app_id or not app_key:
+        return []
+
+    where = _normalize_city(city)
+    results: List[dict] = []
+    for page in range(1, max_pages + 1):
+        params = {
+            "app_id": app_id,
+            "app_key": app_key,
+            "results_per_page": 50,
+            "where": where,
+            "sort_by": "date",
+            "content-type": "application/json",
+        }
+        if kind == "freelance":
+            params["what"] = "freelance"
+        elif kind == "cdi":
+            params["permanent"] = 1
+        elif kind == "cdd":
+            params["contract"] = 1
+
+        resp = _get(f"https://api.adzuna.com/v1/api/jobs/fr/search/{page}", params=params)
+        if not resp:
+            break
+        try:
+            payload = resp.json()
+        except ValueError:
+            break
+        items = payload.get("results") if isinstance(payload, dict) else None
+        if not isinstance(items, list) or not items:
+            break
+
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            title = (item.get("title") or "").strip()
+            url = (item.get("redirect_url") or "").strip()
+            if not title or not url:
+                continue
+            comp = ((item.get("company") or {}).get("display_name") or "").strip()
+            loc = ((item.get("location") or {}).get("display_name") or where).strip()
+            desc = (item.get("description") or "").strip()
+            published = (item.get("created") or "")[:10]
+            s_min = item.get("salary_min")
+            s_max = item.get("salary_max")
+            rate = ""
+            if s_min and s_max and s_min != s_max:
+                rate = f"{int(s_min)}–{int(s_max)} €/an"
+            elif s_min or s_max:
+                rate = f"{int(s_min or s_max)} €/an"
+            detected = detect_contract(title, f"{item.get('contract_type') or ''} {desc}".lower(), "cdi" if kind == "local" else kind)
+            if kind in ("cdi", "cdd", "freelance") and detected != kind:
+                continue
+            m = _mission(
+                title,
+                url,
+                "Adzuna",
+                company=comp,
+                location=loc,
+                rate=rate,
+                published=published,
+                contract=detected,
+            )
+            m["details"] = desc[:2000].lower()
+            m["details_snippet"] = desc[:6000]
+            results.append(m)
+    return results
+
+
+def google_jobs_serpapi(kind: str, city: str) -> List[dict]:
+    """Récupère les offres Google Jobs via SerpApi (agrège Glassdoor, Indeed, sites carrières) si SERPAPI_API_KEY est défini."""
+    api_key = os.getenv("SERPAPI_API_KEY", "").strip()
+    if not api_key:
+        return []
+
+    where = _normalize_city(city)
+    q = f"emploi {where}" if kind == "local" else f"emploi {kind} {where}"
+    resp = _get(
+        "https://serpapi.com/search.json",
+        params={
+            "engine": "google_jobs",
+            "q": q,
+            "location": f"{where}, France",
+            "gl": "fr",
+            "hl": "fr",
+            "api_key": api_key,
+        },
+    )
+    if not resp:
+        return []
+    try:
+        payload = resp.json()
+    except ValueError:
+        return []
+    items = payload.get("jobs_results") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        return []
+
+    results: List[dict] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = (item.get("title") or "").strip()
+        if not title:
+            continue
+        apply_opts = item.get("apply_options") or []
+        url = ""
+        if isinstance(apply_opts, list):
+            for opt in apply_opts:
+                if isinstance(opt, dict) and opt.get("link"):
+                    url = str(opt["link"]).strip()
+                    break
+        if not url:
+            url = (item.get("share_link") or "").strip()
+        if not url:
+            continue
+        comp = (item.get("company_name") or "").strip()
+        loc = (item.get("location") or where).strip()
+        desc = (item.get("description") or "").strip()
+        via = (item.get("via") or "Google Jobs").replace("via ", "").strip()
+        ext = item.get("detected_extensions") or {}
+        sched = str(ext.get("schedule_type") or "")
+        salary = str(ext.get("salary") or "")
+        remote = "full" if ext.get("work_from_home") else ""
+        detected = detect_contract(title, f"{sched} {desc}".lower(), "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            continue
+        m = _mission(
+            title,
+            url,
+            f"Google Jobs ({via})" if via and via != "Google Jobs" else "Google Jobs",
+            company=comp,
+            location=loc,
+            remote=remote,
+            rate=salary,
+            contract=detected,
+        )
+        m["details"] = desc[:2000].lower()
+        m["details_snippet"] = desc[:6000]
+        results.append(m)
+    return results
+
+
+def aggregator_jobs(kind: str, city: str) -> List[dict]:
+    """Point d'entrée unique pour les APIs officielles d'agrégation configurées."""
+    out: List[dict] = []
+    seen = set()
+    for fetcher in (adzuna_jobs, google_jobs_serpapi):
+        for m in fetcher(kind, city):
+            u = m.get("url")
+            if u and u not in seen:
+                seen.add(u)
+                out.append(m)
+    return out

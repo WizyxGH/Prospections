@@ -10,12 +10,15 @@ from bs4 import BeautifulSoup
 
 import storage
 from storage import PROSPECTS_DB
-from sources.http import _get, _mission, _text, detect_contract
+from sources.http import _get, _mission, _post_json, _text, detect_contract
 
 _ATS_PATTERNS = {
     "lever": re.compile(r"https?://jobs\.lever\.co/([a-zA-Z0-9._-]+)", re.I),
     "greenhouse": re.compile(r"https?://(?:boards|job-boards)(?:\.eu)?\.greenhouse\.io/([a-zA-Z0-9._-]+)", re.I),
     "smartrecruiters": re.compile(r"https?://(?:jobs|careers)\.smartrecruiters\.com/([a-zA-Z0-9._-]+)", re.I),
+    "workable": re.compile(r"https?://apply\.workable\.com/([a-zA-Z0-9._-]+)", re.I),
+    "ashby": re.compile(r"https?://jobs\.ashbyhq\.com/([a-zA-Z0-9._-]+)", re.I),
+    "recruitee": re.compile(r"https?://([a-zA-Z0-9-]+)\.recruitee\.com", re.I),
     "teamtailor": re.compile(r"(https?://[a-zA-Z0-9.-]+\.teamtailor\.com)", re.I),
     "taleez": re.compile(r"https?://(?:www\.)?taleez\.com/careers/([a-zA-Z0-9._-]+)", re.I),
 }
@@ -137,6 +140,128 @@ def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str)
     return out
 
 
+def _fetch_workable(slug: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    resp = _post_json(f"https://apply.workable.com/api/v3/accounts/{slug}/jobs", {"query": "", "location": [], "department": [], "worktype": [], "remote": []})
+    if not resp:
+        return []
+    try:
+        data = resp.json()
+    except ValueError:
+        return []
+    items = data.get("results") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        return []
+    out = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = (item.get("title") or "").strip()
+        shortcode = (item.get("shortcode") or "").strip()
+        url = f"https://apply.workable.com/{slug}/j/{shortcode}/" if shortcode else ""
+        if not title or not url:
+            continue
+        loc_obj = item.get("location") or {}
+        loc = (loc_obj.get("city") or loc_obj.get("country") or default_loc or "").strip()
+        workplace = str(item.get("workplace") or "").lower()
+        remote = "full" if "remote" in workplace else ("partial" if "hybrid" in workplace else "")
+        emp_type = str(item.get("type") or "").strip()
+        published = (item.get("published") or "")[:10]
+        low = f"{title} {emp_type} {loc}".lower()
+        detected = detect_contract(title, f"{emp_type} {low}", "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            continue
+        m = _mission(title, url, "Carrière (Workable)", company=company, location=loc, remote=remote, published=published, contract=detected)
+        m["details"] = low
+        out.append(m)
+    return out
+
+
+def _fetch_ashby(slug: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    resp = _get(f"https://api.ashbyhq.com/posting-api/job-board/{slug}")
+    if not resp:
+        return []
+    try:
+        data = resp.json()
+    except ValueError:
+        return []
+    items = data.get("jobs") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        return []
+    out = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = (item.get("title") or "").strip()
+        url = (item.get("jobUrl") or item.get("applyUrl") or "").strip()
+        if not title or not url:
+            continue
+        loc = (item.get("location") or default_loc or "").strip()
+        emp = str(item.get("employmentType") or "").strip()
+        remote = "full" if item.get("isRemote") else ""
+        published = (item.get("publishedAt") or "")[:10]
+        desc = _strip_html(item.get("descriptionHtml") or item.get("descriptionPlain") or "")
+        low = f"{title} {emp} {desc}".lower()
+        detected = detect_contract(title, f"{emp} {low}", "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            continue
+        m = _mission(title, url, "Carrière (Ashby)", company=company, location=loc, remote=remote, published=published, contract=detected)
+        m["details"] = low[:2000]
+        m["details_snippet"] = desc[:6000]
+        out.append(m)
+    return out
+
+
+def _fetch_recruitee(slug: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    resp = _get(f"https://{slug}.recruitee.com/api/offers/")
+    if not resp:
+        return []
+    try:
+        data = resp.json()
+    except ValueError:
+        return []
+    items = data.get("offers") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        return []
+    out = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = (item.get("title") or "").strip()
+        url = (item.get("careers_url") or "").strip()
+        if not title or not url:
+            continue
+        loc = (item.get("location") or item.get("city") or default_loc or "").strip()
+        remote = "full" if item.get("remote") else ("partial" if item.get("hybrid") else "")
+        emp = str(item.get("employment_type_code") or "").strip()
+        published = (item.get("published_at") or "")[:10]
+        desc = _strip_html(item.get("description") or "")
+        low = f"{title} {emp} {desc}".lower()
+        detected = detect_contract(title, f"{emp} {low}", "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            continue
+        m = _mission(title, url, "Carrière (Recruitee)", company=company, location=loc, remote=remote, published=published, contract=detected)
+        m["details"] = low[:2000]
+        m["details_snippet"] = desc[:6000]
+        out.append(m)
+    return out
+
+
+def _match_ats_in_html(html_txt: str, name: str, default_loc: str, kind: str) -> Optional[List[dict]]:
+    fetchers = {
+        "lever": _fetch_lever,
+        "greenhouse": _fetch_greenhouse,
+        "smartrecruiters": _fetch_smartrecruiters,
+        "workable": _fetch_workable,
+        "ashby": _fetch_ashby,
+        "recruitee": _fetch_recruitee,
+    }
+    for ats, rx in _ATS_PATTERNS.items():
+        m = rx.search(html_txt)
+        if m and ats in fetchers:
+            return fetchers[ats](m.group(1), name, default_loc, kind)
+    return None
+
+
 def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
     out = []
     for script in soup.select("script[type='application/ld+json']"):
@@ -193,16 +318,9 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
     if not resp:
         return []
     html_txt = resp.text
-    for ats, rx in _ATS_PATTERNS.items():
-        m = rx.search(html_txt)
-        if m:
-            slug = m.group(1)
-            if ats == "lever":
-                return _fetch_lever(slug, name, default_loc, kind)
-            if ats == "greenhouse":
-                return _fetch_greenhouse(slug, name, default_loc, kind)
-            if ats == "smartrecruiters":
-                return _fetch_smartrecruiters(slug, name, default_loc, kind)
+    ats_jobs = _match_ats_in_html(html_txt, name, default_loc, kind)
+    if ats_jobs is not None:
+        return ats_jobs
 
     soup = BeautifulSoup(html_txt, "html.parser")
     jobs = _extract_jsonld_jobs(soup, resp.url, name, default_loc, kind)
@@ -233,16 +351,9 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
         if not c_resp:
             continue
         c_html = c_resp.text
-        for ats, rx in _ATS_PATTERNS.items():
-            m = rx.search(c_html)
-            if m:
-                slug = m.group(1)
-                if ats == "lever":
-                    return _fetch_lever(slug, name, default_loc, kind)
-                if ats == "greenhouse":
-                    return _fetch_greenhouse(slug, name, default_loc, kind)
-                if ats == "smartrecruiters":
-                    return _fetch_smartrecruiters(slug, name, default_loc, kind)
+        c_ats_jobs = _match_ats_in_html(c_html, name, default_loc, kind)
+        if c_ats_jobs is not None:
+            return c_ats_jobs
         c_soup = BeautifulSoup(c_html, "html.parser")
         c_jobs = _extract_jsonld_jobs(c_soup, c_resp.url, name, default_loc, kind)
         if c_jobs:

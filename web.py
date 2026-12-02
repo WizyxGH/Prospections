@@ -167,7 +167,7 @@ def ensure_offers_table(conn: sqlite3.Connection):
         conn.execute(
             "UPDATE offers SET contract = 'franchise' "
             "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance','independant') "
-            "AND (lower(COALESCE(title,'')) LIKE '%franchis%' OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] franchis*')"
+            "AND (lower(COALESCE(title,'')) LIKE '%franchis%' OR lower(COALESCE(company,'')) LIKE '%franchis%' OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] franchis*')"
         )
         conn.execute(
             "UPDATE offers SET contract = 'associe' "
@@ -180,11 +180,27 @@ def ensure_offers_table(conn: sqlite3.Connection):
             "AND (lower(COALESCE(title,'')) LIKE '%fonctionnaire%' OR lower(COALESCE(title,'')) LIKE '%fonction publique%')"
         )
         conn.execute(
+            "UPDATE offers SET contract = 'service_civique' "
+            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','cdd','stage','freelance','independant') "
+            "AND (lower(COALESCE(title,'')) LIKE '%service civique%' OR lower(COALESCE(summary,'')) LIKE '%service civique%')"
+        )
+        conn.execute(
             "UPDATE offers SET contract = 'independant' "
             "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance') "
             "AND (lower(COALESCE(company,'')) IN ('onestaff','brigad','capifrance','optimhome','iad','iad france','safti','efficity','bsk immobilier','megagence') "
+            "OR (lower(COALESCE(title,'')) LIKE '%mandataire%' AND lower(COALESCE(title,'')) NOT LIKE '%judiciaire%') "
+            "OR lower(COALESCE(title,'')) LIKE '%auto-entrepreneur%' OR lower(COALESCE(title,'')) LIKE '%auto entrepreneur%' "
+            "OR lower(COALESCE(title,'')) LIKE '%indépendant%' OR lower(COALESCE(title,'')) LIKE '%independant%' "
+            "OR lower(COALESCE(title,'')) GLOB '*[ (]vdi[ ).]*' OR lower(COALESCE(title,'')) LIKE '%devenez votre propre patron%' "
             "OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] indépendant*' "
             "OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] independant*')"
+        )
+        conn.execute(
+            "UPDATE offers SET company = '' "
+            "WHERE TRIM(COALESCE(company,'')) GLOB '[0-9][0-9]' "
+            "   OR TRIM(COALESCE(company,'')) GLOB '[0-9][0-9][0-9]' "
+            "   OR lower(TRIM(COALESCE(company,''))) IN ('2a','2b') "
+            "   OR lower(TRIM(COALESCE(company,''))) LIKE 'settings_%'"
         )
     except Exception:
         pass
@@ -438,7 +454,7 @@ def get_stored_offers(
         if min_score > 0:
             clauses.append("score >= ?")
             params.append(min_score)
-        if contract in ("freelance", "cdi", "cdd", "alternance", "stage", "interim"):
+        if contract in ("freelance", "cdi", "cdd", "alternance", "stage", "stage_lycee", "interim", "independant", "franchise", "associe", "fonctionnaire", "service_civique"):
             clauses.append("contract = ?")
             params.append(contract)
         if remote == "full":
@@ -1126,7 +1142,18 @@ class Handler(BaseHTTPRequestHandler):
                 offer_url = o.get("url") or offer_url
                 expired = o.get("status") == "expiré"
                 current_snippet = (o.get("details_snippet") or "").strip()
-                if not expired and not o.get("details_fetched"):
+                last_seen_raw = str(o.get("last_seen_at") or "").strip()
+                needs_freshness_check = False
+                if not expired and o.get("details_fetched"):
+                    try:
+                        needs_freshness_check = (
+                            not last_seen_raw
+                            or (datetime.now() - datetime.fromisoformat(last_seen_raw.replace("Z", ""))).total_seconds() > 86400
+                        )
+                    except Exception:
+                        needs_freshness_check = True
+                extra = None
+                if not expired and (not o.get("details_fetched") or needs_freshness_check):
                     extra = missions.fetch_offer_details(offer_url, o.get("title") or "")
                     if extra.get("expired"):
                         expired = True
@@ -1135,7 +1162,19 @@ class Handler(BaseHTTPRequestHandler):
                         conn.execute("UPDATE offers SET status = 'expiré', score = 0 WHERE url = ?", (offer_url,))
                         conn.commit()
                         _bump_db_version()
-                    elif extra:
+                    elif extra and needs_freshness_check and o.get("details_fetched"):
+                        now_ts = datetime.now().isoformat(timespec="seconds")
+                        o["last_seen_at"] = now_ts
+                        conn.execute("UPDATE offers SET last_seen_at = ? WHERE url = ?", (now_ts, offer_url))
+                        conn.commit()
+                if not expired and o.get("details_fetched") and not (o.get("education") or "").strip() and current_snippet:
+                    req_backfill = offer_enrichment.extract_requirements({"title": o.get("title") or "", "details": current_snippet})
+                    if req_backfill.get("education"):
+                        o["education"] = req_backfill["education"]
+                        conn.execute("UPDATE offers SET education = ? WHERE url = ?", (o["education"], offer_url))
+                        conn.commit()
+                        _bump_db_version()
+                if not expired and not o.get("details_fetched") and extra:
                         if extra.get("details_snippet") and len(extra["details_snippet"]) > len(current_snippet):
                             o["details_snippet"] = extra["details_snippet"]
                         if extra.get("details_snippet"):
@@ -1601,44 +1640,8 @@ def _auto_scrape_due(last_run_ts: float, now: float) -> bool:
     return now - last_run_ts >= AUTO_SCRAPE_INTERVAL_SECONDS
 
 
-def _run_auto_scrape(force: bool = False) -> dict:
-    state_file = storage.DATA_DIR / "last_auto_scrape.json"
-    cities = ["Nice", "Toulon", "Pons", "Saintes"]
-    now = time.time()
-    if not force and state_file.exists():
-        try:
-            data = json.loads(state_file.read_text(encoding="utf-8"))
-            if not _auto_scrape_due(float(data.get("last_run_ts", 0)), now):
-                return {"skipped": True, "offers_processed": 0}
-        except (OSError, ValueError, TypeError) as exc:
-            print(f"Impossible de lire l'état de la collecte automatique : {exc}")
-
-    total_offers = 0
-    new_offers_by_url = {}
-    for city in cities:
-        quota_key = f"daily_scrape_{city.lower()}"
-        if not quota_guard.can_scrape(quota_key, monthly_limit=AUTO_SCRAPE_MONTHLY_LIMIT):
-            print(f"Quota mensuel atteint pour {city}, recherche ignorée.")
-            continue
-        try:
-            result = run_search(
-                ["freelance", "cdi", "cdd", "local"],
-                city,
-                False,
-                force=True,
-                include_new_offers=True,
-                enrich_from_storage=False,
-            )
-            quota_guard.record_request(quota_key)
-            total_offers += len(result.get("offers") or [])
-            for offer in result.get("new_offers") or []:
-                if offer.get("url"):
-                    new_offers_by_url[offer["url"]] = offer
-            if result.get("errors"):
-                print(f"Erreurs de recherche pour {city} : {'; '.join(result['errors'])}")
-        except Exception as exc:
-            print(f"Erreur de récupération des annonces pour {city} : {exc}")
-
+def _run_post_collect() -> None:
+    """Exécute l'expiration, le nettoyage, la synchro et l'enrichissement entreprises après collecte."""
     try:
         expired_count = expire_stale_offers(max_batch=0, max_seconds=120)
         if expired_count > 0:
@@ -1693,7 +1696,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
         print(f"Erreur nettoyage contrats freelance : {exc}")
 
     try:
-        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=400, max_workers=3)
+        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=None, max_workers=6)
         refreshed_companies = company_sync.refresh_incomplete_prospects(PROSPECTS_DB, max_lookups=60, max_workers=2)
         geocoded_companies = company_sync.geocode_missing_prospects(PROSPECTS_DB, max_lookups=100)
         geocoded_offers = company_sync.geocode_missing_offers(PROSPECTS_DB, max_lookups=100)
@@ -1718,7 +1721,53 @@ def _run_auto_scrape(force: bool = False) -> dict:
     except Exception as exc:
         print(f"Erreur d'enrichissement des entreprises : {exc}")
 
-    settings = recommendations.get_user_settings()
+
+def _run_auto_scrape(force: bool = False, cities_override: Optional[List[str]] = None, run_post: bool = True) -> dict:
+    state_file = storage.DATA_DIR / "last_auto_scrape.json"
+    cities = [c.strip() for c in (cities_override or ["Nice", "Toulon", "Saintes"]) if c.strip()]
+    now = time.time()
+    if not force and state_file.exists():
+        try:
+            data = json.loads(state_file.read_text(encoding="utf-8"))
+            if not _auto_scrape_due(float(data.get("last_run_ts", 0)), now):
+                return {"skipped": True, "offers_processed": 0}
+        except (OSError, ValueError, TypeError) as exc:
+            print(f"Impossible de lire l'état de la collecte automatique : {exc}")
+
+    total_offers = 0
+    new_offers_by_url = {}
+    for city in cities:
+        quota_key = f"daily_scrape_{city.lower()}"
+        if not quota_guard.can_scrape(quota_key, monthly_limit=AUTO_SCRAPE_MONTHLY_LIMIT):
+            print(f"Quota mensuel atteint pour {city}, recherche ignorée.")
+            continue
+        try:
+            result = run_search(
+                ["freelance", "cdi", "cdd", "local"],
+                city,
+                False,
+                force=True,
+                include_new_offers=True,
+                enrich_from_storage=False,
+            )
+            quota_guard.record_request(quota_key)
+            total_offers += len(result.get("offers") or [])
+            for offer in result.get("new_offers") or []:
+                if offer.get("url"):
+                    new_offers_by_url[offer["url"]] = offer
+            if result.get("errors"):
+                print(f"Erreurs de recherche pour {city} : {'; '.join(result['errors'])}")
+        except Exception as exc:
+            print(f"Erreur de récupération des annonces pour {city} : {exc}")
+
+    if run_post:
+        _run_post_collect()
+
+    try:
+        settings = recommendations.get_user_settings()
+    except Exception as exc:
+        print(f"Impossible de lire les paramètres utilisateur : {exc}")
+        settings = {}
     alerts = [a for a in (settings.get("alerts") or []) if a.get("enabled")]
     notification_settings = settings.get("notifications") or {}
     push_enabled = bool(notification_settings.get("push_enabled"))
@@ -1808,10 +1857,18 @@ def main():
     parser.add_argument("--port", type=int, default=int(os.getenv("PORT") or os.getenv("WEB_PORT") or "8765"))
     parser.add_argument("--no-browser", action="store_true", help="Ne pas ouvrir le navigateur")
     parser.add_argument("--auto-scrape-once", action="store_true", help="Récupérer les annonces puis quitter")
+    parser.add_argument("--city", type=str, default="", help="Limiter --auto-scrape-once à une ville précise")
+    parser.add_argument("--skip-post", action="store_true", help="Ignorer expiration/synchro entreprises après --auto-scrape-once")
+    parser.add_argument("--finalize-only", action="store_true", help="Exécuter uniquement expiration, nettoyage et synchro entreprises")
     args = parser.parse_args()
 
+    if args.finalize_only:
+        _run_post_collect()
+        return
+
     if args.auto_scrape_once:
-        _run_auto_scrape(force=True)
+        cities_override = [args.city.strip()] if args.city.strip() else None
+        _run_auto_scrape(force=True, cities_override=cities_override, run_post=not args.skip_post)
         return
 
     server = _FastHTTPServer((args.host, args.port), Handler)

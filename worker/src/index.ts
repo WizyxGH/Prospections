@@ -1,5 +1,31 @@
 import { TursoClient, type SqlValue } from "./turso";
 import { sendWebPushBatch, type PushSubscriptionRecord } from "./webpush";
+import reqRules from "../../config/requirements_rules.json";
+
+function extractRequirementsFromText(title: string, details: string): { education: string; certifications: string } {
+  const text = `${title || ""} ${details || ""}`;
+  const edus: string[] = [];
+  for (const r of reqRules.education_levels) {
+    if (new RegExp(r.pattern, "i").test(text) && !edus.includes(r.label)) {
+      edus.push(r.label);
+    }
+  }
+  const certs: string[] = [];
+  for (const r of reqRules.licenses) {
+    if (new RegExp(r.pattern, "i").test(text) && !certs.includes(r.label)) {
+      certs.push(r.label);
+    }
+  }
+  for (const r of reqRules.certifications) {
+    if (new RegExp(r.pattern, "i").test(text) && !certs.includes(r.label)) {
+      certs.push(r.label);
+    }
+  }
+  return {
+    education: edus.join(", "),
+    certifications: certs.join(", "),
+  };
+}
 
 export interface Env {
   TURSO_DATABASE_URL: string;
@@ -75,6 +101,48 @@ async function ensureAppState(db: TursoClient): Promise<void> {
   await db.execute(
     "CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)"
   );
+}
+
+let _offersCleaned = false;
+
+async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
+  if (_offersCleaned) return;
+  _offersCleaned = true;
+  try {
+    await db.execute(
+      "UPDATE offers SET contract = 'franchise' " +
+        "WHERE COALESCE(status,'nouveau') NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance','independant') " +
+        "AND (lower(COALESCE(title,'')) LIKE '%franchis%' OR lower(COALESCE(company,'')) LIKE '%franchis%')"
+    );
+    await db.execute(
+      "UPDATE offers SET contract = 'independant' " +
+        "WHERE COALESCE(status,'nouveau') NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance') " +
+        "AND (lower(TRIM(COALESCE(company,''))) IN ('onestaff','brigad','capifrance','optimhome','iad','iad france','safti','efficity','bsk immobilier','megagence') " +
+        "OR (lower(COALESCE(title,'')) LIKE '%mandataire%' AND lower(COALESCE(title,'')) NOT LIKE '%judiciaire%') " +
+        "OR lower(COALESCE(title,'')) LIKE '%auto-entrepreneur%' OR lower(COALESCE(title,'')) LIKE '%auto entrepreneur%' " +
+        "OR lower(COALESCE(title,'')) LIKE '%indépendant%' OR lower(COALESCE(title,'')) LIKE '%independant%' " +
+        "OR lower(COALESCE(title,'')) GLOB '*[ (]vdi[ ).]*' OR lower(COALESCE(title,'')) LIKE '%devenez votre propre patron%')"
+    );
+    await db.execute(
+      "UPDATE offers SET contract = 'fonctionnaire' " +
+        "WHERE COALESCE(status,'nouveau') NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) = 'cdi' " +
+        "AND (lower(COALESCE(title,'')) LIKE '%fonctionnaire%' OR lower(COALESCE(title,'')) LIKE '%fonction publique%')"
+    );
+    await db.execute(
+      "UPDATE offers SET contract = 'service_civique' " +
+        "WHERE COALESCE(status,'nouveau') NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','cdd','stage','freelance','independant') " +
+        "AND (lower(COALESCE(title,'')) LIKE '%service civique%' OR lower(COALESCE(summary,'')) LIKE '%service civique%')"
+    );
+    await db.execute(
+      "UPDATE offers SET company = '' " +
+        "WHERE TRIM(COALESCE(company,'')) GLOB '[0-9][0-9]' " +
+        "OR TRIM(COALESCE(company,'')) GLOB '[0-9][0-9][0-9]' " +
+        "OR lower(TRIM(COALESCE(company,''))) IN ('2a','2b') " +
+        "OR lower(TRIM(COALESCE(company,''))) LIKE 'settings_%'"
+    );
+  } catch {
+    _offersCleaned = false;
+  }
 }
 
 async function getState<T>(db: TursoClient, key: string, fallback: T): Promise<T> {
@@ -384,6 +452,7 @@ export default {
         }
 
         if (path === "/api/offers") {
+          await cleanupOffersInTurso(db);
           const limitParam = url.searchParams.get("limit");
           const limit = limitParam && Number(limitParam) > 0 ? Math.max(Number(limitParam), 1) : 0;
           let offers: Record<string, SqlValue>[] = [];
@@ -483,10 +552,25 @@ export default {
               if (extra.location && !/\b\d{5}\b/.test(String(row.location || ""))) {
                 row.location = extra.location;
               }
+              const parsed = extractRequirementsFromText(String(row.title || ""), String(row.details_snippet || ""));
+              if (parsed.education && !String(row.education || "").trim()) row.education = parsed.education;
+              if (parsed.certifications && !String(row.certifications || "").trim()) row.certifications = parsed.certifications;
               row.details_fetched = 1;
               await db.execute(
-                "UPDATE offers SET details_snippet = ?, details_fetched = 1, skills_req = COALESCE(NULLIF(skills_req, ''), ?), experience_req = COALESCE(NULLIF(experience_req, ''), ?), location = ? WHERE url = ?",
-                [String(row.details_snippet || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.location || ""), row.url]
+                "UPDATE offers SET details_snippet = ?, details_fetched = 1, skills_req = COALESCE(NULLIF(skills_req, ''), ?), experience_req = COALESCE(NULLIF(experience_req, ''), ?), education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), location = ? WHERE url = ?",
+                [String(row.details_snippet || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.education || ""), String(row.certifications || ""), String(row.location || ""), row.url]
+              );
+            }
+          } else if (row.status !== "expiré" && row.details_fetched && currSnippet && (!String(row.education || "").trim() || !String(row.certifications || "").trim())) {
+            const parsed = extractRequirementsFromText(String(row.title || ""), currSnippet);
+            const nextEdu = String(row.education || "").trim() || parsed.education;
+            const nextCert = String(row.certifications || "").trim() || parsed.certifications;
+            if (nextEdu !== String(row.education || "").trim() || nextCert !== String(row.certifications || "").trim()) {
+              row.education = nextEdu;
+              row.certifications = nextCert;
+              await db.execute(
+                "UPDATE offers SET education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?) WHERE url = ?",
+                [nextEdu, nextCert, row.url]
               );
             }
           }

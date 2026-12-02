@@ -28,6 +28,7 @@ except ImportError:
 from app import USER_AGENT, Offer
 import recherche
 import storage
+from sources.aggregators import aggregator_jobs
 from sources.career_sites import career_sites_jobs
 from sources.regional_boards import (
     aeroport_nice,
@@ -1146,7 +1147,7 @@ SOURCES: List[Callable[[str, str], List[dict]]] = [
     free_work, collective, welcome_to_the_jungle, lehibou, works_404, codeur, meteojob, apec,
     hellowork, france_travail, linkedin, linkedin_posts, product_jobs_anywhere, indeed, glassdoor, shakebiz,
     talent_com, edrh_sud, hosco, nice_metropole,
-    crit_job, emploi_boulangerie, sportyjob, profilculture, elan_hugodecrypte, career_sites_jobs,
+    crit_job, emploi_boulangerie, sportyjob, profilculture, elan_hugodecrypte, career_sites_jobs, aggregator_jobs,
 ]
 
 FRENCH_WORDS = re.compile(
@@ -1775,6 +1776,7 @@ LOCAL_SOURCES = [
     lambda q, city: aeroport_nice("local", city) if not q else [],
     lambda q, city: armonia_evenementiel("local", city) if not q else [],
     lambda q, city: career_sites_jobs("local", city) if not q else [],
+    lambda q, city: aggregator_jobs("local", city) if not q else [],
 ]
 
 

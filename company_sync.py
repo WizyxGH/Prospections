@@ -176,13 +176,15 @@ def _clean_insee_query(name: str) -> str:
 
 
 def _fetch_insee_results(query: str, dept_hint: str = "") -> Optional[list]:
+    from sources.http import _http_session
     params: Dict[str, str] = {"q": query, "per_page": "5"}
     if dept_hint:
         params["departement"] = dept_hint
+    sess = _http_session()
     for attempt in range(3):
         try:
             _wait_insee_slot()
-            resp = requests.get(
+            resp = sess.get(
                 "https://recherche-entreprises.api.gouv.fr/search",
                 params=params,
                 timeout=8,
@@ -536,7 +538,7 @@ def geocode_missing_offers(
 
 def sync_companies_from_offers(
     db_path: Path = PROSPECTS_DB,
-    max_lookups: int = 120,
+    max_lookups: Optional[int] = 120,
     max_workers: int = 2,
 ) -> int:
     """Crée les fiches CRM manquantes pour les employeurs actifs découverts dans `offers`."""
@@ -546,7 +548,9 @@ def sync_companies_from_offers(
     try:
         ensure_prospects_geo_columns(conn)
         geo.register_geo_functions(conn)
-        candidates = _collect_missing_employers(conn)[:max_lookups]
+        candidates = _collect_missing_employers(conn)
+        if max_lookups and max_lookups > 0:
+            candidates = candidates[:max_lookups]
         if not candidates:
             return 0
 
