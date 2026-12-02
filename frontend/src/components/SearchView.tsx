@@ -374,7 +374,7 @@ export function SearchView(props: SearchViewProps) {
     if (props.isActiveSearchView === false) return;
     const marketFilterKeys = [
       "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "source", "statut_offre", "date", "temps", "heures", "duree",
+      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "source", "statut_offre", "date", "temps", "heures", "duree",
     ];
     syncUrlSearchParams(
       window.location.pathname,
@@ -395,6 +395,7 @@ export function SearchView(props: SearchViewProps) {
               { key: "diplome", value: marketDiploma.join(","), isDefault: marketDiploma.length === 0 },
               { key: "langues", value: marketLangs.join(","), isDefault: marketLangs.length === 0 },
               { key: "permis", value: marketLicenses.join(","), isDefault: marketLicenses.length === 0 },
+              { key: "certifs", value: marketCerts.join(","), isDefault: marketCerts.length === 0 },
               { key: "source", value: marketSource, isDefault: marketSource === "all" },
               { key: "statut_offre", value: marketStatus, isDefault: marketStatus === "all" },
               { key: "date", value: marketDatePosted, isDefault: marketDatePosted === "all" },
@@ -819,6 +820,8 @@ export function SearchView(props: SearchViewProps) {
     marketDiploma,
     marketLangs,
     marketLicenses,
+    marketCerts,
+    props.userProfile,
     marketSource,
     marketDatePosted,
     marketWorkTime,
@@ -830,7 +833,7 @@ export function SearchView(props: SearchViewProps) {
     if (props.isActiveSearchView === false) return;
     const marketFilterKeys = [
       "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "source", "statut_offre", "date", "temps", "heures", "duree",
+      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "source", "statut_offre", "date", "temps", "heures", "duree",
     ];
     syncUrlSearchParams(
       window.location.pathname,
@@ -851,6 +854,7 @@ export function SearchView(props: SearchViewProps) {
               { key: "diplome", value: marketDiploma.join(","), isDefault: marketDiploma.length === 0 },
               { key: "langues", value: marketLangs.join(","), isDefault: marketLangs.length === 0 },
               { key: "permis", value: marketLicenses.join(","), isDefault: marketLicenses.length === 0 },
+              { key: "certifs", value: marketCerts.join(","), isDefault: marketCerts.length === 0 },
               { key: "source", value: marketSource, isDefault: marketSource === "all" },
               { key: "statut_offre", value: marketStatus, isDefault: marketStatus === "all" },
               { key: "date", value: marketDatePosted, isDefault: marketDatePosted === "all" },
@@ -951,7 +955,7 @@ export function SearchView(props: SearchViewProps) {
     if (props.isActiveSearchView === false) return;
     const marketFilterKeys = [
       "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "source", "statut_offre", "date", "temps", "heures", "duree",
+      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "source", "statut_offre", "date", "temps", "heures", "duree",
     ];
     syncUrlSearchParams(
       window.location.pathname,
@@ -972,6 +976,7 @@ export function SearchView(props: SearchViewProps) {
               { key: "diplome", value: marketDiploma.join(","), isDefault: marketDiploma.length === 0 },
               { key: "langues", value: marketLangs.join(","), isDefault: marketLangs.length === 0 },
               { key: "permis", value: marketLicenses.join(","), isDefault: marketLicenses.length === 0 },
+              { key: "certifs", value: marketCerts.join(","), isDefault: marketCerts.length === 0 },
               { key: "source", value: marketSource, isDefault: marketSource === "all" },
               { key: "statut_offre", value: marketStatus, isDefault: marketStatus === "all" },
               { key: "date", value: marketDatePosted, isDefault: marketDatePosted === "all" },

@@ -183,7 +183,7 @@ export function SettingsView({ page, offers = [], onNavigate, onOffersChanged, o
       )}
 
       {loaded && page === "alerts" && (
-        <AlertsSettingsPage alerts={alerts} offers={offers} onAlertsChange={setAlerts} onApplyAlert={onApplyAlert} />
+        <AlertsSettingsPage alerts={alerts} offers={offers} userProfile={profile} onAlertsChange={setAlerts} onApplyAlert={onApplyAlert} />
       )}
 
       {loaded && page === "notifications" && (

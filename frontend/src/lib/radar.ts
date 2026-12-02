@@ -1295,7 +1295,11 @@ export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: 
   return false;
 }
 
-export function filterOffersByAlert(offers: Offer[], alert: SearchAlert): Offer[] {
+export function filterOffersByAlert(
+  offers: Offer[],
+  alert: SearchAlert,
+  profile?: { education_level?: string; diplomas?: string[]; certifications?: string[]; skills?: string[] }
+): Offer[] {
   const seenUrls = new Set<string>();
   const seenFingerprints = new Set<string>();
   const unique: Offer[] = [];
@@ -1364,10 +1368,10 @@ export function filterOffersByAlert(offers: Offer[], alert: SearchAlert): Offer[
 
     if (alert.shift_type === "day" && tags.isNight) return false;
     if (alert.shift_type === "night" && !tags.isNight) return false;
-    if (!matchesDiplomaFilter(tags, normalizeDiplomaFilter(alert.diploma))) return false;
+    if (!matchesDiplomaFilter(tags, normalizeDiplomaFilter(alert.diploma), profile)) return false;
     if (!matchesLangFilter(tags, normalizeLangFilter(alert.lang))) return false;
     if (!matchesLicenseFilter(tags, normalizeLicenseFilter(alert.license))) return false;
-    if (!matchesCertFilter(tags, Array.isArray(alert.certifications) ? alert.certifications : [])) return false;
+    if (!matchesCertFilter(tags, Array.isArray(alert.certifications) ? alert.certifications : [], profile)) return false;
     if (alert.work_time && alert.work_time !== "all" && getOfferWorkTime(o) !== alert.work_time) return false;
 
     if (alert.weekly_hours && alert.weekly_hours !== "all") {
@@ -1383,8 +1387,12 @@ export function filterOffersByAlert(offers: Offer[], alert: SearchAlert): Offer[
   });
 }
 
-export function countAlertMatches(offers: Offer[], alert: SearchAlert): number {
-  return filterOffersByAlert(offers, alert).length;
+export function countAlertMatches(
+  offers: Offer[],
+  alert: SearchAlert,
+  profile?: { education_level?: string; diplomas?: string[]; certifications?: string[]; skills?: string[] }
+): number {
+  return filterOffersByAlert(offers, alert, profile).length;
 }
 
 const DEDUPE_COMPANY_NOISE = new Set([

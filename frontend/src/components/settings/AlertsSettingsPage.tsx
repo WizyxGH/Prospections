@@ -35,7 +35,7 @@ import {
   WEEKLY_HOURS_MAX,
   WEEKLY_HOURS_MIN,
 } from "@/lib/radar";
-import type { Offer, SearchAlert } from "@/types";
+import type { Offer, SearchAlert, UserProfile } from "@/types";
 
 interface AlertFormState {
   name: string;
@@ -90,11 +90,12 @@ const EMPTY_FORM: AlertFormState = {
 interface AlertsSettingsPageProps {
   alerts: SearchAlert[];
   offers?: Offer[];
+  userProfile?: UserProfile;
   onAlertsChange: (next: SearchAlert[]) => void;
   onApplyAlert?: (alert: SearchAlert) => void;
 }
 
-export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onApplyAlert }: AlertsSettingsPageProps) {
+export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsChange, onApplyAlert }: AlertsSettingsPageProps) {
   const [mode, setMode] = useState<"list" | "form">("list");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<AlertFormState>(EMPTY_FORM);
@@ -667,7 +668,7 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-foreground">{al.name}</span>
                     {(() => {
-                      const matchCount = countAlertMatches(offers, al);
+                      const matchCount = countAlertMatches(offers, al, userProfile);
                       return (
                         <Badge
                           variant={matchCount > 0 ? "default" : "secondary"}
