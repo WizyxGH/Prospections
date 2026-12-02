@@ -228,9 +228,11 @@ def enrich_missing_companies(
             "done": (now - timedelta(days=NO_RESULT_RETRY_DAYS)).isoformat(timespec="seconds"),
             "error": (now - timedelta(hours=ERROR_RETRY_HOURS)).isoformat(timespec="seconds"),
         }
+        has_city = any(r[1] == "city" for r in conn.execute("PRAGMA table_info(prospects)").fetchall())
+        city_col = "p.city" if has_city else "'' AS city"
         rows = conn.execute(
-            """
-            SELECT p.siren, p.name, p.website, p.linkedin, p.city
+            f"""
+            SELECT p.siren, p.name, p.website, p.linkedin, {city_col}
             FROM prospects p
             LEFT JOIN company_profile_lookups l ON l.siren = p.siren
             WHERE (COALESCE(TRIM(p.website), '') = '' OR COALESCE(TRIM(p.linkedin), '') = '')
