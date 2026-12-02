@@ -158,6 +158,10 @@ def ensure_offers_table(conn: sqlite3.Connection):
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_score ON offers(score DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_status ON offers(status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_company ON offers(company)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_first_seen ON offers(first_seen_at DESC, score DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_last_seen ON offers(last_seen_at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_source ON offers(source)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_city ON offers(city)")
     try:
         conn.execute(
             "UPDATE offers SET skills_req = '' "

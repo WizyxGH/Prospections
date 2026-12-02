@@ -121,6 +121,10 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
   if (_offersCleaned) return;
   _offersCleaned = true;
   try {
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_offers_first_seen ON offers(first_seen_at DESC, score DESC)");
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_offers_last_seen ON offers(last_seen_at DESC)");
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_offers_source ON offers(source)");
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_offers_city ON offers(city)");
     await db.execute(
       "UPDATE offers SET contract = 'franchise' " +
         "WHERE COALESCE(status,'nouveau') NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance','independant') " +
