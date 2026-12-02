@@ -843,16 +843,16 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   const reqTags: { key: string; label: string }[] = [];
   const eduText = `${o.education || ""} ${text}`;
   let educationLevel = 0;
-  if (/\b(?:bac\s*\+\s*5|master|m2|ing[eé]nieur|[eé]cole\s+d['’]ing[eé]nieur|[eé]cole\s+de\s+commerce)\b/i.test(eduText)) {
-    educationLevel = 5;
-  } else if (/\b(?:bac\s*\+\s*[34]|licence|bachelor|m1|\bbut\b)\b/i.test(eduText)) {
-    educationLevel = 4;
-  } else if (/\b(?:bac\s*\+\s*2|bts|dut|deust)\b/i.test(eduText)) {
-    educationLevel = 3;
+  if (/\b(?:cap|bep|bp\s+coiffure|titre\s+professionnel)\b/i.test(eduText)) {
+    educationLevel = 1;
   } else if (/\b(?:baccalaur[eé]at|niveau\s+bac|\bbac\b)\b/i.test(eduText)) {
     educationLevel = 2;
-  } else if (/\b(?:cap|bep|bp\s+coiffure|titre\s+professionnel)\b/i.test(eduText)) {
-    educationLevel = 1;
+  } else if (/\b(?:bac\s*\+\s*2|bts|dut|deust)\b/i.test(eduText)) {
+    educationLevel = 3;
+  } else if (/\b(?:bac\s*\+\s*[34]|licence|bachelor|m1|\bbut\b)\b/i.test(eduText)) {
+    educationLevel = 4;
+  } else if (/\b(?:bac\s*\+\s*5|master|m2|(?:dipl[oô]me|formation|[eé]cole)\s+d['’]ing[eé]nieur|[eé]cole\s+de\s+commerce)\b/i.test(eduText)) {
+    educationLevel = 5;
   }
   const requiredDiplomas: string[] = [];
   for (const [dRe, dName] of [
@@ -867,7 +867,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   }
 
   let diplomaKey = "neutral";
-  if (educationLevel > 0 || /bac\s*\+\s*[2345]|master|licence|dipl[oô]me|ing[eé]nieur|[eé]cole de (commerce|design|web)|formation sup[eé]rieure/i.test(eduText)) {
+  if (educationLevel > 0 || /bac\s*\+\s*[2345]|master|licence|dipl[oô]me|(?:dipl[oô]me|formation|[eé]cole)\s+d['’]ing[eé]nieur|[eé]cole de (commerce|design|web)|formation sup[eé]rieure/i.test(eduText)) {
     diplomaKey = "required";
     reqTags.push({ key: "diploma_req", label: "Diplôme requis" });
   } else if (/portfolio|book/i.test(text)) {

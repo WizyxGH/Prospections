@@ -9,7 +9,7 @@ import requests
 from bs4 import BeautifulSoup
 
 _EDU_PATTERNS = [
-    (r"\b(?:bac\s*\+\s*5|master|m2|ing[eé]nieur|école\s+d'ing[eé]nieur|école\s+de\s+commerce)\b", "Bac+5 / Master"),
+    (r"\b(?:bac\s*\+\s*5|master|m2|(?:dipl[oô]me|formation|[eé]cole)\s+d['’]ing[eé]nieur|[eé]cole\s+de\s+commerce)\b", "Bac+5 / Master"),
     (r"\b(?:bac\s*\+\s*[34]|licence|bachelor|m1|\bbut\b)\b", "Bac+3 / Licence"),
     (r"\b(?:bac\s*\+\s*2|bts|dut|deust)\b", "Bac+2 / BTS-DUT"),
     (r"\b(?:cap|bep|bp\s+coiffure|titre\s+professionnel)\b", "CAP / BEP"),
@@ -422,6 +422,10 @@ def fetch_offer_details(
         return {}
     soup = BeautifulSoup(resp.text, "html.parser")
     job_ld = _extract_jsonld_job(soup)
+    header_hint = ""
+    h1_el = soup.find("h1")
+    if h1_el and h1_el.parent:
+        header_hint = re.sub(r"\s+", " ", h1_el.parent.get_text(" ", strip=True))[:400]
     valid_through = str(job_ld.get("validThrough") or "").strip()[:10]
     if re.match(r"^\d{4}-\d{2}-\d{2}$", valid_through) and valid_through < datetime.now().strftime("%Y-%m-%d"):
         return {"expired": True}
@@ -551,4 +555,19 @@ def fetch_offer_details(
         )
         if rate_match:
             reqs["rate"] = rate_match.group(1).strip()
+
+    emp_type = str(job_ld.get("employmentType") or "").upper()
+    if emp_type == "CONTRACTOR":
+        reqs["contract"] = "independant"
+    else:
+        detector = contract_detector
+        if detector is None:
+            try:
+                from sources.http import detect_contract as detector
+            except Exception:
+                detector = None
+        if detector and (header_hint or emp_type):
+            detected_c = detector(title, f"{emp_type} {header_hint}", "")
+            if detected_c and detected_c != "cdi":
+                reqs["contract"] = detected_c
     return reqs

@@ -1148,6 +1148,8 @@ class Handler(BaseHTTPRequestHandler):
                             cur_val = str(o.get(k) or "").strip()
                             if val_str and (not cur_val or cur_val == "[object Object]"):
                                 o[k] = val_str
+                        if extra.get("contract") and extra["contract"] != (o.get("contract") or ""):
+                            o["contract"] = extra["contract"]
                         cur_comp = (o.get("company") or "").strip()
                         if extra.get("company") and (
                             not cur_comp
@@ -1159,6 +1161,7 @@ class Handler(BaseHTTPRequestHandler):
                         conn.execute(
                             """UPDATE offers SET
                                 company = CASE WHEN ? != '' THEN ? ELSE company END,
+                                contract = CASE WHEN ? != '' THEN ? ELSE contract END,
                                 details_snippet = CASE WHEN LENGTH(COALESCE(details_snippet, '')) < LENGTH(?) THEN ? ELSE details_snippet END,
                                 details_fetched = CASE WHEN ? != '' THEN 1 ELSE details_fetched END,
                                 education = COALESCE(NULLIF(education, ''), ?),
@@ -1170,6 +1173,8 @@ class Handler(BaseHTTPRequestHandler):
                             (
                                 o.get("company") or "",
                                 o.get("company") or "",
+                                extra.get("contract") or "",
+                                extra.get("contract") or "",
                                 o.get("details_snippet") or "",
                                 o.get("details_snippet") or "",
                                 extra.get("details_snippet") or "",
@@ -1647,7 +1652,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
                     FROM offers
                     WHERE status NOT IN ('expiré','rejeté')
                       AND LOWER(COALESCE(contract,'')) = 'freelance'
-                      AND source IN ('Meteojob','HelloWork','France Travail','Indeed','Glassdoor')
+                      AND source IN ('HelloWork','France Travail','Indeed','Glassdoor')
                     """
                 ).fetchall()
                 _updates = []
