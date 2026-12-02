@@ -604,3 +604,46 @@ def extracadabra(kind: str, city: str) -> List[dict]:
     return results
 
 
+def bluewater_yachting(kind: str, city: str) -> List[dict]:
+    """Récupère les offres d'équipage yachting depuis Bluewater Yachting (bureau d'Antibes)."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    city_key = (city or "").strip().lower()
+    if city_key not in ("nice", "antibes", "cannes", "monaco", "villefranche-sur-mer", "menton", "france"):
+        return []
+    results: List[dict] = []
+    seen_urls = set()
+    for start_pos in range(0, 50, 10):
+        params = {"action": "search", "start_pos": start_pos} if start_pos > 0 else None
+        resp = _get("https://www.bluewateryachting.com/crew-placement/yacht-crew/jobs", params=params)
+        if not resp:
+            break
+        soup = BeautifulSoup(resp.text, "html.parser")
+        links = soup.select("a[href*='/yacht-crew-job/']")
+        if not links:
+            break
+        added = 0
+        for a in links:
+            href = urljoin("https://www.bluewateryachting.com", a.get("href") or "")
+            title = _text(a)
+            if not href or not title or title.lower() in ("apply", "view") or len(title) < 4 or href in seen_urls:
+                continue
+            seen_urls.add(href)
+            added += 1
+            low = title.lower()
+            m = _mission(
+                title[:140],
+                href,
+                "Bluewater Yachting",
+                company="Bluewater Yachting (Antibes)",
+                location="Antibes / Méditerranée",
+                contract=detect_contract(title, low, "cdi" if kind == "local" else kind),
+            )
+            m["details"] = f"{title} yacht crew antibes mediterranee".lower()
+            m["details_snippet"] = title
+            results.append(m)
+        if added == 0:
+            break
+    return results
+
+

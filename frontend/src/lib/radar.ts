@@ -174,6 +174,7 @@ export function getEntityDomain(item: { website?: string; company?: string; name
     ["air france", "airfrance.fr"], ["michelin", "michelin.com"], ["l'oréal", "loreal.com"],
     ["loreal", "loreal.com"], ["lvmh", "lvmh.com"], ["hermes", "hermes.com"],
     ["chanel", "chanel.com"], ["extracadabra", "extracadabra.com"],
+    ["bluewater", "bluewateryachting.com"],
   ];
   for (const [k, dom] of known) {
     if (comp.includes(k) || li.includes(k)) return dom;

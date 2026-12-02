@@ -30,6 +30,7 @@ import recherche
 import storage
 from sources.career_sites import career_sites_jobs
 from sources.regional_boards import (
+    bluewater_yachting,
     crit_job,
     edrh_sud,
     elan_hugodecrypte,
@@ -1768,6 +1769,7 @@ LOCAL_SOURCES = [
     lambda q, city: profilculture("local", city) if not q else [],
     lambda q, city: elan_hugodecrypte("local", city) if not q else [],
     lambda q, city: extracadabra("local", city) if not q else [],
+    lambda q, city: bluewater_yachting("local", city) if not q else [],
     lambda q, city: career_sites_jobs("local", city) if not q else [],
 ]
 
