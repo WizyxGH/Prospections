@@ -171,6 +171,14 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
         "WHERE COALESCE(TRIM(certifications),'') = '' " +
         "AND (lower(COALESCE(details_snippet,'')) LIKE '%carte professionnelle%' OR lower(COALESCE(details_snippet,'')) LIKE '%cnaps%')"
     );
+    await db.execute(
+      "UPDATE offers SET certifications = CASE WHEN COALESCE(TRIM(certifications),'') = '' THEN 'Permis B' ELSE certifications || ', Permis B' END " +
+        "WHERE lower(COALESCE(certifications,'')) NOT LIKE '%permis%' " +
+        "AND (lower(COALESCE(details_snippet,'')) LIKE '%permis de conduire%' " +
+        "OR lower(COALESCE(details_snippet,'')) LIKE '%véhicule de fonction%' " +
+        "OR lower(COALESCE(details_snippet,'')) LIKE '%véhicule de service%' " +
+        "OR lower(COALESCE(details_snippet,'')) LIKE '%avantages :%véhicule%')"
+    );
   } catch {
     _offersCleaned = false;
   }

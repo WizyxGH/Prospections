@@ -955,7 +955,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     [/\bpermis\s*d1?\b/i, "license_d", "d", "Permis D requis"],
     [/\bpermis\s*(?:be|eb)\b/i, "license_be", "be", "Permis BE requis"],
     [/\bpermis\s*a[12]?\b|\bpermis\s*moto\b/i, "license_a", "a", "Permis A requis"],
-    [/\bpermis\s*b\b/i, "license_b", "b", "Permis B requis"],
+    [/\bpermis\s*b\b|permis\s+(?:de\s+conduire|obligatoire|exig[eé]|requis|indispensable|valide)|titulaire\s+du\s+permis|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|avantages\s*:[^\n]*\bv[eé]hicule\b/i, "license_b", "b", "Permis B requis"],
     [/\bcaces\b/i, "license_caces", "caces", "CACES requis"],
     [/\bfimo\b|\bfco\b/i, "license_fimo", "fimo", "FIMO / FCO"],
   ];
