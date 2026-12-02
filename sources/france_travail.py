@@ -42,7 +42,7 @@ def _france_travail(query: str, kind: str, city: str, radius: int = 30) -> List[
             ("CDD", "cdd"),
             ("MIS", "interim"),
             ("SAI", "cdd"),
-            ("LIB", "freelance"),
+            ("LIB", "independant"),
             ("", kind),
         ]
 

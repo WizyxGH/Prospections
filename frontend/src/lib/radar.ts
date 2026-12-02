@@ -1261,7 +1261,7 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
   if (raw.includes("fonctionnaire") || raw.includes("fonction publique")) {
     return { key: "fonctionnaire", label: "Fonctionnaire", className: "bg-teal-50 text-teal-700 border-teal-200" };
   }
-  if (raw.includes("independant") || raw.includes("indépendant")) {
+  if (raw.includes("independant") || raw.includes("indépendant") || raw.includes("profession libérale") || raw.includes("profession liberale") || raw.includes("non salarié") || raw.includes("non salarie")) {
     return { key: "independant", label: "Indépendant", className: "bg-violet-50 text-violet-700 border-violet-200" };
   }
   if (raw.includes("freelance")) {
@@ -1302,6 +1302,9 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
   if (
     /\b(?:ind[eé]pendante?s?|auto[- ]?entrepreneurs?|micro[- ]?entreprises?|mandataire\s+(?:immobilier|ind[eé]pendant)|agent\s*commercial(?:\s+(?:immobilier|automobile|ind[eé]pendant))?|vdi|apporteur\s*d['’]affaires|devenez\s*votre\s*propre\s*patron)\b/i.test(
       titleLower
+    ) ||
+    /\b(?:profession\s+lib[eé]rale|emploi\s+non\s+salari[eé]|(?:statut|collaborat(?:eur|rice)|remplacement|exercice)\s+lib[eé]ral(?:e)?)\b/i.test(
+      full
     )
   ) {
     return { key: "independant", label: "Indépendant", className: "bg-violet-50 text-violet-700 border-violet-200" };

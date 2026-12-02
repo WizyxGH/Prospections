@@ -133,7 +133,10 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
         "OR (lower(COALESCE(title,'')) LIKE '%mandataire%' AND lower(COALESCE(title,'')) NOT LIKE '%judiciaire%') " +
         "OR lower(COALESCE(title,'')) LIKE '%auto-entrepreneur%' OR lower(COALESCE(title,'')) LIKE '%auto entrepreneur%' " +
         "OR lower(COALESCE(title,'')) LIKE '%indépendant%' OR lower(COALESCE(title,'')) LIKE '%independant%' " +
-        "OR lower(COALESCE(title,'')) GLOB '*[ (]vdi[ ).]*' OR lower(COALESCE(title,'')) LIKE '%devenez votre propre patron%')"
+        "OR lower(COALESCE(title,'')) GLOB '*[ (]vdi[ ).]*' OR lower(COALESCE(title,'')) LIKE '%devenez votre propre patron%' " +
+        "OR lower(COALESCE(summary,'')) LIKE '%profession libérale%' OR lower(COALESCE(summary,'')) LIKE '%profession liberale%' " +
+        "OR lower(COALESCE(summary,'')) LIKE '%emploi non salarié%' OR lower(COALESCE(summary,'')) LIKE '%emploi non salarie%' " +
+        "OR lower(COALESCE(details_snippet,'')) LIKE '%profession libérale%' OR lower(COALESCE(details_snippet,'')) LIKE '%emploi non salarié%')"
     );
     await db.execute(
       "UPDATE offers SET contract = 'fonctionnaire' " +

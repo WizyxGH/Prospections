@@ -30,7 +30,9 @@ FONCTIONNAIRE_RE = re.compile(r"\bfonctionnaire\b|(?:titulaire|agent|attach[eé]
 SERVICE_CIVIQUE_RE = re.compile(r"\b(?:service\s+civique|volontariat\s+(?:en\s+)?service\s+civique|volontaire\s+service\s+civique)\b", re.I)
 INDEPENDANT_RE = re.compile(
     r"\b(?:(?<!travail\s)(?<!esprit\s)ind[eé]pendant(?:e|s)?|auto[- ]?entrepreneur|micro[- ]?entreprise|"
-    r"mandataire(?!\s+judiciaire)|agent\s*commercial|vdi|apporteur\s*d['’]affaires)\b",
+    r"mandataire(?!\s+judiciaire)|agent\s*commercial|vdi|apporteur\s*d['’]affaires|"
+    r"profession\s+lib[eé]rale|emploi\s+non\s+salari[eé]|"
+    r"(?:statut|collaborat(?:eur|rice)|remplacement|exercice)\s+lib[eé]ral(?:e)?)\b",
     re.I,
 )
 FREELANCE_STRICT_RE = re.compile(r"\b(?:freelance|sous[- ]?traitance|portage\s*salarial)\b", re.I)
