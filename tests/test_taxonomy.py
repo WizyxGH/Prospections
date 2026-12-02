@@ -119,6 +119,14 @@ class TaxonomyTest(unittest.TestCase):
         self.assertIn("esthetique", tags[21])
         self.assertIn("esthetique", tags[22])
         self.assertEqual(self._classify([{"title": "Coiffeur / Coiffeuse H/F", "summary": ""}, {"title": "Barber (H/F)", "summary": ""}]), [["coiffure"], ["coiffure"]])
+        self.assertEqual(
+            self._classify([
+                {"title": "Pilote de Chasse H/F", "summary": ""},
+                {"title": "Spécialiste drone H/F", "company": "ARMEE DE L'AIR ET DE L'ESPACE", "summary": ""},
+                {"title": "Agent d'état civil Mairie de Nice", "summary": ""},
+            ]),
+            [["defense"], ["defense"], ["service_public"]],
+        )
         self.assertIn("medical", tags[23])
         self.assertIn("surete", tags[24])
         self.assertIn("juridique", tags[25])

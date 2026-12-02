@@ -813,6 +813,10 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   const text = cleanInclusive(`${title} ${summary} ${metier} ${skills} ${contract} ${o.remote || ""}`);
 
   const matchedSubs: { key: string; label: string; category: string }[] = [];
+  const companyLow = stripAccents(o.company || "");
+  if (/(?:armee de l['’]air|armee de terre|marine nationale|cirfa|ministere des armees|legion etrangere|gendarmerie)/i.test(companyLow)) {
+    matchedSubs.push({ key: "defense", label: "Armée & Défense", category: "admin_rh" });
+  }
   for (const passText of [titleText, text]) {
     if (matchedSubs.length > 0) break;
     for (const cat of JOB_TAXONOMY) {
