@@ -31,14 +31,15 @@
     { "key": "acaced", "label": "ACACED", "pattern": "\\bacaced\\b" },
     { "key": "cqp_asa", "label": "CQP ASA", "pattern": "\\bcqp\\s*asa\\b" },
     { "key": "ssiap", "label": "SSIAP", "pattern": "\\bssiap\\s*[123]?\\b" },
-    { "key": "sst", "label": "SST", "pattern": "\\bsst\\b|\\bps[ce]1\\b|sauveteur\\s+secouriste" },
-    { "key": "habil_elec", "label": "Habilitation électrique", "pattern": "\\bhabilitation\\s+[eé]lectrique\\b|\\bh0b0\\b|\\bb[12]v\\b" },
-    { "key": "bafa", "label": "BAFA", "pattern": "\\bbafa\\b|\\bbnssa\\b" },
+    { "key": "sst", "label": "SST", "pattern": "\\bsst\\b|\\bps[ce][12]\\b|\\bafgsu\\b|sauveteur\\s+secouriste" },
+    { "key": "habil_elec", "label": "Habilitation électrique", "pattern": "\\bhabilitation\\s+[eé]lectrique\\b|\\bh0b0\\b|\\bb[012][rv]?\\b|\\bbr\\b|\\bbc\\b" },
+    { "key": "bafa", "label": "BAFA", "pattern": "\\bbafa\\b|\\bbnssa\\b|\\bbpjeps\\b|\\bdejeps\\b" },
     { "key": "carte_pro", "label": "Carte pro", "pattern": "\\bcarte\\s+pro(?:fessionnelle)?\\b|\\bcnaps\\b" },
     { "key": "stcw", "label": "STCW", "pattern": "\\bstcw\\b|\\beng1\\b" },
     { "key": "caces", "label": "CACES", "pattern": "\\bcaces\\b" },
     { "key": "haccp", "label": "HACCP", "pattern": "\\bhaccp\\b|hygi[eè]ne\\s+alimentaire" },
-    { "key": "aipr", "label": "AIPR", "pattern": "\\baipr\\b" }
+    { "key": "aipr", "label": "AIPR", "pattern": "\\baipr\\b" },
+    { "key": "other", "label": "Autre certification / agrément", "pattern": "\\bcqp\\b(?!\\s*asa)|\\badr\\b|\\bcertiphyto\\b|\\bcertibiocide\\b|travail\\s+en\\s+hauteur|amiante\\s+ss[34]|casier\\s+judiciaire\\s+vierge|bulletin\\s+n[°o]?\\s*3|inscription\\s+[àa]\\s+l['’]ordre|num[eé]ro\\s+rpps|\\badeli\\b" }
   ],
   "benefits": [
     { "label": "Tickets restaurant", "pattern": "\\btickets?[- ]?restaurants?\\b|\\btitres?[- ]?restaurants?\\b" },

@@ -883,6 +883,8 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     [/\bbaccalaur[eé]at\s+professionnel\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
     [/\bdipl[oô]me\s+d['’][eé]tat\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
     [/\b(?:bpjeps|dejeps|deavs|deaes|dees|deeje|deass|deme|caferuis|cafdes)\b/i, ""],
+    [/\bdipl[oô]me\s+(?:d['’][eé]tat\s+)?(?:d['’]|de\s+|en\s+)(?:[a-zàâäéèêëïîôöùûüç()/-]+\s*){1,5}/i, ""],
+    [/\b(?:titre\s+professionnel|brevet\s+(?:professionnel|d['’][eé]tat)|certificat\s+de\s+qualification\s+professionnelle)\s+(?:[a-zàâäéèêëïîôöùûüç0-9()/-]+\s*){1,5}/i, ""],
     [/\bdipl[oô]me\s+d['’](?:educat(?:eur|rice)(?:\(trice\))?\s+specialis[eé](?:\(e\))?|assistant(?:e)?\s+(?:de\s+service\s+)?social(?:e)?|moniteur[- ]educat(?:eur|rice)|puericult(?:rice|eur)|eje)\b/i, "diplome d'etat social / educatif"],
     [/\beducat(?:eur|rice)(?:\(trice\)|\/trice)?\s+(?:specialis[eé](?:\(e\)|\/e)?|de\s+jeunes\s+enfants)\b/i, "diplome d'etat educateur"],
     [/\b(?:infirmi(?:er|ere)|aide[- ]soignante?)\b/i, "diplome d'etat infirmier / soignant"],
@@ -908,9 +910,13 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     if (rule.key === "caces") continue;
     if (new RegExp(rule.pattern, "i").test(certText)) certKeys.push(rule.key);
   }
-  if (certKeys.length === 0 && /\bcertificat(?:ion)?\s+[a-z0-9àâäéèêëïîôöùûüç-]{2,30}\s+(?:obligatoire|exig[eé]e?|requise?)/i.test(certText)) {
+  if (
+    !certKeys.includes("other") &&
+    /\b(?:certificat(?:ion)?|habilitation|agr[eé]ment|accr[eé]ditation|carte|attestation)\s+[a-z0-9àâäéèêëïîôöùûüç'’ -]{2,35}\s+(?:obligatoire|exig[eé]e?|requise?|indispensable)/i.test(certText)
+  ) {
     certKeys.push("other");
   }
+  const langText = `${text} ${stripAccents(o.details_snippet || "")}`;
   const langKeys: string[] = [];
   const langRules: [RegExp, string, string][] = [
     [/anglais|english|fluent|bilingue|toeic|toefl|\bus\b|\buk\b/i, "en", "Anglais requis"],
@@ -923,7 +929,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     [/\b(?:chinois|mandarin|chinese)\b/i, "zh", "Chinois / Mandarin requis"],
   ];
   for (const [reLang, lKey, lLabel] of langRules) {
-    if (reLang.test(text)) {
+    if (reLang.test(langText)) {
       langKeys.push(lKey);
       reqTags.push({ key: `lang_${lKey}`, label: lLabel });
     }
@@ -932,7 +938,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
 
   let licenseKey = "no";
   const licenseKeys: string[] = [];
-  const licenseText = `${o.certifications || ""} ${text}`;
+  const licenseText = `${o.certifications || ""} ${text} ${stripAccents(o.details_snippet || "")}`;
   const licenseMatches: { key: string; shortKey: string; label: string }[] = [];
   const licenseRules: [RegExp, string, string, string][] = [
     [/\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd/i, "license_ce", "ce", "Permis CE requis"],
