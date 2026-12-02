@@ -8,7 +8,7 @@
     {
       "level": 4,
       "label": "Bac+3 / Licence",
-      "pattern": "\\b(?:bac\\s*\\+\\s*[34]|licence|bachelor|m1|but)\\b"
+      "pattern": "\\b(?:bac\\s*\\+\\s*[34]|licence|bachelor|m1|but|dees|deeje|deass)\\b|dipl[oô]me\\s+d['’](?:[eé]tat\\s+d['’])?[eé]ducat(?:eur|rice)(?:\\(trice\\))?\\s+sp[eé]cialis[eé]"
     },
     {
       "level": 3,
