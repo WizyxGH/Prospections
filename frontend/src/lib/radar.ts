@@ -119,7 +119,8 @@ export function cleanCompanyName(name?: string): string {
   s = s.replace(/\s+(?:0[1-9]|[1-8]\d|9[0-5]|2[AB])$/i, "").trim();
   s = s.replace(/\b(SAS|SASU|SARL|EURL|SA|SNC|GIE|INC|LTD|CORP|GROUP|GROUPE)\b/gi, "").trim();
   s = s.replace(/\s+/g, " ");
-  if (/^(?:\d{2,3}|2[AB]|entreprise|temps\s+partiel|temps\s+plein|cdi|cdd|non\s+communiqu[eé]|confidentiel)$/i.test(s) || /^settings_/i.test(s)) return "";
+  s = s.replace(/\s*[-–]\s*(?:H\s*\/\s*F|F\s*\/\s*H)?\s*[-–]?\s*$/i, "").trim();
+  if (/^(?:\d{2,3}|2[AB]|entreprise|temps\s+partiel(?:\s+h\s*\/\s*f)?|temps\s+plein|cdi|cdd|non\s+communiqu[eé]|confidentiel)$/i.test(s) || /^settings_/i.test(s)) return "";
   return s;
 }
 
