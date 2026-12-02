@@ -1,5 +1,6 @@
 """Modules dédiés par source d'offres d'emploi."""
 from sources.france_travail import france_travail
+from sources.linkedin import linkedin_local, linkedin_search
 from sources.regional_boards import (
     aeroport_nice,
     armonia_evenementiel,
@@ -26,6 +27,8 @@ __all__ = [
     "extracadabra",
     "france_travail",
     "hosco",
+    "linkedin_local",
+    "linkedin_search",
     "nice_metropole",
     "profilculture",
     "sportyjob",

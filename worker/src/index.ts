@@ -208,6 +208,7 @@ function cleanHtmlText(raw: string): string {
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
@@ -423,16 +424,32 @@ async function enrichOfferOnWorker(
       return { expired: true };
     }
     const strippedHtml = html
-      .replace(/<(script|style|noscript|svg|nav|header|footer)\b[^>]*>[\s\S]*?<\/\1>/gi, " ");
+      .replace(/<(script|style|noscript|svg|nav|header|footer|button)\b[^>]*>[\s\S]*?<\/\1>/gi, " ");
+    let hwBlock = "";
+    if (/hellowork\.com/i.test(offerUrl)) {
+      const truncIdx = strippedHtml.search(/data-truncate-text-target=["']content["']/i);
+      if (truncIdx >= 0) {
+        const prefix = strippedHtml.slice(Math.max(0, truncIdx - 500), truncIdx);
+        const secStart = prefix.lastIndexOf("<section");
+        const h2Start = prefix.lastIndexOf("<h2");
+        const relStart = secStart >= 0 ? secStart : h2Start;
+        const startIdx = relStart >= 0 ? Math.max(0, truncIdx - 500) + relStart : strippedHtml.indexOf(">", truncIdx) + 1;
+        const tail = strippedHtml.slice(startIdx);
+        const endIdx = tail.search(/Envoyez votre candidature|Ces offres pourraient aussi vous int/i);
+        hwBlock = endIdx > 0 ? tail.slice(0, endIdx) : tail.slice(0, 20000);
+      }
+    }
     const hwMatch =
-      strippedHtml.match(/data-truncate-text-target=["']content["'][^>]*>([\s\S]*?)<\/section>/i) ||
-      strippedHtml.match(/data-cy=["']jobDescription["'][^>]*>([\s\S]*?)<\/div>/i);
+      !hwBlock
+        ? strippedHtml.match(/data-truncate-text-target=["']content["'][^>]*>([\s\S]*?)<\/section>/i) ||
+          strippedHtml.match(/data-cy=["']jobDescription["'][^>]*>([\s\S]*?)<\/div>/i)
+        : null;
     const mainMatch =
       hwMatch ||
       strippedHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) ||
       strippedHtml.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i) ||
       strippedHtml.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
-    const domText = cleanHtmlText(mainMatch ? mainMatch[1] : strippedHtml);
+    const domText = cleanHtmlText(hwBlock || (mainMatch ? mainMatch[1] : strippedHtml));
     if (EXPIRED_HTML_RE.test(domText.slice(0, 4000))) {
       return { expired: true };
     }
@@ -570,7 +587,8 @@ export default {
           const isPollutedSnippet =
             /^ajouter l['’]offre/i.test(currSnippet) ||
             currSnippet.includes("side-panel#") ||
-            currSnippet.includes("pagehide@window");
+            currSnippet.includes("pagehide@window") ||
+            (/hellowork\.com/i.test(String(row.url || "")) && /\bvoir\s+plus\s*$/i.test(currSnippet));
           const needsEnrich = !row.details_fetched || currSnippet.length < 250 || isPollutedSnippet;
           if (row.status !== "expiré" && needsEnrich && typeof row.url === "string") {
             const extra = await enrichOfferOnWorker(row.url);

@@ -150,69 +150,8 @@ def _applicants(text: str) -> Optional[int]:
 
 
 def linkedin(kind: str, city: str) -> List[dict]:
-    # La version publique de LinkedIn ignore les filtres de contrat et de télétravail :
-    # on les lit dans le détail de chaque offre.
-    session = requests.Session()
-    session.headers.update(HEADERS)
-    suffix = " freelance" if kind == "freelance" else ""
-    cards = {}
-    for query in QUERIES:
-        for params in ({"location": "France"}, {"location": f"{city}, France", "distance": "25"}):
-            try:
-                response = session.get(
-                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search",
-                    params={"keywords": query + suffix, **params}, timeout=15,
-                )
-            except requests.RequestException:
-                continue
-            for card in BeautifulSoup(response.text, "html.parser").select("div.base-card"):
-                job_id = (card.get("data-entity-urn") or "").split(":")[-1]
-                link = card.select_one("a.base-card__full-link")
-                if job_id and link and job_id not in cards:
-                    date_tag = card.select_one("time")
-                    cards[job_id] = _mission(
-                        _text(card.select_one(".base-search-card__title")),
-                        link["href"].split("?")[0],
-                        "LinkedIn",
-                        company=_text(card.select_one(".base-search-card__subtitle")),
-                        location=_text(card.select_one(".job-search-card__location")),
-                        published=date_tag.get("datetime") if date_tag else None,
-                        contract=kind,
-                    )
-
-    results = []
-    candidates = [(job_id, m) for job_id, m in cards.items() if is_relevant(m)][:LINKEDIN_DETAILS]
-    for job_id, mission in candidates:
-        try:
-            response = session.get(f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{job_id}", timeout=15)
-        except requests.RequestException:
-            continue
-        finally:
-            time.sleep(1)
-        detail = BeautifulSoup(response.text, "html.parser")
-        criteria = {
-            _text(header): _text(value)
-            for header, value in zip(
-                detail.select(".description__job-criteria-subheader"),
-                detail.select(".description__job-criteria-text"),
-            )
-        }
-        employment = criteria.get("Type d’emploi", "").lower()
-        is_freelance = employment in ("contrat", "temporaire", "freelance", "autre") or "freelance" in mission["title"].lower()
-        if (kind == "freelance") != is_freelance:
-            continue
-        description = _text(detail.select_one(".show-more-less-html__markup")).lower()
-        mission["required_years"] = _required_years(description)
-        mission["details"] = description
-        # Une offre localisée au niveau du pays entier est en pratique une offre en remote
-        country_wide = mission["location"].lower() in ("france", "europe", "union européenne", "emea")
-        if country_wide or any(word in description for word in FULL_REMOTE_WORDS):
-            mission["remote"] = "full"
-        elif any(word in description for word in PARTIAL_REMOTE_WORDS):
-            mission["remote"] = "partial"
-        mission["applicants"] = _applicants(_text(detail.select_one(".num-applicants__caption, .num-applicants__figure")))
-        results.append(mission)
-    return results
+    from sources.linkedin import linkedin_search
+    return linkedin_search(kind, city, QUERIES, detail_limit=LINKEDIN_DETAILS, is_relevant_fn=is_relevant)
 
 
 def hellowork(kind: str, city: str) -> List[dict]:
@@ -1673,42 +1612,8 @@ def _local_meteojob(query: str, city: str) -> List[dict]:
 
 
 def _local_linkedin(query: str, city: str) -> List[dict]:
-    results = []
-    seen_urls = set()
-    max_start = 150 if not query else 50
-    for start in range(0, max_start, 25):
-        params = {"keywords": query, "location": f"{city}, France", "distance": "25", "start": start}
-        response = _get(
-            "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search",
-            params=params,
-        )
-        if not response:
-            break
-        cards = BeautifulSoup(response.text, "html.parser").select("div.base-card")
-        if not cards:
-            break
-        added = 0
-        for card in cards:
-            link = card.select_one("a.base-card__full-link")
-            if not link:
-                continue
-            href = link["href"].split("?")[0]
-            if href in seen_urls:
-                continue
-            seen_urls.add(href)
-            added += 1
-            title = _text(card.select_one(".base-search-card__title"))
-            date_tag = card.select_one("time")
-            results.append(_mission(
-                title, href, "LinkedIn",
-                company=_text(card.select_one(".base-search-card__subtitle")),
-                location=_text(card.select_one(".job-search-card__location")),
-                published=date_tag.get("datetime") if date_tag else None,
-                contract=detect_contract(title, "", "cdi"),
-            ))
-        if added == 0:
-            break
-    return results
+    from sources.linkedin import linkedin_local
+    return linkedin_local(query, city)
 
 
 def _local_indeed(query: str, city: str) -> List[dict]:
