@@ -1194,6 +1194,21 @@ export function matchesSmartSearch(haystack: string, query: string): boolean {
   });
 }
 
+export const BENEFIT_LABELS: Set<string> = new Set(
+  ((reqRules as { benefits?: { label: string; pattern: string }[] }).benefits || []).map((b) => b.label.toLowerCase())
+);
+
+export function extractOfferBenefits(o: Offer): string[] {
+  const text = `${o.title || ""} ${o.summary || ""} ${o.details_snippet || ""} ${o.skills_req || ""}`;
+  const out: string[] = [];
+  for (const b of (reqRules as { benefits?: { label: string; pattern: string }[] }).benefits || []) {
+    if (new RegExp(b.pattern, "i").test(text) && !out.includes(b.label)) {
+      out.push(b.label);
+    }
+  }
+  return out;
+}
+
 export function getOfferAgeDays(o: Offer): number | null {
   const dateStr = o.published || o.first_seen_at || o.created_at;
   if (!dateStr) return null;

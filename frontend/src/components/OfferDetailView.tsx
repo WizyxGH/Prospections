@@ -25,6 +25,8 @@ import { ScoreBadge } from "@/components/ScoreBadge";
 import {
   cleanCompanyName,
   cleanOfferSummary,
+  extractOfferBenefits,
+  BENEFIT_LABELS,
   formatFrenchDate,
   formatSectorLabel,
   formatTimeAgo,
@@ -266,7 +268,8 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
   const skillList = (offer.skills_req || "")
     .split(",")
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter((s) => s && !BENEFIT_LABELS.has(s.toLowerCase()));
+  const benefitsList = extractOfferBenefits(offer);
 
   return (
     <div className="space-y-5">
@@ -445,6 +448,21 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
                     {skillList.map((sk) => (
                       <Badge key={sk} variant="secondary" className="font-normal">
                         {sk}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {benefitsList.length > 0 && (
+                <div className="space-y-1 pt-1">
+                  <div className="flex items-center gap-1 font-medium text-muted-foreground">
+                    <Check className="h-3.5 w-3.5" />
+                    Avantages & conditions
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {benefitsList.map((bf) => (
+                      <Badge key={bf} variant="outline" className="font-normal">
+                        {bf}
                       </Badge>
                     ))}
                   </div>

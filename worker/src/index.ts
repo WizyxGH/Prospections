@@ -595,7 +595,6 @@ export default {
               const parsed = extractRequirementsFromText(String(row.title || ""), String(row.details_snippet || ""));
               if (parsed.education && !String(row.education || "").trim()) row.education = parsed.education;
               if (parsed.certifications && !String(row.certifications || "").trim()) row.certifications = parsed.certifications;
-              if (parsed.benefits && !String(row.skills_req || "").trim()) row.skills_req = parsed.benefits;
               if (extra.rate && !String(row.rate || "").trim()) row.rate = extra.rate;
               row.details_fetched = 1;
               await db.execute(

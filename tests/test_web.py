@@ -640,11 +640,11 @@ class WebLogicTest(unittest.TestCase):
         from sources import regional_boards
 
         req = offer_enrichment.extract_requirements(
-            {"title": "Préparateur CACES 3 H/F", "details": "Tickets restaurant, mutuelle, 13e mois, travail de nuit, CACES R489."}
+            {"title": "Préparateur CACES 3 H/F", "details": "Figma, Python, Tickets restaurant, mutuelle, 13e mois, travail de nuit, CACES R489."}
         )
-        self.assertIn("Tickets restaurant", req["skills_req"])
-        self.assertIn("Mutuelle", req["skills_req"])
-        self.assertIn("13e mois", req["skills_req"])
+        self.assertIn("Figma", req["skills_req"])
+        self.assertIn("Python", req["skills_req"])
+        self.assertNotIn("Tickets restaurant", req["skills_req"])
         self.assertIn("CACES R489", req["certifications"])
 
         html_mall = '<html><body><a href="/recrutement/wycon_adjointe_vendeuse">14 août 2026 - CDD Adjointe-Vendeuse 25H/35H(H/F)</a></body></html>'
