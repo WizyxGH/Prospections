@@ -26,6 +26,15 @@ NOCODB_TABLE_ID=...
 NOCODB_NETWORK_TABLE_ID=...          # créé par nocodb_setup.py (table « Réseau »)
 SYNC_TOKEN=...                           # jeton secret pour scripts/sync_to_remote.py -> /api/admin/sync
 CORS_ORIGIN=*                            # optionnel, origine autorisée pour GitHub Pages (défaut : *)
+TURSO_DATABASE_URL=...                   # base SQLite cloud Turso (partagée avec le Worker API et la collecte)
+TURSO_AUTH_TOKEN=...                     # jeton Turso
+ADZUNA_APP_ID=...                        # optionnel, API Adzuna France (sources/aggregators.py)
+ADZUNA_APP_KEY=...                       # optionnel, clé API Adzuna France
+SERPAPI_API_KEY=...                      # optionnel, API SerpApi Google Jobs (agrège Glassdoor/Indeed/ATS)
+EMAIL_API_KEY=...                        # optionnel, clé Resend pour les alertes e-mail
+EMAIL_FROM=...                           # optionnel, adresse d'expédition des alertes e-mail
+VAPID_PUBLIC_KEY=...                     # optionnel, notifications Web Push
+VAPID_PRIVATE_KEY=...                    # optionnel, notifications Web Push
 ```
 
 ## Configuration ICP
@@ -58,11 +67,11 @@ cd frontend && npm install && npm run build && cd ..
 
 ### Fonctionnalités principales
 - **💼 Annonces (`/`)** :
-  - Agrégation sans plafond sur les sources actives (`HelloWork`, `France Travail`, `Meteojob`, `Welcome to the Jungle`, `Glassdoor`, `LinkedIn`, `Indeed`, `Symbiose Emploi`, `Collective`, `Codeur.com`, `404works`, `Free-Work`, etc.) avec collecte quotidienne automatique sur **Nice, Toulon, Pons et Saintes**.
-  - Recherche instantanée avec debounce (`180 ms`) dans le titre, l'entreprise, les compétences, les prérequis et la description complète (en priorisant les correspondances sur le titre), plus autocomplétion des villes et rayon exact/10/25/50/100 km (`geo.py` + `radar.ts`).
-  - Filtres avancés (desktop + bottom sheet mobile) : contrats, présence (remote/hybride/sur site), curseur d'expérience max (`0–10 ans`), métiers & catégories (`Sport & Coaching`, `Tourisme / Voyage`, etc.), type d'entreprise, TJM/salaire, langue, diplôme, permis (`Permis A`, `B`, `BE`, `C`, `CE`, `D`, `DE`, `FIMO / FCO`), fraîcheur (`published`).
-  - **Fiche annonce dédiée (`/offre?url=...`)** : enrichissement à la volée via `/api/offers/detail` (JSON-LD `JobPosting`, description complète, prérequis), détection automatique des annonces expirées (`404`/`410`/indisponible), badge **« Consultée »** et déduplication inter-sources.
-  - **Fiche entreprise (`/entreprise?name=...`)** : accessible au clic sur le nom de l'employeur depuis une annonce, regroupant la fiche CRM et toutes ses annonces actives.
+  - Agrégation sans plafond sur les sources actives (`HelloWork`, `France Travail`, `Meteojob`, `Welcome to the Jungle`, `Glassdoor`, `LinkedIn`, `Indeed`, `Symbiose Emploi`, `Collective`, `Codeur.com`, `404works`, `Free-Work`, pages carrières/ATS et APIs d'agrégation `Adzuna` / `Google Jobs` si configurées) avec collecte planifiée sur **Nice, Toulon, Pons et Saintes**.
+  - Recherche intelligente instantanée (`180 ms`, `matchesSmartSearch`) tolérante aux espaces, tirets, accents et pluriels (`cap 3000` ↔ `cap3000`, `e-commerce` ↔ `ecommerce`), avec synonymes (`rh`, `compta`, `dev`, `b2b`), exclusions (`-mot`), alternatives (`OU`, `,`) et autocomplétion villes + rayon (`geo.py` + `radar.ts`).
+  - Filtres avancés (desktop + bottom sheet mobile) : contrats (dont `Indépendant`, `Franchise`, `Associé`, `Fonctionnaire`, `Service civique`), présence (remote/hybride/sur site), curseur d'expérience max (`0–10 ans`), catégories & sous-catégories métiers (`taxonomy.ts`), certifications (`CCAND`, `ACACED`, `CQP ASA`, `SSIAP`, `SST`, `Habilitation élec.`, `BAFA`, `Carte pro`, `STCW`), diplômes (avec détection des professions réglementées), langue, permis (`Permis A`, `B`, `BE`, `C`, `CE`, `D`, `DE`, `FIMO / FCO`), fraîcheur (`published`, expiration automatique > 45 j).
+  - **Fiche annonce dédiée (`/offre?id=...`)** : enrichissement à la volée via `/api/offers/detail` (JSON-LD `JobPosting`, description complète, prérequis & rétro-remplissage `education`), détection automatique des annonces expirées (`404`/`410`/indisponible + re-vérification > 24 h), badge **« Consultée »** et déduplication inter-sources (normalisation H/F, prépositions, pluriels).
+  - **Fiche entreprise (`/entreprise?name=...`)** : accessible au clic sur le nom de l'employeur depuis une annonce, regroupant la fiche CRM et toutes ses annonces actives (en ignorant les codes départementaux isolés comme `06` ou `17`).
 - **🏢 Base Entreprises (`prospects.db`) & Synchronisation (`company_sync.py`)** :
   - Enrichissement via l'API publique **Annuaire des Entreprises** (`recherche-entreprises.api.gouv.fr`), détection de sites web, dirigeants, connexions LinkedIn (`network.db`), séquences d'emails/relances (`J+4`, `J+10`) et synchronisation automatique des employeurs découverts dans les annonces (hors agences d'intérim/cabinets).
 - **⚙️ Paramètres (`/parametres`)** :
@@ -74,18 +83,19 @@ cd frontend && npm install && npm run build && cd ..
 
 | Fichier / Dossier | Rôle |
 | --- | --- |
-| `frontend/src/` | SPA React 19 + TypeScript + Vite (`SearchView`, `OfferDetailView`, `CompanyDetailView`, `FavsView`, `SettingsView`) |
-| `web.py` | Serveur HTTP API, cache JSON versionné (`_DB_VERSION` + ETag/Gzip), recherche SQLite FTS5, `/api/offers/detail`, boucle quotidienne |
-| `missions.py` | Scrapers multi-sources avec pool `requests.Session` et détection de contrat |
+| `frontend/src/` | SPA React 19 + TypeScript + Vite (`SearchView`, `OfferDetailView`, `CompanyDetailView`, `FavsView`, `SettingsView`, `lib/taxonomy.ts`, `lib/radar.ts`) |
+| `worker/` | API Cloudflare Worker (`prospections-api.wizyx.workers.dev`) connectée à Turso (offres, prospects, paramètres, alertes, Web Push, enrichissement) |
+| `web.py` | Serveur HTTP API local, recherche SQLite FTS5, `/api/offers/detail`, boucle & CLI de collecte (`--auto-scrape-once`) |
+| `missions.py` & `sources/` | Orchestration et connecteurs modulaires (`http.py`, `career_sites.py` pour Lever/Greenhouse/SmartRecruiters/Workable/Ashby/Recruitee/Teamtailor/Taleez, `aggregators.py` pour Adzuna/SerpApi Google Jobs, `france_travail.py`, `wttj.py`, `regional_boards.py`) |
 | `offer_enrichment.py` | Extraction des prérequis, JSON-LD `JobPosting` et enrichissement des fiches offres |
 | `company_sync.py` | Synchronisation employeurs actifs (`offers` → `prospects`) via API INSEE |
 | `prospect.py` / `followup.py` / `network.py` | Prospection B2B, séquences de relance et tri d'archive LinkedIn |
 | `geo.py` | Filtrage géographique SQLite et indexation des communes / hubs (`Nice`, `Toulon`, `Sophia`, `Cannes`, `Pons`) |
-| `recommendations.py` / `web_push.py` | Préférences utilisateur, exclusions d'offres et envoi Web Push |
+| `recommendations.py` / `web_push.py` / `email_alerts.py` | Préférences utilisateur, alertes, exclusions d'offres, envoi Web Push et alertes e-mail |
 | `config/icp.yaml` & `config/recherche.yaml` | Configuration déclarative des cibles, poids de scoring et métiers |
-| `tests/` | Suite de tests unifiée (`tests/test_all.py` : `84` tests : `test_web`, `test_recherche`, `test_geo`, `test_followup`, `test_network`, `test_company_profiles`, `test_taxonomy`) |
+| `tests/` | Suite de tests (`test_web`, `test_recherche`, `test_geo`, `test_followup`, `test_network`, `test_company_profiles`, `test_taxonomy`) |
 | `scripts/` | Scripts ponctuels et utilitaires (`sync_to_remote.py`, `nocodb_setup.py`, `scan_careers.py`, `seed_*.py`) |
-| `.github/workflows/deploy-frontend.yml` | Déploiement automatique du frontend sur GitHub Pages (`BASE_PATH` + `VITE_API_URL`) |
+| `.github/workflows/` | `deploy-frontend.yml` (GitHub Pages), `deploy-worker.yml` (Cloudflare Worker), `collect.yml` (collecte planifiée vers Turso toutes les 4 h, `timeout-minutes: 75`) |
 
 ## Découverte des sites web & Sources de données
 
@@ -234,15 +244,16 @@ En local : `python telegram_bot.py` (mode polling). Un seul mode peut être acti
 
 Pour `/reseau`, envoie au bot le fichier `Connections.csv` de ton archive LinkedIn (il le range dans `linkedin_archive/`), puis lance `/reseau`. Sur Render, ce dossier est éphémère : renvoie le CSV après chaque redéploiement.
 
-### Déploiement GitHub Pages + Render & Synchronisation
+### Déploiement GitHub Pages + Cloudflare Worker / Turso & Collecte
 
-- **Frontend sur GitHub Pages** : [`.github/workflows/deploy-frontend.yml`](.github/workflows/deploy-frontend.yml) compile `frontend/` à chaque push sur `master` avec `BASE_PATH` et la variable de dépôt `API_URL` (`https://prospections.onrender.com`), puis publie sur `https://wizyxgh.github.io/Prospections/`.
-- **Backend sur Render** : [`render.yaml`](render.yaml) démarre `python web.py --no-browser` avec CORS activé (`CORS_ORIGIN`, `*` par défaut).
-- **Synchronisation des données locales** : les bases `prospects.db`, `network.db` et les fichiers `data/*.json` sont ignorés par Git (`.gitignore`). Sur un plan Render sans disque persistant actif, chaque redéploiement réinitialise le stockage local du conteneur ; après un push, exécuter :
+- **Frontend sur GitHub Pages** : [`.github/workflows/deploy-frontend.yml`](.github/workflows/deploy-frontend.yml) compile `frontend/` à chaque push sur `master` avec `BASE_PATH` et `API_URL` (`https://prospections-api.wizyx.workers.dev`), puis publie sur `https://wizyxgh.github.io/Prospections/`.
+- **API Worker + Turso** : [`worker/src/index.ts`](worker/src/index.ts) expose l'API REST sur Cloudflare Workers et lit/écrit la base SQLite cloud **Turso** (déployable via `cd worker && npx wrangler deploy`, ou via [`.github/workflows/deploy-worker.yml`](.github/workflows/deploy-worker.yml) si `CLOUDFLARE_DEPLOY_ENABLED=true` et `CLOUDFLARE_API_TOKEN` sont configurés).
+- **Collecte automatique** : [`.github/workflows/collect.yml`](.github/workflows/collect.yml) exécute `python web.py --auto-scrape-once` toutes les 4 h (`17 */4 * * *` UTC, `timeout-minutes: 75`) pour alimenter Turso et envoyer les alertes e-mail / Web Push.
+- **Backend Python / Render** : [`render.yaml`](render.yaml) reste disponible pour démarrer `python web.py --no-browser` et le bot Telegram. Sur un environnement local, synchroniser vers un serveur distant via :
   ```powershell
   .\.venv\Scripts\python.exe scripts/sync_to_remote.py
   ```
-  (nécessite `SYNC_TOKEN` dans `.env` et dans les variables d'environnement Render pour authentifier `POST /api/admin/sync`).
+  (nécessite `SYNC_TOKEN` dans `.env` pour authentifier `POST /api/admin/sync`).
 
 ### Hébergement gratuit sur Render
 
