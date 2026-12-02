@@ -126,6 +126,9 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
     await db.execute("CREATE INDEX IF NOT EXISTS idx_offers_source ON offers(source)");
     await db.execute("CREATE INDEX IF NOT EXISTS idx_offers_city ON offers(city)");
     await db.execute(
+      "UPDATE offers SET experience_req = '' WHERE experience_req LIKE '%[object Object]%'"
+    );
+    await db.execute(
       "UPDATE offers SET contract = 'franchise' " +
         "WHERE COALESCE(status,'nouveau') NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance','independant') " +
         "AND (lower(COALESCE(title,'')) LIKE '%franchis%' OR lower(COALESCE(company,'')) LIKE '%franchis%')"

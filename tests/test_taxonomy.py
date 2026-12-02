@@ -118,6 +118,7 @@ class TaxonomyTest(unittest.TestCase):
         self.assertIn("esthetique", tags[20])
         self.assertIn("esthetique", tags[21])
         self.assertIn("esthetique", tags[22])
+        self.assertEqual(self._classify([{"title": "Coiffeur / Coiffeuse H/F", "summary": ""}, {"title": "Barber (H/F)", "summary": ""}]), [["coiffure"], ["coiffure"]])
         self.assertIn("medical", tags[23])
         self.assertIn("surete", tags[24])
         self.assertIn("juridique", tags[25])
