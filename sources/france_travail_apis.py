@@ -105,11 +105,16 @@ def enrich_offers_romeo(db_path: Path, max_titles: int = 200) -> int:
     try:
         rows = conn.execute(
             """
-            SELECT DISTINCT title
+            SELECT title
             FROM offers
             WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
               AND COALESCE(TRIM(metier), '') IN ('', 'Emploi Local')
               AND TRIM(COALESCE(title, '')) != ''
+            GROUP BY title
+            ORDER BY
+              MIN(CASE WHEN LOWER(COALESCE(city, '')) = 'nice' THEN 0 ELSE 1 END) ASC,
+              MIN(CASE WHEN source = 'France Travail' THEN 0 ELSE 1 END) ASC,
+              MAX(first_seen_at) DESC
             LIMIT ?
             """,
             (max_titles,),
