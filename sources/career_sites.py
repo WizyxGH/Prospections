@@ -19,7 +19,7 @@ _ATS_PATTERNS = {
     "workable": re.compile(r"https?://apply\.workable\.com/([a-zA-Z0-9._-]+)", re.I),
     "ashby": re.compile(r"https?://jobs\.ashbyhq\.com/([a-zA-Z0-9._-]+)", re.I),
     "recruitee": re.compile(r"https?://([a-zA-Z0-9-]+)\.recruitee\.com", re.I),
-    "teamtailor": re.compile(r"(https?://[a-zA-Z0-9.-]+\.teamtailor\.com)", re.I),
+    "teamtailor": re.compile(r"(https?://(?!(?:www|tt|api|app|cdn)\.teamtailor\.com)[a-zA-Z0-9.-]+\.teamtailor\.com)", re.I),
     "taleez": re.compile(r"https?://(?:www\.)?taleez\.com/careers/([a-zA-Z0-9._-]+)", re.I),
 }
 
@@ -246,7 +246,57 @@ def _fetch_recruitee(slug: str, company: str, default_loc: str, kind: str) -> Li
     return out
 
 
-def _match_ats_in_html(html_txt: str, name: str, default_loc: str, kind: str) -> Optional[List[dict]]:
+def _fetch_teamtailor(base_url: str, company: str, default_loc: str, kind: str, max_pages: int = 3) -> List[dict]:
+    """Récupère les offres d'un portail Teamtailor (domaine *.teamtailor.com ou domaine dédié) via /jobs.json."""
+    out: List[dict] = []
+    next_url: Optional[str] = f"{base_url.rstrip('/')}/jobs.json"
+    pages = 0
+    while next_url and pages < max_pages:
+        pages += 1
+        try:
+            r = _get(next_url)
+            if not r or not r.ok:
+                break
+            data = r.json()
+        except Exception:
+            break
+        items = data.get("items") or []
+        if not items:
+            break
+        for it in items:
+            title = (it.get("title") or "").strip()
+            job_url = (it.get("url") or "").strip()
+            if not title or not job_url:
+                continue
+            desc = _strip_html(it.get("content_html") or it.get("content_text") or "")
+            low = f"{title} {desc}".lower()
+            detected = detect_contract(title, low, "cdi" if kind == "local" else kind)
+            if kind in ("cdi", "cdd", "freelance") and detected != kind:
+                continue
+            remote = "full" if any(k in low for k in ("full remote", "100% télétravail", "100% teletravail", "100% remote")) else ""
+            loc = default_loc
+            if default_loc and default_loc.lower() in low:
+                loc = default_loc
+            elif "nice" in title.lower() or "nice" in desc[:400].lower():
+                loc = "Nice"
+            m = _mission(
+                title,
+                job_url,
+                "Site Carrière",
+                company=company,
+                location=loc,
+                remote=remote,
+                published=(it.get("date_published") or "")[:10],
+                contract=detected,
+            )
+            m["details"] = low[:2000]
+            m["details_snippet"] = desc[:6000]
+            out.append(m)
+        next_url = data.get("next_url")
+    return out
+
+
+def _match_ats_in_html(html_txt: str, name: str, default_loc: str, kind: str, page_url: str = "") -> Optional[List[dict]]:
     fetchers = {
         "lever": _fetch_lever,
         "greenhouse": _fetch_greenhouse,
@@ -254,7 +304,12 @@ def _match_ats_in_html(html_txt: str, name: str, default_loc: str, kind: str) ->
         "workable": _fetch_workable,
         "ashby": _fetch_ashby,
         "recruitee": _fetch_recruitee,
+        "teamtailor": _fetch_teamtailor,
     }
+    if "teamtailor-cdn.com" in html_txt.lower() and page_url:
+        parsed = urlparse(page_url)
+        if parsed.scheme and parsed.netloc:
+            return _fetch_teamtailor(f"{parsed.scheme}://{parsed.netloc}", name, default_loc, kind)
     for ats, rx in _ATS_PATTERNS.items():
         m = rx.search(html_txt)
         if m and ats in fetchers:
@@ -318,7 +373,7 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
     if not resp:
         return []
     html_txt = resp.text
-    ats_jobs = _match_ats_in_html(html_txt, name, default_loc, kind)
+    ats_jobs = _match_ats_in_html(html_txt, name, default_loc, kind, page_url=resp.url)
     if ats_jobs is not None:
         return ats_jobs
 
@@ -351,7 +406,7 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
         if not c_resp:
             continue
         c_html = c_resp.text
-        c_ats_jobs = _match_ats_in_html(c_html, name, default_loc, kind)
+        c_ats_jobs = _match_ats_in_html(c_html, name, default_loc, kind, page_url=c_resp.url)
         if c_ats_jobs is not None:
             return c_ats_jobs
         c_soup = BeautifulSoup(c_html, "html.parser")
@@ -359,6 +414,11 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
         if c_jobs:
             return c_jobs
     return []
+
+
+_CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
+    ("Lagardère", "https://careers.lagardere.com/jobs", ""),
+]
 
 
 def career_sites_jobs(kind: str, city: str, max_sites: int = 35) -> List[dict]:
@@ -383,7 +443,9 @@ def career_sites_jobs(kind: str, city: str, max_sites: int = 35) -> List[dict]:
     finally:
         conn.close()
 
-    targets: List[Tuple[str, str, str]] = [(r[0] or "", r[1] or "", r[2] or city) for r in rows if (r[0] or "").strip() and (r[1] or "").strip()]
+    targets: List[Tuple[str, str, str]] = list(_CURATED_CAREER_SITES) + [
+        (r[0] or "", r[1] or "", r[2] or city) for r in rows if (r[0] or "").strip() and (r[1] or "").strip()
+    ]
     if not targets:
         return []
 

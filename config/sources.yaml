@@ -397,3 +397,9 @@ interim_local_nice:
     name: "Aquila RH Nice"
     url: "https://www.aquila-rh.com"
     quota_monthly: 50
+
+portails_entreprises:
+  - id: lagardere
+    name: "Lagardère Careers (Teamtailor)"
+    url: "https://careers.lagardere.com/jobs"
+    quota_monthly: 100
