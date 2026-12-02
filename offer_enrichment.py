@@ -310,6 +310,9 @@ def _fetch_france_travail_details(
         ft_comp = _extract_client_company_from_text(flat_check)
     if ft_comp:
         reqs["company"] = ft_comp
+    ft_addr = str(etab_obj.get("adresse") or etab_obj.get("libelleAdresse") or "").strip()
+    if ft_addr and re.search(r"\d", ft_addr):
+        reqs["location"] = ft_addr[:120]
 
     # Prérequis structurés fournis directement par France Travail
     if not reqs.get("education") and isinstance(data.get("listeFormation"), list):
@@ -495,6 +498,18 @@ def fetch_offer_details(
         reqs["published"] = str(job_ld["datePosted"])[:32]
     if str(job_ld.get("jobLocationType") or "").upper() == "TELECOMMUTE":
         reqs["remote"] = "full"
+
+    jloc = job_ld.get("jobLocation")
+    if isinstance(jloc, list) and jloc:
+        jloc = jloc[0]
+    if isinstance(jloc, dict):
+        addr = jloc.get("address")
+        if isinstance(addr, dict):
+            street = str(addr.get("streetAddress") or "").strip()
+            postal = str(addr.get("postalCode") or "").strip()
+            locality = str(addr.get("addressLocality") or "").strip()
+            if street and re.search(r"\d", street):
+                reqs["location"] = " ".join(p for p in (street, postal, locality) if p).strip()[:140]
 
     ld_skills = job_ld.get("skills")
     if ld_skills and not reqs.get("skills_req"):
