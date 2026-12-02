@@ -1709,6 +1709,15 @@ def _run_post_collect() -> None:
             _bump_db_version()
     except Exception as exc:
         print(f"Erreur de synchronisation des entreprises : {exc}")
+    try:
+        from sources.france_travail_apis import enrich_offers_romeo, sync_bonne_boite_prospects
+        romeo_updated = enrich_offers_romeo(PROSPECTS_DB, max_titles=200)
+        lbb_added = sync_bonne_boite_prospects(PROSPECTS_DB)
+        if romeo_updated or lbb_added:
+            print(f"France Travail APIs : {romeo_updated} intitulé(s) classés via ROMEO, {lbb_added} entreprise(s) La Bonne Boite.")
+            _bump_db_version()
+    except Exception as exc:
+        print(f"Erreur APIs France Travail (ROMEO/LBB) : {exc}")
 
     try:
         profile_updates = company_profiles.enrich_missing_companies(

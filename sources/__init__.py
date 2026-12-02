@@ -1,6 +1,7 @@
 """Modules dédiés par source d'offres d'emploi."""
 from sources.browser_portals import browser_portals
 from sources.france_travail import france_travail
+from sources.france_travail_apis import enrich_offers_romeo, fetch_bonne_boite, predict_rome_batch, sync_bonne_boite_prospects
 from sources.jobspy_source import jobspy_local, jobspy_search
 from sources.linkedin import linkedin_local, linkedin_search
 from sources.regional_boards import (
@@ -27,7 +28,9 @@ __all__ = [
     "crit_job",
     "edrh_sud",
     "emploi_boulangerie",
+    "enrich_offers_romeo",
     "extracadabra",
+    "fetch_bonne_boite",
     "france_travail",
     "hosco",
     "jobspy_local",
@@ -35,8 +38,10 @@ __all__ = [
     "linkedin_local",
     "linkedin_search",
     "nice_metropole",
+    "predict_rome_batch",
     "profilculture",
     "sportyjob",
+    "sync_bonne_boite_prospects",
     "talent_com",
     "welcome_to_the_jungle",
 ]
