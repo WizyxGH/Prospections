@@ -886,7 +886,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     [/\bbaccalaur[eé]at\s+professionnel\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
     [/\bdipl[oô]me\s+d['’][eé]tat\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
     [/\b(?:bpjeps|dejeps|deavs|deaes|dees|deeje|deass|deme|caferuis|cafdes)\b/i, ""],
-    [/\bdipl[oô]me\s+(?:d['’][eé]tat\s+)?(?:d['’]|de\s+|en\s+)(?:[a-zàâäéèêëïîôöùûüç()/-]+\s*){1,5}/i, ""],
+    [/\bdipl[oô]me\s+(?:d['’][eé]tat\s+)?(?:d['’]|de\s+|en\s+|dans\s+le\s+domaine\s+de\s+)(?:[a-zàâäéèêëïîôöùûüç()/-]+\s*){1,5}/i, ""],
     [/\b(?:titre\s+professionnel|brevet\s+(?:professionnel|d['’][eé]tat)|certificat\s+de\s+qualification\s+professionnelle)\s+(?:[a-zàâäéèêëïîôöùûüç0-9()/-]+\s*){1,5}/i, ""],
     [/\bdipl[oô]me\s+d['’](?:educat(?:eur|rice)(?:\(trice\))?\s+specialis[eé](?:\(e\))?|assistant(?:e)?\s+(?:de\s+service\s+)?social(?:e)?|moniteur[- ]educat(?:eur|rice)|puericult(?:rice|eur)|eje)\b/i, "diplome d'etat social / educatif"],
     [/\beducat(?:eur|rice)(?:\(trice\)|\/trice)?\s+(?:specialis[eé](?:\(e\)|\/e)?|de\s+jeunes\s+enfants)\b/i, "diplome d'etat educateur"],
