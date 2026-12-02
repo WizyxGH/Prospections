@@ -30,6 +30,8 @@ _CERT_PATTERNS = [
     (r"\bportfolio\b|\bbook\b", "Portfolio / Book"),
 ]
 
+_BENEFITS_PATTERNS = [(r["pattern"], r["label"]) for r in _RULES_DATA.get("benefits", [])]
+
 _SKILL_PATTERNS = [
     "Figma", "Design System", "Adobe XD", "Sketch", "Photoshop", "Illustrator",
     "InDesign", "After Effects", "Premiere Pro", "Canva", "Webflow", "Framer",
@@ -150,6 +152,13 @@ def extract_requirements(mission: dict) -> dict:
         sk for sk in _SKILL_PATTERNS
         if re.search(rf"(?<![.\w/]){re.escape(sk.lower())}(?!\w)", skills_text)
     ]
+    for pat, label in _BENEFITS_PATTERNS:
+        if re.search(pat, text, re.I) and label not in skills:
+            skills.append(label)
+    for cm in re.finditer(r"\bcaces\s*(?:r\s*\d{3}|[1-9](?:\s*[,/&]\s*[1-9])*)", text, re.I):
+        caces_lbl = re.sub(r"\s+", " ", cm.group(0).upper()).strip()
+        if caces_lbl not in certifications:
+            certifications.append(caces_lbl)
 
     snippet = re.sub(r"\s+", " ", details).strip()[:6000]
     return {

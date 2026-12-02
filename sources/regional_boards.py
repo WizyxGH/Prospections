@@ -257,6 +257,157 @@ def crit_job(kind: str, city: str) -> List[dict]:
     return results
 
 
+def aeroport_nice(kind: str, city: str) -> List[dict]:
+    """Récupère les offres d'Aéroports de la Côte d'Azur (Nice, Cannes, Golfe de Saint-Tropez)."""
+    if kind not in ("cdi", "cdd", "stage", "alternance", "local"):
+        return []
+    city_key = (city or "").strip().lower()
+    if city_key not in ("nice", "antibes", "cannes", "cagnes-sur-mer", "france"):
+        return []
+    resp = _get("https://aca-career.talent-soft.com/offre-de-emploi/liste-toutes-offres.aspx?all=1&mode=list")
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    results: List[dict] = []
+    seen_urls = set()
+    for a in soup.select("a[href*='/offre-de-emploi/emploi-']"):
+        href = urljoin("https://aca-career.talent-soft.com", a.get("href") or "")
+        title = _text(a)
+        title = re.sub(r"\b(H\s*/\s*F)\s*\(\s*H\s*/\s*F\s*\)|\bH/F\s+H/F\b", r"H/F", title, flags=re.I).strip()
+        if not href or not title or len(title) < 4 or href in seen_urls:
+            continue
+        seen_urls.add(href)
+        card = a.parent
+        for _ in range(3):
+            if card and card.parent and len(_text(card)) < len(title) + 15:
+                card = card.parent
+        card_txt = _text(card) if card else title
+        low = f"{title} {card_txt}".lower()
+        detected_c = detect_contract(title, low, "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "stage", "alternance") and detected_c != kind:
+            continue
+        m = _mission(
+            title[:140],
+            href,
+            "Aéroports Côte d'Azur",
+            company="Aéroports de la Côte d'Azur",
+            location="Nice Aéroport",
+            contract=detected_c,
+        )
+        m["details"] = low[:2000]
+        m["details_snippet"] = card_txt[:6000]
+        results.append(m)
+    return results
+
+
+_ARMONIA_DEPT_BY_CITY = {
+    "nice": "06",
+    "antibes": "06",
+    "cannes": "06",
+    "menton": "06",
+    "toulon": "83",
+    "paris": "75",
+    "lyon": "69",
+    "marseille": "13",
+    "bordeaux": "33",
+    "toulouse": "31",
+    "lille": "59",
+    "nantes": "44",
+}
+
+
+def armonia_evenementiel(kind: str, city: str) -> List[dict]:
+    """Récupère les offres accueil & événementiel du groupe Armonia (Mahola, Charlestown)."""
+    if kind not in ("cdi", "cdd", "interim", "local"):
+        return []
+    city_key = (city or "").strip().lower()
+    target_dept = _ARMONIA_DEPT_BY_CITY.get(city_key, "")
+    results: List[dict] = []
+    seen_urls = set()
+
+    for page in range(1, 4):
+        resp = _get(
+            "https://recrutement.armonia.team/wp-json/wp/v2/job",
+            params={"per_page": 100, "page": page},
+            headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"},
+        )
+        if not resp:
+            break
+        try:
+            items = resp.json()
+        except ValueError:
+            break
+        if not isinstance(items, list) or not items:
+            break
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            href = str(item.get("link") or "").strip()
+            if not href or href in seen_urls:
+                continue
+            meta = item.get("meta") if isinstance(item.get("meta"), dict) else {}
+            item_city = str(meta.get("job_location_city") or "").strip()
+            dept = str(meta.get("job_location_department_code") or "").strip()
+            postal = str(meta.get("job_location_post_code") or "").strip()
+            if city_key and city_key != "france":
+                if target_dept and dept and dept != target_dept:
+                    continue
+                if not target_dept and city_key not in item_city.lower():
+                    continue
+            seen_urls.add(href)
+
+            title = str(meta.get("job_title") or "").strip() or _text(
+                BeautifulSoup(str((item.get("title") or {}).get("rendered") or ""), "html.parser")
+            )
+            if not title:
+                continue
+            brand = str(meta.get("job_custom_armonia_brand") or meta.get("job_recruiter") or "Armonia").strip()
+            company = f"{brand} (Armonia)" if brand.lower() != "armonia" else "Armonia"
+            ctype = str(meta.get("job_custom_armonia_job-type") or meta.get("job_contract_type") or "").strip()
+
+            parts = []
+            for k in ("job_offer_mission", "job_offer_profile", "job_offer_company"):
+                raw_html = str(meta.get(k) or "").strip()
+                if raw_html:
+                    parts.append(_text(BeautifulSoup(raw_html, "html.parser")))
+            desc_txt = "\n\n".join(p for p in parts if p).strip()
+            low = f"{title} {ctype} {desc_txt}".lower()
+            detected_c = detect_contract(title, low, "cdi" if kind == "local" else kind)
+            if kind in ("cdi", "cdd", "interim") and detected_c != kind:
+                continue
+
+            sal_disp = str(meta.get("job_salary_display") or "").strip()
+            sal_base = str(meta.get("job_salary_base") or "").strip()
+            rate = f"{sal_disp}/{sal_base}".strip("/") if sal_disp else ""
+            loc = f"{postal} {item_city}".strip() or city
+
+            m = _mission(
+                title[:140],
+                href,
+                f"Armonia ({brand})",
+                company=company,
+                location=loc,
+                rate=rate,
+                published=str(item.get("date") or "")[:10],
+                contract=detected_c,
+            )
+            m["details"] = low[:2000]
+            if desc_txt:
+                m["details_snippet"] = desc_txt[:6000]
+            try:
+                lat = meta.get("job_location_latitude")
+                lng = meta.get("job_location_longitude")
+                if lat and lng:
+                    m["latitude"] = float(lat)
+                    m["longitude"] = float(lng)
+            except (TypeError, ValueError):
+                pass
+            results.append(m)
+        if len(items) < 100:
+            break
+    return results
+
+
 def emploi_boulangerie(kind: str, city: str) -> List[dict]:
     """Récupère les offres boulangerie & pâtisserie depuis emploiboulangerie.fr."""
     if kind not in ("cdi", "cdd", "local"):
@@ -492,6 +643,308 @@ def elan_hugodecrypte(kind: str, city: str) -> List[dict]:
                 m["experience_req"] = exp
             results.append(m)
         if added == 0:
+            break
+    return results
+
+
+def aeroport_nice(kind: str, city: str) -> List[dict]:
+    """Récupère les offres d'Aéroports de la Côte d'Azur (Nice, Cannes, Golfe de Saint-Tropez)."""
+    if kind not in ("cdi", "cdd", "stage", "alternance", "local"):
+        return []
+    city_key = (city or "").strip().lower()
+    if city_key not in ("nice", "antibes", "cannes", "cagnes-sur-mer", "france"):
+        return []
+    resp = _get("https://aca-career.talent-soft.com/offre-de-emploi/liste-toutes-offres.aspx?all=1&mode=list")
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    results: List[dict] = []
+    seen_urls = set()
+    for a in soup.select("a[href*='/offre-de-emploi/emploi-']"):
+        href = urljoin("https://aca-career.talent-soft.com", a.get("href") or "")
+        title = _text(a)
+        title = re.sub(r"\b(H\s*/\s*F)\s*\(\s*H\s*/\s*F\s*\)|\bH/F\s+H/F\b", r"H/F", title, flags=re.I).strip()
+        if not href or not title or len(title) < 4 or href in seen_urls:
+            continue
+        seen_urls.add(href)
+        card = a.parent
+        for _ in range(3):
+            if card and card.parent and len(_text(card)) < len(title) + 15:
+                card = card.parent
+        card_txt = _text(card) if card else title
+        low = f"{title} {card_txt}".lower()
+        detected_c = detect_contract(title, low, "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "stage", "alternance") and detected_c != kind:
+            continue
+        m = _mission(
+            title[:140],
+            href,
+            "Aéroports Côte d'Azur",
+            company="Aéroports de la Côte d'Azur",
+            location="Nice Aéroport",
+            contract=detected_c,
+        )
+        m["details"] = low[:2000]
+        m["details_snippet"] = card_txt[:6000]
+        results.append(m)
+    return results
+
+
+_ARMONIA_DEPT_BY_CITY = {
+    "nice": "06",
+    "antibes": "06",
+    "cannes": "06",
+    "menton": "06",
+    "toulon": "83",
+    "paris": "75",
+    "lyon": "69",
+    "marseille": "13",
+    "bordeaux": "33",
+    "toulouse": "31",
+    "lille": "59",
+    "nantes": "44",
+}
+
+
+def armonia_evenementiel(kind: str, city: str) -> List[dict]:
+    """Récupère les offres accueil & événementiel du groupe Armonia (Mahola, Charlestown)."""
+    if kind not in ("cdi", "cdd", "interim", "local"):
+        return []
+    city_key = (city or "").strip().lower()
+    target_dept = _ARMONIA_DEPT_BY_CITY.get(city_key, "")
+    results: List[dict] = []
+    seen_urls = set()
+
+    for page in range(1, 4):
+        resp = _get(
+            "https://recrutement.armonia.team/wp-json/wp/v2/job",
+            params={"per_page": 100, "page": page},
+            headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"},
+        )
+        if not resp:
+            break
+        try:
+            items = resp.json()
+        except ValueError:
+            break
+        if not isinstance(items, list) or not items:
+            break
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            href = str(item.get("link") or "").strip()
+            if not href or href in seen_urls:
+                continue
+            meta = item.get("meta") if isinstance(item.get("meta"), dict) else {}
+            item_city = str(meta.get("job_location_city") or "").strip()
+            dept = str(meta.get("job_location_department_code") or "").strip()
+            postal = str(meta.get("job_location_post_code") or "").strip()
+            if city_key and city_key != "france":
+                if target_dept and dept and dept != target_dept:
+                    continue
+                if not target_dept and city_key not in item_city.lower():
+                    continue
+            seen_urls.add(href)
+
+            title = str(meta.get("job_title") or "").strip() or _text(
+                BeautifulSoup(str((item.get("title") or {}).get("rendered") or ""), "html.parser")
+            )
+            if not title:
+                continue
+            brand = str(meta.get("job_custom_armonia_brand") or meta.get("job_recruiter") or "Armonia").strip()
+            company = f"{brand} (Armonia)" if brand.lower() != "armonia" else "Armonia"
+            ctype = str(meta.get("job_custom_armonia_job-type") or meta.get("job_contract_type") or "").strip()
+
+            parts = []
+            for k in ("job_offer_mission", "job_offer_profile", "job_offer_company"):
+                raw_html = str(meta.get(k) or "").strip()
+                if raw_html:
+                    parts.append(_text(BeautifulSoup(raw_html, "html.parser")))
+            desc_txt = "\n\n".join(p for p in parts if p).strip()
+            low = f"{title} {ctype} {desc_txt}".lower()
+            detected_c = detect_contract(title, low, "cdi" if kind == "local" else kind)
+            if kind in ("cdi", "cdd", "interim") and detected_c != kind:
+                continue
+
+            sal_disp = str(meta.get("job_salary_display") or "").strip()
+            sal_base = str(meta.get("job_salary_base") or "").strip()
+            rate = f"{sal_disp}/{sal_base}".strip("/") if sal_disp else ""
+            loc = f"{postal} {item_city}".strip() or city
+
+            m = _mission(
+                title[:140],
+                href,
+                f"Armonia ({brand})",
+                company=company,
+                location=loc,
+                rate=rate,
+                published=str(item.get("date") or "")[:10],
+                contract=detected_c,
+            )
+            m["details"] = low[:2000]
+            if desc_txt:
+                m["details_snippet"] = desc_txt[:6000]
+            try:
+                lat = meta.get("job_location_latitude")
+                lng = meta.get("job_location_longitude")
+                if lat and lng:
+                    m["latitude"] = float(lat)
+                    m["longitude"] = float(lng)
+            except (TypeError, ValueError):
+                pass
+            results.append(m)
+        if len(items) < 100:
+            break
+    return results
+
+
+def aeroport_nice(kind: str, city: str) -> List[dict]:
+    """Récupère les offres d'Aéroports de la Côte d'Azur (Nice, Cannes, Golfe de Saint-Tropez)."""
+    if kind not in ("cdi", "cdd", "stage", "alternance", "local"):
+        return []
+    city_key = (city or "").strip().lower()
+    if city_key not in ("nice", "antibes", "cannes", "cagnes-sur-mer", "france"):
+        return []
+    resp = _get("https://aca-career.talent-soft.com/offre-de-emploi/liste-toutes-offres.aspx?all=1&mode=list")
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    results: List[dict] = []
+    seen_urls = set()
+    for a in soup.select("a[href*='/offre-de-emploi/emploi-']"):
+        href = urljoin("https://aca-career.talent-soft.com", a.get("href") or "")
+        title = _text(a)
+        title = re.sub(r"\b(H\s*/\s*F)\s*\(\s*H\s*/\s*F\s*\)|\bH/F\s+H/F\b", r"H/F", title, flags=re.I).strip()
+        if not href or not title or len(title) < 4 or href in seen_urls:
+            continue
+        seen_urls.add(href)
+        card = a.parent
+        for _ in range(3):
+            if card and card.parent and len(_text(card)) < len(title) + 15:
+                card = card.parent
+        card_txt = _text(card) if card else title
+        low = f"{title} {card_txt}".lower()
+        detected_c = detect_contract(title, low, "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "stage", "alternance") and detected_c != kind:
+            continue
+        m = _mission(
+            title[:140],
+            href,
+            "Aéroports Côte d'Azur",
+            company="Aéroports de la Côte d'Azur",
+            location="Nice Aéroport",
+            contract=detected_c,
+        )
+        m["details"] = low[:2000]
+        m["details_snippet"] = card_txt[:6000]
+        results.append(m)
+    return results
+
+
+_ARMONIA_DEPT_BY_CITY = {
+    "nice": "06",
+    "antibes": "06",
+    "cannes": "06",
+    "menton": "06",
+    "toulon": "83",
+    "paris": "75",
+    "lyon": "69",
+    "marseille": "13",
+    "bordeaux": "33",
+    "toulouse": "31",
+    "lille": "59",
+    "nantes": "44",
+}
+
+
+def armonia_evenementiel(kind: str, city: str) -> List[dict]:
+    """Récupère les offres accueil & événementiel du groupe Armonia (Mahola, Charlestown)."""
+    if kind not in ("cdi", "cdd", "interim", "local"):
+        return []
+    city_key = (city or "").strip().lower()
+    target_dept = _ARMONIA_DEPT_BY_CITY.get(city_key, "")
+    results: List[dict] = []
+    seen_urls = set()
+
+    for page in range(1, 4):
+        resp = _get(
+            "https://recrutement.armonia.team/wp-json/wp/v2/job",
+            params={"per_page": 100, "page": page},
+            headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"},
+        )
+        if not resp:
+            break
+        try:
+            items = resp.json()
+        except ValueError:
+            break
+        if not isinstance(items, list) or not items:
+            break
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            href = str(item.get("link") or "").strip()
+            if not href or href in seen_urls:
+                continue
+            meta = item.get("meta") if isinstance(item.get("meta"), dict) else {}
+            item_city = str(meta.get("job_location_city") or "").strip()
+            dept = str(meta.get("job_location_department_code") or "").strip()
+            postal = str(meta.get("job_location_post_code") or "").strip()
+            if city_key and city_key != "france":
+                if target_dept and dept and dept != target_dept:
+                    continue
+                if not target_dept and city_key not in item_city.lower():
+                    continue
+            seen_urls.add(href)
+
+            title = str(meta.get("job_title") or "").strip() or _text(
+                BeautifulSoup(str((item.get("title") or {}).get("rendered") or ""), "html.parser")
+            )
+            if not title:
+                continue
+            brand = str(meta.get("job_custom_armonia_brand") or meta.get("job_recruiter") or "Armonia").strip()
+            company = f"{brand} (Armonia)" if brand.lower() != "armonia" else "Armonia"
+            ctype = str(meta.get("job_custom_armonia_job-type") or meta.get("job_contract_type") or "").strip()
+
+            parts = []
+            for k in ("job_offer_mission", "job_offer_profile", "job_offer_company"):
+                raw_html = str(meta.get(k) or "").strip()
+                if raw_html:
+                    parts.append(_text(BeautifulSoup(raw_html, "html.parser")))
+            desc_txt = "\n\n".join(p for p in parts if p).strip()
+            low = f"{title} {ctype} {desc_txt}".lower()
+            detected_c = detect_contract(title, low, "cdi" if kind == "local" else kind)
+            if kind in ("cdi", "cdd", "interim") and detected_c != kind:
+                continue
+
+            sal_disp = str(meta.get("job_salary_display") or "").strip()
+            sal_base = str(meta.get("job_salary_base") or "").strip()
+            rate = f"{sal_disp}/{sal_base}".strip("/") if sal_disp else ""
+            loc = f"{postal} {item_city}".strip() or city
+
+            m = _mission(
+                title[:140],
+                href,
+                f"Armonia ({brand})",
+                company=company,
+                location=loc,
+                rate=rate,
+                published=str(item.get("date") or "")[:10],
+                contract=detected_c,
+            )
+            m["details"] = low[:2000]
+            if desc_txt:
+                m["details_snippet"] = desc_txt[:6000]
+            try:
+                lat = meta.get("job_location_latitude")
+                lng = meta.get("job_location_longitude")
+                if lat and lng:
+                    m["latitude"] = float(lat)
+                    m["longitude"] = float(lng)
+            except (TypeError, ValueError):
+                pass
+            results.append(m)
+        if len(items) < 100:
             break
     return results
 
@@ -798,3 +1251,205 @@ def armonia_evenementiel(kind: str, city: str) -> List[dict]:
     return results
 
 
+def aeroport_nice(kind: str, city: str) -> List[dict]:
+    """Récupère les offres d'Aéroports de la Côte d'Azur (Nice, Cannes, Golfe de Saint-Tropez)."""
+    if kind not in ("cdi", "cdd", "stage", "alternance", "local"):
+        return []
+    city_key = (city or "").strip().lower()
+    if city_key not in ("nice", "antibes", "cannes", "cagnes-sur-mer", "france"):
+        return []
+    resp = _get("https://aca-career.talent-soft.com/offre-de-emploi/liste-toutes-offres.aspx?all=1&mode=list")
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    results: List[dict] = []
+    seen_urls = set()
+    for a in soup.select("a[href*='/offre-de-emploi/emploi-']"):
+        href = urljoin("https://aca-career.talent-soft.com", a.get("href") or "")
+        title = _text(a)
+        title = re.sub(r"\b(H\s*/\s*F)\s*\(\s*H\s*/\s*F\s*\)|\bH/F\s+H/F\b", r"H/F", title, flags=re.I).strip()
+        if not href or not title or len(title) < 4 or href in seen_urls:
+            continue
+        seen_urls.add(href)
+        card = a.parent
+        for _ in range(3):
+            if card and card.parent and len(_text(card)) < len(title) + 15:
+                card = card.parent
+        card_txt = _text(card) if card else title
+        low = f"{title} {card_txt}".lower()
+        detected_c = detect_contract(title, low, "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "stage", "alternance") and detected_c != kind:
+            continue
+        m = _mission(
+            title[:140],
+            href,
+            "Aéroports Côte d'Azur",
+            company="Aéroports de la Côte d'Azur",
+            location="Nice Aéroport",
+            contract=detected_c,
+        )
+        m["details"] = low[:2000]
+        m["details_snippet"] = card_txt[:6000]
+        results.append(m)
+    return results
+
+
+_ARMONIA_DEPT_BY_CITY = {
+    "nice": "06",
+    "antibes": "06",
+    "cannes": "06",
+    "menton": "06",
+    "toulon": "83",
+    "paris": "75",
+    "lyon": "69",
+    "marseille": "13",
+    "bordeaux": "33",
+    "toulouse": "31",
+    "lille": "59",
+    "nantes": "44",
+}
+
+
+def armonia_evenementiel(kind: str, city: str) -> List[dict]:
+    """Récupère les offres accueil & événementiel du groupe Armonia (Mahola, Charlestown)."""
+    if kind not in ("cdi", "cdd", "interim", "local"):
+        return []
+    city_key = (city or "").strip().lower()
+    target_dept = _ARMONIA_DEPT_BY_CITY.get(city_key, "")
+    results: List[dict] = []
+    seen_urls = set()
+
+    for page in range(1, 4):
+        resp = _get(
+            "https://recrutement.armonia.team/wp-json/wp/v2/job",
+            params={"per_page": 100, "page": page},
+            headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"},
+        )
+        if not resp:
+            break
+        try:
+            items = resp.json()
+        except ValueError:
+            break
+        if not isinstance(items, list) or not items:
+            break
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            href = str(item.get("link") or "").strip()
+            if not href or href in seen_urls:
+                continue
+            meta = item.get("meta") if isinstance(item.get("meta"), dict) else {}
+            item_city = str(meta.get("job_location_city") or "").strip()
+            dept = str(meta.get("job_location_department_code") or "").strip()
+            postal = str(meta.get("job_location_post_code") or "").strip()
+            if city_key and city_key != "france":
+                if target_dept and dept and dept != target_dept:
+                    continue
+                if not target_dept and city_key not in item_city.lower():
+                    continue
+            seen_urls.add(href)
+
+            title = str(meta.get("job_title") or "").strip() or _text(
+                BeautifulSoup(str((item.get("title") or {}).get("rendered") or ""), "html.parser")
+            )
+            if not title:
+                continue
+            brand = str(meta.get("job_custom_armonia_brand") or meta.get("job_recruiter") or "Armonia").strip()
+            company = f"{brand} (Armonia)" if brand.lower() != "armonia" else "Armonia"
+            ctype = str(meta.get("job_custom_armonia_job-type") or meta.get("job_contract_type") or "").strip()
+
+            parts = []
+            for k in ("job_offer_mission", "job_offer_profile", "job_offer_company"):
+                raw_html = str(meta.get(k) or "").strip()
+                if raw_html:
+                    parts.append(_text(BeautifulSoup(raw_html, "html.parser")))
+            desc_txt = "\n\n".join(p for p in parts if p).strip()
+            low = f"{title} {ctype} {desc_txt}".lower()
+            detected_c = detect_contract(title, low, "cdi" if kind == "local" else kind)
+            if kind in ("cdi", "cdd", "interim") and detected_c != kind:
+                continue
+
+            sal_disp = str(meta.get("job_salary_display") or "").strip()
+            sal_base = str(meta.get("job_salary_base") or "").strip()
+            rate = f"{sal_disp}/{sal_base}".strip("/") if sal_disp else ""
+            loc = f"{postal} {item_city}".strip() or city
+
+            m = _mission(
+                title[:140],
+                href,
+                f"Armonia ({brand})",
+                company=company,
+                location=loc,
+                rate=rate,
+                published=str(item.get("date") or "")[:10],
+                contract=detected_c,
+            )
+            m["details"] = low[:2000]
+            if desc_txt:
+                m["details_snippet"] = desc_txt[:6000]
+            try:
+                lat = meta.get("job_location_latitude")
+                lng = meta.get("job_location_longitude")
+                if lat and lng:
+                    m["latitude"] = float(lat)
+                    m["longitude"] = float(lng)
+            except (TypeError, ValueError):
+                pass
+            results.append(m)
+        if len(items) < 100:
+            break
+    return results
+
+
+
+
+def _scrape_mall_recrutement(base_url: str, source_label: str, default_city: str, kind: str) -> List[dict]:
+    """Scraper partagé pour les portails recrutement de centres commerciaux (Nice Étoile, Cap 3000)."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    resp = _get(f"{base_url.rstrip('/')}/recrutement")
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    results: List[dict] = []
+    seen = set()
+    for a in soup.select("a[href*='/recrutement/']"):
+        href = urljoin(base_url, a.get("href") or "")
+        raw_txt = _text(a)
+        if not href or href.rstrip("/").endswith("/recrutement") or not raw_txt or href in seen:
+            continue
+        seen.add(href)
+        cleaned = re.sub(r"^\d{1,2}\s+[a-zàâäéèêëïîôöùûüç]+\s+\d{4}\s*[-–]\s*", "", raw_txt, flags=re.I).strip()
+        detected_c = detect_contract(cleaned, raw_txt.lower(), "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd") and detected_c != kind:
+            continue
+        title = re.sub(r"^(?:CDI|CDD|Alternance|Stage|Int[ée]rim)\s+", "", cleaned, flags=re.I).strip() or cleaned
+        slug = href.rstrip("/").split("/")[-1]
+        brand = re.split(r"[_-]", slug, maxsplit=1)[0].strip().title() if ("_" in slug or "-" in slug) else source_label
+        m = _mission(
+            title[:140],
+            href,
+            source_label,
+            company=brand or source_label,
+            location=default_city,
+            contract=detected_c,
+        )
+        m["details"] = raw_txt.lower()
+        m["details_snippet"] = f"{source_label} · {raw_txt}"
+        results.append(m)
+    return results
+
+
+def nice_etoile(kind: str, city: str) -> List[dict]:
+    """Offres des enseignes du centre commercial Nice Étoile."""
+    if (city or "").strip().lower() != "nice":
+        return []
+    return _scrape_mall_recrutement("https://www.nicetoile.com", "Nice Étoile", "Nice", kind)
+
+
+def cap3000(kind: str, city: str) -> List[dict]:
+    """Offres des enseignes du centre commercial Cap 3000 (Saint-Laurent-du-Var)."""
+    if (city or "").strip().lower() != "nice":
+        return []
+    return _scrape_mall_recrutement("https://www.cap3000.com", "Cap 3000", "Saint-Laurent-du-Var", kind)

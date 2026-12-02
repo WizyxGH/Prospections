@@ -2,7 +2,7 @@ import { TursoClient, type SqlValue } from "./turso";
 import { sendWebPushBatch, type PushSubscriptionRecord } from "./webpush";
 import reqRules from "../../config/requirements_rules.json";
 
-function extractRequirementsFromText(title: string, details: string): { education: string; certifications: string } {
+function extractRequirementsFromText(title: string, details: string): { education: string; certifications: string; benefits: string } {
   const text = `${title || ""} ${details || ""}`;
   const edus: string[] = [];
   for (const r of reqRules.education_levels) {
@@ -21,9 +21,21 @@ function extractRequirementsFromText(title: string, details: string): { educatio
       certs.push(r.label);
     }
   }
+  const cacesMatches = text.match(/\bcaces\s*(?:r\s*\d{3}|[1-9](?:\s*[,/&]\s*[1-9])*)/gi) || [];
+  for (const cm of cacesMatches) {
+    const lbl = cm.replace(/\s+/g, " ").trim().toUpperCase();
+    if (!certs.includes(lbl)) certs.push(lbl);
+  }
+  const benefits: string[] = [];
+  for (const r of (reqRules as { benefits?: { label: string; pattern: string }[] }).benefits || []) {
+    if (new RegExp(r.pattern, "i").test(text) && !benefits.includes(r.label)) {
+      benefits.push(r.label);
+    }
+  }
   return {
     education: edus.join(", "),
     certifications: certs.join(", "),
+    benefits: benefits.join(", "),
   };
 }
 
@@ -290,7 +302,7 @@ async function enrichFranceTravailOnWorker(
 
 async function enrichOfferOnWorker(
   offerUrl: string
-): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; location?: string; expired?: boolean }> {
+): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; location?: string; rate?: string; expired?: boolean }> {
   if (!offerUrl.startsWith("http")) return {};
   if (/candidat\.francetravail\.fr\/offres\/recherche\/detail\//i.test(offerUrl)) {
     const ft = await enrichFranceTravailOnWorker(offerUrl);
@@ -322,6 +334,7 @@ async function enrichOfferOnWorker(
     let skillsReq = "";
     let experienceReq = "";
     let refinedLoc = "";
+    let rateVal = "";
     for (const m of ldScripts) {
       try {
         const parsed = JSON.parse(m[1].trim());
@@ -334,6 +347,12 @@ async function enrichOfferOnWorker(
             const rec = node as Record<string, unknown>;
             const t = rec["@type"];
             if (t === "JobPosting" || (Array.isArray(t) && t.includes("JobPosting"))) {
+              if (typeof rec.validThrough === "string" && rec.validThrough.trim()) {
+                const vt = Date.parse(rec.validThrough.trim());
+                if (!Number.isNaN(vt) && vt < Date.now()) {
+                  return { expired: true };
+                }
+              }
               const parts: string[] = [];
               if (typeof rec.description === "string" && rec.description.trim()) {
                 parts.push(cleanHtmlText(rec.description));
@@ -341,11 +360,31 @@ async function enrichOfferOnWorker(
               if (typeof rec.qualifications === "string" && rec.qualifications.trim()) {
                 parts.push(`Profil recherché :\n${cleanHtmlText(rec.qualifications)}`);
               }
+              if (typeof rec.educationRequirements === "string" && rec.educationRequirements.trim()) {
+                parts.push(`Formation : ${cleanHtmlText(rec.educationRequirements)}`);
+              } else if (rec.educationRequirements && typeof rec.educationRequirements === "object") {
+                const cat = (rec.educationRequirements as Record<string, unknown>).credentialCategory;
+                if (typeof cat === "string" && cat.trim()) parts.push(`Formation : ${cat.trim()}`);
+              }
+              if (typeof rec.workHours === "string" && rec.workHours.trim()) {
+                parts.push(`Horaires : ${rec.workHours.trim()}`);
+              }
               bestDesc = parts.join("\n\n").trim();
               if (Array.isArray(rec.skills)) {
                 skillsReq = rec.skills.filter((s): s is string => typeof s === "string" && s.trim().length > 0).slice(0, 8).join(", ");
               } else if (typeof rec.skills === "string" && rec.skills.trim()) {
                 skillsReq = rec.skills.trim().slice(0, 200);
+              }
+              const bs = rec.baseSalary as Record<string, unknown> | undefined;
+              const bv = bs && typeof bs === "object" ? (bs.value as Record<string, unknown> | undefined) : undefined;
+              if (bv && typeof bv === "object") {
+                const minV = typeof bv.minValue === "number" ? bv.minValue : Number(bv.minValue || 0);
+                const maxV = typeof bv.maxValue === "number" ? bv.maxValue : Number(bv.maxValue || 0);
+                const val = typeof bv.value === "number" ? bv.value : Number(bv.value || 0);
+                const unitRaw = String(bv.unitText || "").toUpperCase();
+                const unit = unitRaw.includes("HOUR") ? "€/h" : unitRaw.includes("MONTH") ? "€/mois" : "€/an";
+                if (minV > 0 && maxV > minV) rateVal = `${minV}–${maxV} ${unit}`;
+                else if (val > 0 || minV > 0 || maxV > 0) rateVal = `${val || minV || maxV} ${unit}`;
               }
               const exp = rec.experienceRequirements as Record<string, unknown> | undefined;
               if (exp && typeof exp.monthsOfExperience === "number") {
@@ -377,6 +416,7 @@ async function enrichOfferOnWorker(
         skills_req: skillsReq || undefined,
         experience_req: experienceReq || undefined,
         location: refinedLoc || undefined,
+        rate: rateVal || undefined,
       };
     }
     if (EXPIRED_HTML_RE.test(html.slice(0, 25000))) {
@@ -555,10 +595,12 @@ export default {
               const parsed = extractRequirementsFromText(String(row.title || ""), String(row.details_snippet || ""));
               if (parsed.education && !String(row.education || "").trim()) row.education = parsed.education;
               if (parsed.certifications && !String(row.certifications || "").trim()) row.certifications = parsed.certifications;
+              if (parsed.benefits && !String(row.skills_req || "").trim()) row.skills_req = parsed.benefits;
+              if (extra.rate && !String(row.rate || "").trim()) row.rate = extra.rate;
               row.details_fetched = 1;
               await db.execute(
-                "UPDATE offers SET details_snippet = ?, details_fetched = 1, skills_req = COALESCE(NULLIF(skills_req, ''), ?), experience_req = COALESCE(NULLIF(experience_req, ''), ?), education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), location = ? WHERE url = ?",
-                [String(row.details_snippet || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.education || ""), String(row.certifications || ""), String(row.location || ""), row.url]
+                "UPDATE offers SET details_snippet = ?, details_fetched = 1, skills_req = COALESCE(NULLIF(skills_req, ''), ?), experience_req = COALESCE(NULLIF(experience_req, ''), ?), education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), rate = COALESCE(NULLIF(rate, ''), ?), location = ? WHERE url = ?",
+                [String(row.details_snippet || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.education || ""), String(row.certifications || ""), String(row.rate || ""), String(row.location || ""), row.url]
               );
             }
           } else if (row.status !== "expiré" && row.details_fetched && currSnippet && (!String(row.education || "").trim() || !String(row.certifications || "").trim())) {

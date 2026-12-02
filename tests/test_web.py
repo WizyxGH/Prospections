@@ -634,6 +634,31 @@ class WebLogicTest(unittest.TestCase):
             self.assertEqual(ash[0]["source"], "Carrière (Ashby)")
             self.assertEqual(rec[0]["source"], "Carrière (Recruitee)")
 
+    def test_mall_portals_and_benefits_extraction(self):
+        from unittest.mock import patch
+        import offer_enrichment
+        from sources import regional_boards
+
+        req = offer_enrichment.extract_requirements(
+            {"title": "Préparateur CACES 3 H/F", "details": "Tickets restaurant, mutuelle, 13e mois, travail de nuit, CACES R489."}
+        )
+        self.assertIn("Tickets restaurant", req["skills_req"])
+        self.assertIn("Mutuelle", req["skills_req"])
+        self.assertIn("13e mois", req["skills_req"])
+        self.assertIn("CACES R489", req["certifications"])
+
+        html_mall = '<html><body><a href="/recrutement/wycon_adjointe_vendeuse">14 août 2026 - CDD Adjointe-Vendeuse 25H/35H(H/F)</a></body></html>'
+
+        class _R:
+            text = html_mall
+
+        with patch.object(regional_boards, "_get", return_value=_R()):
+            ne = regional_boards.nice_etoile("local", "Nice")
+            self.assertEqual(len(ne), 1)
+            self.assertEqual(ne[0]["source"], "Nice Étoile")
+            self.assertEqual(ne[0]["company"], "Wycon")
+            self.assertEqual(ne[0]["contract"], "cdd")
+
 
 if __name__ == "__main__":
     unittest.main()

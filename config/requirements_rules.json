@@ -40,6 +40,16 @@
     { "key": "haccp", "label": "HACCP", "pattern": "\\bhaccp\\b|hygi[eè]ne\\s+alimentaire" },
     { "key": "aipr", "label": "AIPR", "pattern": "\\baipr\\b" }
   ],
+  "benefits": [
+    { "label": "Tickets restaurant", "pattern": "\\btickets?[- ]?restaurants?\\b|\\btitres?[- ]?restaurants?\\b" },
+    { "label": "Mutuelle", "pattern": "\\bmutuelle\\b" },
+    { "label": "13e mois", "pattern": "\\b13[eè](?:me)?\\s*mois\\b|\\btreizi[eè]me\\s*mois\\b" },
+    { "label": "Véhicule de fonction", "pattern": "v[eé]hicule\\s+de\\s+(?:fonction|service)" },
+    { "label": "Primes", "pattern": "\\bprimes?\\b" },
+    { "label": "Astreintes", "pattern": "\\bastreintes?\\b" },
+    { "label": "Travail de nuit", "pattern": "\\b(?:horaires?\\s+de\\s+nuit|travail\\s+de\\s+nuit|poste\\s+de\\s+nuit)\\b" },
+    { "label": "Week-end", "pattern": "\\b(?:week[- ]?end|samedi|dimanche)\\b" }
+  ],
   "licenses": [
     { "short": "ce", "label": "Permis CE", "pattern": "\\bpermis\\s*(?:ce|ec)\\b|super\\s*poids\\s*lourd" },
     { "short": "c", "label": "Permis C", "pattern": "\\bpermis\\s*c1?\\b|\\bpermis\\s*(?:pl|poids\\s*lourds?)\\b" },
