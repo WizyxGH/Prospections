@@ -251,14 +251,36 @@ def _fetch_france_travail_details(
     cond = data.get("conditionTravailPoste")
     if isinstance(cond, str) and cond.strip():
         parts.append("Conditions de travail :\n" + cond.strip())
+    elif isinstance(cond, dict):
+        cond_lines = []
+        for k in ("libelleConditionTravail", "commentaireConditionTravail"):
+            v = str(cond.get(k) or "").strip()
+            if v:
+                cond_lines.append(v)
+        for k in ("listeLibelleTypeHoraire", "listeLibelleConditionExerciceHoraire"):
+            items = cond.get(k)
+            if isinstance(items, list) and items:
+                cleaned = [str(x).strip() for x in items if isinstance(x, str) and x.strip()]
+                if cleaned:
+                    cond_lines.append(", ".join(cleaned))
+        if cond_lines:
+            parts.append("Conditions de travail :\n" + "\n".join(cond_lines))
     horaire = str(data.get("syntheseHoraire") or "").strip()
-    if horaire:
+    if horaire and horaire.lower() != "non disponible":
         parts.append(f"Horaires : {horaire}")
+    qualif = str(data.get("qualification") or "").strip()
+    if qualif:
+        parts.append(f"Qualification : {qualif}")
     secteur = str(data.get("syntheseSecteurActivite") or "").strip()
     if secteur:
         parts.append(f"Secteur : {secteur}")
+    if isinstance(data.get("listeSavoirEtre"), list) and data["listeSavoirEtre"]:
+        savoirs = [str(s.get("libelle") if isinstance(s, dict) else s).strip() for s in data["listeSavoirEtre"] if s]
+        savoirs = [s for s in savoirs if s]
+        if savoirs:
+            parts.append("Savoir-être : " + ", ".join(savoirs[:6]))
     if isinstance(data.get("listeLangue"), list) and data["listeLangue"]:
-        langs = [str(l.get("libelle") or "").strip() for l in data["listeLangue"] if isinstance(l, dict) and l.get("libelle")]
+        langs = [str(l.get("libelleLangue") or l.get("libelle") or "").strip() for l in data["listeLangue"] if isinstance(l, dict) and (l.get("libelleLangue") or l.get("libelle"))]
         if langs:
             parts.append("Langues : " + ", ".join(langs))
     if isinstance(data.get("listeAvantages"), list) and data["listeAvantages"]:
@@ -276,7 +298,8 @@ def _fetch_france_travail_details(
     reqs = extract_requirements({"title": title or data.get("intituleOffre") or "", "details": flat_check[:12000]})
     reqs["details_snippet"] = text[:6000]
     ent_obj = data.get("entreprise") if isinstance(data.get("entreprise"), dict) else {}
-    ft_comp = _clean_real_company(str(ent_obj.get("nom") or ""))
+    etab_obj = data.get("etablissement") if isinstance(data.get("etablissement"), dict) else {}
+    ft_comp = _clean_real_company(str(ent_obj.get("nom") or etab_obj.get("libelleEnseigne") or ""))
     if not ft_comp:
         ft_comp = _extract_client_company_from_text(flat_check)
     if ft_comp:
@@ -284,18 +307,18 @@ def _fetch_france_travail_details(
 
     # Prérequis structurés fournis directement par France Travail
     if not reqs.get("education") and isinstance(data.get("listeFormation"), list):
-        edus = [f.get("libelle") or f.get("commentaire") for f in data["listeFormation"] if isinstance(f, dict)]
+        edus = [f.get("libelleFormation") or f.get("libelle") or f.get("commentaire") for f in data["listeFormation"] if isinstance(f, dict)]
         edus = [e.strip() for e in edus if isinstance(e, str) and e.strip()]
         if edus:
             reqs["education"] = ", ".join(edus[:2])
 
     if not reqs.get("skills_req") and isinstance(data.get("listeCompetence"), list):
-        comps = [c.get("libelle") for c in data["listeCompetence"] if isinstance(c, dict) and c.get("libelle")]
+        comps = [c.get("libelleCompetence") or c.get("libelle") for c in data["listeCompetence"] if isinstance(c, dict) and (c.get("libelleCompetence") or c.get("libelle"))]
         if comps:
             reqs["skills_req"] = ", ".join(str(c).strip() for c in comps[:8])
 
     if isinstance(data.get("listePermis"), list) and data["listePermis"]:
-        permis = [p.get("libelle") for p in data["listePermis"] if isinstance(p, dict) and p.get("libelle")]
+        permis = [p.get("libellePermis") or p.get("libelle") for p in data["listePermis"] if isinstance(p, dict) and (p.get("libellePermis") or p.get("libelle"))]
         if permis:
             existing_cert = [c.strip() for c in (reqs.get("certifications") or "").split(",") if c.strip()]
             for p in permis:
