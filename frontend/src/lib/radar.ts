@@ -547,6 +547,44 @@ export function getOfferAddress(offer: Offer): string {
   return city ? (city.toLowerCase() === "nice" ? "06000 Nice" : formatCity(city)) : "06000 Nice";
 }
 
+export function formatFrenchAddress(raw?: string): string {
+  const s = (raw || "").replace(/\s+/g, " ").trim();
+  if (!s) return "";
+  const lowerWords = new Set(["de", "du", "des", "la", "le", "les", "en", "au", "aux", "sur", "sous", "et", "à", "a", "bis", "ter", "quater"]);
+  const titleFrench = (part: string) =>
+    part
+      .toLowerCase()
+      .split(" ")
+      .map((word, idx) => {
+        if (!word) return "";
+        if (/^(?:[dl]['’]|l['’])/.test(word)) {
+          const prefix = word.slice(0, 2);
+          const rest = word.slice(2);
+          return `${idx === 0 ? prefix.toUpperCase() : prefix}${rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : ""}`;
+        }
+        if (idx > 0 && lowerWords.has(word)) return word;
+        return word
+          .split("-")
+          .map((seg, sIdx) => (sIdx > 0 && lowerWords.has(seg) ? seg : seg.charAt(0).toUpperCase() + seg.slice(1)))
+          .join("-");
+      })
+      .join(" ");
+
+  // Ex: "NICE LA PLAINE 116 AVENUE SIMONE VEIL 06200 NICE" -> "116 Avenue Simone Veil, 06200 Nice (Nice La Plaine)"
+  const fullM = s.match(
+    /^(.*?)\b(\d{1,4}(?:\s*(?:bis|ter|quater))?\s+(?:rue|avenue|av\.?|boulevard|bd|all[eé]e|impasse|chemin|route|place|cours|quai|promenade|passage|square|traverse|lotissement|parc|zone)\s+.+?)\s*,?\s*\b((?:0[1-9]|[1-8]\d|9[0-8])\d{3})\s+([A-Za-zÀ-ÿ'’\-\s]{2,})$/i
+  );
+  if (fullM) {
+    const prefix = fullM[1].replace(/[,\-–\s]+$/g, "").trim();
+    const street = titleFrench(fullM[2].trim());
+    const cp = fullM[3];
+    const town = formatCity(fullM[4].trim());
+    return prefix ? `${street}, ${cp} ${town} (${titleFrench(prefix)})` : `${street}, ${cp} ${town}`;
+  }
+  const withComma = s.replace(/\s+(?=(?:0[1-9]|[1-8]\d|9[0-8])\d{3}\b)/, ", ").replace(/,\s*,/g, ",");
+  return withComma === withComma.toUpperCase() ? titleFrench(withComma) : withComma;
+}
+
 export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: string; siren?: string; address?: string; city?: string; postal_code?: string }> = []): { address: string; isSirene: boolean } {
   const baseAddress = getOfferAddress(offer);
   if (!prospects.length) return { address: baseAddress, isSirene: false };
@@ -569,7 +607,7 @@ export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: strin
   });
 
   if (match?.address) {
-    return { address: match.address.trim(), isSirene: true };
+    return { address: formatFrenchAddress(match.address), isSirene: true };
   }
   if (!/\d/.test(baseAddress)) {
     const desc = `${offer.details_snippet || ""} ${offer.summary || ""}`;
@@ -577,7 +615,7 @@ export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: strin
       /\b(\d{1,4}(?:\s*(?:bis|ter))?\s+(?:rue|avenue|av\.?|boulevard|bd|all[eé]e|impasse|chemin|route|place|cours|quai|promenade|passage|square)\s+[^,\n.;]{3,55})/i
     );
     if (streetM) {
-      return { address: `${streetM[1].trim()}${baseAddress ? `, ${baseAddress}` : ""}`, isSirene: false };
+      return { address: formatFrenchAddress(`${streetM[1].trim()}${baseAddress ? `, ${baseAddress}` : ""}`), isSirene: false };
     }
     const termM = desc.match(/\b(terminal\s*[12](?:\s+de\s+l['’]a[eé]roport[^,\n.;]{0,30})?)/i);
     if (termM) {
