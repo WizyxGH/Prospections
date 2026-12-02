@@ -120,7 +120,7 @@ export const JOB_TAXONOMY: JobCategory[] = [
     category: "tourisme",
     categoryLabel: "Tourisme, Voyage & Culture",
     subs: [
-      { key: "event", label: "Tourisme, Voyage, Événementiel, Culture & Loisirs", test: (t: string) => /touris|voyage|forfaitiste|croisi[eè]re|tour[- ]op[eé]rateur|agence de voyage|camping|agent de r[eé]servation|[eé]v[eéè]nementiel|billetterie|mus[eé]e|exposition|charg[eé] d['’]accueil|concierge(?:rie)?|h[oô]tesse d['’]accueil|croupier|casino|figurant|m[eé]diat(?:eur|rice)\s+culturel|culturel(?:le)?|biblioth[eè]que|biblioth[eé]caire|m[eé]diath[eè]que|th[eé][aâ]tre|spectacle|r[eé]gisseur|backliner|conservatoire|galerie d['’]art|archiviste|sc[eé]nographe|patrimoine\s+(?:culturel|historique)|monuments?\s+historiques?|yacht|deckhand|steward(?:ess|\(ess\))?|matelot|skipper|bosun/i.test(t) },
+      { key: "event", label: "Tourisme, Voyage, Événementiel, Culture & Loisirs", test: (t: string) => /touris|voyage|forfaitiste|croisi[eè]re|tour[- ]op[eé]rateur|agence de voyage|camping|agent de r[eé]servation|[eé]v[eéè]nementiel|festival|billetterie|contr[oô]l(?:e|eur|euse)\s+(?:des?\s+)?(?:tickets?|billets?|acc[eè]s)|ouvreu(?:r|se)|stadier|mus[eé]e|exposition|charg[eé] d['’]accueil|concierge(?:rie)?|h[oô]tesse d['’]accueil|croupier|casino|figurant|m[eé]diat(?:eur|rice)\s+culturel|culturel(?:le)?|biblioth[eè]que|biblioth[eé]caire|m[eé]diath[eè]que|th[eé][aâ]tre|spectacle|r[eé]gisseur|backliner|conservatoire|galerie d['’]art|archiviste|sc[eé]nographe|patrimoine\s+(?:culturel|historique)|monuments?\s+historiques?|yacht|deckhand|steward(?:ess|\(ess\))?|matelot|skipper|bosun/i.test(t) },
     ],
   },
   {
