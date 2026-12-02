@@ -117,6 +117,8 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
     tilesRef.current = L.tileLayer(cfg.url, {
       attribution: cfg.attribution,
       maxZoom: cfg.maxZoom,
+      updateWhenIdle: true,
+      keepBuffer: 2,
     }).addTo(map);
   }, [mapStyle]);
 
@@ -145,7 +147,7 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
     if (!map || items.length === 0) return;
     const bounds = L.latLngBounds(items.map((i) => [i.latitude, i.longitude] as [number, number]));
     if (bounds.isValid()) {
-      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 13 });
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 13, animate: false });
     }
   }, [itemsSignature]);
 
@@ -157,12 +159,22 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
     const renderClusters = () => {
       layer.clearLayers();
       const mapBounds = map.getBounds().pad(0.15);
-      const visible = items.filter((i) => mapBounds.contains([i.latitude, i.longitude]));
+      const south = mapBounds.getSouth();
+      const north = mapBounds.getNorth();
+      const west = mapBounds.getWest();
+      const east = mapBounds.getEast();
+      const visible: MapMarkerItem<T>[] = [];
+      for (const i of items) {
+        if (i.latitude >= south && i.latitude <= north && i.longitude >= west && i.longitude <= east) {
+          visible.push(i);
+        }
+      }
+      const zoom = map.getZoom();
       const clusters = clusterByPixelGrid(
         visible,
         (i) => [i.latitude, i.longitude],
         (lat, lng) => {
-          const pt = map.project([lat, lng], map.getZoom());
+          const pt = map.project([lat, lng], zoom);
           return [pt.x, pt.y];
         },
         CLUSTER_CELL_PX

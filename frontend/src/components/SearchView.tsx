@@ -837,6 +837,61 @@ export function SearchView(props: SearchViewProps) {
     marketDuration,
   ]);
 
+  const crmMapData = useMemo(() => {
+    if (viewMode !== "map" || props.scope !== "crm") {
+      return { items: [] as MapMarkerItem<CrmItem>[], unlocatedCount: 0 };
+    }
+    const items: MapMarkerItem<CrmItem>[] = [];
+    let unlocatedCount = 0;
+    for (const item of crmResults.list) {
+      const coords = resolveCrmCoordinates(item);
+      if (!coords) {
+        unlocatedCount++;
+        continue;
+      }
+      const id = item._kind === "client" ? `client-${item.siren}` : `esn-${item.linkedin_url || item.name}`;
+      items.push({
+        id,
+        title: item.name,
+        subtitle:
+          [item.city, item._kind === "client" ? item.address : undefined].filter(Boolean).join(" · ") ||
+          "France",
+        score: item.score || 0,
+        latitude: coords[0],
+        longitude: coords[1],
+        badge: item.status || undefined,
+        data: item,
+      });
+    }
+    return { items, unlocatedCount };
+  }, [viewMode, props.scope, crmResults.list]);
+
+  const offerMapData = useMemo(() => {
+    if (viewMode !== "map" || props.scope === "crm") {
+      return { items: [] as MapMarkerItem<Offer>[], unlocatedCount: 0 };
+    }
+    const items: MapMarkerItem<Offer>[] = [];
+    let unlocatedCount = 0;
+    for (const offer of filteredOffers) {
+      const coords = resolveOfferCoordinates(offer);
+      if (!coords) {
+        unlocatedCount++;
+        continue;
+      }
+      items.push({
+        id: offer.url,
+        title: offer.title,
+        subtitle: [cleanCompanyName(offer.company || "") || offer.company, offer.location || offer.city, offer.rate].filter(Boolean).join(" · "),
+        score: offer.score || 0,
+        latitude: coords[0],
+        longitude: coords[1],
+        badge: getContractBadgeInfo(offer).label,
+        data: offer,
+      });
+    }
+    return { items, unlocatedCount };
+  }, [viewMode, props.scope, filteredOffers]);
+
   useEffect(() => {
     if (props.isActiveSearchView === false) return;
     const marketFilterKeys = [
@@ -2055,73 +2110,28 @@ export function SearchView(props: SearchViewProps) {
       {/* Results List or Map */}
       <div className="space-y-3">
         {viewMode === "map" ? (
-          props.scope === "crm" ? (() => {
-            const located: MapMarkerItem<CrmItem>[] = [];
-            let unlocatedCount = 0;
-            for (const item of crmResults.list) {
-              const coords = resolveCrmCoordinates(item);
-              if (!coords) {
-                unlocatedCount++;
-                continue;
-              }
-              const id = item._kind === "client" ? `client-${item.siren}` : `esn-${item.linkedin_url || item.name}`;
-              located.push({
-                id,
-                title: item.name,
-                subtitle:
-                  [item.city, item._kind === "client" ? item.address : undefined].filter(Boolean).join(" · ") ||
-                  "France",
-                score: item.score || 0,
-                latitude: coords[0],
-                longitude: coords[1],
-                badge: item.status || undefined,
-                data: item,
-              });
-            }
-            return (
-              <Suspense fallback={<Card className="p-8 text-center text-xs text-muted-foreground">Chargement de la carte...</Card>}>
-                <MapView
-                  items={located}
-                  unlocatedCount={unlocatedCount}
-                  entityLabel="entreprise(s)"
-                  onOpenItem={(item) => {
-                    props.onSearchQChange((item as CrmItem).name);
-                    setViewMode("list");
-                  }}
-                />
-              </Suspense>
-            );
-          })() : (() => {
-            const located: MapMarkerItem<Offer>[] = [];
-            let unlocatedCount = 0;
-            for (const offer of filteredOffers) {
-              const coords = resolveOfferCoordinates(offer);
-              if (!coords) {
-                unlocatedCount++;
-                continue;
-              }
-              located.push({
-                id: offer.url,
-                title: offer.title,
-                subtitle: [cleanCompanyName(offer.company || "") || offer.company, offer.location || offer.city, offer.rate].filter(Boolean).join(" · "),
-                score: offer.score || 0,
-                latitude: coords[0],
-                longitude: coords[1],
-                badge: getContractBadgeInfo(offer).label,
-                data: offer,
-              });
-            }
-            return (
-              <Suspense fallback={<Card className="p-8 text-center text-xs text-muted-foreground">Chargement de la carte...</Card>}>
-                <MapView
-                  items={located}
-                  unlocatedCount={unlocatedCount}
-                  entityLabel="annonce(s)"
-                  onOpenItem={(offer) => props.onSelectOffer?.(offer as Offer)}
-                />
-              </Suspense>
-            );
-          })()
+          props.scope === "crm" ? (
+            <Suspense fallback={<Card className="p-8 text-center text-xs text-muted-foreground">Chargement de la carte...</Card>}>
+              <MapView
+                items={crmMapData.items}
+                unlocatedCount={crmMapData.unlocatedCount}
+                entityLabel="entreprise(s)"
+                onOpenItem={(item) => {
+                  props.onSearchQChange((item as CrmItem).name);
+                  setViewMode("list");
+                }}
+              />
+            </Suspense>
+          ) : (
+            <Suspense fallback={<Card className="p-8 text-center text-xs text-muted-foreground">Chargement de la carte...</Card>}>
+              <MapView
+                items={offerMapData.items}
+                unlocatedCount={offerMapData.unlocatedCount}
+                entityLabel="annonce(s)"
+                onOpenItem={(offer) => props.onSelectOffer?.(offer as Offer)}
+              />
+            </Suspense>
+          )
         ) : props.scope === "crm" ? (
           crmResults.list.length === 0 ? (
             <Card className="p-8 text-center text-sm text-muted-foreground">
