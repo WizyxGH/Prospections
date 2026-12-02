@@ -482,6 +482,32 @@ def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
                             delta -= 25
                         break
 
+            # Certifications réglementaires / obligatoires
+            req_certs = []
+            for pat, cert_key in (
+                (r"\bccand\b", "ccand"),
+                (r"\bacaced\b", "acaced"),
+                (r"\bcaces\b", "caces"),
+                (r"\bcqp\s*asa\b", "cqp asa"),
+                (r"\bbnssa\b", "bnssa"),
+                (r"\bfimo\b|\bfco\b", "fimo"),
+                (r"\bhabilitation\s+[eé]lectrique\b", "habilitation"),
+                (r"carte\s+professionnelle\s+(?:vtc|s[eé]curit[eé]|cnaps|agent\s+immobilier)", "carte professionnelle"),
+                (r"agr[eé]ment\s+minist[eé]riel", "agrément ministériel"),
+            ):
+                if re.search(pat, text):
+                    req_certs.append(cert_key)
+            if not req_certs:
+                m_cert = re.search(r"\bcertificat(?:ion)?\s+([a-z0-9àâäéèêëïîôöùûüç-]{2,30})\s+(?:obligatoire|exig[eé]e?|requise?)", text)
+                if m_cert:
+                    req_certs.append(m_cert.group(1).strip())
+            if req_certs:
+                has_req_cert = any(
+                    any(rc in c for c in certs) or rc in profile_domain_text
+                    for rc in req_certs
+                )
+                delta += 5 if has_req_cert else -30
+
             # Portfolio / Book
             if has_portfolio and re.search(r"portfolio|book", text):
                 delta += 5

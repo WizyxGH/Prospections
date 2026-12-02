@@ -28,6 +28,8 @@ _LICENSE_PATTERNS = [
 ]
 
 _CERT_PATTERNS = [
+    (r"\bccand\b", "CCAND"),
+    (r"\bacaced\b", "ACACED"),
     (r"\bcqp\s*asa\b", "CQP ASA"),
     (r"\bsst\b|sauveteur\s+secouriste", "SST"),
     (r"\btoeic\b", "TOEIC"),
