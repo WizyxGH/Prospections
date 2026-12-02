@@ -196,7 +196,8 @@ export interface SearchAlert {
   min_exp_years?: number;
   max_exp_years?: number;
   min_tjm?: number;
-  diploma?: "all" | "required" | "nobook" | "neutral";
+  diploma?: "all" | "required" | "nobook" | "neutral" | string | string[];
+  certifications?: "all" | string[];
   screen_type?: "all" | "screen" | "noscreen";
   work_time?: "all" | "fulltime" | "parttime";
   weekly_hours?: string;

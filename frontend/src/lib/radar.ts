@@ -1364,9 +1364,10 @@ export function filterOffersByAlert(offers: Offer[], alert: SearchAlert): Offer[
 
     if (alert.shift_type === "day" && tags.isNight) return false;
     if (alert.shift_type === "night" && !tags.isNight) return false;
-    if (alert.diploma && alert.diploma !== "all" && tags.diplomaKey !== alert.diploma) return false;
+    if (!matchesDiplomaFilter(tags, normalizeDiplomaFilter(alert.diploma))) return false;
     if (!matchesLangFilter(tags, normalizeLangFilter(alert.lang))) return false;
     if (!matchesLicenseFilter(tags, normalizeLicenseFilter(alert.license))) return false;
+    if (!matchesCertFilter(tags, Array.isArray(alert.certifications) ? alert.certifications : [])) return false;
     if (alert.work_time && alert.work_time !== "all" && getOfferWorkTime(o) !== alert.work_time) return false;
 
     if (alert.weekly_hours && alert.weekly_hours !== "all") {

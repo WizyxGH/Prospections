@@ -14,9 +14,11 @@ import { RippleButton, RippleButtonRipples } from "@/components/animate-ui/compo
 import { saveSearchAlertsApi } from "@/lib/api";
 import {
   ALL_METIER_KEYS,
+  CERT_OPTIONS,
   COMPANY_TYPE_OPTIONS,
   CONTRACT_OPTIONS,
   countAlertMatches,
+  DIPLOMA_OPTIONS,
   expandLegacyMetierKeys,
   formatExpRangeLabel,
   formatSalaryMinLabel,
@@ -25,6 +27,7 @@ import {
   LANG_OPTIONS,
   LICENSE_OPTIONS,
   MODE_OPTIONS,
+  normalizeDiplomaFilter,
   normalizeLangFilter,
   normalizeLicenseFilter,
   parseWeeklyHoursRange,
@@ -46,7 +49,8 @@ interface AlertFormState {
   min_exp_years: number;
   max_exp_years: number;
   min_tjm: number;
-  diploma: "all" | "required" | "nobook" | "neutral";
+  diploma: string[];
+  certifications: string[];
   screen_type: "all" | "screen" | "noscreen";
   work_time: "all" | "fulltime" | "parttime";
   weekly_hours: string;
@@ -70,7 +74,8 @@ const EMPTY_FORM: AlertFormState = {
   min_exp_years: 0,
   max_exp_years: 10,
   min_tjm: 0,
-  diploma: "all",
+  diploma: [],
+  certifications: [],
   screen_type: "all",
   work_time: "all",
   weekly_hours: "all",
@@ -95,7 +100,7 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
   const [form, setForm] = useState<AlertFormState>(EMPTY_FORM);
   const availableCities = useMemo(() => extractAvailableCities(offers), [offers]);
 
-  const toggleList = (key: "contracts" | "modes" | "metiers" | "company_types" | "lang" | "license", val: string) => {
+  const toggleList = (key: "contracts" | "modes" | "metiers" | "company_types" | "lang" | "license" | "diploma" | "certifications", val: string) => {
     setForm((prev) => {
       const curr = prev[key];
       return { ...prev, [key]: curr.includes(val) ? curr.filter((x) => x !== val) : [...curr, val] };
@@ -117,7 +122,8 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
       min_exp_years: al.min_exp_years ?? 0,
       max_exp_years: al.max_exp_years ?? 10,
       min_tjm: al.min_tjm ?? 0,
-      diploma: al.diploma || "all",
+      diploma: normalizeDiplomaFilter(al.diploma),
+      certifications: Array.isArray(al.certifications) ? al.certifications : [],
       screen_type: al.screen_type || "all",
       work_time: al.work_time || "all",
       weekly_hours: al.weekly_hours || "all",
@@ -139,6 +145,8 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
       name: cleanName,
       query: cleanQuery,
       city: cleanCity,
+      diploma: form.diploma.length ? form.diploma : ("all" as const),
+      certifications: form.certifications.length ? form.certifications : ("all" as const),
       lang: form.lang.length ? form.lang : ("all" as const),
       license: form.license.length ? form.license : ("all" as const),
     };
@@ -443,24 +451,59 @@ export function AlertsSettingsPage({ alerts, offers = [], onAlertsChange, onAppl
                 <option value="night">Nuit / Décalés</option>
               </select>
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Diplôme</label>
-              <select
-                value={form.diploma}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, diploma: e.target.value as AlertFormState["diploma"] }))
-                }
-                className="h-8 w-full rounded-md border bg-background px-2 text-xs"
-              >
-                <option value="all">Tous</option>
-                <option value="required">Diplôme requis</option>
-                <option value="nobook">Book / Portfolio</option>
-                <option value="neutral">Non précisé</option>
-              </select>
-            </div>
           </div>
 
           <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-1.5 rounded-lg border bg-muted/20 p-3 text-xs">
+              <div className="flex items-center justify-between font-semibold text-foreground">
+                <span>Diplômes ({form.diploma.length ? `${form.diploma.length} sélectionné(s)` : "Tous"})</span>
+                {form.diploma.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, diploma: [] }))}
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Tous
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+                {DIPLOMA_OPTIONS.map((opt) => (
+                  <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
+                    <Checkbox
+                      checked={form.diploma.includes(opt.key)}
+                      onCheckedChange={() => toggleList("diploma", opt.key)}
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5 rounded-lg border bg-muted/20 p-3 text-xs">
+              <div className="flex items-center justify-between font-semibold text-foreground">
+                <span>Certifications ({form.certifications.length ? `${form.certifications.length} sélectionnée(s)` : "Toutes"})</span>
+                {form.certifications.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, certifications: [] }))}
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Toutes
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+                {CERT_OPTIONS.map((opt) => (
+                  <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
+                    <Checkbox
+                      checked={form.certifications.includes(opt.key)}
+                      onCheckedChange={() => toggleList("certifications", opt.key)}
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
             <div className="space-y-1.5 rounded-lg border bg-muted/20 p-3 text-xs">
               <div className="flex items-center justify-between font-semibold text-foreground">
                 <span>Langues ({form.lang.length ? `${form.lang.length} sélectionnée(s)` : "Toutes"})</span>

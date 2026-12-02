@@ -453,6 +453,7 @@ export function SearchView(props: SearchViewProps) {
     setMarketShiftType(al.shift_type || "all");
     setMarketLangs(normalizeLangFilter(al.lang));
     setMarketLicenses(normalizeLicenseFilter(al.license));
+    setMarketCerts(Array.isArray(al.certifications) ? al.certifications : []);
     setMarketSalaryMin(al.min_salary ?? 0);
     setMarketScoreMin(al.min_score ?? 0);
   }, [props.appliedAlert]);
@@ -481,6 +482,7 @@ export function SearchView(props: SearchViewProps) {
       shift_type: marketShiftType as SearchAlert["shift_type"],
       lang: marketLangs.length ? marketLangs : "all",
       license: marketLicenses.length ? marketLicenses : "all",
+      certifications: marketCerts.length ? marketCerts : "all",
       min_salary: marketSalaryMin,
       min_score: marketScoreMin,
       frequency: "daily",
