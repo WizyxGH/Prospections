@@ -175,6 +175,7 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
       "UPDATE offers SET certifications = CASE WHEN COALESCE(TRIM(certifications),'') = '' THEN 'Permis B' ELSE certifications || ', Permis B' END " +
         "WHERE lower(COALESCE(certifications,'')) NOT LIKE '%permis%' " +
         "AND (lower(COALESCE(details_snippet,'')) LIKE '%permis de conduire%' " +
+        "OR lower(COALESCE(details_snippet,'')) LIKE '%permis b%' " +
         "OR lower(COALESCE(details_snippet,'')) LIKE '%véhicule de fonction%' " +
         "OR lower(COALESCE(details_snippet,'')) LIKE '%véhicule de service%' " +
         "OR lower(COALESCE(details_snippet,'')) LIKE '%avantages :%véhicule%')"
@@ -613,6 +614,7 @@ export default {
           const currSnippet = String(row.details_snippet || "").trim();
           const isPollutedSnippet =
             /^ajouter l['’]offre/i.test(currSnippet) ||
+            /^suivi de candidature\b/i.test(currSnippet) ||
             currSnippet.includes("side-panel#") ||
             currSnippet.includes("pagehide@window") ||
             (/hellowork\.com/i.test(String(row.url || "")) && /\bvoir\s+plus\s*$/i.test(currSnippet));

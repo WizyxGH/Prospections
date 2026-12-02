@@ -365,7 +365,7 @@ def store_offers(offers: list) -> int:
                     certifications = CASE WHEN excluded.certifications != '' THEN excluded.certifications ELSE offers.certifications END,
                     experience_req = CASE WHEN excluded.experience_req != '' THEN excluded.experience_req ELSE offers.experience_req END,
                     skills_req = CASE WHEN excluded.skills_req != '' THEN excluded.skills_req ELSE offers.skills_req END,
-                    details_snippet = CASE WHEN excluded.details_snippet != '' THEN excluded.details_snippet ELSE offers.details_snippet END
+                    details_snippet = CASE WHEN length(excluded.details_snippet) > length(COALESCE(offers.details_snippet, '')) THEN excluded.details_snippet ELSE offers.details_snippet END
             """, rows)
             conn.commit()
             _bump_db_version()
