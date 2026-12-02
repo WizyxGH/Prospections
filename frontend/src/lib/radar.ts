@@ -115,9 +115,10 @@ export function formatCompanyName(raw?: string): string {
 export function cleanCompanyName(name?: string): string {
   if (!name) return "";
   let s = name.replace(/\s*\(.*?\)\s*/g, "").trim();
+  s = s.replace(/\s*[-–]\s*(?:\d{2,3}|2[AB])\s*$/i, "").trim();
   s = s.replace(/\b(SAS|SASU|SARL|EURL|SA|SNC|GIE|INC|LTD|CORP|GROUP|GROUPE)\b/gi, "").trim();
   s = s.replace(/\s+/g, " ");
-  if (/^(?:\d{2,3}|2[AB])$/i.test(s) || /^settings_/i.test(s)) return "";
+  if (/^(?:\d{2,3}|2[AB]|entreprise|temps\s+partiel|temps\s+plein|cdi|cdd|non\s+communiqu[eé]|confidentiel)$/i.test(s) || /^settings_/i.test(s)) return "";
   return s;
 }
 
@@ -567,6 +568,19 @@ export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: strin
 
   if (match?.address) {
     return { address: match.address.trim(), isSirene: true };
+  }
+  if (!/\d/.test(baseAddress)) {
+    const desc = `${offer.details_snippet || ""} ${offer.summary || ""}`;
+    const streetM = desc.match(
+      /\b(\d{1,4}(?:\s*(?:bis|ter))?\s+(?:rue|avenue|av\.?|boulevard|bd|all[eé]e|impasse|chemin|route|place|cours|quai|promenade|passage|square)\s+[^,\n.;]{3,55})/i
+    );
+    if (streetM) {
+      return { address: `${streetM[1].trim()}${baseAddress ? `, ${baseAddress}` : ""}`, isSirene: false };
+    }
+    const termM = desc.match(/\b(terminal\s*[12](?:\s+de\s+l['’]a[eé]roport[^,\n.;]{0,30})?)/i);
+    if (termM) {
+      return { address: `${termM[1].trim()}${baseAddress ? `, ${baseAddress}` : ""}`, isSirene: false };
+    }
   }
   return { address: baseAddress, isSirene: false };
 }
@@ -1581,8 +1595,26 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
     (o.rate ? 50 : 0) +
     (o.score || 0);
 
+  const collectAltSources = (a: Offer, b: Offer): { source: string; url: string }[] => {
+    const list: { source: string; url: string }[] = [];
+    const seen = new Set<string>();
+    const add = (src?: string, url?: string) => {
+      const u = (url || "").trim();
+      const s = (src || "Annonce").trim();
+      if (!u || seen.has(u)) return;
+      seen.add(u);
+      list.push({ source: s, url: u });
+    };
+    add(a.source, a.url);
+    for (const alt of a.alt_sources || []) add(alt.source, alt.url);
+    add(b.source, b.url);
+    for (const alt of b.alt_sources || []) add(alt.source, alt.url);
+    return list;
+  };
+
   const mergeOffers = (winner: Offer, loser: Offer): Offer => ({
     ...winner,
+    alt_sources: collectAltSources(winner, loser),
     company:
       !isOpaqueDedupeCompany(winner.company) || isOpaqueDedupeCompany(loser.company)
         ? winner.company

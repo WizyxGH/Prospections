@@ -159,8 +159,13 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
       "UPDATE offers SET company = '' " +
         "WHERE TRIM(COALESCE(company,'')) GLOB '[0-9][0-9]' " +
         "OR TRIM(COALESCE(company,'')) GLOB '[0-9][0-9][0-9]' " +
-        "OR lower(TRIM(COALESCE(company,''))) IN ('2a','2b') " +
+        "OR lower(TRIM(COALESCE(company,''))) IN ('2a','2b','entreprise','temps partiel','temps plein') " +
         "OR lower(TRIM(COALESCE(company,''))) LIKE 'settings_%'"
+    );
+    await db.execute(
+      "UPDATE offers SET certifications = 'Carte pro' " +
+        "WHERE COALESCE(TRIM(certifications),'') = '' " +
+        "AND (lower(COALESCE(details_snippet,'')) LIKE '%carte professionnelle%' OR lower(COALESCE(details_snippet,'')) LIKE '%cnaps%')"
     );
   } catch {
     _offersCleaned = false;

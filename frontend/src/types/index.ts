@@ -3,6 +3,7 @@ export interface ActiveOfferSummary {
   url: string;
   company?: string;
   source?: string;
+  alt_sources?: { source: string; url: string }[];
   score?: number;
   contract?: string;
   remote?: string;
@@ -107,6 +108,7 @@ export interface Offer {
   contract?: string;
   offer_type?: string;
   source?: string;
+  alt_sources?: { source: string; url: string }[];
   rate?: string;
   score: number;
   summary?: string;

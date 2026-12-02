@@ -578,13 +578,25 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
             )}
           </div>
 
-          <RippleButton size="sm" className="h-9 gap-1.5 text-xs" asChild>
-            <a href={offer.url} target="_blank" rel="noopener noreferrer">
-              Consulter l&apos;annonce originale
-              <ExternalLink className="h-3.5 w-3.5" />
-              <RippleButtonRipples />
-            </a>
-          </RippleButton>
+          <div className="flex flex-wrap items-center gap-2">
+            {(offer.alt_sources || [])
+              .filter((alt) => alt.url && alt.url !== offer.url)
+              .map((alt) => (
+                <Button key={alt.url} variant="outline" size="sm" className="h-9 gap-1.5 text-xs" asChild>
+                  <a href={alt.url} target="_blank" rel="noopener noreferrer" title={`Voir aussi sur ${alt.source}`}>
+                    {alt.source}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </Button>
+              ))}
+            <RippleButton size="sm" className="h-9 gap-1.5 text-xs" asChild>
+              <a href={offer.url} target="_blank" rel="noopener noreferrer">
+                Consulter l&apos;annonce originale ({offer.source || "Annonce"})
+                <ExternalLink className="h-3.5 w-3.5" />
+                <RippleButtonRipples />
+              </a>
+            </RippleButton>
+          </div>
         </div>
       </Card>
     </div>

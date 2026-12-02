@@ -70,7 +70,8 @@ def _france_travail(query: str, kind: str, city: str, radius: int = 30) -> List[
                 added += 1
                 subtext = _text(card.select_one("p.subtext"))
                 company, _, location = subtext.partition(" - ")
-                if re.fullmatch(r"\d{2,3}|2[AB]", company.strip(), re.I):
+                company = re.sub(r"\s*[-–]\s*(?:\d{2,3}|2[AB])\s*$", "", company.strip(), flags=re.I).strip()
+                if re.fullmatch(r"\d{2,3}|2[AB]|entreprise|temps\s+partiel|temps\s+plein|non\s+communiqu[eé]|confidentiel", company, re.I):
                     company = ""
                 title = _text(card.select_one("h2 .media-heading-title") or card.select_one("h2")).replace("(déjà vu)", "").strip()
                 title = re.sub(r"\b(H\s*/\s*F)\s*\(\s*H\s*/\s*F\s*\)", r"\1", title, flags=re.I)

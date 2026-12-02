@@ -34,7 +34,7 @@
     { "key": "sst", "label": "SST", "pattern": "\\bsst\\b|\\bps[ce]1\\b|sauveteur\\s+secouriste" },
     { "key": "habil_elec", "label": "Habilitation électrique", "pattern": "\\bhabilitation\\s+[eé]lectrique\\b|\\bh0b0\\b|\\bb[12]v\\b" },
     { "key": "bafa", "label": "BAFA", "pattern": "\\bbafa\\b|\\bbnssa\\b" },
-    { "key": "carte_pro", "label": "Carte pro", "pattern": "carte\\s+professionnelle\\s+(?:vtc|s[eé]curit[eé]|cnaps|agent\\s+immobilier)" },
+    { "key": "carte_pro", "label": "Carte pro", "pattern": "\\bcarte\\s+pro(?:fessionnelle)?\\b|\\bcnaps\\b" },
     { "key": "stcw", "label": "STCW", "pattern": "\\bstcw\\b|\\beng1\\b" },
     { "key": "caces", "label": "CACES", "pattern": "\\bcaces\\b" },
     { "key": "haccp", "label": "HACCP", "pattern": "\\bhaccp\\b|hygi[eè]ne\\s+alimentaire" },
