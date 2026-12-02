@@ -1559,8 +1559,8 @@ def get_local_ip() -> str:
         return "127.0.0.1"
 
 
-AUTO_SCRAPE_INTERVAL_SECONDS = 12 * 60 * 60
-AUTO_SCRAPE_MONTHLY_LIMIT = 62
+AUTO_SCRAPE_INTERVAL_SECONDS = 8 * 60 * 60
+AUTO_SCRAPE_MONTHLY_LIMIT = 93
 
 
 def _auto_scrape_due(last_run_ts: float, now: float) -> bool:
