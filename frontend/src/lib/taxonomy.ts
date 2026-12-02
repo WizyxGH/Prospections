@@ -135,12 +135,17 @@ export const JOB_TAXONOMY: JobCategory[] = [
 export const ALL_METIER_KEYS = JOB_TAXONOMY.flatMap((c) => c.subs.map((s) => s.key));
 
 export const CONTRACT_OPTIONS = [
-  { key: "freelance", label: "Freelance / Indépendant" },
   { key: "cdi", label: "CDI" },
   { key: "cdd", label: "CDD" },
   { key: "interim", label: "Intérim" },
   { key: "alternance", label: "Alternance" },
   { key: "stage", label: "Stage" },
+  { key: "stage_lycee", label: "Stage de lycée" },
+  { key: "freelance", label: "Freelance" },
+  { key: "independant", label: "Indépendant" },
+  { key: "franchise", label: "Franchise" },
+  { key: "associe", label: "Associé" },
+  { key: "fonctionnaire", label: "Fonctionnaire" },
 ] as const;
 
 export const MODE_OPTIONS = [

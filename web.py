@@ -165,8 +165,23 @@ def ensure_offers_table(conn: sqlite3.Connection):
             "AND lower(COALESCE(details_snippet, '')) NOT LIKE '%html%'"
         )
         conn.execute(
-            "UPDATE offers SET contract = 'freelance' "
-            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) != 'freelance' "
+            "UPDATE offers SET contract = 'franchise' "
+            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance','independant') "
+            "AND (lower(COALESCE(title,'')) LIKE '%franchis%' OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] franchis*')"
+        )
+        conn.execute(
+            "UPDATE offers SET contract = 'associe' "
+            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance') "
+            "AND lower(COALESCE(title,'')) GLOB '*associ[ée]*' AND lower(COALESCE(title,'')) NOT LIKE '%associé au%' AND lower(COALESCE(title,'')) NOT LIKE '%associé à %'"
+        )
+        conn.execute(
+            "UPDATE offers SET contract = 'fonctionnaire' "
+            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) = 'cdi' "
+            "AND (lower(COALESCE(title,'')) LIKE '%fonctionnaire%' OR lower(COALESCE(title,'')) LIKE '%fonction publique%')"
+        )
+        conn.execute(
+            "UPDATE offers SET contract = 'independant' "
+            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance') "
             "AND (lower(COALESCE(company,'')) IN ('onestaff','brigad','capifrance','optimhome','iad','iad france','safti','efficity','bsk immobilier','megagence') "
             "OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] indépendant*' "
             "OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] independant*')"

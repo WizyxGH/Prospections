@@ -19,10 +19,20 @@ YEARS_RE = re.compile(
     re.I,
 )
 
+STAGE_LYCEE_RE = re.compile(r"\b(?:stage\s+(?:de\s+)?lyc[eé]e|stage\s+d['’]observation|lyc[eé]en(?:ne)?)\b", re.I)
 STAGE_RE = re.compile(r"\b(?:stages?|stagiaires?|internship|intern)\b", re.I)
 ALTERNANCE_RE = re.compile(r"\b(?:alternance|alternant|alternante|apprentissage|apprenti|apprentie|contrat\s*pro|professionnalisation)\b", re.I)
 INTERIM_RE = re.compile(r"\b(?:int[ée]rim(?:aire)?|mission\s*temporaire|travail\s*temporaire)\b", re.I)
 CDD_RE = re.compile(r"\b(?:cdd|durée\s*déterminée|duree\s*determinee)\b", re.I)
+FRANCHISE_RE = re.compile(r"\b(?:franchis[eé]s?|franchise|devenir\s+franchis[eé]|ouvrir\s+(?:votre|son)\s+agence)\b", re.I)
+ASSOCIE_RE = re.compile(r"\bassoci[eé](?:e|\(e\))?\b(?!\s*(?:au|à\s+la|aux)\s+)", re.I)
+FONCTIONNAIRE_RE = re.compile(r"\bfonctionnaire\b|(?:titulaire|agent|attach[eé]|concours)\s+(?:de\s+la\s+)?fonction\s+publique\b", re.I)
+INDEPENDANT_RE = re.compile(
+    r"\b(?:(?<!travail\s)(?<!esprit\s)ind[eé]pendant(?:e|s)?|auto[- ]?entrepreneur|micro[- ]?entreprise|"
+    r"mandataire(?:\s+immobilier)?|agent\s*commercial|vdi|apporteur\s*d['’]affaires)\b",
+    re.I,
+)
+FREELANCE_STRICT_RE = re.compile(r"\b(?:freelance|sous[- ]?traitance|portage\s*salarial)\b", re.I)
 FREELANCE_RE = re.compile(
     r"\b(?:freelance|ind[eé]pendant|auto[- ]?entrepreneur|micro[- ]?entreprise|sous[- ]?traitance|"
     r"portage\s*salarial|franchis[eé]|agent\s*commercial|mandataire\s+immobilier|vdi|apporteur\s*d['’]affaires)\b",
@@ -94,36 +104,56 @@ def _required_years(text: str) -> Optional[int]:
 
 
 def detect_contract(title: str, text: str = "", default_contract: str = "") -> str:
-    """Détecte avec précision le type de contrat (alternance, stage, interim, cdd, freelance, cdi)."""
+    """Détecte avec précision le type de contrat (alternance, stage_lycee, stage, interim, cdd, franchise, associe, fonctionnaire, freelance, independant, cdi)."""
     title_l = (title or "").lower()
     # 1. Priorité au titre s'il nomme explicitement un contrat
     if ALTERNANCE_RE.search(title_l):
         return "alternance"
+    if STAGE_LYCEE_RE.search(title_l):
+        return "stage_lycee"
     if STAGE_RE.search(title_l):
         return "stage"
     if INTERIM_RE.search(title_l):
         return "interim"
     if CDD_RE.search(title_l):
         return "cdd"
-    if FREELANCE_RE.search(title_l):
+    if FRANCHISE_RE.search(title_l):
+        return "franchise"
+    if ASSOCIE_RE.search(title_l):
+        return "associe"
+    if FONCTIONNAIRE_RE.search(title_l):
+        return "fonctionnaire"
+    if FREELANCE_STRICT_RE.search(title_l):
         return "freelance"
+    if INDEPENDANT_RE.search(title_l):
+        return "independant"
     if re.search(r"\b(?:cdi|durée\s*indéterminée|duree\s*indeterminee)\b", title_l):
         return "cdi"
 
-    # 2. Détection sur le texte / métadonnées (badges source : CDI avant freelance pour éviter les faux positifs)
+    # 2. Détection sur le texte / métadonnées (badges source)
     combined = f"{title} {text}".lower()
     if ALTERNANCE_RE.search(combined):
         return "alternance"
+    if STAGE_LYCEE_RE.search(combined):
+        return "stage_lycee"
     if STAGE_RE.search(combined):
         return "stage"
     if INTERIM_RE.search(combined):
         return "interim"
     if CDD_RE.search(combined):
         return "cdd"
+    if FRANCHISE_RE.search(combined):
+        return "franchise"
+    if FONCTIONNAIRE_RE.search(combined):
+        return "fonctionnaire"
     if re.search(r"\b(?:cdi|contrat\s+[àa]\s+dur[eé]e\s+ind[eé]termin[eé]e|dur[eé]e\s*ind[eé]termin[eé]e)\b", combined):
         return "cdi"
-    if FREELANCE_RE.search(combined):
+    if FREELANCE_STRICT_RE.search(combined):
         return "freelance"
+    if INDEPENDANT_RE.search(combined):
+        return "independant"
+    if ASSOCIE_RE.search(combined):
+        return "associe"
     return default_contract or "cdi"
 
 
@@ -140,15 +170,17 @@ def contract_stability_delta(contract: str, text: str = "") -> int:
     )
     if c == "cdi":
         return 12 if re.search(r"\b(?:temps\s+plein|35h|39h|p[eé]renne|long(?:ue)?\s+terme|[eé]volutif)\b", low) else 10
-    if c == "alternance":
+    if c == "fonctionnaire":
+        return 12
+    if c in ("alternance", "associe"):
         return 4
     if c == "cdd":
         if has_long_term and not has_short_term:
             return 4
         return -4 if has_short_term else 0
-    if c == "freelance":
+    if c in ("freelance", "independant", "franchise"):
         return 4 if has_long_term else 0
-    if c in ("interim", "stage"):
+    if c in ("interim", "stage", "stage_lycee"):
         return 0 if re.search(r"\b(?:pr[eé][- ]?embauche|[eé]volutif\s*(?:vers|en)?\s*cdi|embauche\s+[àa]\s+la\s+cl[eé])\b", low) else -6
     return 0
 

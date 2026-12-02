@@ -288,7 +288,7 @@ class TaxonomyTest(unittest.TestCase):
         )
         self.assertEqual(
             json.loads(res.stdout),
-            ["interim", "cdi", "freelance", "freelance", "interim", "cdi", "cdi"],
+            ["interim", "cdi", "independant", "independant", "interim", "cdi", "cdi"],
         )
 
     def test_backend_detect_contract_no_false_freelance(self):

@@ -974,11 +974,26 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
   if (raw.includes("interim") || raw.includes("intérim")) {
     return { key: "interim", label: "Intérim", className: "bg-amber-50 text-amber-700 border-amber-200" };
   }
-  if (raw.includes("freelance") || raw.includes("independant") || raw.includes("indépendant") || raw.includes("franchise")) {
-    return { key: "freelance", label: "Freelance / Indépendant", className: "bg-violet-50 text-violet-700 border-violet-200" };
+  if (raw.includes("franchise") || raw.includes("franchisé")) {
+    return { key: "franchise", label: "Franchise", className: "bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200" };
+  }
+  if (raw.includes("associe") || raw.includes("associé")) {
+    return { key: "associe", label: "Associé", className: "bg-indigo-50 text-indigo-700 border-indigo-200" };
+  }
+  if (raw.includes("fonctionnaire") || raw.includes("fonction publique")) {
+    return { key: "fonctionnaire", label: "Fonctionnaire", className: "bg-teal-50 text-teal-700 border-teal-200" };
+  }
+  if (raw.includes("independant") || raw.includes("indépendant")) {
+    return { key: "independant", label: "Indépendant", className: "bg-violet-50 text-violet-700 border-violet-200" };
+  }
+  if (raw.includes("freelance")) {
+    return { key: "freelance", label: "Freelance", className: "bg-violet-50 text-violet-700 border-violet-200" };
   }
   if (raw.includes("alternan") || raw.includes("apprenti")) {
     return { key: "alternance", label: "Alternance", className: "bg-purple-50 text-purple-700 border-purple-200" };
+  }
+  if (raw === "stage_lycee" || raw.includes("stage de lycée") || raw.includes("stage lycee")) {
+    return { key: "stage_lycee", label: "Stage de lycée", className: "bg-yellow-50 text-yellow-700 border-yellow-200" };
   }
   if (raw.includes("stage") || raw.includes("stagiaire") || raw.includes("intern")) {
     return { key: "stage", label: "Stage", className: "bg-yellow-50 text-yellow-700 border-yellow-200" };
@@ -991,18 +1006,33 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
   }
 
   // 2. Fallback si aucun contrat connu n'est défini
-  const isIndependentTitle =
-    /\b(?:ind[eé]pendante?s?|auto[- ]?entrepreneurs?|micro[- ]?entreprises?|franchis[eé]s?|franchise|mandataire\s+(?:immobilier|ind[eé]pendant)|agent\s*commercial(?:\s+(?:immobilier|automobile|ind[eé]pendant))?|vdi|apporteur\s*d['’]affaires|devenez\s*votre\s*propre\s*patron)\b/i.test(
-      titleLower
-    );
   if (/\bint[ée]rim(?:aire)?\b/i.test(titleLower)) {
     return { key: "interim", label: "Intérim", className: "bg-amber-50 text-amber-700 border-amber-200" };
   }
-  if (isIndependentTitle || /\bfreelance\b/i.test(titleLower)) {
-    return { key: "freelance", label: "Freelance / Indépendant", className: "bg-violet-50 text-violet-700 border-violet-200" };
+  if (/\b(?:franchis[eé]s?|franchise|devenir\s+franchis[eé])\b/i.test(titleLower)) {
+    return { key: "franchise", label: "Franchise", className: "bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200" };
+  }
+  if (/\bassoci[eé](?:e|\(e\))?\b(?!\s*(?:au|à\s+la|aux)\s+)/i.test(titleLower)) {
+    return { key: "associe", label: "Associé", className: "bg-indigo-50 text-indigo-700 border-indigo-200" };
+  }
+  if (/\bfonctionnaire\b|(?:titulaire|agent|attach[eé])\s+(?:de\s+la\s+)?fonction\s+publique\b/i.test(titleLower)) {
+    return { key: "fonctionnaire", label: "Fonctionnaire", className: "bg-teal-50 text-teal-700 border-teal-200" };
+  }
+  if (/\bfreelance\b/i.test(titleLower)) {
+    return { key: "freelance", label: "Freelance", className: "bg-violet-50 text-violet-700 border-violet-200" };
+  }
+  if (
+    /\b(?:ind[eé]pendante?s?|auto[- ]?entrepreneurs?|micro[- ]?entreprises?|mandataire\s+(?:immobilier|ind[eé]pendant)|agent\s*commercial(?:\s+(?:immobilier|automobile|ind[eé]pendant))?|vdi|apporteur\s*d['’]affaires|devenez\s*votre\s*propre\s*patron)\b/i.test(
+      titleLower
+    )
+  ) {
+    return { key: "independant", label: "Indépendant", className: "bg-violet-50 text-violet-700 border-violet-200" };
   }
   if (/\b(?:alternance|alternant|apprentissage|apprenti)\b/i.test(full)) {
     return { key: "alternance", label: "Alternance", className: "bg-purple-50 text-purple-700 border-purple-200" };
+  }
+  if (/\b(?:stage\s+(?:de\s+)?lyc[eé]e|stage\s+d['’]observation)\b/i.test(full)) {
+    return { key: "stage_lycee", label: "Stage de lycée", className: "bg-yellow-50 text-yellow-700 border-yellow-200" };
   }
   if (/\b(?:stages?|stagiaires?|internship)\b/i.test(full)) {
     return { key: "stage", label: "Stage", className: "bg-yellow-50 text-yellow-700 border-yellow-200" };
