@@ -44,6 +44,7 @@ import {
   CERT_OPTIONS,
   CONTRACT_LABELS,
   CRM_STATUS_LIST,
+  DIPLOMA_OPTIONS,
   expandLegacyMetierKeys,
   getContractBadgeInfo,
   getContractFit,
@@ -63,6 +64,7 @@ import {
   matchesDiplomaFilter,
   matchesLangFilter,
   matchesLicenseFilter,
+  normalizeDiplomaFilter,
   normalizeLangFilter,
   normalizeLicenseFilter,
   getOfferWorkTime,
@@ -264,9 +266,11 @@ export function SearchView(props: SearchViewProps) {
   const [marketShiftType, setMarketShiftType] = useState<string>(
     () => urlParams?.get("horaires") ?? (typeof savedFilters.marketShiftType === "string" ? savedFilters.marketShiftType : "all")
   );
-  const [marketDiploma, setMarketDiploma] = useState<string>(
-    () => urlParams?.get("diplome") ?? (typeof savedFilters.marketDiploma === "string" ? savedFilters.marketDiploma : "all")
-  );
+  const [marketDiploma, setMarketDiploma] = useState<string[]>(() => {
+    const u = urlParams?.get("diplome");
+    if (u) return normalizeDiplomaFilter(u);
+    return normalizeDiplomaFilter(savedFilters.marketDiploma);
+  });
   const [marketLangs, setMarketLangs] = useState<string[]>(() => {
     const u = urlParams?.get("langues");
     if (u) return u.split(",").filter(Boolean);
@@ -388,7 +392,7 @@ export function SearchView(props: SearchViewProps) {
               { key: "salaire", value: String(marketSalaryMin), isDefault: marketSalaryMin <= 0 },
               { key: "ecran", value: marketScreenType, isDefault: marketScreenType === "all" },
               { key: "horaires", value: marketShiftType, isDefault: marketShiftType === "all" },
-              { key: "diplome", value: marketDiploma, isDefault: marketDiploma === "all" },
+              { key: "diplome", value: marketDiploma.join(","), isDefault: marketDiploma.length === 0 },
               { key: "langues", value: marketLangs.join(","), isDefault: marketLangs.length === 0 },
               { key: "permis", value: marketLicenses.join(","), isDefault: marketLicenses.length === 0 },
               { key: "source", value: marketSource, isDefault: marketSource === "all" },
@@ -442,7 +446,7 @@ export function SearchView(props: SearchViewProps) {
     setMarketSource("all");
     setMarketDatePosted("all");
     setMarketTjmMin(al.min_tjm ?? 0);
-    setMarketDiploma(al.diploma || "all");
+    setMarketDiploma(normalizeDiplomaFilter(al.diploma));
     setMarketScreenType(al.screen_type || "all");
     setMarketWorkTime(al.work_time || "all");
     setMarketWeeklyHours(al.weekly_hours || "all");
@@ -470,7 +474,7 @@ export function SearchView(props: SearchViewProps) {
       min_exp_years: marketMinExpYears,
       max_exp_years: marketMaxExpYears,
       min_tjm: marketTjmMin,
-      diploma: marketDiploma as SearchAlert["diploma"],
+      diploma: (marketDiploma.length ? marketDiploma.join(",") : "all") as SearchAlert["diploma"],
       screen_type: marketScreenType as SearchAlert["screen_type"],
       work_time: marketWorkTime as SearchAlert["work_time"],
       weekly_hours: marketWeeklyHours,
@@ -646,7 +650,7 @@ export function SearchView(props: SearchViewProps) {
           min_exp_years: marketMinExpYears,
           max_exp_years: marketMaxExpYears,
           min_tjm: marketTjmMin,
-          diploma: marketDiploma as SearchAlert["diploma"],
+          diploma: (marketDiploma.length ? marketDiploma.join(",") : "all") as SearchAlert["diploma"],
           screen_type: marketScreenType as SearchAlert["screen_type"],
           work_time: marketWorkTime as SearchAlert["work_time"],
           weekly_hours: marketWeeklyHours,
@@ -842,7 +846,7 @@ export function SearchView(props: SearchViewProps) {
               { key: "salaire", value: String(marketSalaryMin), isDefault: marketSalaryMin <= 0 },
               { key: "ecran", value: marketScreenType, isDefault: marketScreenType === "all" },
               { key: "horaires", value: marketShiftType, isDefault: marketShiftType === "all" },
-              { key: "diplome", value: marketDiploma, isDefault: marketDiploma === "all" },
+              { key: "diplome", value: marketDiploma.join(","), isDefault: marketDiploma.length === 0 },
               { key: "langues", value: marketLangs.join(","), isDefault: marketLangs.length === 0 },
               { key: "permis", value: marketLicenses.join(","), isDefault: marketLicenses.length === 0 },
               { key: "source", value: marketSource, isDefault: marketSource === "all" },
@@ -907,7 +911,7 @@ export function SearchView(props: SearchViewProps) {
     if (marketScreenType !== "all") c++;
     if (marketSalaryMin > 0) c++;
     if (marketShiftType !== "all") c++;
-    if (marketDiploma !== "all") c++;
+    if (marketDiploma.length > 0) c++;
     if (marketLangs.length > 0) c++;
     if (marketLicenses.length > 0) c++;
     if (marketCerts.length > 0) c++;
@@ -963,7 +967,7 @@ export function SearchView(props: SearchViewProps) {
               { key: "salaire", value: String(marketSalaryMin), isDefault: marketSalaryMin <= 0 },
               { key: "ecran", value: marketScreenType, isDefault: marketScreenType === "all" },
               { key: "horaires", value: marketShiftType, isDefault: marketShiftType === "all" },
-              { key: "diplome", value: marketDiploma, isDefault: marketDiploma === "all" },
+              { key: "diplome", value: marketDiploma.join(","), isDefault: marketDiploma.length === 0 },
               { key: "langues", value: marketLangs.join(","), isDefault: marketLangs.length === 0 },
               { key: "permis", value: marketLicenses.join(","), isDefault: marketLicenses.length === 0 },
               { key: "source", value: marketSource, isDefault: marketSource === "all" },
@@ -1027,7 +1031,7 @@ export function SearchView(props: SearchViewProps) {
       setMarketScreenType("all");
       setMarketSalaryMin(0);
       setMarketShiftType("all");
-      setMarketDiploma("all");
+      setMarketDiploma([]);
       setMarketLangs([]);
       setMarketLicenses([]);
       setMarketCerts([]);
@@ -1551,14 +1555,24 @@ export function SearchView(props: SearchViewProps) {
                       <option value="day">Journée</option>
                       <option value="night">Nuit / Décalés</option>
                     </select>
-                    <select value={marketDiploma} onChange={(e) => setMarketDiploma(e.target.value)} className="col-span-2 h-7 rounded-md border bg-background px-2 text-xs">
-                      <option value="all">Diplôme : Tous</option>
-                      <option value="compatible">Diplôme : Compatible avec mon profil</option>
-                      <option value="none">Sans diplôme requis</option>
-                      <option value="required">Diplôme requis</option>
-                      <option value="nobook">Book / Portfolio</option>
-                      <option value="neutral">Non précisé</option>
-                    </select>
+                  </div>
+                  <div className="space-y-1.5 border-t pt-2">
+                    <div className="flex items-center justify-between font-semibold text-foreground">
+                      <span>Diplômes ({marketDiploma.length ? `${marketDiploma.length}` : "Tous"})</span>
+                      {marketDiploma.length > 0 && (
+                        <button type="button" onClick={() => setMarketDiploma([])} className="text-[11px] font-medium text-primary hover:underline">
+                          Tous
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1">
+                      {DIPLOMA_OPTIONS.map((opt) => (
+                        <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
+                          <Checkbox checked={marketDiploma.includes(opt.key)} onCheckedChange={() => toggleArrayItem(marketDiploma, opt.key, setMarketDiploma)} />
+                          <span>{opt.label}</span>
+                        </label>
+                      ))}
+                    </div>
                   </div>
                   <div className="space-y-1.5 border-t pt-2">
                     <div className="flex items-center justify-between font-semibold text-foreground">
@@ -1919,17 +1933,27 @@ export function SearchView(props: SearchViewProps) {
                         <option value="day">Journée</option>
                         <option value="night">Nuit / Décalés</option>
                       </select>
-                      <select value={marketDiploma} onChange={(e) => setMarketDiploma(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
-                        <option value="all">Diplôme : Tous</option>
-                        <option value="compatible">Diplôme : Compatible avec mon profil</option>
-                        <option value="none">Sans diplôme requis</option>
-                        <option value="required">Diplôme requis</option>
-                        <option value="nobook">Book / Portfolio</option>
-                        <option value="neutral">Non précisé</option>
-                      </select>
                     </div>
 
                     <div className="grid gap-3 border-t pt-2.5 md:grid-cols-2">
+                      <div className="space-y-1.5 md:col-span-2">
+                        <div className="flex items-center justify-between font-semibold text-foreground">
+                          <span>Diplômes ({marketDiploma.length ? `${marketDiploma.length} sélectionné(s)` : "Tous"})</span>
+                          {marketDiploma.length > 0 && (
+                            <button type="button" onClick={() => setMarketDiploma([])} className="text-[11px] font-medium text-primary hover:underline">
+                              Tous
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-x-3 gap-y-1">
+                          {DIPLOMA_OPTIONS.map((opt) => (
+                            <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
+                              <Checkbox checked={marketDiploma.includes(opt.key)} onCheckedChange={() => toggleArrayItem(marketDiploma, opt.key, setMarketDiploma)} />
+                              <span>{opt.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between font-semibold text-foreground">
                           <span>Langues ({marketLangs.length ? `${marketLangs.length} sélectionnée(s)` : "Toutes"})</span>

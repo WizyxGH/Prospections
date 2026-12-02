@@ -584,6 +584,17 @@ export interface OfferTagsInfo {
   isNight: boolean;
 }
 
+export const DIPLOMA_OPTIONS = [
+  { key: "compatible", label: "Compatible avec mon profil" },
+  { key: "none", label: "Sans diplôme requis" },
+  { key: "cap_bep", label: "CAP / BEP" },
+  { key: "bac", label: "Bac" },
+  { key: "bac_2", label: "Bac+2 (BTS / DUT)" },
+  { key: "bac_3", label: "Bac+3 (BUT / Licence)" },
+  { key: "bac_5", label: "Bac+5 (Master / Ingénieur)" },
+  { key: "nobook", label: "Book / Portfolio" },
+] as const;
+
 export const CERT_OPTIONS = [
   { key: "compatible", label: "Compatible avec mon profil" },
   { key: "none", label: "Sans certification" },
@@ -670,30 +681,44 @@ function getUserEduRank(profile?: { education_level?: string; diplomas?: string[
   return rank;
 }
 
+export function normalizeDiplomaFilter(val: unknown): string[] {
+  if (Array.isArray(val)) return val.filter((v): v is string => typeof v === "string" && v !== "all");
+  if (typeof val === "string") {
+    if (!val || val === "all" || val === "neutral") return [];
+    if (val === "required") return ["cap_bep", "bac", "bac_2", "bac_3", "bac_5"];
+    return val.split(",").map((s) => s.trim()).filter((s) => s && s !== "all");
+  }
+  return [];
+}
+
 export function matchesDiplomaFilter(
   tagsInfo: Pick<OfferTagsInfo, "diplomaKey" | "educationLevel" | "requiredDiplomas">,
-  diplomaFilter: string,
+  diplomaFilter: string | string[],
   profile?: { education_level?: string; diplomas?: string[] }
 ): boolean {
-  if (!diplomaFilter || diplomaFilter === "all") return true;
-  if (diplomaFilter === "none") return tagsInfo.educationLevel === 0 && tagsInfo.diplomaKey !== "required";
-  if (diplomaFilter === "compatible") {
-    if (tagsInfo.educationLevel === 0 && tagsInfo.diplomaKey !== "required") return true;
-    const userRank = getUserEduRank(profile);
-    if (tagsInfo.educationLevel > 0 && userRank < tagsInfo.educationLevel) return false;
-    if (tagsInfo.requiredDiplomas.length > 0 && (profile?.diplomas || []).length > 0) {
-      const userDips = (profile?.diplomas || []).map((d) => d.toLowerCase());
-      const specificMatch = tagsInfo.requiredDiplomas.some((req) =>
-        userDips.some((ud) => ud.includes(req) || req.includes(ud))
-      );
-      if (specificMatch) return true;
-      // Si l'offre exige un diplôme spécialisé précis (ex: CAP Coiffure, DE Infirmier) absent du profil
-      const hasSpecialReq = tagsInfo.requiredDiplomas.some((r) => !/^(?:bac|bts|dut|but|licence|master)$/i.test(r));
-      if (hasSpecialReq) return false;
+  const selected = Array.isArray(diplomaFilter) ? diplomaFilter : normalizeDiplomaFilter(diplomaFilter);
+  if (!selected.length) return true;
+  const userRank = getUserEduRank(profile);
+  const eduKeyByLevel: Record<number, string> = { 1: "cap_bep", 2: "bac", 3: "bac_2", 4: "bac_3", 5: "bac_5" };
+  return selected.some((k) => {
+    if (k === "none") return tagsInfo.educationLevel === 0 && tagsInfo.diplomaKey !== "required";
+    if (k === "nobook") return tagsInfo.diplomaKey === "nobook";
+    if (k === "compatible") {
+      if (tagsInfo.educationLevel === 0 && tagsInfo.diplomaKey !== "required") return true;
+      if (tagsInfo.educationLevel > 0 && userRank < tagsInfo.educationLevel) return false;
+      if (tagsInfo.requiredDiplomas.length > 0 && (profile?.diplomas || []).length > 0) {
+        const userDips = (profile?.diplomas || []).map((d) => d.toLowerCase());
+        const specificMatch = tagsInfo.requiredDiplomas.some((req) =>
+          userDips.some((ud) => ud.includes(req) || req.includes(ud))
+        );
+        if (specificMatch) return true;
+        const hasSpecialReq = tagsInfo.requiredDiplomas.some((r) => !/^(?:bac|bts|dut|but|licence|master)$/i.test(r));
+        if (hasSpecialReq) return false;
+      }
+      return userRank >= tagsInfo.educationLevel;
     }
-    return userRank >= tagsInfo.educationLevel;
-  }
-  return tagsInfo.diplomaKey === diplomaFilter;
+    return eduKeyByLevel[tagsInfo.educationLevel] === k;
+  });
 }
 
 export function matchesCertFilter(
