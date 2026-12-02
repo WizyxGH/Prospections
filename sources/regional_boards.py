@@ -1,6 +1,7 @@
 """Scrapers pour Talent.com, eDRH Sud, Hosco, Nice Côte d'Azur, Crit, EmploiBoulangerie et Sportyjob."""
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from typing import List
 from urllib.parse import urljoin
 
@@ -174,8 +175,49 @@ def hosco(kind: str, city: str) -> List[dict]:
     return results
 
 
+def _enrich_nice_metropole_offer(m: dict) -> dict:
+    """Récupère la fiche détail complète d'une offre Nice Côte d'Azur."""
+    resp = _get(m["url"])
+    if not resp:
+        return m
+    soup = BeautifulSoup(resp.text, "html.parser")
+    main_el = soup.select_one("main") or soup.body
+    if not main_el:
+        return m
+    for tag in main_el.select("script, style, nav, button"):
+        tag.decompose()
+    lines = [l.strip() for l in main_el.stripped_strings if l.strip()]
+    # Ignore le fil d'Ariane et le bouton retour en tête
+    while lines and lines[0].lower() in ("retour à la liste des offres", "retour"):
+        lines.pop(0)
+    # Extrait les métadonnées structurées (paire Clé / Valeur)
+    meta: dict = {}
+    labels = ("contrat", "collectivité", "direction", "localisation", "lieu de travail", "filière", "domaine", "catégorie", "cadre d'emploi", "date limite", "référence")
+    for idx, line in enumerate(lines[:-1]):
+        k = line.lower().rstrip(" :")
+        if k in labels and k not in meta:
+            val = lines[idx + 1].strip()
+            if val and val != "-":
+                meta[k] = val
+    if meta.get("collectivité"):
+        comp = meta["collectivité"]
+        m["company"] = comp.title() if comp.isupper() else comp
+    if meta.get("lieu de travail"):
+        m["location"] = meta["lieu de travail"]
+    contrat_meta = meta.get("contrat", "")
+    full_text = "\n".join(lines)
+    low = full_text.lower()
+    default_c = "fonctionnaire" if re.search(r"\btitulaire|fonctionnaire|cat[eé]gorie\s+[abc]\b", low) else (
+        "cdd" if re.search(r"\bvacataire|saison|cdd|contractuel\b", f"{contrat_meta} {low}") else "cdi"
+    )
+    m["contract"] = detect_contract(m["title"], f"{contrat_meta} {low[:2000]}", default_c)
+    m["details"] = low[:6000]
+    m["details_snippet"] = full_text[:6000]
+    return m
+
+
 def nice_metropole(kind: str, city: str) -> List[dict]:
-    """Récupère les offres publiques de la Ville & Métropole Nice Côte d'Azur."""
+    """Récupère les offres publiques de la Ville & Métropole Nice Côte d'Azur (avec fiches complètes)."""
     if (city or "").strip().lower() != "nice" or kind not in ("cdi", "cdd", "local"):
         return []
     resp = _get("https://recrutement.nicecotedazur.org/front-jobs.html?direct")
@@ -202,6 +244,9 @@ def nice_metropole(kind: str, city: str) -> List[dict]:
         m["details"] = low
         m["details_snippet"] = title
         results.append(m)
+    if results:
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            results = list(pool.map(_enrich_nice_metropole_offer, results))
     return results
 
 
