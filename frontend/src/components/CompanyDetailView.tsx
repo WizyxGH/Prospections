@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card";
 import { CrmCard, type CrmItem } from "@/components/CrmCard";
 import { EntityAvatar } from "@/components/EntityAvatar";
 import { OfferCard } from "@/components/OfferCard";
-import { cleanCompanyName } from "@/lib/radar";
+import { cleanCompanyName, isOfferHiddenFromActive } from "@/lib/radar";
 import type { Offer, Prospect } from "@/types";
 
 interface CompanyDetailViewProps {
@@ -26,13 +26,30 @@ interface CompanyDetailViewProps {
   onCrmMarkSent: (item: CrmItem) => Promise<void>;
 }
 
-function normalizeName(raw: string): string {
+function companyWords(raw: string): string[] {
   return (raw || "")
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/\b(sas|sasu|sarl|sa|eurl|sci|groupe?|france)\b/g, " ")
-    .replace(/[^a-z0-9]/g, "");
+    .replace(/\s*-\s*(?:\d{2,3}|2[ab])\s*$/i, " ")
+    .match(/[a-z0-9]+/g) || [];
+}
+
+function normalizeName(raw: string): string {
+  return companyWords(raw).join("");
+}
+
+function companiesMatch(aRaw: string, bRaw: string): boolean {
+  const wa = companyWords(aRaw);
+  const wb = companyWords(bRaw);
+  if (!wa.length || !wb.length) return false;
+  const ka = wa.join("");
+  const kb = wb.join("");
+  if (ka === kb) return true;
+  const [shorter, longer] = wa.length <= wb.length ? [wa, wb] : [wb, wa];
+  if (shorter.join("").length < 4) return false;
+  return shorter.every((w, idx) => longer[idx] === w);
 }
 
 export function CompanyDetailView({
@@ -51,7 +68,8 @@ export function CompanyDetailView({
   onCrmSaveNotes,
   onCrmMarkSent,
 }: CompanyDetailViewProps) {
-  const targetKey = useMemo(() => normalizeName(cleanCompanyName(companyName) || companyName), [companyName]);
+  const cleanedCompany = useMemo(() => cleanCompanyName(companyName), [companyName]);
+  const targetKey = useMemo(() => normalizeName(cleanedCompany), [cleanedCompany]);
 
   const matchedProspect = useMemo(() => {
     if (siren) {
@@ -60,30 +78,26 @@ export function CompanyDetailView({
     }
     if (!targetKey) return null;
     return (
-      prospects.find((p) => {
-        const pKey = normalizeName(p.name);
-        return pKey === targetKey || (pKey.length >= 4 && targetKey.length >= 4 && (pKey.includes(targetKey) || targetKey.includes(pKey)));
-      }) || null
+      prospects.find((p) => companiesMatch(p.name || "", cleanedCompany)) || null
     );
-  }, [prospects, siren, targetKey]);
+  }, [prospects, siren, targetKey, cleanedCompany]);
 
-  const displayCompany = matchedProspect?.name || cleanCompanyName(companyName) || companyName || "Entreprise";
+  const displayCompany = matchedProspect?.name || cleanedCompany || "Entreprise non précisée";
 
   const companyOffers = useMemo(() => {
     const seen = new Set<string>();
     const list: Offer[] = [];
     for (const o of offers) {
       if (!o.url || seen.has(o.url)) continue;
-      const status = (o.status || "nouveau").toLowerCase();
-      if (status === "expiré" || status === "rejeté") continue;
+      if (isOfferHiddenFromActive(o)) continue;
 
       const matchesSiren = Boolean(siren && o.prospect_match?.siren === siren);
-      const oKey = normalizeName(cleanCompanyName(o.company || "") || o.company || "");
-      const mKey = normalizeName(o.prospect_match?.name || "");
+      const oClean = cleanCompanyName(o.company || "");
+      const mName = o.prospect_match?.name || "";
       const matchesName =
         Boolean(targetKey) &&
-        ((oKey && (oKey === targetKey || (oKey.length >= 4 && targetKey.length >= 4 && (oKey.includes(targetKey) || targetKey.includes(oKey))))) ||
-          (mKey && mKey === targetKey));
+        ((oClean && companiesMatch(oClean, cleanedCompany)) ||
+          (mName && normalizeName(mName) === targetKey));
 
       if (matchesSiren || matchesName) {
         seen.add(o.url);

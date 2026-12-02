@@ -583,6 +583,57 @@ class WebLogicTest(unittest.TestCase):
         )
         self.assertTrue(r3.get("expired"))
 
+    def test_aggregators_and_new_ats_sources(self):
+        import os
+        from unittest.mock import patch
+        from sources import aggregators, career_sites
+
+        class _JsonResp:
+            def __init__(self, payload):
+                self._payload = payload
+
+            def json(self):
+                return self._payload
+
+        with patch.dict(os.environ, {"ADZUNA_APP_ID": "id1", "ADZUNA_APP_KEY": "key1", "SERPAPI_API_KEY": "serp1"}):
+            with patch.object(
+                aggregators,
+                "_get",
+                side_effect=[
+                    _JsonResp({"results": [{"title": "UI/UX Designer H/F", "redirect_url": "https://adzuna/1", "company": {"display_name": "Acme"}, "location": {"display_name": "Nice"}, "description": "CDI Figma", "salary_min": 40000, "salary_max": 45000, "created": "2026-12-01T10:00:00Z"}]}),
+                    _JsonResp({"results": []}),
+                    _JsonResp({"jobs_results": [{"title": "Product Designer", "company_name": "Beta", "location": "Nice", "via": "via Glassdoor", "description": "Design System", "apply_options": [{"link": "https://glassdoor/2"}], "detected_extensions": {"work_from_home": True, "salary": "45k"}}]}),
+                ],
+            ):
+                jobs = aggregators.aggregator_jobs("local", "Nice")
+                self.assertEqual(len(jobs), 2)
+                self.assertEqual(jobs[0]["source"], "Adzuna")
+                self.assertEqual(jobs[1]["source"], "Google Jobs (Glassdoor)")
+                self.assertEqual(jobs[1]["remote"], "full")
+
+        with patch.object(
+            career_sites,
+            "_post_json",
+            return_value=_JsonResp({"results": [{"title": "Dev Python", "shortcode": "ABC1", "location": {"city": "Nice"}, "workplace": "hybrid", "type": "Full-time", "published": "2026-12-01"}]}),
+        ):
+            wk = career_sites._fetch_workable("acme", "Acme", "Nice", "local")
+            self.assertEqual(len(wk), 1)
+            self.assertEqual(wk[0]["source"], "Carrière (Workable)")
+            self.assertEqual(wk[0]["remote"], "partial")
+
+        with patch.object(
+            career_sites,
+            "_get",
+            side_effect=[
+                _JsonResp({"jobs": [{"title": "Data Analyst", "jobUrl": "https://jobs.ashbyhq.com/acme/1", "location": "Nice", "employmentType": "FullTime", "isRemote": True, "publishedAt": "2026-12-01", "descriptionPlain": "SQL"}]}),
+                _JsonResp({"offers": [{"title": "QA Engineer", "careers_url": "https://acme.recruitee.com/o/qa", "city": "Nice", "remote": False, "hybrid": True, "published_at": "2026-12-01", "description": "<p>Tests</p>"}]}),
+            ],
+        ):
+            ash = career_sites._fetch_ashby("acme", "Acme", "Nice", "local")
+            rec = career_sites._fetch_recruitee("acme", "Acme", "Nice", "local")
+            self.assertEqual(ash[0]["source"], "Carrière (Ashby)")
+            self.assertEqual(rec[0]["source"], "Carrière (Recruitee)")
+
 
 if __name__ == "__main__":
     unittest.main()

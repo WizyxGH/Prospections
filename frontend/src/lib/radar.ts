@@ -1,4 +1,5 @@
 import type { NetworkContact, Offer, Prospect, SearchAlert, UserProfile } from "@/types";
+import reqRules from "../../../config/requirements_rules.json" with { type: "json" };
 import {
   ALL_COMPANY_TYPES,
   ALL_CONTRACTS,
@@ -115,7 +116,9 @@ export function cleanCompanyName(name?: string): string {
   if (!name) return "";
   let s = name.replace(/\s*\(.*?\)\s*/g, "").trim();
   s = s.replace(/\b(SAS|SASU|SARL|EURL|SA|SNC|GIE|INC|LTD|CORP|GROUP|GROUPE)\b/gi, "").trim();
-  return s.replace(/\s+/g, " ");
+  s = s.replace(/\s+/g, " ");
+  if (/^(?:\d{2,3}|2[AB])$/i.test(s) || /^settings_/i.test(s)) return "";
+  return s;
 }
 
 export function extractDomain(url?: string): string {
@@ -607,6 +610,8 @@ export const CERT_OPTIONS = [
   { key: "bafa", label: "BAFA / BNSSA" },
   { key: "carte_pro", label: "Carte pro" },
   { key: "stcw", label: "STCW / ENG1" },
+  { key: "haccp", label: "HACCP" },
+  { key: "aipr", label: "AIPR" },
   { key: "other", label: "Autre certification" },
 ] as const;
 
@@ -817,7 +822,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   const SCREEN_METIER_KEYS = new Set([
     "uiux", "da", "video", "social", "comm", "copy",
     "dev", "nocode", "data", "it_support", "pm", "ecom",
-    "admin", "banque", "juridique", "rh", "btp_etudes",
+    "admin", "compta", "banque", "juridique", "rh", "btp_etudes",
   ]);
   const isFullRemoteWork =
     o.remote === "full" ||
@@ -841,18 +846,13 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   }
 
   const reqTags: { key: string; label: string }[] = [];
-  const eduText = `${o.education || ""} ${text}`;
+  const eduText = `${o.education || ""} ${text} ${stripAccents(o.details_snippet || "")}`;
   let educationLevel = 0;
-  if (/\b(?:cap|bep|bp\s+coiffure|titre\s+professionnel)\b/i.test(eduText)) {
-    educationLevel = 1;
-  } else if (/\b(?:baccalaur[eé]at|niveau\s+bac|\bbac\b)\b/i.test(eduText)) {
-    educationLevel = 2;
-  } else if (/\b(?:bac\s*\+\s*2|bts|dut|deust)\b/i.test(eduText)) {
-    educationLevel = 3;
-  } else if (/\b(?:bac\s*\+\s*[34]|licence|bachelor|m1|\bbut\b)\b/i.test(eduText)) {
-    educationLevel = 4;
-  } else if (/\b(?:bac\s*\+\s*5|master|m2|(?:dipl[oô]me|formation|[eé]cole)\s+d['’]ing[eé]nieur|[eé]cole\s+de\s+commerce)\b/i.test(eduText)) {
-    educationLevel = 5;
+  for (const rule of [...reqRules.education_levels].sort((a, b) => a.level - b.level)) {
+    if (new RegExp(rule.pattern, "i").test(eduText)) {
+      educationLevel = rule.level;
+      break;
+    }
   }
   const requiredDiplomas: string[] = [];
   for (const [dRe, dName] of [
@@ -860,14 +860,20 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     [/\bbut\s+mmi\b/i, "but mmi"],
     [/\bbts\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
     [/\bcap\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
+    [/\bbep\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
+    [/\bbaccalaur[eé]at\s+professionnel\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
     [/\bdipl[oô]me\s+d['’][eé]tat\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
+    [/\b(?:bpjeps|dejeps|deavs|deaes|caferuis|cafdes)\b/i, ""],
+    [/\b(?:infirmi(?:er|ere)|aide[- ]soignante?)\b/i, "diplome d'etat infirmier / soignant"],
+    [/\b(?:medecin|chirurgien|dentiste|pharmacien(?:ne)?|sage[- ]femme|kinesitherapeute|orthophoniste|osteopathe|psychologue|veterinaire)\b/i, "diplome d'etat sante"],
+    [/\b(?:avocat|notaire|huissier|commissaire de justice)\b/i, "diplome juridique reglemente"],
   ] as [RegExp, string][]) {
     const dm = eduText.match(dRe);
     if (dm) requiredDiplomas.push((dName || dm[0]).toLowerCase());
   }
 
   let diplomaKey = "neutral";
-  if (educationLevel > 0 || /bac\s*\+\s*[2345]|master|licence|dipl[oô]me|(?:dipl[oô]me|formation|[eé]cole)\s+d['’]ing[eé]nieur|[eé]cole de (commerce|design|web)|formation sup[eé]rieure/i.test(eduText)) {
+  if (educationLevel > 0 || requiredDiplomas.length > 0 || /bac\s*\+\s*[2345]|master|licence|dipl[oô]me|(?:dipl[oô]me|formation|[eé]cole)\s+d['’]ing[eé]nieur|[eé]cole de (commerce|design|web)|formation sup[eé]rieure/i.test(eduText)) {
     diplomaKey = "required";
     reqTags.push({ key: "diploma_req", label: "Diplôme requis" });
   } else if (/portfolio|book/i.test(text)) {
@@ -875,21 +881,11 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     reqTags.push({ key: "diploma_book", label: "Book requis" });
   }
 
-  const certText = `${o.certifications || ""} ${text}`;
+  const certText = `${o.certifications || ""} ${text} ${stripAccents(o.details_snippet || "")}`;
   const certKeys: string[] = [];
-  const certRules: [RegExp, string][] = [
-    [/\bccand\b/i, "ccand"],
-    [/\bacaced\b/i, "acaced"],
-    [/\bcqp\s*asa\b/i, "cqp_asa"],
-    [/\bssiap\b/i, "ssiap"],
-    [/\bsst\b|\bps[ce]1\b|sauveteur\s+secouriste/i, "sst"],
-    [/\bhabilitation\s+[eé]lectrique\b/i, "habil_elec"],
-    [/\bbafa\b|\bbnssa\b/i, "bafa"],
-    [/carte\s+professionnelle\s+(?:vtc|s[eé]curit[eé]|cnaps|agent\s+immobilier)/i, "carte_pro"],
-    [/\bstcw\b|\beng1\b/i, "stcw"],
-  ];
-  for (const [cRe, cKey] of certRules) {
-    if (cRe.test(certText)) certKeys.push(cKey);
+  for (const rule of reqRules.certifications) {
+    if (rule.key === "caces") continue;
+    if (new RegExp(rule.pattern, "i").test(certText)) certKeys.push(rule.key);
   }
   if (certKeys.length === 0 && /\bcertificat(?:ion)?\s+[a-z0-9àâäéèêëïîôöùûüç-]{2,30}\s+(?:obligatoire|exig[eé]e?|requise?)/i.test(certText)) {
     certKeys.push("other");
@@ -1118,6 +1114,86 @@ export function getOfferCompanyType(o: Offer): "startup" | "agence" | "grand_gro
   return "pme";
 }
 
+export const SEARCH_SYNONYMS: Record<string, string[]> = {
+  rh: ["ressources humaines"],
+  compta: ["comptable", "comptabilite"],
+  dev: ["developpeur", "developpeuse", "developpement"],
+  b2b: ["btob"],
+  btob: ["b2b"],
+  b2c: ["btoc"],
+  btoc: ["b2c"],
+  uiux: ["ui ux", "ux ui"],
+  btp: ["batiment"],
+};
+
+function normalizeSearchStr(s: string): string {
+  return (s || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function compactSearchStr(s: string): string {
+  return normalizeSearchStr(s).replace(/[^a-z0-9]+/g, "");
+}
+
+function tokenMatchesHay(hayNorm: string, hayCompact: string, token: string): boolean {
+  const tNorm = normalizeSearchStr(token).replace(/[^a-z0-9]+/g, " ").trim();
+  const tCompact = tNorm.replace(/\s+/g, "");
+  if (!tCompact) return true;
+  if (hayCompact.includes(tCompact) || hayNorm.includes(tNorm)) return true;
+  if (tCompact.length >= 4 && tCompact.endsWith("s")) {
+    const singular = tCompact.slice(0, -1);
+    if (hayCompact.includes(singular)) return true;
+  }
+  const syns = SEARCH_SYNONYMS[tCompact];
+  if (syns) {
+    return syns.some((syn) => {
+      const synCompact = syn.replace(/[^a-z0-9]+/g, "");
+      return hayNorm.includes(syn) || (synCompact ? hayCompact.includes(synCompact) : false);
+    });
+  }
+  return false;
+}
+
+export function matchesSmartSearch(haystack: string, query: string): boolean {
+  const raw = (query || "").trim();
+  if (!raw) return true;
+  const hayNorm = normalizeSearchStr(haystack);
+  const hayCompact = compactSearchStr(haystack);
+
+  const orBranches = raw
+    .split(/[,;\n]+|\s+\bOU\b\s+/i)
+    .map((b) => b.trim())
+    .filter(Boolean);
+  if (!orBranches.length) return true;
+
+  return orBranches.some((branch) => {
+    const tokens = branch.split(/\s+/).filter(Boolean);
+    const positives: string[] = [];
+    const negatives: string[] = [];
+    for (const tok of tokens) {
+      if (tok.startsWith("-") && tok.length >= 2) {
+        negatives.push(tok.slice(1));
+      } else {
+        positives.push(tok);
+      }
+    }
+    if (negatives.some((neg) => tokenMatchesHay(hayNorm, hayCompact, neg))) {
+      return false;
+    }
+    if (!positives.length) return true;
+    if (positives.every((pos) => tokenMatchesHay(hayNorm, hayCompact, pos))) {
+      return true;
+    }
+    if (positives.length > 1) {
+      const joinedCompact = compactSearchStr(positives.join(""));
+      if (joinedCompact && hayCompact.includes(joinedCompact)) return true;
+    }
+    return false;
+  });
+}
+
 export function getOfferAgeDays(o: Offer): number | null {
   const dateStr = o.published || o.first_seen_at || o.created_at;
   if (!dateStr) return null;
@@ -1130,11 +1206,28 @@ export function getOfferAgeDays(o: Offer): number | null {
   }
 }
 
+export const MAX_OFFER_AGE_DAYS = 45;
+
+export function isOfferExpired(o: Offer): boolean {
+  const status = (o.status || "nouveau").toLowerCase();
+  if (status === "expiré") return true;
+  const ageDays = getOfferAgeDays(o);
+  return ageDays !== null && ageDays > MAX_OFFER_AGE_DAYS;
+}
+
+export function isOfferHiddenFromActive(o: Offer): boolean {
+  const status = (o.status || "nouveau").toLowerCase();
+  return status === "rejeté" || status === "refusé" || status === "archivé" || isOfferExpired(o);
+}
+
 export function getContractBadgeInfo(o: Offer): { key: string; label: string; className: string } {
   const raw = (o.contract || o.offer_type || "").trim().toLowerCase();
   const titleLower = (o.title || "").toLowerCase();
   const full = `${titleLower} ${o.summary || ""} ${raw}`.toLowerCase();
 
+  if (raw.includes("service_civique") || raw.includes("service civique") || /\b(?:service\s+civique|volontariat\s+(?:en\s+)?service\s+civique)\b/i.test(full)) {
+    return { key: "service_civique", label: "Service civique", className: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+  }
   // 1. Respecter strictement le type de contrat s'il est déjà défini
   if (raw.includes("interim") || raw.includes("intérim")) {
     return { key: "interim", label: "Intérim", className: "bg-amber-50 text-amber-700 border-amber-200" };
@@ -1320,21 +1413,19 @@ export function filterOffersByAlert(
   const radius = alert.radius || "25";
 
   return unique.filter((o) => {
-    const status = (o.status || "nouveau").toLowerCase();
-    const ageDays = getOfferAgeDays(o);
-    if (status === "expiré" || status === "archivé" || (ageDays !== null && ageDays > 45)) return false;
+    if (isOfferHiddenFromActive(o)) return false;
 
     if ((o.score || 0) < (alert.min_score || 0)) return false;
 
     if (!offerMatchesLocation(o, cityInput, radius)) return false;
 
     if (queryTerms.length > 0) {
-      const hay = `${o.title || ""} ${o.company || ""} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""} ${o.details_snippet || ""} ${o.skills_req || ""} ${o.education || ""} ${o.experience_req || ""} ${o.certifications || ""} ${o.notes || ""}`.toLowerCase();
-      if (!queryTerms.some((term) => hay.includes(term))) return false;
+      const hay = `${o.title || ""} ${o.company || ""} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""} ${o.details_snippet || ""} ${o.skills_req || ""} ${o.education || ""} ${o.experience_req || ""} ${o.certifications || ""} ${o.notes || ""}`;
+      if (!matchesSmartSearch(hay, alert.query || "")) return false;
     }
 
     const cInfo = getContractBadgeInfo(o);
-    if (alert.contracts?.length && alert.contracts.length < 6 && !alert.contracts.includes(cInfo.key)) return false;
+    if (alert.contracts?.length && alert.contracts.length < ALL_CONTRACTS.length && !alert.contracts.includes(cInfo.key)) return false;
 
     const mode = getOfferMode(o);
     if (alert.modes?.length && alert.modes.length < 3 && !alert.modes.includes(mode)) return false;
@@ -1426,7 +1517,10 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
   const titleKey = normalizeForDedupe(o.title || "")
     .replace(/\(\s*(?:h\/f|f\/h|h-f|f-h|m\/f|f\/m|h\/f\/x|f\/h\/x)\s*\)|\b(?:h\/f|f\/h|h-f|f-h|m\/f|f\/m|h\/f\/x|f\/h\/x)\b/g, " ")
     .replace(/\((?:e|es|s|se|te|le|ere|rice|ne|ve)\)|[·.](?:e\.?s?|rice|se|te|ne|ve)\b/g, "")
+    .replace(/\b([a-z]{4,})([a-z]*)\s*\/\s*\1[a-z]*\b/g, "$1$2")
     .replace(/\b(?:cdi|cdd|interim|freelance|stage|alternance|urgent|nouveau)\b/g, " ")
+    .replace(/\b(?:en|de|du|des|la|le|les|l|d|au|aux)\b/g, " ")
+    .replace(/\b([a-z]{3,})s\b/g, "$1")
     .replace(/[^a-z0-9]+/g, "")
     .slice(0, 60);
   const locWords = (normalizeForDedupe(o.location || o.city || "").match(/[a-z]+/g) || []).filter(
@@ -1637,7 +1731,15 @@ export function getOfferDurationMonths(o: Offer): { minMonths: number; maxMonths
 
   const parseNum = (s: string) => parseFloat(s.replace(",", "."));
 
-  // 1. Mois (ex: "3 à 6 mois", "6 mois")
+  // 1. Mois (ex: "3 à 6 mois", "Durée minimum : 1 mois ... Durée maximum : 6 mois", "6 mois")
+  const mMinMax = text.match(
+    /dur[eé]e\s+min(?:imum|i)?\s*[:\-]?\s*(\d+(?:[.,]\d+)?)\s*mois[\s\S]{0,80}?dur[eé]e\s+max(?:imum|i)?\s*[:\-]?\s*(\d+(?:[.,]\d+)?)\s*mois/i
+  );
+  if (mMinMax) {
+    const a = parseNum(mMinMax[1]);
+    const b = parseNum(mMinMax[2]);
+    if (a > 0 && b >= a && b <= 60) return { minMonths: a, maxMonths: b };
+  }
   const mRange = text.match(/\b(\d+(?:[.,]\d+)?)\s*(?:[àa]|-|–)\s*(\d+(?:[.,]\d+)?)\s*mois\b/i);
   if (mRange) {
     const a = parseNum(mRange[1]);

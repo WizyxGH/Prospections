@@ -48,8 +48,11 @@ export async function fetchNetwork(params: {
   return data.network || [];
 }
 
-export async function fetchOffers(limit = 0): Promise<{ offers: Offer[]; total: number; counts: OfferCounts }> {
-  const qs = limit > 0 ? `?limit=${limit}` : "";
+export async function fetchOffers(limit = 0, status = ""): Promise<{ offers: Offer[]; total: number; counts: OfferCounts }> {
+  const sp = new URLSearchParams();
+  if (limit > 0) sp.set("limit", String(limit));
+  if (status) sp.set("status", status);
+  const qs = sp.toString() ? `?${sp.toString()}` : "";
   const res = await fetch(apiUrl(`/api/offers${qs}`));
   return res.json();
 }

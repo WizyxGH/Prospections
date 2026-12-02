@@ -131,7 +131,7 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(tags[32], ["it_support"])
         self.assertEqual(tags[33][0], "btp_etudes")
         self.assertEqual(tags[34], ["logistique"])
-        self.assertEqual(tags[35], ["social_edu"])
+        self.assertEqual(tags[35], ["education"])
         self.assertNotIn("it_support", tags[35])
         self.assertEqual(tags[36], ["btp_elec_cvc"])
         self.assertNotIn("banque", tags[36])
@@ -386,7 +386,7 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(tags[2], ["btp"])
         self.assertNotIn("btp", tags[3])
         self.assertNotIn("btp_etudes", tags[3])
-        self.assertEqual(tags[4], ["industrie"])
+        self.assertEqual(tags[4], ["auto"])
         self.assertEqual(tags[5], ["industrie"])
 
     def test_animalier_no_eleveur_substring_false_positives(self):
@@ -479,6 +479,85 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(tags[2], ["hotellerie"])
         self.assertEqual(tags[3], ["hotellerie"])
         self.assertNotIn("restauration", tags[4])
+
+    def test_dedupe_merges_gendered_and_plural_variants(self):
+        script = (
+            f'import {{ deduplicateOffers }} from "{RADAR_TS.as_uri()}";\n'
+            'const offers = [\n'
+            '  { title: "Vendeur Menuiseries H/F", company: "Proesa", location: "Nice", source: "Meteojob", url: "https://m/1" },\n'
+            '  { title: "Vendeur Menuiserie H/F", company: "Proesa", location: "Nice", source: "HelloWork", url: "https://hw/1" },\n'
+            '  { title: "Vendeur / Vendeuse en menuiserie (H/F)", company: "Proesa - 06", location: "Nice", source: "France Travail", url: "https://ft/1" },\n'
+            '];\n'
+            'const deduped = deduplicateOffers(offers);\n'
+            'process.stdout.write(JSON.stringify(deduped.length));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        self.assertEqual(json.loads(res.stdout), 1)
+
+    def test_smart_search_and_clean_company_name(self):
+        script = (
+            f'import {{ matchesSmartSearch, cleanCompanyName }} from "{RADAR_TS.as_uri()}";\n'
+            'const out = {\n'
+            '  capSpaceToCompact: matchesSmartSearch("Vendeur Cap3000 Saint-Laurent", "cap 3000"),\n'
+            '  capCompactToSpace: matchesSmartSearch("Vendeur Cap 3000 Saint-Laurent", "cap3000"),\n'
+            '  accentHyphen: matchesSmartSearch("Responsable E-Commerce Débutant", "ecommerce debutant"),\n'
+            '  exclusion: matchesSmartSearch("Commercial Immobilier Nice", "commercial -immobilier"),\n'
+            '  orQuery: matchesSmartSearch("Figma Product Designer", "webflow, figma"),\n'
+            '  synonymRh: matchesSmartSearch("Chargé de Ressources Humaines", "rh"),\n'
+            '  deptZeroSix: cleanCompanyName("06"),\n'
+            '  settingsJunk: cleanCompanyName("settings_gestmax.customerName"),\n'
+            '};\n'
+            'process.stdout.write(JSON.stringify(out));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        data = json.loads(res.stdout)
+        self.assertTrue(data["capSpaceToCompact"])
+        self.assertTrue(data["capCompactToSpace"])
+        self.assertTrue(data["accentHyphen"])
+        self.assertFalse(data["exclusion"])
+        self.assertTrue(data["orQuery"])
+        self.assertTrue(data["synonymRh"])
+        self.assertEqual(data["deptZeroSix"], "")
+        self.assertEqual(data["settingsJunk"], "")
+
+    def test_service_civique_contract_detection(self):
+        from sources.http import detect_contract
+
+        self.assertEqual(detect_contract("Volontaire en Service Civique H/F", "", "cdi"), "service_civique")
+        script = (
+            f'import {{ getContractBadgeInfo }} from "{RADAR_TS.as_uri()}";\n'
+            'const a = getContractBadgeInfo({ title: "Mission Service Civique", contract: "service_civique" });\n'
+            'const b = getContractBadgeInfo({ title: "Animateur Service Civique H/F", contract: "" });\n'
+            'process.stdout.write(JSON.stringify([a.key, b.key]));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        self.assertEqual(json.loads(res.stdout), ["service_civique", "service_civique"])
+
+    def test_duration_min_max_range(self):
+        script = (
+            f'import {{ getOfferDurationMonths, offerMatchesDuration }} from "{RADAR_TS.as_uri()}";\n'
+            'const o = { title: "CDD", details_snippet: "Contrat : CDD Temps plein\\nDurée minimum : 1 mois\\nDurée maximum : 6 mois" };\n'
+            'const d = getOfferDurationMonths(o);\n'
+            'process.stdout.write(JSON.stringify({ d, m13: offerMatchesDuration(o, "1_3"), m36: offerMatchesDuration(o, "3_6"), m612: offerMatchesDuration(o, "6_12") }));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        data = json.loads(res.stdout)
+        self.assertEqual(data["d"], {"minMonths": 1, "maxMonths": 6})
+        self.assertTrue(data["m13"])
+        self.assertTrue(data["m36"])
+        self.assertTrue(data["m612"])
 
 
 if __name__ == "__main__":

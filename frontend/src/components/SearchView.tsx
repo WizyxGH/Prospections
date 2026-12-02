@@ -77,6 +77,9 @@ import {
   WEEKLY_HOURS_MIN,
   JOB_TAXONOMY,
   parseCompensation,
+  isOfferExpired,
+  isOfferHiddenFromActive,
+  matchesSmartSearch,
 } from "@/lib/radar";
 import { cn } from "@/lib/utils";
 import { fetchUserSettings, saveSearchAlertsApi } from "@/lib/api";
@@ -136,6 +139,7 @@ interface SearchViewProps {
   onSelectOffer?: (offer: Offer) => void;
   onDismissOffer: (offer: Offer) => void;
   onToggleOfferStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
+  onLoadExpiredOffers?: () => void;
 }
 
 const SEARCH_FILTERS_KEY = "p_search_filters";
@@ -292,6 +296,11 @@ export function SearchView(props: SearchViewProps) {
   const [marketStatus, setMarketStatus] = useState<string>(
     () => urlParams?.get("statut_offre") ?? (typeof savedFilters.marketStatus === "string" ? savedFilters.marketStatus : "all")
   );
+  useEffect(() => {
+    if (marketStatus === "expiré") {
+      props.onLoadExpiredOffers?.();
+    }
+  }, [marketStatus, props.onLoadExpiredOffers]);
   const [marketDatePosted, setMarketDatePosted] = useState<string>(
     () => urlParams?.get("date") ?? (typeof savedFilters.marketDatePosted === "string" ? savedFilters.marketDatePosted : "all")
   );
@@ -679,14 +688,11 @@ export function SearchView(props: SearchViewProps) {
         })
       : unique.filter((o) => {
       const status = (o.status || "nouveau").toLowerCase();
-      const isExp = status === "expiré" || status === "archivé";
-      const ageDays = getOfferAgeDays(o);
-      const isAgeExp = ageDays !== null && ageDays > 45;
 
       if (marketStatus === "expiré") {
-        if (!isExp && !isAgeExp) return false;
+        if (!isOfferExpired(o)) return false;
       } else {
-        if (isExp || isAgeExp) return false;
+        if (isOfferHiddenFromActive(o)) return false;
         if (marketStatus !== "all" && status !== marketStatus) return false;
       }
 
@@ -741,6 +747,7 @@ export function SearchView(props: SearchViewProps) {
       if (marketSource !== "all" && !(o.source || "").toLowerCase().includes(marketSource)) return false;
 
       if (marketDatePosted !== "all") {
+        const ageDays = getOfferAgeDays(o);
         const maxDays = parseInt(marketDatePosted, 10);
         if (ageDays === null || ageDays > maxDays) return false;
       }
@@ -755,8 +762,8 @@ export function SearchView(props: SearchViewProps) {
       }
 
       if (q) {
-        const hay = `${o.title || ""} ${o.company || ""} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""} ${o.details_snippet || ""} ${o.skills_req || ""} ${o.education || ""} ${o.experience_req || ""} ${o.certifications || ""} ${o.notes || ""}`.toLowerCase();
-        if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
+        const hay = `${o.title || ""} ${o.company || ""} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""} ${o.details_snippet || ""} ${o.skills_req || ""} ${o.education || ""} ${o.experience_req || ""} ${o.certifications || ""} ${o.notes || ""}`;
+        if (!matchesSmartSearch(hay, q)) return false;
       }
 
       return true;

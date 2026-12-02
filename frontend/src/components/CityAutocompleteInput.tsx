@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { isOfferHiddenFromActive } from "@/lib/radar";
 import { cn } from "@/lib/utils";
 import type { Offer } from "@/types";
 
@@ -44,7 +45,7 @@ export function extractAvailableCities(offers: Offer[]): CitySuggestion[] {
   const counts = new Map<string, CitySuggestion>();
 
   for (const o of offers) {
-    if (o.status === "rejeté" || o.status === "expiré") continue;
+    if (isOfferHiddenFromActive(o)) continue;
     let clean = "";
     for (const candidate of [o.city, o.location]) {
       const raw = (candidate || "").trim();

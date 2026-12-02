@@ -390,6 +390,28 @@ export function App() {
     }
   }, []);
 
+  const expiredLoadedRef = useRef(false);
+  const loadExpiredOffers = useCallback(async () => {
+    if (expiredLoadedRef.current) return;
+    expiredLoadedRef.current = true;
+    try {
+      const res = await fetchOffers(0, "expiré");
+      if (res?.offers?.length) {
+        const mapped = res.offers.map((o) => ({
+          ...o,
+          offer_type: o.contract || o.offer_type || "cdi",
+        }));
+        setOffers((prev) => {
+          const seen = new Set(prev.map((o) => o.url));
+          const extra = mapped.filter((o) => o.url && !seen.has(o.url));
+          return extra.length ? [...prev, ...extra] : prev;
+        });
+      }
+    } catch {
+      expiredLoadedRef.current = false;
+    }
+  }, []);
+
   useEffect(() => {
     initServiceWorker();
     loadOffers();
@@ -582,6 +604,7 @@ export function App() {
             onSelectOffer={handleOpenOffer}
             onDismissOffer={handleDismissOffer}
             onToggleOfferStatus={handleToggleOfferStatus}
+            onLoadExpiredOffers={loadExpiredOffers}
           />
         </div>
 
