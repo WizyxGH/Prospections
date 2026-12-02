@@ -202,22 +202,6 @@ def nice_metropole(kind: str, city: str) -> List[dict]:
         m["details"] = low
         m["details_snippet"] = title
         results.append(m)
-
-    if results:
-        from concurrent.futures import ThreadPoolExecutor
-        import offer_enrichment
-
-        def _enrich_nm(item: dict) -> None:
-            extra = offer_enrichment.fetch_offer_details(item["url"], item["title"])
-            if extra.get("details_snippet"):
-                item["details_snippet"] = extra["details_snippet"]
-                item["details"] = extra["details_snippet"].lower()[:2000]
-            for k in ("education", "certifications", "experience_req", "skills_req"):
-                if extra.get(k):
-                    item[k] = extra[k]
-
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            list(pool.map(_enrich_nm, results))
     return results
 
 
