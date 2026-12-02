@@ -163,7 +163,7 @@ def linkedin_local(
             jid = _extract_job_id(card, href)
             if jid:
                 job_ids.append((jid, mission))
-        if added == 0:
+        if added == 0 or len(cards) < 20:
             break
 
     # Enrichit les offres les plus récentes (uniquement sur le flux général pour limiter les appels)

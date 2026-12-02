@@ -8,9 +8,8 @@ import time
 from typing import List, Optional
 
 from bs4 import BeautifulSoup
-import requests
 
-from sources.http import _get, _mission, _text, detect_contract
+from sources.http import _get, _http_session, _mission, _text, detect_contract
 
 _FT_CITY_CODES = {
     "nice": "06088",
@@ -41,7 +40,7 @@ def _ft_api_token() -> Optional[str]:
         if _FT_TOKEN_CACHE["token"] and time.monotonic() < _FT_TOKEN_CACHE["expires_at"] - 30:
             return _FT_TOKEN_CACHE["token"]
         try:
-            r = requests.post(
+            r = _http_session().post(
                 "https://entreprise.francetravail.fr/connexion/oauth2/access_token",
                 params={"realm": "/partenaire"},
                 data={
@@ -88,7 +87,7 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
     for start in range(0, 3000, 150):
         params = {**base_params, "range": f"{start}-{start + 149}"}
         try:
-            r = requests.get(
+            r = _http_session().get(
                 "https://api.francetravail.io/partenaire/offresdemploi/v2/offres/search",
                 params=params,
                 headers=headers,

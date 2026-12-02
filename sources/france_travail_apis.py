@@ -6,8 +6,7 @@ import threading
 import time
 from typing import Dict, Iterable, List, Optional, Sequence
 
-import requests
-
+from sources.http import _http_session
 import storage
 
 _TOKEN_LOCK = threading.Lock()
@@ -31,7 +30,7 @@ def _ft_oauth_token(scope: str) -> Optional[str]:
         if cached and cached[0] and time.monotonic() < cached[1] - 30:
             return cached[0]
         try:
-            r = requests.post(
+            r = _http_session().post(
                 "https://entreprise.francetravail.fr/connexion/oauth2/access_token",
                 params={"realm": "/partenaire"},
                 data={
@@ -72,7 +71,7 @@ def predict_rome_batch(titles: Sequence[str], min_score: float = 0.45) -> Dict[s
             "options": {"nomAppelant": "prospections", "nbResultats": 1},
         }
         try:
-            r = requests.post(
+            r = _http_session().post(
                 "https://api.francetravail.io/partenaire/romeo/v2/predictionMetiers",
                 json=payload,
                 headers=headers,
@@ -97,7 +96,7 @@ def predict_rome_batch(titles: Sequence[str], min_score: float = 0.45) -> Dict[s
     return mapping
 
 
-def enrich_offers_romeo(db_path: Path, max_titles: int = 200) -> int:
+def enrich_offers_romeo(db_path: Path, max_titles: int = 500) -> int:
     """Renseigne `offers.metier` via ROMEO v2 pour les offres actives sans métier précis."""
     if not storage.db_exists(db_path):
         return 0
@@ -105,36 +104,42 @@ def enrich_offers_romeo(db_path: Path, max_titles: int = 200) -> int:
     try:
         rows = conn.execute(
             """
-            SELECT title
+            SELECT id, title
             FROM offers
             WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
               AND COALESCE(TRIM(metier), '') IN ('', 'Emploi Local')
               AND TRIM(COALESCE(title, '')) != ''
-            GROUP BY title
             ORDER BY
-              MIN(CASE WHEN LOWER(COALESCE(city, '')) = 'nice' THEN 0 ELSE 1 END) ASC,
-              MIN(CASE WHEN source = 'France Travail' THEN 0 ELSE 1 END) ASC,
-              MAX(first_seen_at) DESC
+              CASE WHEN LOWER(COALESCE(city, '')) = 'nice' THEN 0 ELSE 1 END ASC,
+              CASE WHEN source = 'France Travail' THEN 0 ELSE 1 END ASC,
+              first_seen_at DESC
             LIMIT ?
             """,
-            (max_titles,),
+            (max_titles * 3,),
         ).fetchall()
-        titles = [r[0] for r in rows if r and r[0]]
+        if not rows:
+            return 0
+        title_ids: Dict[str, List[int]] = {}
+        for oid, title in rows:
+            if not title:
+                continue
+            if title not in title_ids and len(title_ids) >= max_titles:
+                continue
+            title_ids.setdefault(title, []).append(int(oid))
+        titles = list(title_ids.keys())
         if not titles:
             return 0
         preds = predict_rome_batch(titles)
         if not preds:
             return 0
-        updates = [(rome_lbl, title) for title, rome_lbl in preds.items()]
-        conn.executemany(
-            """
-            UPDATE offers
-            SET metier = ?
-            WHERE title = ?
-              AND COALESCE(TRIM(metier), '') IN ('', 'Emploi Local')
-            """,
-            updates,
-        )
+        updates = [
+            (rome_lbl, oid)
+            for title, rome_lbl in preds.items()
+            for oid in title_ids.get(title, ())
+        ]
+        if not updates:
+            return 0
+        conn.executemany("UPDATE offers SET metier = ? WHERE id = ?", updates)
         conn.commit()
         return len(updates)
     finally:
@@ -156,12 +161,13 @@ def fetch_bonne_boite(
     headers = {"Authorization": f"Bearer {token}"}
     seen_sirens = set()
     companies: List[dict] = []
-    for job in jobs:
+    job_list = list(jobs)
+    for idx, job in enumerate(job_list):
         params: dict = {"job": job, "distance": distance, "page_size": page_size, "city": city}
         if commune:
             params["citycode"] = commune
         try:
-            r = requests.get(
+            r = _http_session().get(
                 "https://api.francetravail.io/partenaire/labonneboite/v2/recherche",
                 params=params,
                 headers=headers,
@@ -199,7 +205,8 @@ def fetch_bonne_boite(
                     "score": int(min(95, max(55, round(float(it.get("hiring_potential") or 70))))),
                 }
             )
-        time.sleep(0.75)
+        if idx + 1 < len(job_list):
+            time.sleep(0.6)
     return companies
 
 
