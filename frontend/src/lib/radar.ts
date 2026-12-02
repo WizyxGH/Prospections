@@ -786,8 +786,13 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   const contract = (o.contract || o.offer_type || "").toLowerCase();
   const stripAccents = (s: string) =>
     s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const titleText = stripAccents(`${title} ${metier}`);
-  const text = stripAccents(`${title} ${summary} ${metier} ${skills} ${contract} ${o.remote || ""}`);
+  const cleanInclusive = (s: string) =>
+    stripAccents(s)
+      .replace(/\b([a-z]{4,})([a-z]*)\s*\/\s*\1[a-z]*\b/g, "$1$2")
+      .replace(/([a-z])[·.](?:e\.?s?|trice|rice|se|te|ne|ve|ere)\b/gi, "$1")
+      .replace(/\b(charg[eé]|employ[eé]|conseiller|assistant|agent|adjoint|directeur|responsable)[-·.](?:e|ere|trice)\b/gi, "$1");
+  const titleText = cleanInclusive(`${title} ${metier}`);
+  const text = cleanInclusive(`${title} ${summary} ${metier} ${skills} ${contract} ${o.remote || ""}`);
 
   const matchedSubs: { key: string; label: string; category: string }[] = [];
   for (const passText of [titleText, text]) {
