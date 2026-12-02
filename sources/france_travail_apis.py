@@ -152,11 +152,9 @@ def fetch_bonne_boite(
     seen_sirens = set()
     companies: List[dict] = []
     for job in jobs:
-        params: dict = {"job": job, "distance": distance, "page_size": page_size}
+        params: dict = {"job": job, "distance": distance, "page_size": page_size, "city": city}
         if commune:
-            params["commune"] = commune
-        else:
-            params["city"] = city
+            params["citycode"] = commune
         try:
             r = requests.get(
                 "https://api.francetravail.io/partenaire/labonneboite/v2/recherche",
@@ -196,7 +194,7 @@ def fetch_bonne_boite(
                     "score": int(min(95, max(55, round(float(it.get("hiring_potential") or 70))))),
                 }
             )
-        time.sleep(0.55)
+        time.sleep(0.75)
     return companies
 
 
