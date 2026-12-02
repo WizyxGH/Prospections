@@ -10,9 +10,9 @@ from bs4 import BeautifulSoup
 
 _EDU_PATTERNS = [
     (r"\b(?:bac\s*\+\s*5|master|m2|ing[eé]nieur|école\s+d'ing[eé]nieur|école\s+de\s+commerce)\b", "Bac+5 / Master"),
-    (r"\b(?:bac\s*\+\s*[34]|licence|bachelor|m1|but)\b", "Bac+3 / Licence"),
+    (r"\b(?:bac\s*\+\s*[34]|licence|bachelor|m1|\bbut\b)\b", "Bac+3 / Licence"),
     (r"\b(?:bac\s*\+\s*2|bts|dut|deust)\b", "Bac+2 / BTS-DUT"),
-    (r"\b(?:cap|bep|titre\s+professionnel)\b", "CAP / BEP"),
+    (r"\b(?:cap|bep|bp\s+coiffure|titre\s+professionnel)\b", "CAP / BEP"),
     (r"\b(?:baccalaur[eé]at|niveau\s+bac|\bbac\b)\b", "Bac"),
 ]
 
@@ -31,6 +31,7 @@ _CERT_PATTERNS = [
     (r"\bccand\b", "CCAND"),
     (r"\bacaced\b", "ACACED"),
     (r"\bcqp\s*asa\b", "CQP ASA"),
+    (r"\bssiap\s*[123]?\b", "SSIAP"),
     (r"\bsst\b|sauveteur\s+secouriste", "SST"),
     (r"\btoeic\b", "TOEIC"),
     (r"\btoefl\b", "TOEFL"),
@@ -39,6 +40,9 @@ _CERT_PATTERNS = [
     (r"\bbafa\b", "BAFA"),
     (r"\bbnssa\b", "BNSSA"),
     (r"\bps[ce]1\b", "PSC1"),
+    (r"\bstcw\b", "STCW"),
+    (r"\beng1\b", "ENG1"),
+    (r"carte\s+professionnelle\s+(?:vtc|s[eé]curit[eé]|cnaps|agent\s+immobilier)", "Carte pro"),
     (r"\bportfolio\b|\bbook\b", "Portfolio / Book"),
 ]
 

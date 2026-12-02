@@ -573,6 +573,7 @@ export function App() {
             onCrmSaveNotes={handleCrmSaveNotes}
             onCrmMarkSent={handleCrmMarkSent}
             offers={scoredOffers}
+            userProfile={userProfile ?? undefined}
             totalOffersCount={totalOffersCount}
             marketSortBy={marketSortBy}
             onMarketSortByChange={setMarketSortBy}

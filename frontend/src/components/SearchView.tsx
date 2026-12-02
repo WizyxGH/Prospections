@@ -41,6 +41,7 @@ import {
   ALL_CONTRACTS,
   ALL_METIER_KEYS,
   ALL_MODES,
+  CERT_OPTIONS,
   CONTRACT_LABELS,
   CRM_STATUS_LIST,
   expandLegacyMetierKeys,
@@ -58,6 +59,8 @@ import {
   getOfferWeeklyHours,
   LANG_OPTIONS,
   LICENSE_OPTIONS,
+  matchesCertFilter,
+  matchesDiplomaFilter,
   matchesLangFilter,
   matchesLicenseFilter,
   normalizeLangFilter,
@@ -84,6 +87,7 @@ import type {
   Prospect,
   SearchAlert,
   SearchScope,
+  UserProfile,
 } from "@/types";
 
 interface SearchViewProps {
@@ -120,6 +124,7 @@ interface SearchViewProps {
 
   // Market Data & Actions
   offers: Offer[];
+  userProfile?: UserProfile;
   totalOffersCount: number;
   marketSortBy: MarketSortBy;
   onMarketSortByChange: (v: MarketSortBy) => void;
@@ -271,6 +276,11 @@ export function SearchView(props: SearchViewProps) {
     const u = urlParams?.get("permis");
     if (u) return u.split(",").filter(Boolean);
     return normalizeLicenseFilter(savedFilters.marketLicenses ?? savedFilters.marketLicense);
+  });
+  const [marketCerts, setMarketCerts] = useState<string[]>(() => {
+    const u = urlParams?.get("certifs");
+    if (u) return u.split(",").filter(Boolean);
+    return Array.isArray(savedFilters.marketCerts) ? (savedFilters.marketCerts as string[]) : [];
   });
   const [marketSource, setMarketSource] = useState<string>(
     () => urlParams?.get("source") ?? (typeof savedFilters.marketSource === "string" ? savedFilters.marketSource : "all")
@@ -717,9 +727,10 @@ export function SearchView(props: SearchViewProps) {
 
       if (marketShiftType === "day" && tagsInfo.isNight) return false;
       if (marketShiftType === "night" && !tagsInfo.isNight) return false;
-      if (marketDiploma !== "all" && tagsInfo.diplomaKey !== marketDiploma) return false;
+      if (!matchesDiplomaFilter(tagsInfo, marketDiploma, props.userProfile)) return false;
       if (!matchesLangFilter(tagsInfo, marketLangs)) return false;
       if (!matchesLicenseFilter(tagsInfo, marketLicenses)) return false;
+      if (!matchesCertFilter(tagsInfo, marketCerts, props.userProfile)) return false;
       if (marketSource !== "all" && !(o.source || "").toLowerCase().includes(marketSource)) return false;
 
       if (marketDatePosted !== "all") {
@@ -899,6 +910,7 @@ export function SearchView(props: SearchViewProps) {
     if (marketDiploma !== "all") c++;
     if (marketLangs.length > 0) c++;
     if (marketLicenses.length > 0) c++;
+    if (marketCerts.length > 0) c++;
     if (marketSource !== "all") c++;
     if (marketStatus !== "all") c++;
     if (marketDatePosted !== "all") c++;
@@ -1018,6 +1030,7 @@ export function SearchView(props: SearchViewProps) {
       setMarketDiploma("all");
       setMarketLangs([]);
       setMarketLicenses([]);
+      setMarketCerts([]);
       setMarketSource("all");
       setMarketStatus("all");
       setMarketDatePosted("all");
@@ -1540,6 +1553,8 @@ export function SearchView(props: SearchViewProps) {
                     </select>
                     <select value={marketDiploma} onChange={(e) => setMarketDiploma(e.target.value)} className="col-span-2 h-7 rounded-md border bg-background px-2 text-xs">
                       <option value="all">Diplôme : Tous</option>
+                      <option value="compatible">Diplôme : Compatible avec mon profil</option>
+                      <option value="none">Sans diplôme requis</option>
                       <option value="required">Diplôme requis</option>
                       <option value="nobook">Book / Portfolio</option>
                       <option value="neutral">Non précisé</option>
@@ -1576,6 +1591,24 @@ export function SearchView(props: SearchViewProps) {
                       {LICENSE_OPTIONS.map((opt) => (
                         <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
                           <Checkbox checked={marketLicenses.includes(opt.key)} onCheckedChange={() => toggleArrayItem(marketLicenses, opt.key, setMarketLicenses)} />
+                          <span>{opt.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-1.5 border-t pt-2">
+                    <div className="flex items-center justify-between font-semibold text-foreground">
+                      <span>Certifications ({marketCerts.length ? `${marketCerts.length}` : "Toutes"})</span>
+                      {marketCerts.length > 0 && (
+                        <button type="button" onClick={() => setMarketCerts([])} className="text-[11px] font-medium text-primary hover:underline">
+                          Toutes
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1">
+                      {CERT_OPTIONS.map((opt) => (
+                        <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
+                          <Checkbox checked={marketCerts.includes(opt.key)} onCheckedChange={() => toggleArrayItem(marketCerts, opt.key, setMarketCerts)} />
                           <span>{opt.label}</span>
                         </label>
                       ))}
@@ -1888,6 +1921,8 @@ export function SearchView(props: SearchViewProps) {
                       </select>
                       <select value={marketDiploma} onChange={(e) => setMarketDiploma(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
                         <option value="all">Diplôme : Tous</option>
+                        <option value="compatible">Diplôme : Compatible avec mon profil</option>
+                        <option value="none">Sans diplôme requis</option>
                         <option value="required">Diplôme requis</option>
                         <option value="nobook">Book / Portfolio</option>
                         <option value="neutral">Non précisé</option>
@@ -1926,6 +1961,24 @@ export function SearchView(props: SearchViewProps) {
                           {LICENSE_OPTIONS.map((opt) => (
                             <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
                               <Checkbox checked={marketLicenses.includes(opt.key)} onCheckedChange={() => toggleArrayItem(marketLicenses, opt.key, setMarketLicenses)} />
+                              <span>{opt.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="space-y-1.5 md:col-span-2 border-t pt-2">
+                        <div className="flex items-center justify-between font-semibold text-foreground">
+                          <span>Certifications ({marketCerts.length ? `${marketCerts.length} sélectionnée(s)` : "Toutes"})</span>
+                          {marketCerts.length > 0 && (
+                            <button type="button" onClick={() => setMarketCerts([])} className="text-[11px] font-medium text-primary hover:underline">
+                              Toutes
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-x-3 gap-y-1">
+                          {CERT_OPTIONS.map((opt) => (
+                            <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
+                              <Checkbox checked={marketCerts.includes(opt.key)} onCheckedChange={() => toggleArrayItem(marketCerts, opt.key, setMarketCerts)} />
                               <span>{opt.label}</span>
                             </label>
                           ))}

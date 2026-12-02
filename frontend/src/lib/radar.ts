@@ -574,12 +574,30 @@ export interface OfferTagsInfo {
   screenKey: "screen" | "noscreen";
   reqTags: { key: string; label: string }[];
   diplomaKey: string;
+  educationLevel: number;
+  requiredDiplomas: string[];
+  certKeys: string[];
   langKey: string;
   langKeys: string[];
   licenseKey: string;
   licenseKeys: string[];
   isNight: boolean;
 }
+
+export const CERT_OPTIONS = [
+  { key: "compatible", label: "Compatible avec mon profil" },
+  { key: "none", label: "Sans certification" },
+  { key: "ccand", label: "CCAND" },
+  { key: "acaced", label: "ACACED" },
+  { key: "cqp_asa", label: "CQP ASA" },
+  { key: "ssiap", label: "SSIAP" },
+  { key: "sst", label: "SST / PSC1" },
+  { key: "habil_elec", label: "Habilitation élec." },
+  { key: "bafa", label: "BAFA / BNSSA" },
+  { key: "carte_pro", label: "Carte pro" },
+  { key: "stcw", label: "STCW / ENG1" },
+  { key: "other", label: "Autre certification" },
+] as const;
 
 export const LANG_OPTIONS = [
   { key: "fr_only", label: "Français" },
@@ -636,6 +654,80 @@ export function matchesLicenseFilter(
 ): boolean {
   if (!selectedLicenses.length) return true;
   return selectedLicenses.some((k) => (k === "none" ? tagsInfo.licenseKey === "no" : tagsInfo.licenseKeys.includes(k)));
+}
+
+function getUserEduRank(profile?: { education_level?: string; diplomas?: string[] }): number {
+  const rankMap: Record<string, number> = { sans_diplome: 0, cap_bep: 1, bac: 2, bac_2: 3, bac_3: 4, bac_5: 5 };
+  let rank = rankMap[profile?.education_level || ""] ?? 0;
+  for (const d of profile?.diplomas || []) {
+    const dl = d.toLowerCase();
+    if (/\b(?:bac\s*\+\s*5|master|ing[eé]nieur)\b/.test(dl)) rank = Math.max(rank, 5);
+    else if (/\b(?:bac\s*\+\s*[34]|but|licence|bachelor)\b/.test(dl)) rank = Math.max(rank, 4);
+    else if (/\b(?:bac\s*\+\s*2|bts|dut|deust)\b/.test(dl)) rank = Math.max(rank, 3);
+    else if (/\bbac\b/.test(dl)) rank = Math.max(rank, 2);
+    else if (/\b(?:cap|bep|bp)\b/.test(dl)) rank = Math.max(rank, 1);
+  }
+  return rank;
+}
+
+export function matchesDiplomaFilter(
+  tagsInfo: Pick<OfferTagsInfo, "diplomaKey" | "educationLevel" | "requiredDiplomas">,
+  diplomaFilter: string,
+  profile?: { education_level?: string; diplomas?: string[] }
+): boolean {
+  if (!diplomaFilter || diplomaFilter === "all") return true;
+  if (diplomaFilter === "none") return tagsInfo.educationLevel === 0 && tagsInfo.diplomaKey !== "required";
+  if (diplomaFilter === "compatible") {
+    if (tagsInfo.educationLevel === 0 && tagsInfo.diplomaKey !== "required") return true;
+    const userRank = getUserEduRank(profile);
+    if (tagsInfo.educationLevel > 0 && userRank < tagsInfo.educationLevel) return false;
+    if (tagsInfo.requiredDiplomas.length > 0 && (profile?.diplomas || []).length > 0) {
+      const userDips = (profile?.diplomas || []).map((d) => d.toLowerCase());
+      const specificMatch = tagsInfo.requiredDiplomas.some((req) =>
+        userDips.some((ud) => ud.includes(req) || req.includes(ud))
+      );
+      if (specificMatch) return true;
+      // Si l'offre exige un diplôme spécialisé précis (ex: CAP Coiffure, DE Infirmier) absent du profil
+      const hasSpecialReq = tagsInfo.requiredDiplomas.some((r) => !/^(?:bac|bts|dut|but|licence|master)$/i.test(r));
+      if (hasSpecialReq) return false;
+    }
+    return userRank >= tagsInfo.educationLevel;
+  }
+  return tagsInfo.diplomaKey === diplomaFilter;
+}
+
+export function matchesCertFilter(
+  tagsInfo: Pick<OfferTagsInfo, "certKeys">,
+  selectedCerts: string[],
+  profile?: { certifications?: string[]; diplomas?: string[]; skills?: string[] }
+): boolean {
+  if (!selectedCerts.length) return true;
+  const userCertText = [
+    ...(profile?.certifications || []),
+    ...(profile?.diplomas || []),
+    ...(profile?.skills || []),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return selectedCerts.some((k) => {
+    if (k === "none") return tagsInfo.certKeys.length === 0;
+    if (k === "compatible") {
+      if (tagsInfo.certKeys.length === 0) return true;
+      return tagsInfo.certKeys.every((ck) => {
+        if (ck === "other") return false;
+        const aliases: Record<string, string[]> = {
+          cqp_asa: ["cqp asa", "cqp"],
+          habil_elec: ["habilitation", "electrique", "électrique"],
+          carte_pro: ["carte pro", "cnaps", "vtc"],
+          sst: ["sst", "psc1", "secouriste"],
+          bafa: ["bafa", "bnssa"],
+          stcw: ["stcw", "eng1"],
+        };
+        return (aliases[ck] || [ck]).some((a) => userCertText.includes(a));
+      });
+    }
+    return tagsInfo.certKeys.includes(k);
+  });
 }
 
 export function expandLegacyMetierKeys(keys: string[]): string[] {
@@ -724,13 +816,58 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   }
 
   const reqTags: { key: string; label: string }[] = [];
+  const eduText = `${o.education || ""} ${text}`;
+  let educationLevel = 0;
+  if (/\b(?:bac\s*\+\s*5|master|m2|ing[eé]nieur|[eé]cole\s+d['’]ing[eé]nieur|[eé]cole\s+de\s+commerce)\b/i.test(eduText)) {
+    educationLevel = 5;
+  } else if (/\b(?:bac\s*\+\s*[34]|licence|bachelor|m1|\bbut\b)\b/i.test(eduText)) {
+    educationLevel = 4;
+  } else if (/\b(?:bac\s*\+\s*2|bts|dut|deust)\b/i.test(eduText)) {
+    educationLevel = 3;
+  } else if (/\b(?:baccalaur[eé]at|niveau\s+bac|\bbac\b)\b/i.test(eduText)) {
+    educationLevel = 2;
+  } else if (/\b(?:cap|bep|bp\s+coiffure|titre\s+professionnel)\b/i.test(eduText)) {
+    educationLevel = 1;
+  }
+  const requiredDiplomas: string[] = [];
+  for (const [dRe, dName] of [
+    [/\bbts\s+sio\b/i, "bts sio"],
+    [/\bbut\s+mmi\b/i, "but mmi"],
+    [/\bbts\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
+    [/\bcap\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
+    [/\bdipl[oô]me\s+d['’][eé]tat\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
+  ] as [RegExp, string][]) {
+    const dm = eduText.match(dRe);
+    if (dm) requiredDiplomas.push((dName || dm[0]).toLowerCase());
+  }
+
   let diplomaKey = "neutral";
-  if (/bac\s*\+\s*[345]|master|licence|dipl[oô]me|ing[eé]nieur|[eé]cole de (commerce|design|web)|formation sup[eé]rieure/i.test(text)) {
+  if (educationLevel > 0 || /bac\s*\+\s*[2345]|master|licence|dipl[oô]me|ing[eé]nieur|[eé]cole de (commerce|design|web)|formation sup[eé]rieure/i.test(eduText)) {
     diplomaKey = "required";
     reqTags.push({ key: "diploma_req", label: "Diplôme requis" });
   } else if (/portfolio|book/i.test(text)) {
     diplomaKey = "nobook";
     reqTags.push({ key: "diploma_book", label: "Book requis" });
+  }
+
+  const certText = `${o.certifications || ""} ${text}`;
+  const certKeys: string[] = [];
+  const certRules: [RegExp, string][] = [
+    [/\bccand\b/i, "ccand"],
+    [/\bacaced\b/i, "acaced"],
+    [/\bcqp\s*asa\b/i, "cqp_asa"],
+    [/\bssiap\b/i, "ssiap"],
+    [/\bsst\b|\bps[ce]1\b|sauveteur\s+secouriste/i, "sst"],
+    [/\bhabilitation\s+[eé]lectrique\b/i, "habil_elec"],
+    [/\bbafa\b|\bbnssa\b/i, "bafa"],
+    [/carte\s+professionnelle\s+(?:vtc|s[eé]curit[eé]|cnaps|agent\s+immobilier)/i, "carte_pro"],
+    [/\bstcw\b|\beng1\b/i, "stcw"],
+  ];
+  for (const [cRe, cKey] of certRules) {
+    if (cRe.test(certText)) certKeys.push(cKey);
+  }
+  if (certKeys.length === 0 && /\bcertificat(?:ion)?\s+[a-z0-9àâäéèêëïîôöùûüç-]{2,30}\s+(?:obligatoire|exig[eé]e?|requise?)/i.test(certText)) {
+    certKeys.push("other");
   }
   const langKeys: string[] = [];
   const langRules: [RegExp, string, string][] = [
@@ -791,6 +928,9 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     screenKey,
     reqTags,
     diplomaKey,
+    educationLevel,
+    requiredDiplomas,
+    certKeys,
     langKey,
     langKeys,
     licenseKey,
