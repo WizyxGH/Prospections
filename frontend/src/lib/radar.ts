@@ -725,9 +725,12 @@ export function matchesDiplomaFilter(
     if (k === "compatible") {
       if (tagsInfo.educationLevel === 0 && tagsInfo.diplomaKey !== "required") return true;
       if (tagsInfo.educationLevel > 0 && userRank < tagsInfo.educationLevel) return false;
-      if (tagsInfo.requiredDiplomas.length > 0 && (profile?.diplomas || []).length > 0) {
+      if (tagsInfo.educationLevel === 0 && tagsInfo.diplomaKey === "required" && userRank === 0 && (profile?.diplomas || []).length === 0) {
+        return false;
+      }
+      if (tagsInfo.requiredDiplomas.length > 0) {
         const userDips = (profile?.diplomas || []).map((d) => d.toLowerCase());
-        const specificMatch = tagsInfo.requiredDiplomas.some((req) =>
+        const specificMatch = userDips.length > 0 && tagsInfo.requiredDiplomas.some((req) =>
           userDips.some((ud) => ud.includes(req) || req.includes(ud))
         );
         if (specificMatch) return true;
