@@ -164,6 +164,13 @@ def ensure_offers_table(conn: sqlite3.Connection):
             "WHERE skills_req = 'HTML' AND url LIKE '%.html%' "
             "AND lower(COALESCE(details_snippet, '')) NOT LIKE '%html%'"
         )
+        conn.execute(
+            "UPDATE offers SET contract = 'freelance' "
+            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) != 'freelance' "
+            "AND (lower(COALESCE(company,'')) IN ('onestaff','brigad','capifrance','optimhome','iad','iad france','safti','efficity','bsk immobilier','megagence') "
+            "OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] indépendant*' "
+            "OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] independant*')"
+        )
     except Exception:
         pass
     try:
@@ -1616,7 +1623,7 @@ def _run_auto_scrape(force: bool = False) -> dict:
         if storage.db_exists(PROSPECTS_DB):
             from sources.http import detect_contract as _detect_contract
             _rx_t = re.compile(r"\b(freelance|ind[eé]pendant|auto[- ]?entrepreneur|micro[- ]?entreprise|portage|franchis[eé]|agent\s*commercial|mandataire|vdi|apporteur)\b", re.I)
-            _rx_b = re.compile(r"\b(freelance|statut\s*ind[eé]pendant|auto[- ]?entrepreneur|micro[- ]?entreprise|portage\s*salarial|franchis[eé]|mandataire\s*immobilier|vdi)\b", re.I)
+            _rx_b = re.compile(r"\b(freelance|(?<!travail\s)(?<!esprit\s)ind[eé]pendant|auto[- ]?entrepreneur|micro[- ]?entreprise|portage\s*salarial|franchis[eé]|mandataire\s*immobilier|vdi)\b", re.I)
             _conn = get_db(PROSPECTS_DB)
             try:
                 _rows = _conn.execute(
