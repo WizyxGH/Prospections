@@ -677,6 +677,13 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
       }
     }
   }
+  if (
+    matchedSubs.some((m) => m.key === "animalier") &&
+    !matchedSubs.some((m) => m.category === "vente") &&
+    /\b(?:vente|vendre|vendeur|vendeuse|conseil(?:ler)?\s+(?:de\s+)?client|caisse|encaissement|mise\s+en\s+rayon|rayon|magasin|boutique)\b/i.test(text)
+  ) {
+    matchedSubs.push({ key: "boutique", label: "Vente en boutique, Magasin & Luxe", category: "vente" });
+  }
   if (matchedSubs.length === 0) {
     if (source.includes("product jobs")) {
       matchedSubs.push({ key: "uiux", label: "UI/UX & Product Design", category: "design" });
