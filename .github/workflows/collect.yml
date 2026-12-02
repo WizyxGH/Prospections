@@ -7,6 +7,12 @@ on:
   schedule:
     - cron: '17 */4 * * *'
   workflow_dispatch:
+    inputs:
+      finalize_only:
+        description: 'Exécuter uniquement la synchro CRM & expiration (sans re-scraper)'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: collect
@@ -20,7 +26,7 @@ jobs:
     name: Collecte (${{ matrix.city }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: ${{ vars.CLOUD_COLLECT_ENABLED == 'true' }}
+    if: ${{ vars.CLOUD_COLLECT_ENABLED == 'true' && inputs.finalize_only != true }}
     strategy:
       fail-fast: false
       matrix:
