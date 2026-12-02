@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Briefcase, Building2, Layers, Search, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { isOfferHiddenFromActive, JOB_TAXONOMY } from "@/lib/radar";
+import { cleanCompanyName, isOfferHiddenFromActive, JOB_TAXONOMY } from "@/lib/radar";
 import { cn } from "@/lib/utils";
 import type { Offer, Prospect } from "@/types";
 
@@ -55,7 +55,7 @@ export function extractSearchSuggestions(offers: Offer[], prospects: Prospect[])
 
   for (const o of offers) {
     if (isOfferHiddenFromActive(o)) continue;
-    add(o.company, "company", 1);
+    add(cleanCompanyName(o.company || ""), "company", 1);
     add(o.metier, "role", 1);
     if (o.skills_req) {
       for (const sk of o.skills_req.split(",")) add(sk, "skill", 1);

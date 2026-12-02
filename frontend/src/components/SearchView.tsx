@@ -43,6 +43,7 @@ import {
   ALL_MODES,
   CERT_OPTIONS,
   CONTRACT_LABELS,
+  cleanCompanyName,
   CRM_STATUS_LIST,
   DIPLOMA_OPTIONS,
   expandLegacyMetierKeys,
@@ -2102,7 +2103,7 @@ export function SearchView(props: SearchViewProps) {
               located.push({
                 id: offer.url,
                 title: offer.title,
-                subtitle: [offer.company, offer.location || offer.city, offer.rate].filter(Boolean).join(" · "),
+                subtitle: [cleanCompanyName(offer.company || "") || offer.company, offer.location || offer.city, offer.rate].filter(Boolean).join(" · "),
                 score: offer.score || 0,
                 latitude: coords[0],
                 longitude: coords[1],

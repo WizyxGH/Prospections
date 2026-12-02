@@ -156,6 +156,10 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
         "AND (lower(COALESCE(title,'')) LIKE '%service civique%' OR lower(COALESCE(summary,'')) LIKE '%service civique%')"
     );
     await db.execute(
+      "UPDATE offers SET company = TRIM(SUBSTR(TRIM(company), 1, LENGTH(TRIM(company)) - 4)) " +
+        "WHERE TRIM(COALESCE(company,'')) GLOB '* - [0-9][0-9]' OR TRIM(COALESCE(company,'')) GLOB '* - 2[ABab]'"
+    );
+    await db.execute(
       "UPDATE offers SET company = '' " +
         "WHERE TRIM(COALESCE(company,'')) GLOB '[0-9][0-9]' " +
         "OR TRIM(COALESCE(company,'')) GLOB '[0-9][0-9][0-9]' " +
