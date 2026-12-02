@@ -1,10 +1,14 @@
 """Scraper France Travail (avec segmentation parallèle par type de contrat)."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+import os
 import re
-from typing import List
+import threading
+import time
+from typing import List, Optional
 
 from bs4 import BeautifulSoup
+import requests
 
 from sources.http import _get, _mission, _text, detect_contract
 
@@ -23,7 +27,137 @@ _FT_CITY_CODES = {
 }
 
 
+_FT_TOKEN_LOCK = threading.Lock()
+_FT_TOKEN_CACHE = {"token": "", "expires_at": 0.0}
+
+
+def _ft_api_token() -> Optional[str]:
+    """Récupère un jeton OAuth2 France Travail (API Offres d'emploi v2) si configuré."""
+    cid = (os.getenv("FRANCE_TRAVAIL_CLIENT_ID") or "").strip()
+    csec = (os.getenv("FRANCE_TRAVAIL_CLIENT_SECRET") or "").strip()
+    if not cid or not csec:
+        return None
+    with _FT_TOKEN_LOCK:
+        if _FT_TOKEN_CACHE["token"] and time.monotonic() < _FT_TOKEN_CACHE["expires_at"] - 30:
+            return _FT_TOKEN_CACHE["token"]
+        try:
+            r = requests.post(
+                "https://entreprise.francetravail.fr/connexion/oauth2/access_token",
+                params={"realm": "/partenaire"},
+                data={
+                    "grant_type": "client_credentials",
+                    "client_id": cid,
+                    "client_secret": csec,
+                    "scope": "api_offresdemploiv2 o2dsoffre",
+                },
+                timeout=15,
+            )
+            if not r.ok:
+                return None
+            payload = r.json()
+            tok = payload.get("access_token") or ""
+            if tok:
+                _FT_TOKEN_CACHE["token"] = tok
+                _FT_TOKEN_CACHE["expires_at"] = time.monotonic() + int(payload.get("expires_in") or 1200)
+                return tok
+        except Exception:
+            return None
+    return None
+
+
+def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Optional[List[dict]]:
+    """Collecte structurée via l'API officielle France Travail Offres d'emploi v2."""
+    token = _ft_api_token()
+    if not token:
+        return None
+    city_key = (city or "").strip().lower()
+    code = _FT_CITY_CODES.get(city_key)
+    base_params: dict = {"sort": 1}
+    if query:
+        base_params["motsCles"] = query
+    if code:
+        base_params["commune"] = code
+        base_params["distance"] = radius
+    contract_map = {"CDI": "cdi", "CDD": "cdd", "MIS": "interim", "SAI": "cdd", "LIB": "independant"}
+    if query and kind in ("cdi", "cdd"):
+        base_params["typeContrat"] = kind.upper()
+
+    results: List[dict] = []
+    seen_ids = set()
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    for start in range(0, 3000, 150):
+        params = {**base_params, "range": f"{start}-{start + 149}"}
+        try:
+            r = requests.get(
+                "https://api.francetravail.io/partenaire/offresdemploi/v2/offres/search",
+                params=params,
+                headers=headers,
+                timeout=20,
+            )
+            if r.status_code == 204:
+                break
+            if not r.ok:
+                return None if not results else results
+            data = r.json()
+        except Exception:
+            return None if not results else results
+        items = data.get("resultats") or []
+        if not items:
+            break
+        for item in items:
+            oid = str(item.get("id") or "").strip()
+            if not oid or oid in seen_ids:
+                continue
+            seen_ids.add(oid)
+            title = (item.get("intitule") or "").strip()
+            if not title:
+                continue
+            ent = item.get("entreprise") or {}
+            comp = re.sub(r"\s*[-–]\s*(?:\d{2,3}|2[AB])\s*$", "", str(ent.get("nom") or "").strip(), flags=re.I).strip()
+            lieu = item.get("lieuTravail") or {}
+            loc_lbl = str(lieu.get("libelle") or city).strip()
+            desc = str(item.get("description") or "").strip()
+            tc = str(item.get("typeContrat") or "").upper()
+            tc_lbl = str(item.get("typeContratLibelle") or "")
+            default_c = contract_map.get(tc, "cdi" if kind == "local" else kind)
+            detected_c = detect_contract(title, f"{tc} {tc_lbl} {desc[:2000]}", default_c)
+            sal = item.get("salaire") or {}
+            rate = str(sal.get("libelle") or sal.get("complement1") or "").strip()
+            pub = str(item.get("dateCreation") or "")[:10]
+            url = str((item.get("origineOffre") or {}).get("urlOrigine") or f"https://candidat.francetravail.fr/offres/recherche/detail/{oid}")
+            if "francetravail.fr" not in url:
+                url = f"https://candidat.francetravail.fr/offres/recherche/detail/{oid}"
+            remote = "full" if any(k in f"{title} {desc}".lower() for k in ("full remote", "100% télétravail", "télétravail total")) else ""
+            m = _mission(title, url, "France Travail", company=comp, location=loc_lbl, remote=remote, rate=rate, published=pub, contract=detected_c)
+            m["details"] = f"{title} {tc_lbl} {item.get('romeLibelle') or ''} {desc}".lower()
+            m["details_snippet"] = desc[:6000]
+            if item.get("romeLibelle"):
+                m["metier_hint"] = str(item["romeLibelle"])
+            if lieu.get("latitude") is not None and lieu.get("longitude") is not None:
+                m["latitude"] = lieu["latitude"]
+                m["longitude"] = lieu["longitude"]
+            perms = [str(p.get("libelle") or "").split(" - ")[0].strip() for p in (item.get("permis") or []) if isinstance(p, dict) and p.get("libelle")]
+            if perms:
+                m["certifications"] = ", ".join(f"Permis {p}" if len(p) <= 3 else p for p in perms[:4])
+            forms = [str(f.get("niveauLibelle") or f.get("domaineLibelle") or "").strip() for f in (item.get("formations") or []) if isinstance(f, dict)]
+            forms = [f for f in forms if f]
+            if forms:
+                m["education"] = ", ".join(forms[:2])
+            if item.get("experienceLibelle"):
+                m["experience_req"] = str(item["experienceLibelle"])[:60]
+            comps = [str(c.get("libelle") or "").strip() for c in (item.get("competences") or []) if isinstance(c, dict) and c.get("libelle")]
+            if comps:
+                m["skills_req"] = ", ".join(comps[:8])
+            results.append(m)
+        if len(items) < 150:
+            break
+    return results
+
+
 def _france_travail(query: str, kind: str, city: str, radius: int = 30) -> List[dict]:
+    api_res = _ft_api_search(query, kind, city, radius=radius)
+    if api_res is not None:
+        return api_res
     base_params: dict = {"tri": 0}
     if query:
         base_params["motsCles"] = query

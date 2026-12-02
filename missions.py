@@ -29,8 +29,10 @@ from app import USER_AGENT, Offer
 import recherche
 import storage
 from sources.aggregators import aggregator_jobs
+from sources.browser_portals import browser_portals
 from sources.career_sites import career_sites_jobs
 from sources.interim import interim_direct_jobs
+from sources.jobspy_source import jobspy_local
 from sources.regional_boards import (
     aeroport_nice,
     armonia_evenementiel,
@@ -1680,6 +1682,8 @@ LOCAL_SOURCES = [
     lambda q, city: cap3000("local", city) if not q else [],
     lambda q, city: cultura("local", city) if not q else [],
     lambda q, city: major_brand_portals("local", city) if not q else [],
+    jobspy_local,
+    lambda q, city: browser_portals("local", city) if not q else [],
     lambda q, city: crit_job("local", city) if not q else [],
     lambda q, city: emploi_boulangerie("local", city) if not q else [],
     lambda q, city: sportyjob("local", city) if not q else [],
