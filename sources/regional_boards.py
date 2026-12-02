@@ -1453,3 +1453,93 @@ def cap3000(kind: str, city: str) -> List[dict]:
     if (city or "").strip().lower() != "nice":
         return []
     return _scrape_mall_recrutement("https://www.cap3000.com", "Cap 3000", "Saint-Laurent-du-Var", kind)
+
+
+_CULTURA_CITY_HINTS = {
+    "nice": ("nice", "saint-laurent", "st-laurent", "cagnes", "antibes", "villeneuve", "carros", "mandelieu", "cannes", "grasse", "menton", "monaco"),
+    "toulon": ("toulon", "la garde", "la valette", "la seyne", "ollioules", "hyeres", "hyères", "six-fours", "aubagne", "marseille"),
+    "saintes": ("saintes", "pons", "cognac", "royan", "la rochelle", "puilboreau", "perigny", "périgny", "angouleme", "angoulême", "champniers"),
+    "pons": ("pons", "saintes", "cognac", "royan", "angouleme", "angoulême"),
+}
+
+
+def cultura(kind: str, city: str) -> List[dict]:
+    """Offres officielles Cultura (API publique Workday)."""
+    from sources.http import _post_json
+    base = "https://cultura.myworkdayjobs.com"
+    api = f"{base}/wday/cxs/cultura/Cultura/jobs"
+    city_l = (city or "").strip().lower()
+    city_terms = _CULTURA_CITY_HINTS.get(city_l, (city_l,) if city_l else ())
+    all_postings: List[dict] = []
+    seen_paths = set()
+    for offset in range(0, 300, 20):
+        resp = _post_json(api, {"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": ""})
+        if not resp:
+            break
+        try:
+            data = resp.json()
+        except ValueError:
+            break
+        postings = data.get("jobPostings") or []
+        if not postings:
+            break
+        for p in postings:
+            ep = p.get("externalPath") or ""
+            if ep and ep not in seen_paths:
+                seen_paths.add(ep)
+                all_postings.append(p)
+        if len(postings) < 20 or len(all_postings) >= int(data.get("total") or 0):
+            break
+
+    results: List[dict] = []
+    for p in all_postings:
+        title = (p.get("title") or "").strip()
+        ep = (p.get("externalPath") or "").strip()
+        loc = (p.get("locationsText") or "").strip()
+        if not title or not ep:
+            continue
+        loc_l = loc.lower()
+        if city_terms and not any(term in loc_l for term in city_terms):
+            continue
+        url = f"{base}/Cultura{ep}"
+        published = ""
+        posted_on = (p.get("postedOn") or "").lower()
+        if "today" in posted_on:
+            published = datetime.now().strftime("%Y-%m-%d")
+        elif "yesterday" in posted_on:
+            published = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+        elif (dm := re.search(r"(\d+)\s+day", posted_on)):
+            published = (datetime.now() - timedelta(days=int(dm.group(1)))).strftime("%Y-%m-%d")
+
+        desc_text = ""
+        detail_resp = _get(f"{base}/wday/cxs/cultura/Cultura{ep}")
+        if detail_resp:
+            try:
+                info = detail_resp.json().get("jobPostingInfo") or {}
+                url = info.get("externalUrl") or url
+                if info.get("startDate"):
+                    published = str(info["startDate"])[:10]
+                raw_html = info.get("jobDescription") or ""
+                if raw_html:
+                    desc_text = BeautifulSoup(raw_html, "html.parser").get_text("\n", strip=True)
+            except ValueError:
+                pass
+
+        combined = f"{title}\n{desc_text}".lower()
+        detected = detect_contract(title, combined, "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            continue
+        m = _mission(
+            title,
+            url,
+            "Cultura",
+            company="Cultura",
+            location=loc or city,
+            published=published or None,
+            contract=detected,
+        )
+        m["details"] = combined[:4000]
+        if desc_text:
+            m["details_snippet"] = desc_text[:6000]
+        results.append(m)
+    return results
