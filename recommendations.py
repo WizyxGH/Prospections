@@ -450,7 +450,7 @@ def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
                     for req in req_licenses
                 )
                 delta += 5 if has_required else -25
-            elif re.search(r"permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)|v[eé]hicul[eé]", text):
+            elif re.search(r"permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)|v[eé]hicul[eé]|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|\bitin[eé]rant(?:e|s)?\b", text):
                 delta += 5 if has_permis_b else -25
 
             # Langue anglaise

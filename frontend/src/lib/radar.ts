@@ -777,7 +777,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     for (const m of licenseMatches.slice(0, 3)) {
       reqTags.push({ key: m.key, label: m.label });
     }
-  } else if (/permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)|v[eé]hicul[eé]|d[eé]placements?\s+(?:fr[eé]quents?|r[eé]guliers?|quotidiens?)/i.test(licenseText)) {
+  } else if (/permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)|v[eé]hicul[eé]|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|\bitin[eé]rant(?:e|s)?\b|d[eé]placements?\s+(?:fr[eé]quents?|r[eé]guliers?|quotidiens?)/i.test(licenseText)) {
     licenseKey = "required";
     licenseKeys.push("other");
     reqTags.push({ key: "license_req", label: "Permis requis" });

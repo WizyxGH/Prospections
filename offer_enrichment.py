@@ -115,7 +115,7 @@ def extract_requirements(mission: dict) -> dict:
             certifications.append(label)
             if label.startswith("Permis "):
                 has_specific_license = True
-    if not has_specific_license and re.search(r"permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)|v[eé]hicul[eé]", text, re.I):
+    if not has_specific_license and re.search(r"permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)|v[eé]hicul[eé]|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|\bitin[eé]rant(?:e|s)?\b", text, re.I):
         certifications.append("Permis B")
     for pat, label in _CERT_PATTERNS:
         if re.search(pat, text, re.I) and label not in certifications:
