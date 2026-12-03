@@ -203,6 +203,16 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
         "AND lower(COALESCE(details_snippet,'')) NOT LIKE '%(06)%' " +
         "AND lower(COALESCE(details_snippet,'')) NOT LIKE '%nice%'"
     );
+    await db.execute(
+      "UPDATE offers SET location = 'Cannes-Mandelieu' " +
+        "WHERE source = 'Aéroports Côte d''Azur' AND lower(COALESCE(location,'')) LIKE '%nice%' " +
+        "AND (lower(COALESCE(details_snippet,'')) LIKE '%cannes mandelieu%' OR lower(COALESCE(details_snippet,'')) LIKE '%cannes-mandelieu%')"
+    );
+    await db.execute(
+      "UPDATE offers SET location = 'Saint-Tropez' " +
+        "WHERE source = 'Aéroports Côte d''Azur' AND lower(COALESCE(location,'')) LIKE '%nice%' " +
+        "AND (lower(COALESCE(details_snippet,'')) LIKE '%saint-tropez%' OR lower(COALESCE(details_snippet,'')) LIKE '%golfe de saint-tropez%')"
+    );
   } catch {
     _offersCleaned = false;
   }

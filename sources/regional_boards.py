@@ -79,55 +79,175 @@ def talent_com(kind: str, city: str) -> List[dict]:
     return results
 
 
+_EDRH_TERRITORY_BY_CITY = {
+    "nice": "alpes-maritimes",
+    "antibes": "alpes-maritimes",
+    "cannes": "alpes-maritimes",
+    "menton": "alpes-maritimes",
+    "cagnes-sur-mer": "alpes-maritimes",
+    "grasse": "alpes-maritimes",
+    "valbonne": "alpes-maritimes",
+    "toulon": "var",
+    "hyeres": "var",
+    "frejus": "var",
+    "marseille": "bouches-du-rhone",
+    "aix-en-provence": "bouches-du-rhone",
+    "avignon": "vaucluse",
+}
+
+_EDRH_CONTRACT_MAP = {
+    "CONTRACT_TYPE_CDI": "cdi",
+    "CONTRACT_TYPE_CDD": "cdd",
+    "CONTRACT_TYPE_APPRENTICE": "alternance",
+    "CONTRACT_TYPE_INTERN": "stage",
+    "CONTRACT_TYPE_SEASONAL": "cdd",
+    "CONTRACT_TYPE_INTERIM": "interim",
+}
+
+_EDRH_DEGREE_MAP = {
+    "DEGREE_LEVEL_CAP_BEP": "CAP / BEP",
+    "DEGREE_LEVEL_BAC": "Bac",
+    "DEGREE_LEVEL_BAC_2": "Bac+2 / BTS-DUT",
+    "DEGREE_LEVEL_BAC_3": "Bac+3 / Licence",
+    "DEGREE_LEVEL_BAC_4": "Bac+3 / Licence",
+    "DEGREE_LEVEL_BAC_5": "Bac+5 / Master",
+}
+
+_EDRH_GQL_QUERY = """
+query OfferList($slug: String!, $page: Int, $offerFilters: OfferFilterClause) {
+  pageByFullSlug(slug: $slug) {
+    blocks {
+      __typename
+      ... on OfferListBlock {
+        offersByFilters(first: 100, filters: $offerFilters, page: $page) {
+          paginatorInfo { currentPage lastPage total }
+          data {
+            id
+            label
+            full_slug
+            description
+            contract
+            degree_level
+            experience
+            candidacies_count
+            published_at
+            filled
+            url
+            location { name address city zip_code lat long }
+            provider {
+              ... on Company { name city zip_code }
+              ... on ExternalProvider { name location { name city zip_code } }
+            }
+            sector { name }
+            skills { name }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
 def edrh_sud(kind: str, city: str) -> List[dict]:
-    """Récupère les offres tourisme & PACA depuis edrh.fr."""
-    if kind not in ("cdi", "cdd", "local"):
+    """Récupère les offres PACA depuis l'API GraphQL d'edrh.fr avec localisation exacte."""
+    if kind not in ("cdi", "cdd", "stage", "alternance", "local"):
         return []
+    city_key = (city or "").strip().lower()
+    territory = _EDRH_TERRITORY_BY_CITY.get(city_key, "")
+    territories = [territory] if territory else ["alpes-maritimes", "var"]
     results: List[dict] = []
     seen_urls = set()
-    urls = [
-        "https://edrh.fr/emploi/offres-demploi/secteur-tourisme",
-        "https://edrh.fr/emploi/offres-demploi",
-    ]
-    for base_url in urls:
-        resp = _get(base_url)
-        if not resp:
-            continue
-        soup = BeautifulSoup(resp.text, "html.parser")
-        for a in soup.select("a[href*='/emploi/offre/']"):
-            href = urljoin("https://edrh.fr", a.get("href") or "")
-            if not href or href in seen_urls:
-                continue
-            seen_urls.add(href)
-            lines = [ln.strip() for ln in a.get_text("\n").splitlines() if ln.strip()]
-            if not lines:
-                continue
-            # Format typique: [Contrat, Secteur, Titre, Entreprise/Lieu, ...]
-            title = ""
-            contract_hint = ""
-            company = ""
-            for ln in lines:
-                if ln.upper() in ("CDI", "CDD", "STAGE", "ALTERNANCE", "SAISONNIER", "INTÉRIM"):
-                    contract_hint = ln.lower()
-                elif not title and len(ln) > 8 and ln.lower() not in ("tourisme", "hôtellerie", "restauration"):
-                    title = ln
-                elif title and not company and "il y a" not in ln.lower():
-                    company = ln
-            if not title:
-                title = max(lines, key=len)
-            full_txt = " ".join(lines)
-            low = full_txt.lower()
-            m = _mission(
-                title,
-                href,
-                "eDRH Sud",
-                company=company,
-                location=city if city.lower() in ("nice", "toulon") else "PACA",
-                contract=detect_contract(title, f"{contract_hint} {low}", "cdi" if kind == "local" else kind),
+
+    from sources.http import _post_json
+    for terr in territories:
+        page = 1
+        last_page = 1
+        while page <= last_page and page <= 8:
+            resp = _post_json(
+                "https://api.edrh.fr/graphql",
+                {
+                    "query": _EDRH_GQL_QUERY,
+                    "variables": {
+                        "slug": "emploi/offres-demploi",
+                        "page": page,
+                        "offerFilters": {"territory": terr},
+                    },
+                },
+                headers={"Origin": "https://edrh.fr", "Referer": "https://edrh.fr/"},
             )
-            m["details"] = low[:2000]
-            m["details_snippet"] = full_txt[:6000]
-            results.append(m)
+            if not resp:
+                break
+            try:
+                payload = resp.json()
+            except ValueError:
+                break
+            blocks = ((payload.get("data") or {}).get("pageByFullSlug") or {}).get("blocks") or []
+            ob = None
+            for b in blocks:
+                if isinstance(b, dict) and b.get("__typename") == "OfferListBlock":
+                    ob = b.get("offersByFilters")
+                    break
+            if not isinstance(ob, dict):
+                break
+            pag = ob.get("paginatorInfo") or {}
+            last_page = int(pag.get("lastPage") or 1)
+            items = ob.get("data") or []
+            if not items:
+                break
+            for item in items:
+                if not isinstance(item, dict) or item.get("filled"):
+                    continue
+                title = (item.get("label") or "").strip()
+                full_slug = (item.get("full_slug") or "").strip().lstrip("/")
+                href = f"https://edrh.fr/emploi/offre/{full_slug}" if full_slug else (item.get("url") or "").strip()
+                if not title or not href or href in seen_urls:
+                    continue
+                seen_urls.add(href)
+
+                loc_obj = item.get("location") if isinstance(item.get("location"), dict) else {}
+                prov = item.get("provider") if isinstance(item.get("provider"), dict) else {}
+                prov_loc = prov.get("location") if isinstance(prov.get("location"), dict) else {}
+                loc_city = (loc_obj.get("city") or prov_loc.get("city") or prov.get("city") or "").strip()
+                zip_code = (loc_obj.get("zip_code") or prov_loc.get("zip_code") or prov.get("zip_code") or "").strip()
+                loc_str = f"{loc_city} ({zip_code})" if loc_city and zip_code else (loc_city or "PACA")
+
+                company = (prov.get("name") or "").strip()
+                raw_desc = str(item.get("description") or "")
+                clean_desc = re.sub(r"\{['\"]libelleLieuTravail['\"][^}]+\}", "", raw_desc).strip()
+                clean_desc = re.sub(r"\n{3,}", "\n\n", clean_desc)
+                c_raw = str(item.get("contract") or "").strip()
+                default_c = _EDRH_CONTRACT_MAP.get(c_raw, "cdi" if kind == "local" else kind)
+                low = f"{title} {clean_desc}".lower()
+                detected_c = detect_contract(title, low[:2000], default_c)
+                if kind in ("cdi", "cdd", "stage", "alternance") and detected_c != kind:
+                    continue
+
+                pub = str(item.get("published_at") or "")[:10] or None
+                m = _mission(
+                    title,
+                    href,
+                    "eDRH Sud",
+                    company=company,
+                    location=loc_str,
+                    published=pub,
+                    contract=detected_c,
+                )
+                if loc_obj.get("lat") is not None and loc_obj.get("long") is not None:
+                    m["latitude"] = loc_obj["lat"]
+                    m["longitude"] = loc_obj["long"]
+                deg = _EDRH_DEGREE_MAP.get(str(item.get("degree_level") or ""), "")
+                if deg:
+                    m["education"] = deg
+                skills = [s.get("name") for s in (item.get("skills") or []) if isinstance(s, dict) and s.get("name")]
+                if skills:
+                    m["skills_req"] = ", ".join(skills[:8])
+                if item.get("candidacies_count") is not None:
+                    m["applicants"] = item["candidacies_count"]
+                m["details"] = low[:6000]
+                m["details_snippet"] = clean_desc[:6000] or title
+                results.append(m)
+            page += 1
     return results
 
 
@@ -445,6 +565,16 @@ def aeroport_nice(kind: str, city: str) -> List[dict]:
             if card and card.parent and len(_text(card)) < len(title) + 15:
                 card = card.parent
         card_txt = _text(card) if card else title
+        loc = "Nice Aéroport"
+        check_txt = f"{title} {card_txt}"
+        if not re.search(r"\b(?:cannes|mandelieu|saint[- ]tropez|la\s+m[oô]le)\b", check_txt, re.I):
+            d_resp = _get(href)
+            if d_resp:
+                check_txt = f"{check_txt} {_text(BeautifulSoup(d_resp.text, 'html.parser'))[:3000]}"
+        if re.search(r"\b(?:cannes|mandelieu)\b", check_txt, re.I):
+            loc = "Cannes-Mandelieu"
+        elif re.search(r"\b(?:saint[- ]tropez|la\s+m[oô]le)\b", check_txt, re.I):
+            loc = "Saint-Tropez"
         low = f"{title} {card_txt}".lower()
         detected_c = detect_contract(title, low, "cdi" if kind == "local" else kind)
         if kind in ("cdi", "cdd", "stage", "alternance") and detected_c != kind:
@@ -454,7 +584,7 @@ def aeroport_nice(kind: str, city: str) -> List[dict]:
             href,
             "Aéroports Côte d'Azur",
             company="Aéroports de la Côte d'Azur",
-            location="Nice Aéroport",
+            location=loc,
             contract=detected_c,
         )
         m["details"] = low[:2000]
@@ -868,6 +998,16 @@ def aeroport_nice(kind: str, city: str) -> List[dict]:
             if card and card.parent and len(_text(card)) < len(title) + 15:
                 card = card.parent
         card_txt = _text(card) if card else title
+        loc = "Nice Aéroport"
+        check_txt = f"{title} {card_txt}"
+        if not re.search(r"\b(?:cannes|mandelieu|saint[- ]tropez|la\s+m[oô]le)\b", check_txt, re.I):
+            d_resp = _get(href)
+            if d_resp:
+                check_txt = f"{check_txt} {_text(BeautifulSoup(d_resp.text, 'html.parser'))[:3000]}"
+        if re.search(r"\b(?:cannes|mandelieu)\b", check_txt, re.I):
+            loc = "Cannes-Mandelieu"
+        elif re.search(r"\b(?:saint[- ]tropez|la\s+m[oô]le)\b", check_txt, re.I):
+            loc = "Saint-Tropez"
         low = f"{title} {card_txt}".lower()
         detected_c = detect_contract(title, low, "cdi" if kind == "local" else kind)
         if kind in ("cdi", "cdd", "stage", "alternance") and detected_c != kind:
@@ -877,7 +1017,7 @@ def aeroport_nice(kind: str, city: str) -> List[dict]:
             href,
             "Aéroports Côte d'Azur",
             company="Aéroports de la Côte d'Azur",
-            location="Nice Aéroport",
+            location=loc,
             contract=detected_c,
         )
         m["details"] = low[:2000]
@@ -1019,6 +1159,16 @@ def aeroport_nice(kind: str, city: str) -> List[dict]:
             if card and card.parent and len(_text(card)) < len(title) + 15:
                 card = card.parent
         card_txt = _text(card) if card else title
+        loc = "Nice Aéroport"
+        check_txt = f"{title} {card_txt}"
+        if not re.search(r"\b(?:cannes|mandelieu|saint[- ]tropez|la\s+m[oô]le)\b", check_txt, re.I):
+            d_resp = _get(href)
+            if d_resp:
+                check_txt = f"{check_txt} {_text(BeautifulSoup(d_resp.text, 'html.parser'))[:3000]}"
+        if re.search(r"\b(?:cannes|mandelieu)\b", check_txt, re.I):
+            loc = "Cannes-Mandelieu"
+        elif re.search(r"\b(?:saint[- ]tropez|la\s+m[oô]le)\b", check_txt, re.I):
+            loc = "Saint-Tropez"
         low = f"{title} {card_txt}".lower()
         detected_c = detect_contract(title, low, "cdi" if kind == "local" else kind)
         if kind in ("cdi", "cdd", "stage", "alternance") and detected_c != kind:
@@ -1028,7 +1178,7 @@ def aeroport_nice(kind: str, city: str) -> List[dict]:
             href,
             "Aéroports Côte d'Azur",
             company="Aéroports de la Côte d'Azur",
-            location="Nice Aéroport",
+            location=loc,
             contract=detected_c,
         )
         m["details"] = low[:2000]
@@ -1321,6 +1471,16 @@ def aeroport_nice(kind: str, city: str) -> List[dict]:
             if card and card.parent and len(_text(card)) < len(title) + 15:
                 card = card.parent
         card_txt = _text(card) if card else title
+        loc = "Nice Aéroport"
+        check_txt = f"{title} {card_txt}"
+        if not re.search(r"\b(?:cannes|mandelieu|saint[- ]tropez|la\s+m[oô]le)\b", check_txt, re.I):
+            d_resp = _get(href)
+            if d_resp:
+                check_txt = f"{check_txt} {_text(BeautifulSoup(d_resp.text, 'html.parser'))[:3000]}"
+        if re.search(r"\b(?:cannes|mandelieu)\b", check_txt, re.I):
+            loc = "Cannes-Mandelieu"
+        elif re.search(r"\b(?:saint[- ]tropez|la\s+m[oô]le)\b", check_txt, re.I):
+            loc = "Saint-Tropez"
         low = f"{title} {card_txt}".lower()
         detected_c = detect_contract(title, low, "cdi" if kind == "local" else kind)
         if kind in ("cdi", "cdd", "stage", "alternance") and detected_c != kind:
@@ -1330,7 +1490,7 @@ def aeroport_nice(kind: str, city: str) -> List[dict]:
             href,
             "Aéroports Côte d'Azur",
             company="Aéroports de la Côte d'Azur",
-            location="Nice Aéroport",
+            location=loc,
             contract=detected_c,
         )
         m["details"] = low[:2000]
@@ -1472,6 +1632,16 @@ def aeroport_nice(kind: str, city: str) -> List[dict]:
             if card and card.parent and len(_text(card)) < len(title) + 15:
                 card = card.parent
         card_txt = _text(card) if card else title
+        loc = "Nice Aéroport"
+        check_txt = f"{title} {card_txt}"
+        if not re.search(r"\b(?:cannes|mandelieu|saint[- ]tropez|la\s+m[oô]le)\b", check_txt, re.I):
+            d_resp = _get(href)
+            if d_resp:
+                check_txt = f"{check_txt} {_text(BeautifulSoup(d_resp.text, 'html.parser'))[:3000]}"
+        if re.search(r"\b(?:cannes|mandelieu)\b", check_txt, re.I):
+            loc = "Cannes-Mandelieu"
+        elif re.search(r"\b(?:saint[- ]tropez|la\s+m[oô]le)\b", check_txt, re.I):
+            loc = "Saint-Tropez"
         low = f"{title} {card_txt}".lower()
         detected_c = detect_contract(title, low, "cdi" if kind == "local" else kind)
         if kind in ("cdi", "cdd", "stage", "alternance") and detected_c != kind:
@@ -1481,7 +1651,7 @@ def aeroport_nice(kind: str, city: str) -> List[dict]:
             href,
             "Aéroports Côte d'Azur",
             company="Aéroports de la Côte d'Azur",
-            location="Nice Aéroport",
+            location=loc,
             contract=detected_c,
         )
         m["details"] = low[:2000]
