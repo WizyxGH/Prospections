@@ -199,6 +199,7 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
     };
 
     renderClusters();
+    setSelectedCluster(null);
     map.on("moveend zoomend", renderClusters);
     return () => {
       map.off("moveend zoomend", renderClusters);
