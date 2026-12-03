@@ -746,7 +746,7 @@ class TaxonomyTest(unittest.TestCase):
 
     def test_profile_experience_penalty_and_5y_detection(self):
         script = (
-            f'import {{ applyProfileExclusions, deduplicateOffers, getOfferMinExperienceYears }} from "{RADAR_TS.as_uri()}";\n'
+            f'import {{ applyProfileExclusions, deduplicateOffers, getOfferMinExperienceYears, getOfferTags }} from "{RADAR_TS.as_uri()}";\n'
             'const offer5y = { url: "https://hw/1", title: "Chargé du Suivi", score: 80, details_snippet: "Expérience 5 ans minimum exigée" };\n'
             'const minY = getOfferMinExperienceYears(offer5y);\n'
             'const [penalized] = applyProfileExclusions([offer5y], { experience_years: 1 });\n'
@@ -757,7 +757,9 @@ class TaxonomyTest(unittest.TestCase):
             '  { url: "https://arm/1", title: "ACCUEIL CENTRE COMMERCIAL @ NISSA LA BELLA ! - WEEK-END, samedi et dimanche", company: "Armonia", location: "06000 Nice" },\n'
             '  { url: "https://hw/4", title: "Accueil Centre Commercial Nissa la Bella - Week-End Samedi et Dimanche H/F", company: "MAHOLA", location: "Nice - 06" },\n'
             ']).length;\n'
-            'process.stdout.write(JSON.stringify({ minY, score: penalized.score, resLen: resLang.length, optScore: resLang[0]?.score, armMah }));\n'
+            'const accTags = getOfferTags({ title: "ACCUEIL CENTRE COMMERCIAL @ NISSA LA BELLA !", company: "Armonia" }).metierTags.map(m => m.key);\n'
+            'const decTags = getOfferTags({ title: "Expert-comptable", details_snippet: "Vous êtes diplômé du DEC" });\n'
+            'process.stdout.write(JSON.stringify({ minY, score: penalized.score, resLen: resLang.length, optScore: resLang[0]?.score, armMah, accTags, decDip: decTags.diplomaKey, decLvl: decTags.educationLevel }));\n'
         )
         out = subprocess.run(
             ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
@@ -769,6 +771,10 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(data["resLen"], 1)
         self.assertEqual(data["optScore"], 65)
         self.assertEqual(data["armMah"], 1)
+        self.assertNotIn("commercial", data["accTags"])
+        self.assertIn("event", data["accTags"])
+        self.assertEqual(data["decDip"], "required")
+        self.assertEqual(data["decLvl"], 5)
 
 
 if __name__ == "__main__":

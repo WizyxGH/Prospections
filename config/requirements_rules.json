@@ -3,12 +3,12 @@
     {
       "level": 5,
       "label": "Bac+5 / Master",
-      "pattern": "\\b(?:bac\\s*\\+\\s*5|master(?:\\s*[12])?|niveau\\s+m2|mba|(?:dipl[oô]me|formation|[eé]cole)\\s+d['’]ing[eé]nieur|[eé]cole\\s+de\\s+(?:commerce|design|web))\\b"
+      "pattern": "\\b(?:bac\\s*\\+\\s*5|master(?:\\s*[12])?|niveau\\s+m2|mba|dscg|dec\\b.*comptab|(?:dipl[oô]me|formation|[eé]cole)\\s+d['’]ing[eé]nieur|[eé]cole\\s+de\\s+(?:commerce|design|web))\\b|dipl[oô]m[eé]\\s+(?:du\\s+)?dec\\b"
     },
     {
       "level": 4,
       "label": "Bac+3 / Licence",
-      "pattern": "\\b(?:bac\\s*\\+\\s*[34]|licence|bachelor|niveau\\s+m1|but\\s+(?:mmi|tc|geii|gea|rt|gmp|qlio|info|gb)|dees|deeje|deass|decesf|cesf|cnc\\s*mjpm|mjpm|mandataire\\s+judiciaire)\\b|dipl[oô]me\\s+d['’](?:[eé]tat\\s+d['’])?[eé]ducat(?:eur|rice)(?:\\(trice\\))?\\s+sp[eé]cialis[eé]"
+      "pattern": "\\b(?:bac\\s*\\+\\s*[34]|licence|bachelor|niveau\\s+m1|dcg|but\\s+(?:mmi|tc|geii|gea|rt|gmp|qlio|info|gb)|dees|deeje|deass|decesf|cesf|cnc\\s*mjpm|mjpm|mandataire\\s+judiciaire)\\b|dipl[oô]me\\s+d['’](?:[eé]tat\\s+d['’])?[eé]ducat(?:eur|rice)(?:\\(trice\\))?\\s+sp[eé]cialis[eé]"
     },
     {
       "level": 3,
