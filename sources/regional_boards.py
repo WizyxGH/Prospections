@@ -8,7 +8,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 
 import recherche
-from sources.http import _get, _mission, _text, detect_contract
+from sources.http import _get, _mission, _required_years, _text, detect_contract
 
 
 def talent_com(kind: str, city: str) -> List[dict]:
@@ -175,44 +175,126 @@ def hosco(kind: str, city: str) -> List[dict]:
     return results
 
 
+_NICE_COLLECTIVITE_MAP = {
+    "METROPOLE NICE COTE D'AZUR": "Métropole Nice Côte d'Azur",
+    "VILLE DE NICE": "Ville de Nice",
+    "NICE CCAS": "CCAS de Nice",
+}
+
+
+def _clean_nice_metropole_desc(container) -> List[str]:
+    """Extrait les paragraphes et puces d'une fiche Nice Côte d'Azur sans couper les balises inline."""
+    if not container:
+        return []
+    blocks: List[str] = []
+    seen = set()
+    for el in container.find_all(["h1", "h2", "h3", "h4", "h5", "h6", "p", "li"]):
+        # Évite de dupliquer un <p> imbriqué dans un <li> déjà ou bientôt traité
+        if el.name == "p" and el.find_parent("li"):
+            continue
+        txt = re.sub(r"\s+", " ", el.get_text(" ", strip=True)).strip()
+        txt = re.sub(r"\s+([,.;:!?])", r"\1", txt)
+        if not txt or txt in seen:
+            continue
+        seen.add(txt)
+        blocks.append(f"• {txt}" if el.name == "li" else txt)
+    if blocks:
+        return blocks
+    fallback = re.sub(r"\s+", " ", container.get_text(" ", strip=True)).strip()
+    return [fallback] if fallback else []
+
+
 def _enrich_nice_metropole_offer(m: dict) -> dict:
     """Récupère la fiche détail complète d'une offre Nice Côte d'Azur."""
     resp = _get(m["url"])
     if not resp:
         return m
+    resp.encoding = "utf-8"
     soup = BeautifulSoup(resp.text, "html.parser")
-    main_el = soup.select_one("main") or soup.body
-    if not main_el:
-        return m
-    for tag in main_el.select("script, style, nav, button"):
-        tag.decompose()
-    lines = [l.strip() for l in main_el.stripped_strings if l.strip()]
-    # Ignore le fil d'Ariane et le bouton retour en tête
-    while lines and lines[0].lower() in ("retour à la liste des offres", "retour"):
-        lines.pop(0)
-    # Extrait les métadonnées structurées (paire Clé / Valeur)
+
+    # 1. Métadonnées structurées (<dl> dans .job-detail-reference)
     meta: dict = {}
-    labels = ("contrat", "collectivité", "direction", "localisation", "lieu de travail", "filière", "domaine", "catégorie", "cadre d'emploi", "date limite", "référence")
-    for idx, line in enumerate(lines[:-1]):
-        k = line.lower().rstrip(" :")
-        if k in labels and k not in meta:
-            val = lines[idx + 1].strip()
-            if val and val != "-":
-                meta[k] = val
+    dl = soup.select_one(".job-detail-reference dl")
+    if dl:
+        for dt, dd in zip(dl.find_all("dt"), dl.find_all("dd")):
+            k = dt.get_text(" ", strip=True).lower().rstrip(" :")
+            v = re.sub(r"\s+", " ", dd.get_text(" ", strip=True)).strip()
+            if k and v and v != "-" and k not in meta:
+                meta[k] = v
+
     if meta.get("collectivité"):
-        comp = meta["collectivité"]
-        m["company"] = comp.title() if comp.isupper() else comp
-    if meta.get("lieu de travail"):
-        m["location"] = meta["lieu de travail"]
+        raw_comp = meta["collectivité"].strip()
+        m["company"] = _NICE_COLLECTIVITE_MAP.get(
+            raw_comp.upper(),
+            raw_comp.title() if raw_comp.isupper() else raw_comp,
+        )
+
+    localisation = meta.get("localisation", "")
+    lieu = meta.get("lieu de travail", "")
+    if lieu:
+        lieu = re.sub(r"^Direction\s+[^-–]+[-–]\s*", "", lieu, flags=re.IGNORECASE).strip()
+        if "nice" not in lieu.lower() and localisation.lower().startswith("nice"):
+            lieu = f"{lieu}, Nice"
+        m["location"] = lieu
+    elif localisation and localisation.lower() != "provence-alpes-côte d'azur":
+        m["location"] = localisation
+
+    # 2. Corps de l'annonce (.job-detail-desc) sans bruit header/bouton
+    desc_el = soup.select_one(".job-detail-desc")
+    if not desc_el:
+        main_el = soup.select_one("main") or soup.body
+        if main_el:
+            for tag in main_el.select(
+                "script, style, nav, button, .job-detail-header, .job-detail-reference, .job-detail-commentaire, .job-detail-action"
+            ):
+                tag.decompose()
+            desc_el = main_el
+    desc_lines = _clean_nice_metropole_desc(desc_el)
+    desc_text = "\n".join(desc_lines)
+
+    # 3. Détection fiable du contrat (vacataire / contractuel prioritaire sur catégorie A/B/C)
     contrat_meta = meta.get("contrat", "")
-    full_text = "\n".join(lines)
-    low = full_text.lower()
-    default_c = "fonctionnaire" if re.search(r"\btitulaire|fonctionnaire|cat[eé]gorie\s+[abc]\b", low) else (
-        "cdd" if re.search(r"\bvacataire|saison|cdd|contractuel\b", f"{contrat_meta} {low}") else "cdi"
-    )
-    m["contract"] = detect_contract(m["title"], f"{contrat_meta} {low[:2000]}", default_c)
-    m["details"] = low[:6000]
+    title_l = m["title"].lower()
+    contrat_l = contrat_meta.lower()
+    low_desc = desc_text.lower()
+    if re.search(r"\b(?:vacataire|cdd|saisonnier|saison)\b", f"{title_l} {contrat_l}"):
+        m["contract"] = "cdd"
+    elif re.search(r"\b(?:titulaire|laur[eé]at|fonctionnaire)\b", f"{title_l} {contrat_l}"):
+        m["contract"] = "fonctionnaire"
+    elif "contractuel" in f"{title_l} {contrat_l}":
+        m["contract"] = "cdd"
+    else:
+        default_c = (
+            "cdd"
+            if re.search(r"\b(?:vacataire|saison|cdd|contractuel)\b", low_desc[:2000])
+            else ("fonctionnaire" if re.search(r"\btitulaire|fonctionnaire|cat[eé]gorie\s+[abc]\b", low_desc[:2000]) or meta.get("catégorie") else "cdi")
+        )
+        m["contract"] = detect_contract(m["title"], f"{contrat_meta} {low_desc[:2000]}", default_c)
+
+    # 4. Formatage propre du snippet (métadonnées condensées + description lisible)
+    meta_order = [
+        ("référence", "Référence"),
+        ("contrat", "Contrat"),
+        ("direction", "Direction"),
+        ("localisation", "Localisation"),
+        ("lieu de travail", "Lieu de travail"),
+        ("filière", "Filière"),
+        ("domaine", "Domaine"),
+        ("catégorie", "Catégorie"),
+        ("cadre d'emploi", "Cadre d'emploi"),
+        ("date limite", "Date limite"),
+    ]
+    meta_parts = [f"{label} : {meta[key]}" for key, label in meta_order if meta.get(key)]
+    sections = []
+    if meta_parts:
+        sections.append(" | ".join(meta_parts))
+    if desc_text:
+        sections.append(desc_text)
+    full_text = "\n\n".join(sections).strip() or m["title"]
+
+    m["details"] = full_text.lower()[:6000]
     m["details_snippet"] = full_text[:6000]
+    m["required_years"] = _required_years(full_text)
     return m
 
 
@@ -223,27 +305,63 @@ def nice_metropole(kind: str, city: str) -> List[dict]:
     resp = _get("https://recrutement.nicecotedazur.org/front-jobs.html?direct")
     if not resp:
         return []
+    resp.encoding = "utf-8"
     soup = BeautifulSoup(resp.text, "html.parser")
     results: List[dict] = []
     seen_urls = set()
-    for a in soup.select("a[href*='front-jobs-detail.html']"):
-        href = urljoin("https://recrutement.nicecotedazur.org/", a.get("href") or "")
-        title = _text(a)
-        if not href or not title or len(title) < 4 or href in seen_urls:
-            continue
-        seen_urls.add(href)
-        low = title.lower()
-        m = _mission(
-            title,
-            href,
-            "Nice Côte d'Azur",
-            company="Ville / Métropole Nice Côte d'Azur",
-            location="Nice",
-            contract=detect_contract(title, low, "cdd" if "vacataire" in low or "saison" in low else "cdi"),
-        )
-        m["details"] = low
-        m["details_snippet"] = title
-        results.append(m)
+
+    rows = soup.select("table tbody tr")
+    if rows:
+        for tr in rows:
+            a = tr.select_one("a[href*='front-jobs-detail.html']")
+            if not a:
+                continue
+            href = urljoin("https://recrutement.nicecotedazur.org/", a.get("href") or "")
+            title = _text(a)
+            if not href or not title or len(title) < 4 or href in seen_urls:
+                continue
+            seen_urls.add(href)
+            tds = tr.find_all("td")
+            pub = _text(tds[0]) if len(tds) > 0 else ""
+            published = pub if re.fullmatch(r"\d{4}-\d{2}-\d{2}", pub) else None
+            contrat_td = _text(tds[3]) if len(tds) > 3 else ""
+            low = f"{title} {contrat_td}".lower()
+            m = _mission(
+                title,
+                href,
+                "Nice Côte d'Azur",
+                company="Ville / Métropole Nice Côte d'Azur",
+                location="Nice",
+                published=published,
+                contract=detect_contract(
+                    title,
+                    low,
+                    "cdd" if re.search(r"\b(?:vacataire|saison|cdd|contractuel)\b", low) else "cdi",
+                ),
+            )
+            m["details"] = low
+            m["details_snippet"] = title
+            results.append(m)
+    else:
+        for a in soup.select("a[href*='front-jobs-detail.html']"):
+            href = urljoin("https://recrutement.nicecotedazur.org/", a.get("href") or "")
+            title = _text(a)
+            if not href or not title or len(title) < 4 or href in seen_urls:
+                continue
+            seen_urls.add(href)
+            low = title.lower()
+            m = _mission(
+                title,
+                href,
+                "Nice Côte d'Azur",
+                company="Ville / Métropole Nice Côte d'Azur",
+                location="Nice",
+                contract=detect_contract(title, low, "cdd" if "vacataire" in low or "saison" in low else "cdi"),
+            )
+            m["details"] = low
+            m["details_snippet"] = title
+            results.append(m)
+
     if results:
         with ThreadPoolExecutor(max_workers=10) as pool:
             results = list(pool.map(_enrich_nice_metropole_offer, results))
