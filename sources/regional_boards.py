@@ -609,9 +609,18 @@ def emploi_boulangerie(kind: str, city: str) -> List[dict]:
         parts = [p.strip() for p in txt.split("·") if p.strip()]
         title = parts[0] if parts else txt
         loc = parts[1] if len(parts) > 1 else ""
+        if not loc or loc.lower() == "france":
+            d_resp = _get(href)
+            if d_resp:
+                d_resp.encoding = "utf-8"
+                d_txt = _text(BeautifulSoup(d_resp.text, "html.parser"))
+                m_loc = re.search(r"Lieu\s*:\s*([^·\n|]{2,60})", d_txt, re.I)
+                if m_loc:
+                    loc = m_loc.group(1).strip()
         if city and not _boulangerie_loc_matches_city(loc, city):
             continue
-        loc = loc or city
+        if not loc or loc.lower() == "france":
+            continue
         low = txt.lower()
         m = _mission(
             title,

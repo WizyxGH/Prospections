@@ -271,7 +271,7 @@ function isRedirectedToSearch(offerUrl: string, finalUrl: string): boolean {
   const rules: Array<[boolean, boolean]> = [
     [offerUrl.includes("/emplois/"), f.includes("/emploi/recherche")],
     [offerUrl.includes("/offres/recherche/detail/"), !f.includes("/detail/")],
-    [offerUrl.includes("meteojob.com/jobs/"), f.endsWith("/jobs")],
+    [/meteojob\.com\/jobs\/\d+/i.test(offerUrl), !/meteojob\.com\/jobs\/\d+/i.test(f)],
     [offerUrl.includes("welcometothejungle.com/") && offerUrl.includes("/jobs/"), !f.includes("/jobs/")],
     [offerUrl.includes("crit-job.com/offres/"), f.endsWith("/offres")],
     [offerUrl.includes("profilculture.com/annonce/") && offerUrl.endsWith(".html"), !f.endsWith(".html")],
@@ -558,6 +558,15 @@ async function enrichOfferOnWorker(
           .match(/(\d[\d\s.,]{1,8}\s*(?:k\s*)?€(?:\s*[-–à]\s*\d[\d\s.,]{1,8}\s*(?:k\s*)?€)?(?:\s*(?:brut|net))?(?:\s*(?:\/|\s*par\s*|\s*de\s*l['’]?)\s*(?:an|mois|jour|heure))?)/i);
         if (rm) rateVal = rm[1].replace(/\s+/g, " ").trim();
       }
+      if (rateVal && !/\b(?:brut|net)\b/i.test(rateVal)) {
+        const bnM = bestDesc
+          .slice(0, 2500)
+          .match(/(?:salaire|r[eé]mun[eé]ration|€)[^.\n]{0,35}\b(brut|net)\b|\b(brut|net)\b[^.\n]{0,20}(?:par\s+(?:an|mois|heure)|\/\s*(?:an|mois|h))/i);
+        const bn = (bnM?.[1] || bnM?.[2] || "").toLowerCase();
+        if (bn) {
+          rateVal = rateVal.includes("€") ? rateVal.replace(/€/, `€ ${bn}`) : `${rateVal} ${bn}`;
+        }
+      }
       return {
         details_snippet: bestDesc.slice(0, 12000),
         skills_req: skillsReq || undefined,
@@ -766,7 +775,16 @@ export default {
             } else if (!needsEnrich && needsFreshnessCheck && extra.details_snippet) {
               const nowIso = new Date().toISOString().slice(0, 19);
               row.last_seen_at = nowIso;
-              await db.execute("UPDATE offers SET last_seen_at = ? WHERE url = ?", [nowIso, row.url]);
+              if (extra.location && /\b\d{5}\b/.test(extra.location) && !/\b\d{5}\b/.test(String(row.location || ""))) {
+                row.location = extra.location;
+              }
+              if (extra.rate && !/\b(?:brut|net)\b/i.test(String(row.rate || "")) && /\b(?:brut|net)\b/i.test(extra.rate)) {
+                row.rate = extra.rate;
+              }
+              await db.execute(
+                "UPDATE offers SET last_seen_at = ?, location = ?, rate = ? WHERE url = ?",
+                [nowIso, String(row.location || ""), String(row.rate || ""), row.url]
+              );
             } else if (extra.details_snippet) {
               const currLen = currSnippet.length;
               if (isPollutedSnippet || extra.details_snippet.length > currLen) {

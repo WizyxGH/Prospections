@@ -490,6 +490,7 @@ def fetch_offer_details(
         or "/emploi/recherche" in final_url
         or ("hellowork.com" in src_url and "/emplois/" in src_url and "/emplois/" not in final_url)
         or ("welcometothejungle.com" in src_url and "/jobs/" in src_url and "/jobs/" not in final_url)
+        or (re.search(r"meteojob\.com/jobs/\d+", src_url) and not re.search(r"meteojob\.com/jobs/\d+", final_url))
     ):
         return {"expired": True}
     from sources.http import ensure_response_encoding
@@ -653,6 +654,16 @@ def fetch_offer_details(
         )
         if rate_match:
             reqs["rate"] = re.sub(r"\s+", " ", rate_match.group(1)).strip()
+    if reqs.get("rate") and not re.search(r"\b(?:brut|net)\b", reqs["rate"], re.I):
+        bn_m = re.search(
+            r"(?:salaire|r[eé]mun[eé]ration|€)[^.\n]{0,35}\b(brut|net)\b|\b(brut|net)\b[^.\n]{0,20}(?:par\s+(?:an|mois|heure)|/\s*(?:an|mois|h))",
+            f"{header_hint} {flat_check[:2500]}",
+            re.I,
+        )
+        if bn_m:
+            bn = (bn_m.group(1) or bn_m.group(2) or "").lower()
+            if bn:
+                reqs["rate"] = re.sub(r"\s*€", f" € {bn}", reqs["rate"], count=1) if "€" in reqs["rate"] else f"{reqs['rate']} {bn}"
 
     emp_type = str(job_ld.get("employmentType") or "").upper()
     if emp_type == "CONTRACTOR":
