@@ -1097,11 +1097,20 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
   if (/d[eé]butant|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|0\s*[àa–\-]\s*2\s*ans?|\bjunior\b|stage|alternance/i.test(text)) {
     return 0;
   }
+  const reqDirectM = req.match(/^\s*(>|plus\s+de|sup[eé]rieur(?:e)?\s+[àa]|>=|≥|au\s+moins|minimum)?\s*(\d{1,2})\s*\+?\s*ans?\b/i);
+  if (reqDirectM) {
+    const val = parseInt(reqDirectM[2], 10);
+    return reqDirectM[1] && /^(?:>|plus\s+de|sup[eé]rieur)/i.test(reqDirectM[1]) ? val + 1 : val;
+  }
   const rangeM = text.match(/(\d{1,2})\s*(?:à|a|–|-)\s*(\d{1,2})\s*ans?/i);
   if (rangeM) {
     return parseInt(rangeM[1], 10);
   }
-  const singleM = text.match(/(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+)(\d{1,2})\s*\+?\s*an|\b(\d{1,2})\s*\+?\s*ans?\s*(?:d'exp|minimum)/i);
+  const gtM = text.match(/(?:>|plus\s+de|sup[eé]rieur(?:e)?\s+[àa])\s*(\d{1,2})\s*ans?\s*(?:d['’]exp)?/i);
+  if (gtM) {
+    return parseInt(gtM[1], 10) + 1;
+  }
+  const singleM = text.match(/(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+|>=|≥\s*)(\d{1,2})\s*\+?\s*an|\b(\d{1,2})\s*\+?\s*ans?\s*(?:et\s+plus|minimum|mini|d['’]exp)/i);
   if (singleM) {
     return parseInt(singleM[1] || singleM[2], 10);
   }
