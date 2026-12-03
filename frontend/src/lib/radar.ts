@@ -1934,6 +1934,32 @@ export function offerMatchesDuration(o: Offer, durationKey: string): boolean {
   }
 }
 
+function getMatchedExclusionTerms(o: Offer, normalizedTerms: string[]): string[] {
+  if (!normalizedTerms.length) return [];
+  const hay = normalizeForDedupe(
+    `${o.company || ""} ${o.prospect_match?.name || ""} ${o.prospect_match?.sector || ""} ${o.title || ""} ${o.summary || ""} ${o.details_snippet || ""}`
+  );
+  return normalizedTerms.filter((term) => hay.includes(term));
+}
+
+export function findExcludedOfferMatches(
+  offers: Offer[],
+  excludedTerms: string[]
+): { offer: Offer; matchedTerms: string[] }[] {
+  const normalized = excludedTerms
+    .map((t) => normalizeForDedupe(t).trim())
+    .filter(Boolean);
+  if (!offers.length || !normalized.length) return [];
+  const matches: { offer: Offer; matchedTerms: string[] }[] = [];
+  for (const o of offers) {
+    const matchedTerms = getMatchedExclusionTerms(o, normalized);
+    if (matchedTerms.length > 0) {
+      matches.push({ offer: o, matchedTerms });
+    }
+  }
+  return matches;
+}
+
 export function applyProfileExclusions(offers: Offer[], profile?: UserProfile | null): Offer[] {
   const excluded = (profile?.excluded_companies || [])
     .map((t) => normalizeForDedupe(t).trim())
@@ -1941,19 +1967,12 @@ export function applyProfileExclusions(offers: Offer[], profile?: UserProfile | 
   if (!offers.length || !excluded.length) return offers;
   const hideCompletely = Boolean(profile?.exclude_companies_completely);
 
-  const matchesExcluded = (o: Offer): boolean => {
-    const hay = normalizeForDedupe(
-      `${o.company || ""} ${o.prospect_match?.name || ""} ${o.prospect_match?.sector || ""} ${o.title || ""} ${o.summary || ""} ${o.details_snippet || ""}`
-    );
-    return excluded.some((term) => hay.includes(term));
-  };
-
   if (hideCompletely) {
-    return offers.filter((o) => !matchesExcluded(o));
+    return offers.filter((o) => getMatchedExclusionTerms(o, excluded).length === 0);
   }
 
   return offers.map((o) => {
-    if (!matchesExcluded(o)) return o;
+    if (getMatchedExclusionTerms(o, excluded).length === 0) return o;
     const base = typeof o.base_score === "number" ? o.base_score : o.score || 0;
     const nextScore = Math.max(0, base - 50);
     if (nextScore === o.score && o.base_score === base) return o;

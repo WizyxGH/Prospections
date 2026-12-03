@@ -664,6 +664,8 @@ export function App() {
             <SettingsView
               page={activeView}
               offers={scoredOffers}
+              rawOffers={offers}
+              onOpenOffer={handleOpenOffer}
               onNavigate={navigateView}
               onOffersChanged={loadOffers}
               onApplyAlert={handleApplyAlert}

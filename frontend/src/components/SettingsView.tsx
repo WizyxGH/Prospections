@@ -14,6 +14,8 @@ export type SettingsPage = "settings" | "profile" | "alerts" | "notifications";
 interface SettingsViewProps {
   page: SettingsPage;
   offers?: Offer[];
+  rawOffers?: Offer[];
+  onOpenOffer?: (offer: Offer) => void;
   onNavigate: (view: MainView) => void;
   onOffersChanged: () => void;
   onApplyAlert?: (alert: SearchAlert) => void;
@@ -39,7 +41,7 @@ const PAGE_META: Record<SettingsPage, { title: string; subtitle: string }> = {
   },
 };
 
-export function SettingsView({ page, offers = [], onNavigate, onOffersChanged, onApplyAlert, onProfileChange }: SettingsViewProps) {
+export function SettingsView({ page, offers = [], rawOffers, onOpenOffer, onNavigate, onOffersChanged, onApplyAlert, onProfileChange }: SettingsViewProps) {
   const [loaded, setLoaded] = useState(false);
   const [recs, setRecs] = useState<RecommendationsData>({
     disliked_companies: [],
@@ -173,6 +175,8 @@ export function SettingsView({ page, offers = [], onNavigate, onOffersChanged, o
         <ProfileSettingsPage
           initialProfile={profile}
           recs={recs}
+          rawOffers={rawOffers ?? offers}
+          onOpenOffer={onOpenOffer}
           onProfileSaved={(p) => {
             setProfile(p);
             onProfileChange?.(p);

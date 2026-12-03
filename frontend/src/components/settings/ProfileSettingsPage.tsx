@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { RotateCcw, Save, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -10,8 +10,8 @@ import { KeywordTagsInput, parseKeywordTags } from "@/components/ui/keyword-tags
 import { Switch } from "@/components/animate-ui/components/radix/switch";
 import { RippleButton, RippleButtonRipples } from "@/components/animate-ui/components/buttons/ripple";
 import { restoreOfferApi, saveProfileSettingsApi, unblockCompanyApi } from "@/lib/api";
-import { formatFrenchDate } from "@/lib/radar";
-import type { RecommendationsData, UserProfile } from "@/types";
+import { cleanCompanyName, findExcludedOfferMatches, formatFrenchDate } from "@/lib/radar";
+import type { Offer, RecommendationsData, UserProfile } from "@/types";
 
 export const DEFAULT_PROFILE: UserProfile = {
   education_level: "bac_3",
@@ -42,6 +42,8 @@ const LANGUAGE_OPTIONS = ["Français", "Anglais", "Espagnol", "Italien", "Allema
 interface ProfileSettingsPageProps {
   initialProfile: UserProfile;
   recs: RecommendationsData;
+  rawOffers?: Offer[];
+  onOpenOffer?: (offer: Offer) => void;
   onProfileSaved: (profile: UserProfile) => void;
   onRefreshAll: () => Promise<void>;
   onOffersChanged: () => void;
@@ -50,6 +52,8 @@ interface ProfileSettingsPageProps {
 export function ProfileSettingsPage({
   initialProfile,
   recs,
+  rawOffers = [],
+  onOpenOffer,
   onProfileSaved,
   onRefreshAll,
   onOffersChanged,
@@ -60,7 +64,14 @@ export function ProfileSettingsPage({
   const [certsInput, setCertsInput] = useState((initialProfile.certifications || []).join(", "));
   const [excludedInput, setExcludedInput] = useState((initialProfile.excluded_keywords || []).join(", "));
   const [excludedCompaniesInput, setExcludedCompaniesInput] = useState((initialProfile.excluded_companies || []).join(", "));
+  const [showExcludedOffers, setShowExcludedOffers] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const excludedTerms = useMemo(() => parseKeywordTags(excludedCompaniesInput), [excludedCompaniesInput]);
+  const excludedMatches = useMemo(
+    () => findExcludedOfferMatches(rawOffers, excludedTerms),
+    [rawOffers, excludedTerms]
+  );
 
   useEffect(() => {
     setProfile(initialProfile);
@@ -288,6 +299,69 @@ export function ProfileSettingsPage({
                 onCheckedChange={(v) => setProfile((prev) => ({ ...prev, exclude_companies_completely: v }))}
               />
             </div>
+            {excludedTerms.length > 0 && (
+              <div className="space-y-2 border-t pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs">
+                    <Badge variant={excludedMatches.length > 0 ? "destructive" : "secondary"}>
+                      {excludedMatches.length} annonce{excludedMatches.length > 1 ? "s" : ""} {profile.exclude_companies_completely ? "exclue" : "pénalisée"}{excludedMatches.length > 1 ? "s" : ""}
+                    </Badge>
+                    <span className="text-[11px] text-muted-foreground">
+                      sur {rawOffers.length} offres chargées
+                    </span>
+                  </div>
+                  {excludedMatches.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      onClick={() => setShowExcludedOffers((v) => !v)}
+                    >
+                      {showExcludedOffers ? "Masquer la liste" : `Voir les ${excludedMatches.length} annonce${excludedMatches.length > 1 ? "s" : ""}`}
+                    </Button>
+                  )}
+                </div>
+                {showExcludedOffers && excludedMatches.length > 0 && (
+                  <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                    {excludedMatches.map(({ offer, matchedTerms }) => (
+                      <div
+                        key={offer.url}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-2 text-xs"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="truncate font-medium text-foreground">
+                            {offer.title || "Offre d'emploi"}
+                          </div>
+                          <div className="truncate text-[11px] text-muted-foreground">
+                            {cleanCompanyName(offer.company) || "Entreprise non précisée"}
+                            {offer.location ? ` · ${offer.location}` : ""}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {matchedTerms.map((term) => (
+                            <Badge key={term} variant="outline" className="text-[10px]">
+                              {term}
+                            </Badge>
+                          ))}
+                          {onOpenOffer && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 px-2 text-[11px]"
+                              onClick={() => onOpenOffer(offer)}
+                            >
+                              Ouvrir
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
