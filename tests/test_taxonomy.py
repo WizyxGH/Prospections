@@ -657,14 +657,16 @@ class TaxonomyTest(unittest.TestCase):
 
     def test_weekend_and_holiday_work_detection(self):
         script = (
-            f'import {{ getOfferTags, offerDedupeKey, getOfferMinExperienceYears }} from "{RADAR_TS.as_uri()}";\n'
+            f'import {{ getOfferTags, offerDedupeKey, getOfferMinExperienceYears, getOfferStartDate }} from "{RADAR_TS.as_uri()}";\n'
             'const w1 = getOfferTags({ title: "Vendeur", details_snippet: "Travail le week-end et jours fériés" }).isWeekendOrHoliday;\n'
             'const w2 = getOfferTags({ title: "Assistant", details_snippet: "Repos hebdomadaire samedi et dimanche, pas de travail le week-end" }).isWeekendOrHoliday;\n'
             'const w3 = getOfferTags({ title: "Réceptionniste", details_snippet: "Ouvert 7j/7, dimanches et jours fériés par roulement" }).isWeekendOrHoliday;\n'
             'const k1 = offerDedupeKey({ title: "Réceptionniste H/F", company: "Accor", location: "Nice" });\n'
             'const k2 = offerDedupeKey({ title: "Réceptionniste H/F", company: "AccorHotel", location: "Nice" });\n'
             'const expGt10 = getOfferMinExperienceYears({ title: "Directeur", experience_req: "> 10 ans" });\n'
-            'process.stdout.write(JSON.stringify({ w1, w2, w3, k1, k2, expGt10 }));\n'
+            'const sd1 = getOfferStartDate({ title: "Responsable", details_snippet: "Prise de poste prévue le 1er février 2027" });\n'
+            'const sd2 = getOfferStartDate({ title: "Agent", details_snippet: "prise de poste au plus tôt à 3H45" });\n'
+            'process.stdout.write(JSON.stringify({ w1, w2, w3, k1, k2, expGt10, sd1, sd2 }));\n'
         )
         out = subprocess.run(
             ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
@@ -676,6 +678,8 @@ class TaxonomyTest(unittest.TestCase):
         self.assertTrue(data["w3"])
         self.assertEqual(data["k1"], data["k2"])
         self.assertGreater(data["expGt10"], 10)
+        self.assertEqual(data["sd1"], "1er février 2027")
+        self.assertIsNone(data["sd2"])
 
 
 if __name__ == "__main__":

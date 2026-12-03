@@ -12,6 +12,7 @@ import {
   getContractBadgeInfo,
   getOfferAddress,
   getOfferMode,
+  getOfferStartDate,
   getOfferTags,
 } from "@/lib/radar";
 import { cn } from "@/lib/utils";
@@ -47,6 +48,7 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
         : "bg-slate-100 text-slate-700 border-slate-200";
 
   const contractInfo = getContractBadgeInfo(offer);
+  const startDate = getOfferStartDate(offer);
   const address = getOfferAddress(offer);
   const cleanedSummary = cleanOfferSummary(offer.summary || "", {
     company: displayCompany,
@@ -173,6 +175,11 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
           <Badge variant="outline" className={cn("font-medium", contractInfo.className)}>
             {contractInfo.label}
           </Badge>
+          {startDate && (
+            <Badge variant="secondary" className="font-normal">
+              Début : {startDate}
+            </Badge>
+          )}
           <Badge variant="outline" className={cn("font-medium", modeClass)}>
             {modeLabel}
           </Badge>

@@ -32,6 +32,7 @@ import {
   formatTimeAgo,
   getContractBadgeInfo,
   getOfferMode,
+  getOfferStartDate,
   getOfferTags,
   getRecruiterLinkedInUrl,
   refineOfferAddress,
@@ -292,6 +293,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
   const mode = getOfferMode(offer);
   const modeLabel = mode === "remote" ? "Full Remote" : mode === "hybrid" ? "Hybride" : "Sur site";
   const contractInfo = getContractBadgeInfo(offer);
+  const startDate = getOfferStartDate(offer);
   const { address, isSirene: isSireneAddress } = refineOfferAddress(offer, prospects);
   const timeAgo = offer.first_seen_at ? formatTimeAgo(offer.first_seen_at) : formatTimeAgo(offer.published);
 
@@ -329,6 +331,11 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
               <Badge variant="outline" className={cn("font-medium", contractInfo.className)}>
                 {contractInfo.label}
               </Badge>
+              {startDate && (
+                <Badge variant="secondary" className="font-normal">
+                  Prise de poste : {startDate}
+                </Badge>
+              )}
               <Badge variant="outline" className="font-medium">
                 {modeLabel}
               </Badge>

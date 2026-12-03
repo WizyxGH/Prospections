@@ -1124,6 +1124,23 @@ export function getOfferWorkTime(o: Offer): "parttime" | "fulltime" {
   return /temps partiel|mi-temps|part-?time|\b(?:17|18|20|22|24|25|28|30)\s*h(?:eures?)?(?:\s*(?:\/|\s*par\s*)?sem|\b)|mi temps/i.test(text) ? "parttime" : "fulltime";
 }
 
+export function getOfferStartDate(o: Offer): string | null {
+  const raw = `${o.summary || ""}\n${(o.details_snippet || "").slice(0, 5000)}`;
+  const rx =
+    /(?:prise\s+de\s+poste(?:\s+pr[eé]vue)?|date\s+de\s+d[eé]but(?:\s+pr[eé]vue)?|d[eé]but\s+du\s+contrat|[àa]\s+pourvoir|[àa]\s+compter\s+du)\s*:?\s*([^\n.;|]{3,42})/i;
+  const m = raw.match(rx);
+  if (!m) return null;
+  let val = m[1].trim().replace(/\s+/g, " ");
+  // Éviter les heures de prise de poste (ex: "au plus tôt à 3H45") ou phrases trop vagues
+  if (/\b\d{1,2}\s*h\s*\d{0,2}\b/i.test(val)) return null;
+  if (/^(?:pour\s+le|d[eè]s\s+que\s+possible|imm[eé]diat(?:e|ement)?|rapide|rapidement|d[eè]s\s+[àa]\s+pr[eé]sent|au\s+plus\s+t[oô]t|le\s+\d|d[eè]s\s+|en\s+|fin\s+|d[eé]but\s+|\d|1er|janvier|f[eé]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[eé]cembre|[àa]\s+partir)/i.test(val)) {
+    val = val.replace(/^pour\s+le\s+/i, "").replace(/^le\s+(?=\d|1er)/i, "").trim();
+    if (!val) return null;
+    return val.charAt(0).toUpperCase() + val.slice(1);
+  }
+  return null;
+}
+
 export const WEEKLY_HOURS_MIN = 0;
 export const WEEKLY_HOURS_MAX = 60;
 
