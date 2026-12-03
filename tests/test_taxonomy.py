@@ -551,6 +551,25 @@ class TaxonomyTest(unittest.TestCase):
         )
         self.assertEqual(json.loads(res.stdout), ["service_civique", "service_civique"])
 
+    def test_benevolat_contract_detection(self):
+        from sources.http import detect_contract
+
+        self.assertEqual(
+            detect_contract("Bénévolat - Je réalise un accompagnement social de personnes en précarité", "", "cdi"),
+            "benevolat",
+        )
+        script = (
+            f'import {{ getContractBadgeInfo }} from "{RADAR_TS.as_uri()}";\n'
+            'const a = getContractBadgeInfo({ title: "Bénévolat - Accompagnement social", contract: "benevolat" });\n'
+            'const b = getContractBadgeInfo({ title: "Bénévole accompagnement H/F", contract: "cdi" });\n'
+            'process.stdout.write(JSON.stringify([a.key, b.key]));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        self.assertEqual(json.loads(res.stdout), ["benevolat", "benevolat"])
+
     def test_duration_min_max_range(self):
         script = (
             f'import {{ getOfferDurationMonths, offerMatchesDuration }} from "{RADAR_TS.as_uri()}";\n'
@@ -567,6 +586,36 @@ class TaxonomyTest(unittest.TestCase):
         self.assertTrue(data["m13"])
         self.assertTrue(data["m36"])
         self.assertTrue(data["m612"])
+
+    def test_new_metiers_screen_hw_and_transit(self):
+        script = (
+            f'import {{ getOfferTags, cleanOfferSummary, offerMatchesTransit }} from "{RADAR_TS.as_uri()}";\n'
+            'const t1 = getOfferTags({ title: "Assistant(e) social(e) H/F" }).metierTags.map(m => m.key);\n'
+            'const t2 = getOfferTags({ title: "Équipier de nuit H/F" });\n'
+            'const t3 = getOfferTags({ title: "Réparateur de portes automatiques H/F" }).metierTags.map(m => m.key);\n'
+            'const desk = getOfferTags({ title: "Chargé de clientèle H/F", details_snippet: "Travail sur CRM et Pack Office" });\n'
+            'const cleaned = cleanOfferSummary("Poste génial\\nCréez votre compte Hellowork et activez votre alerte\\nCréez une alerte\\nMétier\\nCDI\\nStage de lycée\\nPostuler\\nSuite");\n'
+            'const prof = { home_lat: 43.7034, home_lng: 7.2663 };\n'
+            'const vagueOk = offerMatchesTransit({ title: "Vendeur", location: "Nice", latitude: 43.75, longitude: 7.15 }, prof, 30);\n'
+            'const farBlocked = offerMatchesTransit({ title: "Vendeur", location: "100 Promenade des Anglais, 06200 Nice", latitude: 43.65, longitude: 7.12 }, prof, 30);\n'
+            'const nearOk = offerMatchesTransit({ title: "Vendeur", location: "15 Avenue Jean Médecin, 06000 Nice", latitude: 43.703, longitude: 7.267 }, prof, 30);\n'
+            'process.stdout.write(JSON.stringify({ t1, t2k: t2.metierTags.map(m => m.key), t2s: t2.screenKey, t3, deskS: desk.screenKey, cleaned, vagueOk, farBlocked, nearOk }));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        data = json.loads(res.stdout)
+        self.assertIn("social_edu", data["t1"])
+        self.assertIn("hotellerie", data["t2k"])
+        self.assertEqual(data["t2s"], "noscreen")
+        self.assertIn("industrie", data["t3"])
+        self.assertEqual(data["deskS"], "screen")
+        self.assertNotIn("Créez votre compte Hellowork", data["cleaned"])
+        self.assertIn("Poste génial", data["cleaned"])
+        self.assertTrue(data["vagueOk"])
+        self.assertFalse(data["farBlocked"])
+        self.assertTrue(data["nearOk"])
 
 
 if __name__ == "__main__":

@@ -58,6 +58,7 @@ import {
   getOfferMinExperienceYears,
   getOfferMode,
   getOfferTags,
+  offerMatchesTransit,
   getOfferWeeklyHours,
   LANG_OPTIONS,
   LICENSE_OPTIONS,
@@ -271,6 +272,9 @@ export function SearchView(props: SearchViewProps) {
   const [marketShiftType, setMarketShiftType] = useState<string>(
     () => urlParams?.get("horaires") ?? (typeof savedFilters.marketShiftType === "string" ? savedFilters.marketShiftType : "all")
   );
+  const [marketMaxTransit, setMarketMaxTransit] = useState<string>(
+    () => urlParams?.get("trajet") ?? (typeof savedFilters.marketMaxTransit === "string" ? savedFilters.marketMaxTransit : "all")
+  );
   const [marketDiploma, setMarketDiploma] = useState<string[]>(() => {
     const u = urlParams?.get("diplome");
     if (u) return normalizeDiplomaFilter(u);
@@ -339,6 +343,7 @@ export function SearchView(props: SearchViewProps) {
           marketScreenType,
           marketSalaryMin,
           marketShiftType,
+          marketMaxTransit,
           marketDiploma,
           marketLangs,
           marketLicenses,
@@ -369,6 +374,7 @@ export function SearchView(props: SearchViewProps) {
     marketScreenType,
     marketSalaryMin,
     marketShiftType,
+    marketMaxTransit,
     marketDiploma,
     marketLangs,
     marketLicenses,
@@ -432,6 +438,7 @@ export function SearchView(props: SearchViewProps) {
     marketScreenType,
     marketSalaryMin,
     marketShiftType,
+    marketMaxTransit,
     marketDiploma,
     marketLangs,
     marketLicenses,
@@ -741,6 +748,9 @@ export function SearchView(props: SearchViewProps) {
 
       if (marketShiftType === "day" && tagsInfo.isNight) return false;
       if (marketShiftType === "night" && !tagsInfo.isNight) return false;
+      if (marketMaxTransit !== "all" && !offerMatchesTransit(o, props.userProfile, Number(marketMaxTransit))) {
+        return false;
+      }
       if (!matchesDiplomaFilter(tagsInfo, marketDiploma, props.userProfile)) return false;
       if (!matchesLangFilter(tagsInfo, marketLangs)) return false;
       if (!matchesLicenseFilter(tagsInfo, marketLicenses)) return false;
@@ -825,6 +835,7 @@ export function SearchView(props: SearchViewProps) {
     marketTjmMin,
     marketSalaryMin,
     marketShiftType,
+    marketMaxTransit,
     marketDiploma,
     marketLangs,
     marketLicenses,
@@ -944,6 +955,7 @@ export function SearchView(props: SearchViewProps) {
     marketScreenType,
     marketSalaryMin,
     marketShiftType,
+    marketMaxTransit,
     marketDiploma,
     marketLangs,
     marketLicenses,
@@ -980,6 +992,7 @@ export function SearchView(props: SearchViewProps) {
     if (marketScreenType !== "all") c++;
     if (marketSalaryMin > 0) c++;
     if (marketShiftType !== "all") c++;
+    if (marketMaxTransit !== "all") c++;
     if (marketDiploma.length > 0) c++;
     if (marketLangs.length > 0) c++;
     if (marketLicenses.length > 0) c++;
@@ -1003,6 +1016,7 @@ export function SearchView(props: SearchViewProps) {
     marketScreenType,
     marketSalaryMin,
     marketShiftType,
+    marketMaxTransit,
     marketDiploma,
     marketLangs,
     marketLicenses,
@@ -1066,6 +1080,7 @@ export function SearchView(props: SearchViewProps) {
     marketScreenType,
     marketSalaryMin,
     marketShiftType,
+    marketMaxTransit,
     marketDiploma,
     marketLangs,
     marketLicenses,
@@ -1101,6 +1116,7 @@ export function SearchView(props: SearchViewProps) {
       setMarketScreenType("all");
       setMarketSalaryMin(0);
       setMarketShiftType("all");
+      setMarketMaxTransit("all");
       setMarketDiploma([]);
       setMarketLangs([]);
       setMarketLicenses([]);
@@ -1625,6 +1641,22 @@ export function SearchView(props: SearchViewProps) {
                       <option value="day">Journée</option>
                       <option value="night">Nuit / Décalés</option>
                     </select>
+                    <select
+                      value={marketMaxTransit}
+                      onChange={(e) => setMarketMaxTransit(e.target.value)}
+                      title={
+                        props.userProfile?.home_lat != null
+                          ? "Filtre uniquement les offres dont l'adresse exacte est connue (aller-retour en transports en commun)"
+                          : "Renseignez votre adresse dans Profil pour activer ce filtre"
+                      }
+                      className="h-7 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value="all">Trajet A/R : Tous</option>
+                      <option value="30">Trajet A/R ≤ 30 min</option>
+                      <option value="45">Trajet A/R ≤ 45 min</option>
+                      <option value="60">Trajet A/R ≤ 60 min</option>
+                      <option value="90">Trajet A/R ≤ 90 min</option>
+                    </select>
                   </div>
                   <div className="space-y-1.5 border-t pt-2">
                     <div className="flex items-center justify-between font-semibold text-foreground">
@@ -2002,6 +2034,22 @@ export function SearchView(props: SearchViewProps) {
                         <option value="all">Horaires : Tous</option>
                         <option value="day">Journée</option>
                         <option value="night">Nuit / Décalés</option>
+                      </select>
+                      <select
+                        value={marketMaxTransit}
+                        onChange={(e) => setMarketMaxTransit(e.target.value)}
+                        title={
+                          props.userProfile?.home_lat != null
+                            ? "Filtre uniquement les offres dont l'adresse exacte est connue (aller-retour en transports en commun)"
+                            : "Renseignez votre adresse dans Profil pour activer ce filtre"
+                        }
+                        className="h-7 rounded-md border bg-background px-2 text-xs"
+                      >
+                        <option value="all">Trajet A/R : Tous</option>
+                        <option value="30">Trajet A/R ≤ 30 min</option>
+                        <option value="45">Trajet A/R ≤ 45 min</option>
+                        <option value="60">Trajet A/R ≤ 60 min</option>
+                        <option value="90">Trajet A/R ≤ 90 min</option>
                       </select>
                     </div>
 

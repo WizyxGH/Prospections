@@ -88,7 +88,7 @@ export function FavsView({
               <AnimatePresence>
                 {favOffers.map((o) => {
                   const cleanComp = cleanCompanyName(o.company || "");
-                  const displayComp = o.prospect_match?.name || cleanComp || "Entreprise";
+                  const displayComp = o.prospect_match?.name || cleanComp || "Entreprise non précisée";
                   const website = o.prospect_match?.website;
                   const contractInfo = getContractBadgeInfo(o);
 

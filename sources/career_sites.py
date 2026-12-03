@@ -362,12 +362,115 @@ def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, defau
     return out
 
 
+def _fetch_digitalrecruiters_sitemap(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 35) -> List[dict]:
+    """Récupère les offres d'un portail DigitalRecruiters via sitemap.xml + JobPosting JSON-LD."""
+    parsed = urlparse(base_url)
+    if not parsed.scheme or not parsed.netloc:
+        return []
+    sitemap_url = f"{parsed.scheme}://{parsed.netloc}/sitemap.xml"
+    resp = _get(sitemap_url)
+    if not resp or not resp.ok:
+        return []
+    urls = re.findall(r"<loc>\s*([^<\s]+/annonce/[^<\s]+)\s*</loc>", resp.text, flags=re.IGNORECASE)
+    if not urls:
+        return []
+    loc_hint = (default_loc or "nice").strip().lower()
+    urls.sort(key=lambda u: (0 if (loc_hint and loc_hint in u.lower()) or "-06" in u.lower() else 1, u))
+    out: List[dict] = []
+    seen = set()
+    for job_url in urls[:max_jobs]:
+        if job_url in seen:
+            continue
+        seen.add(job_url)
+        j_resp = _get(job_url)
+        if not j_resp or not j_resp.ok:
+            continue
+        soup = BeautifulSoup(j_resp.text, "html.parser")
+        out.extend(_extract_jsonld_jobs(soup, j_resp.url, company, default_loc, kind))
+    return out
+
+
+def _fetch_oracle_recruiting(
+    api_host: str,
+    site_number: str,
+    portal_base: str,
+    company: str,
+    default_loc: str,
+    kind: str,
+    max_pages: int = 4,
+) -> List[dict]:
+    """Récupère les offres d'un portail Oracle Recruiting Cloud (ex: jobs.ef.com)."""
+    out: List[dict] = []
+    limit = 100
+    for page in range(max_pages):
+        offset = page * limit
+        api_url = (
+            f"https://{api_host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions"
+            f"?onlyData=true&finder=findReqs;siteNumber={site_number},limit={limit},offset={offset}"
+        )
+        r = _get(api_url)
+        if not r or not r.ok:
+            break
+        try:
+            data = r.json()
+        except ValueError:
+            break
+        blocks = data.get("items") or []
+        reqs = (blocks[0].get("requisitionList") or []) if blocks else []
+        if not reqs:
+            break
+        for req in reqs:
+            title = (req.get("Title") or "").strip()
+            req_id = str(req.get("Id") or "").strip()
+            if not title or not req_id:
+                continue
+            job_url = f"{portal_base.rstrip('/')}/job/{req_id}"
+            loc = (req.get("PrimaryLocation") or default_loc or "").strip()
+            desc = _strip_html(req.get("ShortDescriptionStr") or "")
+            low = f"{title} {loc} {desc}".lower()
+            detected = detect_contract(title, low, "cdi" if kind == "local" else kind)
+            if kind in ("cdi", "cdd", "freelance") and detected != kind:
+                continue
+            workplace = str(req.get("WorkPlaceType") or "").lower()
+            remote = "full" if "remote" in workplace else ("hybrid" if "hybrid" in workplace else "")
+            m = _mission(
+                title,
+                job_url,
+                "Site Carrière",
+                company=company,
+                location=loc,
+                remote=remote,
+                published=str(req.get("PostedDate") or "")[:10],
+                contract=detected,
+            )
+            m["details"] = low[:2000]
+            m["details_snippet"] = desc[:6000]
+            out.append(m)
+        if len(reqs) < limit:
+            break
+    return out
+
+
 def _scrape_company_career(name: str, website: str, default_loc: str, kind: str) -> List[dict]:
     base = website.strip()
     if not base:
         return []
     if not base.startswith(("http://", "https://")):
         base = f"https://{base}"
+
+    parsed_base = urlparse(base)
+    host_low = parsed_base.netloc.lower()
+    if "jobs.ef.com" in host_low:
+        return _fetch_oracle_recruiting(
+            "fa-evad-saasfaprod1.fa.ocs.oraclecloud.com:443",
+            "CX_1001",
+            "https://jobs.ef.com/en/sites/ef",
+            name,
+            default_loc,
+            kind,
+        )
+    if "groupecentaurus.com" in host_low:
+        return _fetch_digitalrecruiters_sitemap(base, name, default_loc, kind)
 
     resp = _get(base)
     if not resp:
@@ -418,6 +521,8 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
 
 _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Lagardère", "https://careers.lagardere.com/jobs", ""),
+    ("Groupe Centaurus", "https://careers.groupecentaurus.com/fr/annonces", ""),
+    ("EF Education First", "https://jobs.ef.com/en/sites/ef/jobs", ""),
 ]
 
 

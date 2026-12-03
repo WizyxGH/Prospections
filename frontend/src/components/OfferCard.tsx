@@ -28,7 +28,7 @@ interface OfferCardProps {
 export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSelectOffer, onDismiss, onToggleStatus }: OfferCardProps) {
   const tagsInfo = getOfferTags(offer);
   const cleanCompany = cleanCompanyName(offer.company || "");
-  const displayCompany = offer.prospect_match?.name || cleanCompany || "Entreprise";
+  const displayCompany = offer.prospect_match?.name || cleanCompany || "Entreprise non précisée";
   const website = offer.prospect_match?.website;
 
   const isFav = offer.status === "sauvegardé";

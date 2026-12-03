@@ -468,6 +468,12 @@ def fetch_offer_details(
     if len(flat_check) < 40:
         return {}
 
+    hw_alert_re = re.compile(
+        r"Cr[eé]ez\s+votre\s+compte\s+Hellowork\s+et\s+activez\s+votre\s+alerte[\s\S]*?(?:Stage\s+de\s+lyc[eé]e(?:\s+Postuler)?|Postuler)\b",
+        re.IGNORECASE,
+    )
+    text = re.sub(r"\n{3,}", "\n\n", hw_alert_re.sub("", text)).strip()
+    flat_check = re.sub(r"\s{2,}", " ", hw_alert_re.sub(" ", flat_check)).strip()
     reqs = extract_requirements({"title": title, "details": flat_check[:12000]})
     reqs["details_snippet"] = text[:12000]
 

@@ -156,6 +156,13 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
         "AND (lower(COALESCE(title,'')) LIKE '%service civique%' OR lower(COALESCE(summary,'')) LIKE '%service civique%')"
     );
     await db.execute(
+      "UPDATE offers SET contract = 'benevolat' " +
+        "WHERE COALESCE(status,'nouveau') NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','cdd','stage','freelance','independant') " +
+        "AND (lower(COALESCE(title,'')) LIKE '%bénévolat%' OR lower(COALESCE(title,'')) LIKE '%benevolat%' " +
+        "OR lower(COALESCE(title,'')) LIKE '%bénévole%' OR lower(COALESCE(title,'')) LIKE '%benevole%' " +
+        "OR lower(COALESCE(summary,'')) LIKE '%bénévolat%' OR lower(COALESCE(summary,'')) LIKE '%benevolat%')"
+    );
+    await db.execute(
       "UPDATE offers SET company = TRIM(SUBSTR(TRIM(company), 1, LENGTH(TRIM(company)) - 4)) " +
         "WHERE TRIM(COALESCE(company,'')) GLOB '* - [0-9][0-9]' OR TRIM(COALESCE(company,'')) GLOB '* - 2[ABab]'"
     );
@@ -477,7 +484,13 @@ async function enrichOfferOnWorker(
       strippedHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) ||
       strippedHtml.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i) ||
       strippedHtml.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
-    const domText = cleanHtmlText(hwBlock || (mainMatch ? mainMatch[1] : strippedHtml));
+    const domText = cleanHtmlText(hwBlock || (mainMatch ? mainMatch[1] : strippedHtml))
+      .replace(
+        /Cr[eé]ez\s+votre\s+compte\s+Hellowork\s+et\s+activez\s+votre\s+alerte[\s\S]*?(?:Stage\s+de\s+lyc[eé]e(?:\s+Postuler)?|Postuler)\b/gi,
+        ""
+      )
+      .replace(/\s{2,}/g, " ")
+      .trim();
     if (EXPIRED_HTML_RE.test(domText.slice(0, 4000))) {
       return { expired: true };
     }

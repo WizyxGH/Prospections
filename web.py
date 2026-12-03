@@ -190,6 +190,13 @@ def ensure_offers_table(conn: sqlite3.Connection):
             "AND (lower(COALESCE(title,'')) LIKE '%service civique%' OR lower(COALESCE(summary,'')) LIKE '%service civique%')"
         )
         conn.execute(
+            "UPDATE offers SET contract = 'benevolat' "
+            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','cdd','stage','freelance','independant') "
+            "AND (lower(COALESCE(title,'')) LIKE '%bénévolat%' OR lower(COALESCE(title,'')) LIKE '%benevolat%' "
+            "OR lower(COALESCE(title,'')) LIKE '%bénévole%' OR lower(COALESCE(title,'')) LIKE '%benevole%' "
+            "OR lower(COALESCE(summary,'')) LIKE '%bénévolat%' OR lower(COALESCE(summary,'')) LIKE '%benevolat%')"
+        )
+        conn.execute(
             "UPDATE offers SET contract = 'independant' "
             "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance') "
             "AND (lower(COALESCE(company,'')) IN ('onestaff','brigad','capifrance','optimhome','iad','iad france','safti','efficity','bsk immobilier','megagence') "
@@ -459,7 +466,7 @@ def get_stored_offers(
         if min_score > 0:
             clauses.append("score >= ?")
             params.append(min_score)
-        if contract in ("freelance", "cdi", "cdd", "alternance", "stage", "stage_lycee", "interim", "independant", "franchise", "associe", "fonctionnaire", "service_civique"):
+        if contract in ("freelance", "cdi", "cdd", "alternance", "stage", "stage_lycee", "interim", "independant", "franchise", "associe", "fonctionnaire", "service_civique", "benevolat"):
             clauses.append("contract = ?")
             params.append(contract)
         if remote == "full":

@@ -87,7 +87,9 @@ export function toggleStarProspectInStorage(item: Partial<Prospect & NetworkCont
 }
 
 export function formatCompanyName(raw?: string): string {
-  if (!raw) return "Entreprise";
+  if (!raw || /^(?:entreprise|entreprise\s+anonyme|confidentiel|non\s+communiqu[eé]|n\/a)$/i.test(raw.trim())) {
+    return "Entreprise non précisée";
+  }
   const clean = raw.replace(/(\([^)]*\))(\s*\1)+/g, "$1").trim();
   const naturalCase = (str: string) =>
     str
@@ -409,7 +411,12 @@ export function cleanOfferSummary(
   dedupe?: { company?: string; location?: string; city?: string; rate?: string; metier?: string }
 ): string {
   if (!text) return "";
-  let formatted = text.replace(/publi[ée]e?\s*le\s*(\d{4})-(\d{2})-(\d{2})/gi, (_, y, m, d) => {
+  let formatted = text
+    .replace(
+      /Cr[eé]ez\s+votre\s+compte\s+Hellowork\s+et\s+activez\s+votre\s+alerte[\s\S]*?(?:Stage\s+de\s+lyc[eé]e(?:\s+Postuler)?|Postuler)\b/gi,
+      ""
+    )
+    .replace(/publi[ée]e?\s*le\s*(\d{4})-(\d{2})-(\d{2})/gi, (_, y, m, d) => {
     const months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
     const monthStr = months[parseInt(m, 10) - 1] || m;
     return `publiée le ${parseInt(d, 10)} ${monthStr} ${y}`;
@@ -895,8 +902,8 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     /\b(?:100\s*%?\s*(?:t[eé]l[eé]travail|remote)|full\s*remote|t[eé]l[eé]travail\s*(?:total|complet)|(?:travail|poste|emploi|cours|enseignement|professeur|formation)\s+[àa]\s+distance|cours\s+en\s+ligne|e-?learning)\b/i.test(text);
   const isRemoteWork = isFullRemoteWork || o.remote === "partial";
   const isPhysicalTitle = /\b(?:terrain|prospection\s*terrain|itin[eé]rant|chantier|atelier|usine|entrep[oô]t|magasin|boutique|showroom|point\s*de\s*vente|rayon|caisse|pr[eé]parat(?:eur|rice)\s*de\s*commandes?|cariste|manutentionnaire|magasini(?:er|[eè]re)|livreu(?:r|se)|chauffeu(?:r|se)|conduct(?:eur|rice)|serveu(?:r|se)|barman|barmaid|barista|plongeu(?:r|se)|cuisini(?:er|[eè]re)|boulang(?:er|[eè]re)|p[aâ]tissi(?:er|[eè]re)|coiffeu(?:r|se)|esth[eé]ticien(?:ne)?|ma[çc]on|plombier|[eé]lectricien(?:ne)?|m[eé]canicien(?:ne)?|infirmi(?:er|[eè]re)|aide[- ]soignant(?:e)?|m[eé]decin|agent\s*d['’]entretien|femme\s*de\s*chambre|valet\s*de\s*chambre|agent\s*de\s*s[eé]curit[eé]|jardini(?:er|[eè]re)|paysagiste|toiletteu(?:r|se)|vendeu(?:r|se)|caissi(?:er|[eè]re)|h[oô]te(?:sse)?\s*(?:d['’]accueil|de\s*caisse)|[eé]quipi(?:er|[eè]re)|aide\s*[àa]\s*domicile|auxiliaire\s*de\s*vie|fibre\s*optique|\bftth\b|raccordement|installateur)\b/i.test(titleText);
-  const isScreenTitle = /(?<!pas\s+de\s+|sans\s+)\b(?:t[eé]l[eé]travail|remote)\b|\b(?:dessinateur|projeteur|dao|cao|bim|autocad|revit|t[eé]l[eé]surveillance|vid[eé]osurveillance|op[eé]rateur\s+vid[eé]o|t[eé]l[eé]conseil\w*|t[eé]l[eé]op[eé]rateur|t[eé]l[eé]prospect\w*|hotline|helpdesk|support\s*(?:client|n[123]|informatique)|community\s*manager|graphiste|motion\s*design\w*|ui[\/\s]?ux|ux[\/\s]?ui|webmaster|d[eé]veloppeur|programmeur|data\s*(?:analyst|scientist|engineer)|comptable|contr[oô]leur\s*de\s*gestion|juriste|secr[eé]taire|assistant(?:e)?\s*(?:administrati\w*|de\s*direction|rh|commercial\w*\s*s[eé]dentaire)|commercial\w*\s*s[eé]dentaire|inside\s*sales|sdr|bdr|concepteur\s*p[eé]dagogique)\b/i.test(titleText);
-  const isScreenWork = /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product\s*(?:design|manager|owner)|designer?|figma|maquette|wireframe|\bweb\b|digital|social\s*media|community|content|ugc|vid[eé]o|motion|graphi|direction artistique|\bda\b|copywrit|r[eé]dac|seo|e-?commerce|shopify|no-?code|\bdev\b|d[eé]velopp|logiciel|saas|front-?end|back-?end|informatique|comptab|juridique|administratif/i.test(text);
+  const isScreenTitle = /(?<!pas\s+de\s+|sans\s+)\b(?:t[eé]l[eé]travail|remote)\b|\b(?:dessinateur|projeteur|dao|cao|bim|autocad|revit|t[eé]l[eé]surveillance|vid[eé]osurveillance|op[eé]rateur\s+vid[eé]o|t[eé]l[eé]conseil\w*|t[eé]l[eé]op[eé]rateur|t[eé]l[eé]prospect\w*|t[eé]l[eé]vendeur|t[eé]l[eé]commercial\w*|hotline|helpdesk|support\s*(?:client|n[123]|informatique)|community\s*manager|graphiste|motion\s*design\w*|ui[\/\s]?ux|ux[\/\s]?ui|webmaster|d[eé]veloppeur|programmeur|data\s*(?:analyst|scientist|engineer)|comptable|contr[oô]leur\s*de\s*gestion|juriste|secr[eé]taire|assistant(?:e)?\s*(?:administrati\w*|de\s*direction|de\s*gestion|rh|commercial\w*\s*s[eé]dentaire|marketing|communication|juridique|comptable)|commercial\w*\s*s[eé]dentaire|inside\s*sales|sdr|bdr|concepteur\s*p[eé]dagogique|conseiller\w*\s*(?:client[eè]le|bancaire|financier|assurance|en\s*ligne|voyage)|charg[eé]\w*\s*(?:de\s*client[eè]le|de\s*recrutement|d['’]affaires|de\s*projet|de\s*communication|marketing|rh|administratif|de\s*gestion|d['’][eé]tudes|seo|sea)|gestionnaire\s*(?:de\s*paie|administratif|de\s*sinistres|locatif|de\s*copropri[eé]t[eé]|client[eè]le|back[- ]?office)|employ[eé]\w*\s*administratif|back[- ]?office|planificateur|dispatcher|acheteur|approvisionneur|d[eé]clarant\s*en\s*douane|traducteur|r[eé]dacteur|consultant\w*\s*(?:it|si|erp|sap|crm|bi|data|digital|rh|recrutement)|analyste|auditeur|chef\s*de\s*projet)\b/i.test(titleText);
+  const isScreenWork = /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product\s*(?:design|manager|owner)|designer?|figma|maquette|wireframe|\bweb\b|digital|social\s*media|community|content|ugc|vid[eé]o|motion|graphi|direction artistique|\bda\b|copywrit|r[eé]dac|seo|e-?commerce|shopify|no-?code|\bdev\b|d[eé]velopp|logiciel|saas|front-?end|back-?end|informatique|comptab|juridique|administratif|outil\s*informatique|poste\s*informatique|pack\s*office|bureautique|travail\s*sur\s*[eé]cran|sur\s*ordinateur|saisie\s*(?:de\s*donn[eé]es|informatique)|\bcrm\b|\berp\b|\bsap\b|back[- ]?office|visio(?:conf[eé]rence)?/i.test(text);
 
   let screenKey: "screen" | "noscreen";
   if (isFullRemoteWork || isScreenTitle) {
@@ -905,7 +912,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     screenKey = "noscreen";
   } else if (isRemoteWork || SCREEN_METIER_KEYS.has(primaryKey)) {
     screenKey = "screen";
-  } else if (primaryKey === "autre" && isScreenWork) {
+  } else if (isScreenWork) {
     screenKey = "screen";
   } else {
     screenKey = "noscreen";
@@ -1316,6 +1323,9 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
 
   if (raw.includes("service_civique") || raw.includes("service civique") || /\b(?:service\s+civique|volontariat\s+(?:en\s+)?service\s+civique)\b/i.test(full)) {
     return { key: "service_civique", label: "Service civique", className: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+  }
+  if (raw.includes("benevolat") || raw.includes("bénévolat") || /\b(?:b[eé]n[eé]volat|b[eé]n[eé]vole|mission\s+b[eé]n[eé]vole)\b/i.test(full)) {
+    return { key: "benevolat", label: "Bénévolat", className: "bg-teal-50 text-teal-700 border-teal-200" };
   }
   // 1. Respecter strictement le type de contrat s'il est déjà défini
   if (raw.includes("interim") || raw.includes("intérim")) {
@@ -1943,4 +1953,69 @@ export function applyProfileExclusions(offers: Offer[], profile?: UserProfile | 
     if (nextScore === o.score && o.base_score === base) return o;
     return { ...o, base_score: base, score: nextScore };
   });
+}
+
+const EXACT_STREET_RE =
+  /(?:^\s*\d+\s+[a-zàâäéèêëïîôöùûüç]|\b(?:rue|avenue|av\.?|boulevard|bd\b|place|chemin|all[eé]e|impasse|cours|promenade|quai|route|voie|square|traverse|mont[eé]e|corniche|esplanade|zone\s+(?:industrielle|artisanale|activit[eé])|zi\b|za\b|zac\b|parc\s+d['’]activit[eé]|technopole)\b)/i;
+
+export function hasExactOfferAddress(o: Offer): boolean {
+  if (
+    o.latitude == null ||
+    o.longitude == null ||
+    !Number.isFinite(Number(o.latitude)) ||
+    !Number.isFinite(Number(o.longitude))
+  ) {
+    return false;
+  }
+  const loc = (o.location || "").trim();
+  const prospectAddr = (o.prospect_match?.address || "").trim();
+  return EXACT_STREET_RE.test(loc) || EXACT_STREET_RE.test(prospectAddr);
+}
+
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function estimateTransitRoundTripMinutes(
+  o: Offer,
+  profile?: UserProfile | null
+): number | null {
+  if (
+    !profile ||
+    profile.home_lat == null ||
+    profile.home_lng == null ||
+    !Number.isFinite(Number(profile.home_lat)) ||
+    !Number.isFinite(Number(profile.home_lng))
+  ) {
+    return null;
+  }
+  if (!hasExactOfferAddress(o)) return null;
+  const km = haversineKm(
+    Number(profile.home_lat),
+    Number(profile.home_lng),
+    Number(o.latitude),
+    Number(o.longitude)
+  );
+  // Estimation transports en commun urbains : ~10 min accès/attente + ~20 km/h (détour x1.3) par trajet
+  const oneWay = Math.round(10 + km * 1.3 * 3);
+  return oneWay * 2;
+}
+
+export function offerMatchesTransit(
+  o: Offer,
+  profile: UserProfile | null | undefined,
+  maxDailyMinutes: number
+): boolean {
+  if (!maxDailyMinutes || maxDailyMinutes <= 0) return true;
+  if (getOfferMode(o) === "remote") return true;
+  const est = estimateTransitRoundTripMinutes(o, profile);
+  if (est === null) return true; // Adresse exacte inconnue -> ne pas filtrer
+  return est <= maxDailyMinutes;
 }

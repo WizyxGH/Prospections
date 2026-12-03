@@ -28,6 +28,7 @@ FRANCHISE_RE = re.compile(r"\b(?:franchis[eé]s?|franchise|devenir\s+franchis[e�
 ASSOCIE_RE = re.compile(r"\bassoci[eé](?:e|\(e\))?\b(?!\s*(?:au|à\s+la|aux)\s+)", re.I)
 FONCTIONNAIRE_RE = re.compile(r"\bfonctionnaire\b|(?:titulaire|agent|attach[eé]|concours)\s+(?:de\s+la\s+)?fonction\s+publique\b", re.I)
 SERVICE_CIVIQUE_RE = re.compile(r"\b(?:service\s+civique|volontariat\s+(?:en\s+)?service\s+civique|volontaire\s+service\s+civique)\b", re.I)
+BENEVOLAT_RE = re.compile(r"\b(?:b[eé]n[eé]volat|b[eé]n[eé]vole|mission\s+b[eé]n[eé]vole)\b", re.I)
 INDEPENDANT_RE = re.compile(
     r"\b(?:(?<!travail\s)(?<!esprit\s)ind[eé]pendant(?:e|s)?|auto[- ]?entrepreneur|micro[- ]?entreprise|"
     r"mandataire(?!\s+judiciaire)|agent\s*commercial|vdi|apporteur\s*d['’]affaires|"
@@ -128,6 +129,8 @@ def detect_contract(title: str, text: str = "", default_contract: str = "") -> s
         return "fonctionnaire"
     if SERVICE_CIVIQUE_RE.search(title_l):
         return "service_civique"
+    if BENEVOLAT_RE.search(title_l):
+        return "benevolat"
     if FREELANCE_STRICT_RE.search(title_l):
         return "freelance"
     if INDEPENDANT_RE.search(title_l):
@@ -153,6 +156,8 @@ def detect_contract(title: str, text: str = "", default_contract: str = "") -> s
         return "fonctionnaire"
     if SERVICE_CIVIQUE_RE.search(combined):
         return "service_civique"
+    if BENEVOLAT_RE.search(combined):
+        return "benevolat"
     if re.search(r"\b(?:cdi|contrat\s+[àa]\s+dur[eé]e\s+ind[eé]termin[eé]e|dur[eé]e\s*ind[eé]termin[eé]e)\b", combined):
         return "cdi"
     if FREELANCE_STRICT_RE.search(combined):

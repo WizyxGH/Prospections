@@ -183,6 +183,9 @@ export interface UserProfile {
   experience_years: number;
   experience_level: "junior" | "mid" | "senior";
   pitch: string;
+  home_address?: string;
+  home_lat?: number | null;
+  home_lng?: number | null;
 }
 
 export interface SearchAlert {

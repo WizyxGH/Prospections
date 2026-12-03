@@ -403,3 +403,11 @@ portails_entreprises:
     name: "Lagardère Careers (Teamtailor)"
     url: "https://careers.lagardere.com/jobs"
     quota_monthly: 100
+  - id: groupecentaurus
+    name: "Groupe Centaurus (DigitalRecruiters)"
+    url: "https://careers.groupecentaurus.com/fr/annonces"
+    quota_monthly: 100
+  - id: ef
+    name: "EF Education First (Oracle Recruiting)"
+    url: "https://jobs.ef.com/en/sites/ef/jobs"
+    quota_monthly: 100

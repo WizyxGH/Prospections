@@ -39,12 +39,25 @@ import {
 import { cn } from "@/lib/utils";
 import type { Offer, Prospect } from "@/types";
 
-type OfferSectionKind = "entreprise" | "missions" | "profil" | "avantages" | "details";
+type OfferSectionKind = "entreprise" | "missions" | "profil" | "avantages" | "processus" | "details";
 
 interface OfferSection {
   kind: OfferSectionKind;
   title: string;
   lines: string[];
+}
+
+const HELLOWORK_ALERT_BLOCK_RE =
+  /Cr[eé]ez\s+votre\s+compte\s+Hellowork\s+et\s+activez\s+votre\s+alerte[\s\S]*?(?:Stage\s+de\s+lyc[eé]e(?:\s+Postuler)?|Postuler)\b/gi;
+
+function stripOfferBoilerplate(raw: string): string {
+  return (raw || "")
+    .replace(/\\r\\n|\\n/g, "\n")
+    .replace(/\\t/g, " ")
+    .replace(HELLOWORK_ALERT_BLOCK_RE, "")
+    .replace(/^\s*(?:Cr[eé]ez\s+votre\s+compte\s+Hellowork\s+et\s+activez\s+votre\s+alerte|Cr[eé]ez\s+une\s+alerte)\s*$/gim, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 const SECTION_RULES: { kind: OfferSectionKind; title: string; re: RegExp }[] = [
@@ -64,16 +77,19 @@ const SECTION_RULES: { kind: OfferSectionKind; title: string; re: RegExp }[] = [
     re: /^(?:profil(?:\s+recherch[eé])?|votre\s+profil|comp[eé]tences(?:\s+requises|\s+attendues)?|pr[eé]requis|qualifications|exp[eé]rience(?:\s+souhait[eé]e)?|savoir[- ][eê]tre|requirements|who\s+you\s+are)\s*:?\s*(.*)$/i,
   },
   {
+    kind: "processus",
+    title: "Processus de recrutement",
+    re: /^(?:processus\s+de\s+recrutement|d[eé]roulement\s+du\s+recrutement|[eé]tapes\s+(?:de|du)\s+(?:recrutement|processus)|modalit[eé]s\s+de\s+recrutement|recruitment\s+process|hiring\s+process)\s*:?\s*(.*)$/i,
+  },
+  {
     kind: "avantages",
     title: "Conditions & Avantages",
-    re: /^(?:conditions(?:\s+de\s+travail)?|avantages|ce\s+que\s+nous\s+offrons|r[eé]mun[eé]ration(?:\s*&\s*avantages)?|horaires|modalit[eé]s|processus\s+de\s+recrutement|benefits|what\s+we\s+offer|secteur|langues)\s*:?\s*(.*)$/i,
+    re: /^(?:conditions(?:\s+de\s+travail)?|avantages|ce\s+que\s+nous\s+offrons|r[eé]mun[eé]ration(?:\s*&\s*avantages)?|horaires|modalit[eé]s|benefits|what\s+we\s+offer|secteur|langues)\s*:?\s*(.*)$/i,
   },
 ];
 
 function parseOfferSections(raw: string): OfferSection[] {
-  const normalized = (raw || "")
-    .replace(/\\r\\n|\\n/g, "\n")
-    .replace(/\\t/g, " ");
+  const normalized = stripOfferBoilerplate(raw);
   const lines = normalized
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -120,7 +136,7 @@ function parseOfferSections(raw: string): OfferSection[] {
     pushLine(current, fallbackTitle, line);
   }
 
-  const order: OfferSectionKind[] = ["entreprise", "details", "missions", "profil", "avantages"];
+  const order: OfferSectionKind[] = ["entreprise", "details", "missions", "profil", "processus", "avantages"];
   return order
     .map((k) => buckets.get(k))
     .filter((s): s is OfferSection => Boolean(s && s.lines.length > 0));
@@ -134,6 +150,8 @@ function SectionIcon({ kind }: { kind: OfferSectionKind }) {
       return <Briefcase className="h-4 w-4 text-primary" />;
     case "profil":
       return <GraduationCap className="h-4 w-4 text-primary" />;
+    case "processus":
+      return <Users className="h-4 w-4 text-primary" />;
     case "avantages":
       return <Sparkles className="h-4 w-4 text-primary" />;
     default:
@@ -245,7 +263,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
   const expReq = rawExpReq && rawExpReq !== "[object Object]" ? rawExpReq : "";
   const tagsInfo = getOfferTags(offer);
   const cleanCompany = cleanCompanyName(offer.company || "");
-  const displayCompany = offer.prospect_match?.name || cleanCompany || "Entreprise";
+  const displayCompany = offer.prospect_match?.name || cleanCompany || "Entreprise non précisée";
   const website = offer.prospect_match?.website;
   const recruiterUrl = getRecruiterLinkedInUrl(cleanCompany);
 

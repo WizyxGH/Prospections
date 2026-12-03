@@ -82,8 +82,39 @@ export function ProfileSettingsPage({
   const handleSave = async () => {
     setSaving(true);
     try {
+      const homeAddress = (profile.home_address || "").trim();
+      let homeLat = profile.home_lat ?? null;
+      let homeLng = profile.home_lng ?? null;
+      if (!homeAddress) {
+        homeLat = null;
+        homeLng = null;
+      } else if (
+        homeAddress !== (initialProfile.home_address || "").trim() ||
+        homeLat == null ||
+        homeLng == null
+      ) {
+        try {
+          const geoRes = await fetch(
+            `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(homeAddress)}&limit=1`
+          );
+          if (geoRes.ok) {
+            const geoJson = await geoRes.json();
+            const coords = geoJson?.features?.[0]?.geometry?.coordinates;
+            if (Array.isArray(coords) && coords.length >= 2) {
+              homeLng = Number(coords[0]);
+              homeLat = Number(coords[1]);
+            }
+          }
+        } catch {
+          // Géocodage optionnel : ne pas bloquer la sauvegarde du profil
+        }
+      }
+
       const payload: UserProfile = {
         ...profile,
+        home_address: homeAddress,
+        home_lat: homeLat,
+        home_lng: homeLng,
         experience_years: Math.max(0, Math.min(60, Number(profile.experience_years) || 0)),
         diplomas: parseKeywordTags(diplomasInput),
         skills: parseKeywordTags(skillsInput),
@@ -304,6 +335,29 @@ export function ProfileSettingsPage({
           </div>
 
           <div className="space-y-1.5">
+            <label className="text-xs font-medium">Adresse du domicile (pour estimer le temps de trajet)</label>
+            <input
+              type="text"
+              value={profile.home_address || ""}
+              onChange={(e) =>
+                setProfile((p) => ({
+                  ...p,
+                  home_address: e.target.value,
+                  home_lat: null,
+                  home_lng: null,
+                }))
+              }
+              placeholder="Ex: 15 Avenue Jean Médecin, 06000 Nice"
+              className="h-9 w-full rounded-md border bg-background px-3 text-xs outline-none focus:ring-2 focus:ring-ring"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              {profile.home_lat != null && profile.home_lng != null
+                ? "Adresse géolocalisée : le filtre de temps de trajet en transports en commun est actif."
+                : "Géolocalisée automatiquement à l'enregistrement. Utilisée uniquement lorsque l'adresse exacte de l'offre est connue."}
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
             <label className="text-xs font-medium">Pitch / Présentation courte (optionnel)</label>
             <textarea
               rows={3}
@@ -358,7 +412,7 @@ export function ProfileSettingsPage({
                 <div className="space-y-0.5">
                   <div className="font-medium text-foreground">{o.title || "Offre d'emploi"}</div>
                   <div className="text-muted-foreground">
-                    {o.company || "Entreprise"}
+                    {o.company || "Entreprise non précisée"}
                     {o.dismissed_at && ` · Écartée le ${formatFrenchDate(o.dismissed_at)}`}
                   </div>
                 </div>
