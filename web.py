@@ -503,7 +503,7 @@ def get_stored_offers(
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         cols = [r[1] for r in conn.execute("PRAGMA table_info(offers)").fetchall()]
         select_exprs = [
-            "substr(COALESCE(details_snippet, ''), 1, 240) AS details_snippet" if c == "details_snippet" else c
+            "'' AS details_snippet" if c == "details_snippet" else c
             for c in cols
         ]
         sql = (
@@ -525,10 +525,13 @@ def get_stored_offers(
                     "status": p_st,
                     "website": p_web,
                     "score": p_sc,
-                    "sector": p_sec or "",
-                    "size": p_sz or "",
-                    "decision_makers": p_dm or "",
                 }
+                if p_sec:
+                    match_obj["sector"] = p_sec
+                if p_sz:
+                    match_obj["size"] = p_sz
+                if p_dm:
+                    match_obj["decision_makers"] = p_dm
                 dom = extract_domain_root(p_web)
                 brand = normalize_brand(p_name)
                 if dom and len(dom) >= 3 and dom not in domain_map:
@@ -550,7 +553,8 @@ def get_stored_offers(
                 or brand_map.get(o_brand)
                 or brand_map.get(o_dom)
             )
-            o["prospect_match"] = p_match
+            if p_match:
+                o["prospect_match"] = p_match
             o = recommendations.apply_recommendations_to_offer(o, data=recs)
             results.append(o)
         return results

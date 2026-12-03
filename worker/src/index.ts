@@ -100,12 +100,12 @@ function corsHeaders(env: Env, req: Request): Record<string, string> {
   };
 }
 
-function jsonResp(data: unknown, env: Env, req: Request, status = 200): Response {
+function jsonResp(data: unknown, env: Env, req: Request, status = 200, cacheControl = "no-store"): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
+      "Cache-Control": cacheControl,
       ...corsHeaders(env, req),
     },
   });
@@ -600,7 +600,7 @@ async function enrichOfferOnWorker(
 }
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (req.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(env, req) });
     }
@@ -644,7 +644,7 @@ export default {
         }
 
         if (path === "/api/offers") {
-          await cleanupOffersInTurso(db);
+          ctx.waitUntil(cleanupOffersInTurso(db));
           const limitParam = url.searchParams.get("limit");
           const limit = limitParam && Number(limitParam) > 0 ? Math.max(Number(limitParam), 1) : 0;
           let offers: Record<string, SqlValue>[] = [];
@@ -656,11 +656,6 @@ export default {
             expiré: 0,
           };
           try {
-            const cntRows = await db.execute("SELECT COALESCE(status, 'nouveau') AS st, COUNT(*) AS cnt FROM offers GROUP BY st");
-            for (const r of cntRows) {
-              const st = String(r.st || "nouveau");
-              if (st in counts) counts[st] = Number(r.cnt || 0);
-            }
             const orderClause =
               "FROM offers WHERE COALESCE(status, 'nouveau') != 'rejeté' ORDER BY CASE WHEN COALESCE(status, 'nouveau') = 'expiré' THEN 1 ELSE 0 END ASC, first_seen_at DESC, score DESC" +
               (limit > 0 ? " LIMIT ?" : "");
@@ -669,28 +664,43 @@ export default {
               "id, url, title, company, location, remote, contract, source, rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes, education, certifications, experience_req, skills_req, details_fetched, latitude, longitude, '' AS details_snippet";
             const colsNoGeo =
               "id, url, title, company, location, remote, contract, source, rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes, education, certifications, experience_req, skills_req, details_fetched, '' AS details_snippet";
-            try {
-              offers = await db.execute(`SELECT ${colsWithGeo} ${orderClause}`, args);
-            } catch {
-              offers = await db.execute(`SELECT ${colsNoGeo} ${orderClause}`, args);
+
+            const [cntRows, offerRows, pRows] = await Promise.all([
+              db.execute("SELECT COALESCE(status, 'nouveau') AS st, COUNT(*) AS cnt FROM offers GROUP BY st"),
+              db.execute(`SELECT ${colsWithGeo} ${orderClause}`, args).catch(() => db.execute(`SELECT ${colsNoGeo} ${orderClause}`, args)),
+              db
+                .execute("SELECT siren, name, status, website, score, sector, size, decision_makers, address, city, latitude, longitude FROM prospects")
+                .catch(() => db.execute("SELECT siren, name, status, website, score, sector, size, decision_makers FROM prospects"))
+                .catch(() => [] as Record<string, SqlValue>[]),
+            ]);
+
+            for (const r of cntRows) {
+              const st = String(r.st || "nouveau");
+              if (st in counts) counts[st] = Number(r.cnt || 0);
             }
-            try {
-              let pRows: Record<string, SqlValue>[];
-              try {
-                pRows = await db.execute(
-                  "SELECT siren, name, status, website, score, sector, size, decision_makers, address, city, latitude, longitude FROM prospects"
-                );
-              } catch {
-                pRows = await db.execute(
-                  "SELECT siren, name, status, website, score, sector, size, decision_makers FROM prospects"
-                );
-              }
+            offers = offerRows;
+
+            if (pRows.length > 0) {
               const byNorm = new Map<string, Record<string, SqlValue>>();
               for (const p of pRows) {
+                const compact: Record<string, SqlValue> = {
+                  siren: p.siren,
+                  name: p.name,
+                  status: p.status,
+                  website: p.website,
+                  score: p.score,
+                };
+                if (p.sector) compact.sector = p.sector;
+                if (p.size) compact.size = p.size;
+                if (p.decision_makers) compact.decision_makers = p.decision_makers;
+                if (p.address) compact.address = p.address;
+                if (p.city) compact.city = p.city;
+                if (p.latitude != null) compact.latitude = p.latitude;
+                if (p.longitude != null) compact.longitude = p.longitude;
                 const exact = String(p.name || "").trim().toLowerCase();
-                if (exact && !byNorm.has(exact)) byNorm.set(exact, p);
+                if (exact && !byNorm.has(exact)) byNorm.set(exact, compact);
                 const norm = normalizeCompanyKey(p.name);
-                if (norm && !byNorm.has(norm)) byNorm.set(norm, p);
+                if (norm && !byNorm.has(norm)) byNorm.set(norm, compact);
               }
               for (const o of offers) {
                 const exact = String(o.company || "").trim().toLowerCase();
@@ -700,13 +710,11 @@ export default {
                   (o as Record<string, unknown>).prospect_match = matched;
                 }
               }
-            } catch {
-              // ignore if prospects table missing
             }
           } catch {
             offers = [];
           }
-          return jsonResp({ offers, total: offers.length, counts }, env, req);
+          return jsonResp({ offers, total: offers.length, counts }, env, req, 200, "private, max-age=30, stale-while-revalidate=60");
         }
 
         if (path === "/api/offers/detail") {
