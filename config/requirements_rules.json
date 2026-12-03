@@ -8,7 +8,7 @@
     {
       "level": 4,
       "label": "Bac+3 / Licence",
-      "pattern": "\\b(?:bac\\s*\\+\\s*[34]|licence|bachelor|niveau\\s+m1|but\\s+(?:mmi|tc|geii|gea|rt|gmp|qlio|info|gb)|dees|deeje|deass)\\b|dipl[oô]me\\s+d['’](?:[eé]tat\\s+d['’])?[eé]ducat(?:eur|rice)(?:\\(trice\\))?\\s+sp[eé]cialis[eé]"
+      "pattern": "\\b(?:bac\\s*\\+\\s*[34]|licence|bachelor|niveau\\s+m1|but\\s+(?:mmi|tc|geii|gea|rt|gmp|qlio|info|gb)|dees|deeje|deass|decesf|cesf|cnc\\s*mjpm|mjpm|mandataire\\s+judiciaire)\\b|dipl[oô]me\\s+d['’](?:[eé]tat\\s+d['’])?[eé]ducat(?:eur|rice)(?:\\(trice\\))?\\s+sp[eé]cialis[eé]"
     },
     {
       "level": 3,

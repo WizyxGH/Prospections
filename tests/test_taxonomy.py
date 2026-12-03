@@ -617,6 +617,21 @@ class TaxonomyTest(unittest.TestCase):
         self.assertFalse(data["farBlocked"])
         self.assertTrue(data["nearOk"])
 
+    def test_mjpm_diploma_required(self):
+        script = (
+            f'import {{ getOfferTags }} from "{RADAR_TS.as_uri()}";\n'
+            'const res = getOfferTags({ title: "Mandataire judiciaire à la protection des majeurs H/F" });\n'
+            'process.stdout.write(JSON.stringify({ diplomaKey: res.diplomaKey, educationLevel: res.educationLevel, requiredDiplomas: res.requiredDiplomas }));\n'
+        )
+        out = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        data = json.loads(out.stdout)
+        self.assertEqual(data["diplomaKey"], "required")
+        self.assertGreaterEqual(data["educationLevel"], 4)
+        self.assertIn("diplome juridique reglemente", data["requiredDiplomas"])
+
 
 if __name__ == "__main__":
     unittest.main()
