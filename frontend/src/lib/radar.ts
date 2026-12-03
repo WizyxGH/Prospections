@@ -1749,11 +1749,16 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
   const locKey = locWords[0] || "";
   let compWord = "";
   if (!isOpaqueDedupeCompany(o.company)) {
-    let words = (normalizeForDedupe(o.company || "").match(/[a-z0-9]+/g) || []).filter(
-      (w) => !DEDUPE_COMPANY_NOISE.has(w)
-    );
-    if (words.length >= 2 && words[0].length === 1) words = words.slice(1);
-    compWord = (words[0] || "").replace(/^accorhotels?$/, "accor");
+    const normComp = normalizeForDedupe(o.company || "");
+    if (/\b(?:cooperative\s+u|u\s+commercants?|systeme\s+u|super\s+u|hyper\s+u|u\s+express|u\s+logistique)\b/.test(normComp)) {
+      compWord = "systemeu";
+    } else {
+      let words = (normComp.match(/[a-z0-9]+/g) || []).filter(
+        (w) => !DEDUPE_COMPANY_NOISE.has(w)
+      );
+      if (words.length >= 2 && words[0].length === 1) words = words.slice(1);
+      compWord = (words[0] || "").replace(/^accorhotels?$/, "accor");
+    }
   }
   return { titleKey, compWord, locKey };
 }
