@@ -867,6 +867,9 @@ export function expandLegacyMetierKeys(keys: string[]): string[] {
     out.add("accueil_billetterie");
     out.add("tourisme_voyage");
   }
+  if (out.has("services") && !out.has("proprete")) {
+    out.add("proprete");
+  }
   return Array.from(out);
 }
 

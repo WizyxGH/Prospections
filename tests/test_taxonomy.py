@@ -763,7 +763,9 @@ class TaxonomyTest(unittest.TestCase):
             'const cineTags = getOfferTags({ title: "Agent d\'accueil et billetterie cinéma concert H/F" }).metierTags.map(m => m.key);\n'
             'const majTags = getOfferTags({ title: "Majordome / Butler H/F" }).metierTags.map(m => m.key);\n'
             'const voyTags = getOfferTags({ title: "Conseiller voyages / agent de réservation H/F" }).metierTags.map(m => m.key);\n'
-            'process.stdout.write(JSON.stringify({ minY, score: penalized.score, resLen: resLang.length, optScore: resLang[0]?.score, armMah, accTags, decDip: decTags.diplomaKey, decLvl: decTags.educationLevel, saTags, cineTags, majTags, voyTags }));\n'
+            'const propTags = getOfferTags({ title: "Agent d\'entretien et nettoyage H/F" }).metierTags.map(m => m.key);\n'
+            'const sgTags = getOfferTags({ title: "Facility Manager / Services généraux H/F" }).metierTags.map(m => m.key);\n'
+            'process.stdout.write(JSON.stringify({ minY, score: penalized.score, resLen: resLang.length, optScore: resLang[0]?.score, armMah, accTags, decDip: decTags.diplomaKey, decLvl: decTags.educationLevel, saTags, cineTags, majTags, voyTags, propTags, sgTags }));\n'
         )
         out = subprocess.run(
             ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
@@ -785,6 +787,9 @@ class TaxonomyTest(unittest.TestCase):
         self.assertIn("event", data["cineTags"])
         self.assertIn("hotellerie", data["majTags"])
         self.assertIn("tourisme_voyage", data["voyTags"])
+        self.assertIn("proprete", data["propTags"])
+        self.assertNotIn("services", data["propTags"])
+        self.assertIn("services", data["sgTags"])
 
     def test_wttj_mission_salary_geo_and_sections(self):
         from sources.wttj import _wttj_mission
