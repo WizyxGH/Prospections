@@ -668,7 +668,10 @@ class TaxonomyTest(unittest.TestCase):
             'const sd2 = getOfferStartDate({ title: "Agent", details_snippet: "prise de poste au plus tôt à 3H45" });\n'
             'const sdMatchFuture = offerMatchesStartDate({ title: "Responsable", details_snippet: "Prise de poste prévue le 1er février 2027" }, "2027-01-01");\n'
             'const sdMatchAsap = offerMatchesStartDate({ title: "Vendeur", details_snippet: "Prise de poste : Dès que possible" }, "2027-01-01");\n'
-            'process.stdout.write(JSON.stringify({ w1, w2, w3, k1, k2, expGt10, sd1, sd2, sdMatchFuture, sdMatchAsap }));\n'
+            'const sStd = getOfferTags({ title: "Standardiste H/F" }).screenKey;\n'
+            'const sRec = getOfferTags({ title: "Réceptionniste H/F", details_snippet: "Accueil physique et gestion du standard téléphonique" }).screenKey;\n'
+            'const sHost = getOfferTags({ title: "Hôte d\'accueil / Standardiste H/F" }).screenKey;\n'
+            'process.stdout.write(JSON.stringify({ w1, w2, w3, k1, k2, expGt10, sd1, sd2, sdMatchFuture, sdMatchAsap, sStd, sRec, sHost }));\n'
         )
         out = subprocess.run(
             ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
@@ -684,6 +687,9 @@ class TaxonomyTest(unittest.TestCase):
         self.assertIsNone(data["sd2"])
         self.assertTrue(data["sdMatchFuture"])
         self.assertFalse(data["sdMatchAsap"])
+        self.assertEqual(data["sStd"], "screen")
+        self.assertEqual(data["sRec"], "noscreen")
+        self.assertEqual(data["sHost"], "noscreen")
 
 
 if __name__ == "__main__":
