@@ -1289,6 +1289,22 @@ class Handler(BaseHTTPRequestHandler):
             self._json(recommendations.get_recommendations())
         elif url.path == "/api/settings":
             self._json(recommendations.get_user_settings())
+        elif url.path == "/api/viewed":
+            urls = []
+            if storage.db_exists(PROSPECTS_DB):
+                c = get_db(PROSPECTS_DB)
+                try:
+                    c.execute("CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)")
+                    row = c.execute("SELECT value FROM app_state WHERE key = 'viewed_offers'").fetchone()
+                    if row and row[0]:
+                        parsed = json.loads(row[0])
+                        if isinstance(parsed, list):
+                            urls = [u for u in parsed if isinstance(u, str) and u]
+                except Exception:
+                    pass
+                finally:
+                    c.close()
+            self._json({"urls": urls})
         elif url.path == "/api/push/public-key":
             try:
                 self._json({"publicKey": web_push.get_public_key()})
@@ -1352,6 +1368,27 @@ class Handler(BaseHTTPRequestHandler):
             ok = update_offer(offer_url, status=data.get("status"), notes=data.get("notes"))
             _bump_db_version()
             self._json({"ok": ok})
+        elif url.path == "/api/viewed":
+            incoming = data.get("urls") if isinstance(data.get("urls"), list) else ([data.get("url")] if isinstance(data.get("url"), str) else [])
+            incoming = [u for u in incoming if isinstance(u, str) and u]
+            merged = []
+            if storage.db_exists(PROSPECTS_DB):
+                c = get_db(PROSPECTS_DB)
+                try:
+                    c.execute("CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)")
+                    row = c.execute("SELECT value FROM app_state WHERE key = 'viewed_offers'").fetchone()
+                    current = json.loads(row[0]) if row and row[0] else []
+                    if not isinstance(current, list):
+                        current = []
+                    merged = list(dict.fromkeys([*[u for u in current if isinstance(u, str) and u], *incoming]))[-5000:]
+                    c.execute(
+                        "INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                        ("viewed_offers", json.dumps(merged, ensure_ascii=False), datetime.now().isoformat(timespec="seconds")),
+                    )
+                    c.commit()
+                finally:
+                    c.close()
+            self._json({"ok": True, "urls": merged})
         elif url.path == "/api/offers/dismiss":
             url_str = data.get("url")
             if not url_str:

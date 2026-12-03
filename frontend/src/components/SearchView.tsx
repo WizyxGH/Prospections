@@ -73,6 +73,7 @@ import {
   normalizeLicenseFilter,
   getOfferWorkTime,
   filterOffersByAlert,
+  DURATION_OPTIONS,
   offerMatchesDuration,
   offerMatchesLocation,
   parseWeeklyHoursRange,
@@ -138,7 +139,7 @@ interface SearchViewProps {
   onMarketSortByChange: (v: MarketSortBy) => void;
   appliedAlert?: SearchAlert | null;
   isActiveSearchView?: boolean;
-  isOfferViewed?: (url: string) => boolean;
+  isOfferViewed?: (offerOrUrl: Offer | string) => boolean;
   onSelectOffer?: (offer: Offer) => void;
   onDismissOffer: (offer: Offer) => void;
   onToggleOfferStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
@@ -1529,12 +1530,9 @@ export function SearchView(props: SearchViewProps) {
                         onChange={(e) => setMarketDuration(e.target.value)}
                         className="h-7 w-full rounded-md border bg-background px-2 text-xs"
                       >
-                        <option value="all">Toutes durées</option>
-                        <option value="lt1">Moins d&apos;1 mois</option>
-                        <option value="1_3">1 à 3 mois</option>
-                        <option value="3_6">3 à 6 mois</option>
-                        <option value="6_12">6 à 12 mois</option>
-                        <option value="gt12">Plus de 12 mois</option>
+                        {DURATION_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
                       </select>
                     </div>
                   )}
@@ -1950,12 +1948,9 @@ export function SearchView(props: SearchViewProps) {
                           onChange={(e) => setMarketDuration(e.target.value)}
                           className="h-7 w-full rounded-md border bg-background px-2 text-xs"
                         >
-                          <option value="all">Toutes durées</option>
-                          <option value="lt1">Moins d&apos;1 mois</option>
-                          <option value="1_3">1 à 3 mois</option>
-                          <option value="3_6">3 à 6 mois</option>
-                          <option value="6_12">6 à 12 mois</option>
-                          <option value="gt12">Plus de 12 mois</option>
+                          {DURATION_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
                         </select>
                       </div>
                     )}
@@ -2339,7 +2334,7 @@ export function SearchView(props: SearchViewProps) {
               <OfferCard
                 key={offer.url}
                 offer={offer}
-                isViewed={props.isOfferViewed?.(offer.url)}
+                isViewed={props.isOfferViewed?.(offer)}
                 onSelectOffer={props.onSelectOffer}
                 onDismiss={props.onDismissOffer}
                 onToggleStatus={props.onToggleOfferStatus}

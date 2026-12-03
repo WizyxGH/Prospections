@@ -15,7 +15,7 @@ interface CompanyDetailViewProps {
   prospects: Prospect[];
   offers: Offer[];
   onBack: () => void;
-  isOfferViewed?: (url: string) => boolean;
+  isOfferViewed?: (offerOrUrl: Offer | string) => boolean;
   onSelectOffer: (offer: Offer) => void;
   onDismissOffer: (offer: Offer) => void;
   onToggleOfferStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
@@ -182,7 +182,7 @@ export function CompanyDetailView({
               <OfferCard
                 key={offer.url}
                 offer={offer}
-                isViewed={isOfferViewed?.(offer.url)}
+                isViewed={isOfferViewed?.(offer)}
                 onSelectOffer={onSelectOffer}
                 onDismiss={onDismissOffer}
                 onToggleStatus={onToggleOfferStatus}

@@ -250,30 +250,49 @@ export function App() {
     () => new Set(readStorageCache<string[]>("p_viewed_offers", []))
   );
 
-  const isOfferViewed = useCallback((url: string) => viewedUrls.has(url), [viewedUrls]);
+  const isOfferViewed = useCallback(
+    (offerOrUrl: Offer | string) => {
+      if (typeof offerOrUrl === "string") return viewedUrls.has(offerOrUrl);
+      if (offerOrUrl.url && viewedUrls.has(offerOrUrl.url)) return true;
+      return Boolean(offerOrUrl.alt_sources?.some((a) => a.url && viewedUrls.has(a.url)));
+    },
+    [viewedUrls]
+  );
   const scoredOffers = useMemo(
     () => applyProfileExclusions(applyConsultationScoring(offers, viewedUrls), userProfile),
     [offers, viewedUrls, userProfile]
   );
 
-  const handleOpenOffer = useCallback((offer: Offer) => {
-    setSelectedOffer(offer);
-    if (offer.url) {
-      setViewedUrls((prev) => {
-        if (prev.has(offer.url)) return prev;
-        const next = new Set(prev);
-        next.add(offer.url);
-        const arr = Array.from(next).slice(-5000);
-        writeStorageCache("p_viewed_offers", arr);
-        void saveViewedOffersApi([offer.url]);
-        return next;
-      });
+  const markOfferViewed = useCallback((offer: Offer) => {
+    const urls = [offer.url, ...(offer.alt_sources || []).map((a) => a.url)].filter(Boolean);
+    if (!urls.length) return;
+    const toPersist: string[] = [];
+    setViewedUrls((prev) => {
+      const missing = urls.filter((u) => !prev.has(u));
+      if (!missing.length) return prev;
+      toPersist.push(...missing);
+      const next = new Set(prev);
+      for (const u of missing) next.add(u);
+      const arr = Array.from(next).slice(-5000);
+      writeStorageCache("p_viewed_offers", arr);
+      return next;
+    });
+    if (toPersist.length) {
+      void saveViewedOffersApi(toPersist);
     }
-    setActiveView("offer");
-    const offerPath = offer.id ? `/offre?id=${offer.id}` : `/offre?url=${encodeURIComponent(offer.url)}`;
-    window.history.pushState(null, "", withBase(offerPath));
-    window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
+
+  const handleOpenOffer = useCallback(
+    (offer: Offer) => {
+      setSelectedOffer(offer);
+      markOfferViewed(offer);
+      setActiveView("offer");
+      const offerPath = offer.id ? `/offre?id=${offer.id}` : `/offre?url=${encodeURIComponent(offer.url)}`;
+      window.history.pushState(null, "", withBase(offerPath));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    [markOfferViewed]
+  );
 
   const handleOpenCompany = useCallback((name: string, siren?: string) => {
     setSelectedCompany({ name, siren });
@@ -632,6 +651,7 @@ export function App() {
               onDismiss={handleDismissOffer}
               onToggleStatus={handleToggleOfferStatus}
               onSelectCompany={handleOpenCompany}
+              onMarkViewed={markOfferViewed}
               onOfferExpired={(url) => {
                 setOffers((prev) => {
                   const next = prev.filter((o) => o.url !== url);

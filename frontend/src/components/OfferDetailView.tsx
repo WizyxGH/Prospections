@@ -187,15 +187,18 @@ interface OfferDetailViewProps {
   onDismiss: (offer: Offer) => void;
   onToggleStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
   onOfferExpired?: (url: string) => void;
+  onMarkViewed?: (offer: Offer) => void;
   onSelectCompany?: (companyName: string, siren?: string) => void;
 }
 
-export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, onDismiss, onToggleStatus, onOfferExpired, onSelectCompany }: OfferDetailViewProps) {
+export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, onDismiss, onToggleStatus, onOfferExpired, onMarkViewed, onSelectCompany }: OfferDetailViewProps) {
   const [enriched, setEnriched] = useState<Offer | null>(initialOffer);
   const [isExpired, setIsExpired] = useState(false);
   const [loading, setLoading] = useState(!initialOffer);
   const onOfferExpiredRef = useRef(onOfferExpired);
   onOfferExpiredRef.current = onOfferExpired;
+  const onMarkViewedRef = useRef(onMarkViewed);
+  onMarkViewedRef.current = onMarkViewed;
 
   useEffect(() => {
     setEnriched(initialOffer);
@@ -236,6 +239,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
         }
         if (data?.offer) {
           setEnriched((prev) => (prev ? { ...prev, ...data.offer } : data.offer));
+          onMarkViewedRef.current?.(data.offer);
         }
       })
       .catch(() => {})

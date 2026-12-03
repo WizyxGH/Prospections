@@ -2118,19 +2118,60 @@ export function getOfferDurationMonths(o: Offer): { minMonths: number; maxMonths
   return null;
 }
 
+export const DURATION_OPTIONS: { value: string; label: string }[] = [
+  { value: "all", label: "Toutes durées" },
+  { value: "lt1w", label: "≤ 7 jours (quelques jours)" },
+  { value: "1_4w", label: "1 à 4 semaines" },
+  { value: "1m", label: "1 mois" },
+  { value: "2m", label: "2 mois" },
+  { value: "3m", label: "3 mois" },
+  { value: "4_5m", label: "4 à 5 mois" },
+  { value: "6m", label: "6 mois" },
+  { value: "7_11m", label: "7 à 11 mois" },
+  { value: "12m", label: "12 mois (1 an)" },
+  { value: "18m", label: "13 à 18 mois" },
+  { value: "24m", label: "19 à 24 mois (2 ans)" },
+  { value: "gt24m", label: "Plus de 24 mois (> 2 ans)" },
+];
+
 export function offerMatchesDuration(o: Offer, durationKey: string): boolean {
   if (!durationKey || durationKey === "all") return true;
   const d = getOfferDurationMonths(o);
   if (!d) return false;
+  const overlaps = (lo: number, hi: number) => d.maxMonths >= lo && d.minMonths <= hi;
   switch (durationKey) {
+    case "lt1w":
+      return d.minMonths <= 7 / 30 + 0.01;
+    case "1_4w":
+      return d.maxMonths > 7 / 30 && d.minMonths < 1;
+    case "1m":
+      return overlaps(0.85, 1.25);
+    case "2m":
+      return overlaps(1.5, 2.4);
+    case "3m":
+      return overlaps(2.5, 3.4);
+    case "4_5m":
+      return overlaps(3.5, 5.4);
+    case "6m":
+      return overlaps(5.5, 6.4);
+    case "7_11m":
+      return overlaps(6.5, 11.4);
+    case "12m":
+      return overlaps(11.5, 12.5);
+    case "18m":
+      return overlaps(12.6, 18.5);
+    case "24m":
+      return overlaps(18.6, 24.5);
+    case "gt24m":
+      return d.maxMonths > 24.5;
     case "lt1":
       return d.minMonths < 1;
     case "1_3":
-      return d.maxMonths >= 1 && d.minMonths <= 3;
+      return overlaps(1, 3);
     case "3_6":
-      return d.maxMonths >= 3 && d.minMonths <= 6;
+      return overlaps(3, 6);
     case "6_12":
-      return d.maxMonths >= 6 && d.minMonths <= 12;
+      return overlaps(6, 12);
     case "gt12":
       return d.maxMonths > 12;
     default:

@@ -807,6 +807,34 @@ class TaxonomyTest(unittest.TestCase):
         self.assertNotEqual(data["noDip"], "required")
         self.assertTrue(any("deaes" in d or "advf" in d for d in data["advReq"]))
 
+    def test_granular_contract_duration_filter(self):
+        script = (
+            f'import {{ offerMatchesDuration }} from "{RADAR_TS.as_uri()}";\n'
+            'const o5d = { title: "Mission 5 jours", details_snippet: "Durée de 5 jours" };\n'
+            'const o2w = { title: "CDD 2 semaines", details_snippet: "Contrat de 2 semaines" };\n'
+            'const o2m = { title: "Stage 2 mois", details_snippet: "Durée : 2 mois" };\n'
+            'const o6m = { title: "CDD 6 mois", details_snippet: "Durée : 6 mois" };\n'
+            'const o12m = { title: "Alternance 12 mois", details_snippet: "Contrat 12 mois" };\n'
+            'const o24m = { title: "Alternance 2 ans", details_snippet: "2 ans d\'alternance" };\n'
+            'console.log(JSON.stringify({\n'
+            '  lt1w: offerMatchesDuration(o5d, "lt1w"),\n'
+            '  w1_4: offerMatchesDuration(o2w, "1_4w"),\n'
+            '  m2: offerMatchesDuration(o2m, "2m"),\n'
+            '  m6: offerMatchesDuration(o6m, "6m"),\n'
+            '  m12: offerMatchesDuration(o12m, "12m"),\n'
+            '  m24: offerMatchesDuration(o24m, "24m"),\n'
+            '  m6_reject_2m: offerMatchesDuration(o2m, "6m"),\n'
+            '}));\n'
+        )
+        res = subprocess.run(
+            ["node", "--experimental-strip-types", "--input-type=module", "-e", script],
+            capture_output=True, text=True, check=True,
+        )
+        data = json.loads(res.stdout.strip())
+        for k in ("lt1w", "w1_4", "m2", "m6", "m12", "m24"):
+            self.assertTrue(data[k], msg=k)
+        self.assertFalse(data["m6_reject_2m"])
+
     def test_profile_experience_penalty_and_5y_detection(self):
         script = (
             f'import {{ applyProfileExclusions, deduplicateOffers, getOfferMinExperienceYears, getOfferTags }} from "{RADAR_TS.as_uri()}";\n'
