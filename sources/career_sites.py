@@ -425,6 +425,39 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
     return out
 
 
+def _fetch_nous_recrutons(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 35) -> List[dict]:
+    """Récupère les offres d'un portail *.nous-recrutons.fr via /offres-emploi/ + JobPosting JSON-LD."""
+    try:
+        from curl_cffi import requests as cffi_requests
+    except Exception:
+        return []
+    try:
+        resp = cffi_requests.get(base_url, impersonate="chrome", timeout=15, verify=False)
+        if not resp.ok:
+            return []
+    except Exception:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    postes = []
+    seen = set()
+    for a in soup.select("a[href*='/poste/']"):
+        u = urljoin(base_url, (a.get("href") or "").strip())
+        if u and u not in seen:
+            seen.add(u)
+            postes.append(u)
+    out: List[dict] = []
+    for job_url in postes[:max_jobs]:
+        try:
+            jr = cffi_requests.get(job_url, impersonate="chrome", timeout=12, verify=False)
+            if not jr.ok:
+                continue
+        except Exception:
+            continue
+        js = BeautifulSoup(jr.text, "html.parser")
+        out.extend(_extract_jsonld_jobs(js, jr.url, company, default_loc, kind))
+    return out
+
+
 def _fetch_digitalrecruiters_sitemap(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 35) -> List[dict]:
     """Récupère les offres d'un portail DigitalRecruiters via sitemap.xml + JobPosting JSON-LD."""
     parsed = urlparse(base_url)
@@ -536,6 +569,8 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
         return _fetch_digitalrecruiters_sitemap(base, name, default_loc, kind)
     if "jobs.canda.com" in host_low or "jobs.sephora.com" in host_low or "jobs.kinepolis.com" in host_low:
         return _fetch_sitemap_jsonld(f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml", name, default_loc, kind)
+    if "nous-recrutons.fr" in host_low:
+        return _fetch_nous_recrutons(base, name, default_loc, kind)
 
     resp = _get(base)
     if not resp:
@@ -592,6 +627,8 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Sephora", "https://jobs.sephora.com/sitemap.xml", ""),
     ("Courir", "https://courir.recruitee.com/", ""),
     ("Kinepolis", "https://jobs.kinepolis.com/sitemap.xml", ""),
+    ("Ponant", "https://ponant.nous-recrutons.fr/offres-emploi/", ""),
+    ("Ponant UMS", "https://ums.nous-recrutons.fr/offres-emploi/", ""),
 ]
 
 

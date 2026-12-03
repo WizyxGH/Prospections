@@ -427,3 +427,11 @@ portails_entreprises:
     name: "Kinepolis Cinémas (SuccessFactors)"
     url: "https://jobs.kinepolis.com/sitemap.xml"
     quota_monthly: 100
+  - id: ponant
+    name: "Ponant Siège (nous-recrutons.fr)"
+    url: "https://ponant.nous-recrutons.fr/offres-emploi/"
+    quota_monthly: 100
+  - id: ponant_ums
+    name: "Ponant Équipages / Bord (nous-recrutons.fr)"
+    url: "https://ums.nous-recrutons.fr/offres-emploi/"
+    quota_monthly: 100
