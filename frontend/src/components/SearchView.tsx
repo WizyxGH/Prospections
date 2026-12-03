@@ -245,6 +245,9 @@ export function SearchView(props: SearchViewProps) {
     }
     return typeof savedFilters.marketMaxExpYears === "number" ? savedFilters.marketMaxExpYears : 10;
   });
+  const [marketMatchProfileExp, setMarketMatchProfileExp] = useState<boolean>(
+    () => Boolean(savedFilters.marketMatchProfileExp)
+  );
   const [marketCompanyTypes, setMarketCompanyTypes] = useState<string[]>(() => {
     const u = urlParams?.get("entreprises");
     if (u) return u.split(",").filter(Boolean);
@@ -344,6 +347,7 @@ export function SearchView(props: SearchViewProps) {
           marketMetiers,
           marketMinExpYears,
           marketMaxExpYears,
+          marketMatchProfileExp,
           marketCompanyTypes,
           marketScoreMin,
           marketTjmMin,
@@ -473,6 +477,7 @@ export function SearchView(props: SearchViewProps) {
     setMarketCompanyTypes(al.company_types?.length ? al.company_types : ALL_COMPANY_TYPES);
     setMarketMinExpYears(al.min_exp_years ?? 0);
     setMarketMaxExpYears(al.max_exp_years ?? 10);
+    setMarketMatchProfileExp(Boolean(al.match_profile_exp));
     setMarketStatus("all");
     setMarketSource("all");
     setMarketDatePosted("all");
@@ -508,6 +513,7 @@ export function SearchView(props: SearchViewProps) {
       company_types: marketCompanyTypes,
       min_exp_years: marketMinExpYears,
       max_exp_years: marketMaxExpYears,
+      match_profile_exp: marketMatchProfileExp || undefined,
       min_tjm: marketTjmMin,
       diploma: (marketDiploma.length ? marketDiploma.join(",") : "all") as SearchAlert["diploma"],
       screen_type: marketScreenType as SearchAlert["screen_type"],
@@ -688,6 +694,7 @@ export function SearchView(props: SearchViewProps) {
           company_types: marketCompanyTypes,
           min_exp_years: marketMinExpYears,
           max_exp_years: marketMaxExpYears,
+          match_profile_exp: marketMatchProfileExp || undefined,
           min_tjm: marketTjmMin,
           diploma: (marketDiploma.length ? marketDiploma.join(",") : "all") as SearchAlert["diploma"],
           screen_type: marketScreenType as SearchAlert["screen_type"],
@@ -750,9 +757,14 @@ export function SearchView(props: SearchViewProps) {
         if (!tagsInfo.metierTags.some((m) => marketMetiers.includes(m.key))) return false;
       }
 
-      if (marketMinExpYears > 0 || marketMaxExpYears < 10) {
+      if (marketMinExpYears > 0 || marketMaxExpYears < 10 || marketMatchProfileExp) {
         const minYrs = getOfferMinExperienceYears(o);
-        if (minYrs !== null && (minYrs < marketMinExpYears || (marketMaxExpYears < 10 && minYrs > marketMaxExpYears))) return false;
+        if (minYrs !== null) {
+          if (minYrs < marketMinExpYears || (marketMaxExpYears < 10 && minYrs > marketMaxExpYears)) return false;
+          if (marketMatchProfileExp && typeof props.userProfile?.experience_years === "number" && minYrs > props.userProfile.experience_years) {
+            return false;
+          }
+        }
       }
 
       if (marketCompanyTypes.length > 0 && marketCompanyTypes.length < ALL_COMPANY_TYPES.length) {
@@ -856,6 +868,7 @@ export function SearchView(props: SearchViewProps) {
     marketMetiers,
     marketMinExpYears,
     marketMaxExpYears,
+    marketMatchProfileExp,
     marketCompanyTypes,
     marketScreenType,
     marketTjmMin,
@@ -1015,7 +1028,7 @@ export function SearchView(props: SearchViewProps) {
     if (marketContracts.length > 0 && marketContracts.length < ALL_CONTRACTS.length) c++;
     if (marketModes.length > 0 && marketModes.length < ALL_MODES.length) c++;
     if (marketMetiers.length > 0 && marketMetiers.length < ALL_METIER_KEYS.length) c++;
-    if (marketMinExpYears > 0 || marketMaxExpYears < 10) c++;
+    if (marketMinExpYears > 0 || marketMaxExpYears < 10 || marketMatchProfileExp) c++;
     if (marketCompanyTypes.length > 0 && marketCompanyTypes.length < ALL_COMPANY_TYPES.length) c++;
     if (marketScoreMin > 0) c++;
     if (marketTjmMin > 0) c++;
@@ -1146,6 +1159,7 @@ export function SearchView(props: SearchViewProps) {
       setMarketMetiers(ALL_METIER_KEYS);
       setMarketMinExpYears(0);
       setMarketMaxExpYears(10);
+      setMarketMatchProfileExp(false);
       setMarketCompanyTypes(ALL_COMPANY_TYPES);
       setMarketScoreMin(0);
       setMarketTjmMin(0);
@@ -1560,6 +1574,15 @@ export function SearchView(props: SearchViewProps) {
                         setMarketMaxExpYears(Math.max(lo, hi));
                       }}
                     />
+                    <label className="flex cursor-pointer items-center gap-1.5 pt-1 text-[11px] text-muted-foreground">
+                      <Checkbox
+                        checked={marketMatchProfileExp}
+                        onCheckedChange={(v) => setMarketMatchProfileExp(Boolean(v))}
+                      />
+                      <span>
+                        Compatible avec mon profil (≤ {props.userProfile?.experience_years ?? 0} ans)
+                      </span>
+                    </label>
                   </div>
                 </div>
 
@@ -1970,6 +1993,15 @@ export function SearchView(props: SearchViewProps) {
                           setMarketMaxExpYears(Math.max(lo, hi));
                         }}
                       />
+                      <label className="flex cursor-pointer items-center gap-1.5 pt-1 text-[11px] text-muted-foreground">
+                        <Checkbox
+                          checked={marketMatchProfileExp}
+                          onCheckedChange={(v) => setMarketMatchProfileExp(Boolean(v))}
+                        />
+                        <span>
+                          Compatible avec mon profil (≤ {props.userProfile?.experience_years ?? 0} ans)
+                        </span>
+                      </label>
                     </div>
                   </div>
                   <div className="max-h-56 space-y-2 overflow-y-auto rounded-lg border bg-muted/30 p-3 text-xs">

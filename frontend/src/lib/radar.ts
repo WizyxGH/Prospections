@@ -1605,7 +1605,7 @@ export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: 
 export function filterOffersByAlert(
   offers: Offer[],
   alert: SearchAlert,
-  profile?: { education_level?: string; diplomas?: string[]; certifications?: string[]; skills?: string[]; home_lat?: number | null; home_lng?: number | null } | null
+  profile?: { education_level?: string; diplomas?: string[]; certifications?: string[]; skills?: string[]; experience_years?: number; home_lat?: number | null; home_lng?: number | null } | null
 ): Offer[] {
   const seenUrls = new Set<string>();
   const seenFingerprints = new Set<string>();
@@ -1652,9 +1652,14 @@ export function filterOffersByAlert(
 
     const minExpAlert = alert.min_exp_years ?? 0;
     const maxExpAlert = alert.max_exp_years ?? 10;
-    if (minExpAlert > 0 || maxExpAlert < 10) {
+    if (minExpAlert > 0 || maxExpAlert < 10 || alert.match_profile_exp) {
       const minYrs = getOfferMinExperienceYears(o);
-      if (minYrs !== null && (minYrs < minExpAlert || (maxExpAlert < 10 && minYrs > maxExpAlert))) return false;
+      if (minYrs !== null) {
+        if (minYrs < minExpAlert || (maxExpAlert < 10 && minYrs > maxExpAlert)) return false;
+        if (alert.match_profile_exp && typeof profile?.experience_years === "number" && minYrs > profile.experience_years) {
+          return false;
+        }
+      }
     }
 
     if (alert.company_types?.length && alert.company_types.length < 4) {
@@ -1701,7 +1706,7 @@ export function filterOffersByAlert(
 export function countAlertMatches(
   offers: Offer[],
   alert: SearchAlert,
-  profile?: { education_level?: string; diplomas?: string[]; certifications?: string[]; skills?: string[]; home_lat?: number | null; home_lng?: number | null } | null
+  profile?: { education_level?: string; diplomas?: string[]; certifications?: string[]; skills?: string[]; experience_years?: number; home_lat?: number | null; home_lng?: number | null } | null
 ): number {
   return filterOffersByAlert(offers, alert, profile).length;
 }
@@ -2100,20 +2105,33 @@ export function findExcludedOfferMatches(
 }
 
 export function applyProfileExclusions(offers: Offer[], profile?: UserProfile | null): Offer[] {
-  const excluded = (profile?.excluded_companies || [])
+  if (!offers.length || !profile) return offers;
+  const excluded = (profile.excluded_companies || [])
     .map((t) => normalizeForDedupe(t).trim())
     .filter(Boolean);
-  if (!offers.length || !excluded.length) return offers;
-  const hideCompletely = Boolean(profile?.exclude_companies_completely);
+  const hideCompletely = Boolean(profile.exclude_companies_completely);
+  const hasExpLimit = typeof profile.experience_years === "number" && Number.isFinite(profile.experience_years);
 
-  if (hideCompletely) {
-    return offers.filter((o) => getMatchedExclusionTerms(o, excluded).length === 0);
-  }
+  const filtered =
+    hideCompletely && excluded.length
+      ? offers.filter((o) => getMatchedExclusionTerms(o, excluded).length === 0)
+      : offers;
 
-  return offers.map((o) => {
-    if (getMatchedExclusionTerms(o, excluded).length === 0) return o;
+  return filtered.map((o) => {
+    let penalty = 0;
+    if (!hideCompletely && excluded.length && getMatchedExclusionTerms(o, excluded).length > 0) {
+      penalty += 50;
+    }
+    if (hasExpLimit) {
+      const minYrs = getOfferMinExperienceYears(o);
+      if (minYrs !== null && minYrs > (profile.experience_years as number) + 1) {
+        const gap = minYrs - (profile.experience_years as number);
+        penalty += gap >= 3 ? 35 : 20;
+      }
+    }
+    if (penalty === 0) return o;
     const base = typeof o.base_score === "number" ? o.base_score : o.score || 0;
-    const nextScore = Math.max(0, base - 50);
+    const nextScore = Math.max(0, base - penalty);
     if (nextScore === o.score && o.base_score === base) return o;
     return { ...o, base_score: base, score: nextScore };
   });

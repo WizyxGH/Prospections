@@ -200,6 +200,7 @@ export interface SearchAlert {
   company_types?: string[];
   min_exp_years?: number;
   max_exp_years?: number;
+  match_profile_exp?: boolean;
   min_tjm?: number;
   diploma?: "all" | "required" | "nobook" | "neutral" | string | string[];
   certifications?: "all" | string[];

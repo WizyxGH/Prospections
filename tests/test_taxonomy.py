@@ -744,6 +744,22 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(rows[1][3], "sauvegardé")
         conn.close()
 
+    def test_profile_experience_penalty_and_5y_detection(self):
+        script = (
+            f'import {{ applyProfileExclusions, getOfferMinExperienceYears }} from "{RADAR_TS.as_uri()}";\n'
+            'const offer5y = { url: "https://hw/1", title: "Chargé du Suivi", score: 80, details_snippet: "Expérience 5 ans minimum exigée" };\n'
+            'const minY = getOfferMinExperienceYears(offer5y);\n'
+            'const [penalized] = applyProfileExclusions([offer5y], { experience_years: 1 });\n'
+            'process.stdout.write(JSON.stringify({ minY, score: penalized.score }));\n'
+        )
+        out = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        data = json.loads(out.stdout)
+        self.assertEqual(data["minY"], 5)
+        self.assertEqual(data["score"], 45)
+
 
 if __name__ == "__main__":
     unittest.main()

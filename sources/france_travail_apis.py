@@ -9,7 +9,7 @@ from typing import Dict, Iterable, List, Optional, Sequence
 from sources.http import _http_session
 import storage
 
-_TOKEN_LOCK = threading.Lock()
+_TOKEN_LOCK = threading.Lock() 
 _TOKENS: Dict[str, tuple[str, float]] = {}
 
 _CITY_COMMUNE_CODES = {
