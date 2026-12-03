@@ -18,12 +18,12 @@
     {
       "level": 2,
       "label": "Bac",
-      "pattern": "\\b(?:baccalaur[eé]at|bac\\s+pro(?:fessionnel)?|niveau\\s+bac|bac)\\b"
+      "pattern": "\\b(?:baccalaur[eé]at|bac\\s+pro(?:fessionnel)?|niveau\\s+bac|bac|assp)\\b"
     },
     {
       "level": 1,
       "label": "CAP / BEP",
-      "pattern": "\\b(?:cap|bep|bp\\s+coiffure|titre\\s+professionnel|dipl[oô]me\\s+d['’][eé]tat|deavs|deaes|bpjeps|dejeps)\\b"
+      "pattern": "\\b(?:cap(?:\\s+aepe)?|aepe|bep(?:\\s+css)?|bp\\s+coiffure|titre\\s+professionnel|dipl[oô]me\\s+d['’][eé]tat|deavs|deaes|deas|deap|deamp|advf|cafad|bpjeps|dejeps)\\b"
     }
   ],
   "certifications": [

@@ -962,7 +962,8 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   }
 
   const reqTags: { key: string; label: string }[] = [];
-  const eduText = `${o.education || ""} ${text} ${stripAccents(o.details_snippet || "")}`;
+  const eduTextRaw = `${o.education || ""} ${text} ${stripAccents(o.details_snippet || "")}`;
+  const eduText = eduTextRaw.replace(/\b(?:sans|aucun|pas\s+de|avec\s+ou\s+sans)\s+dipl[oô]mes?\b|\bdipl[oô]mes?\s+(?:non\s+(?:exig[eé]|requis|obligatoire)|facultatif|souhait[eé])\b/gi, " ");
   let educationLevel = 0;
   for (const rule of [...reqRules.education_levels].sort((a, b) => a.level - b.level)) {
     if (new RegExp(rule.pattern, "i").test(eduText)) {
@@ -979,13 +980,15 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     [/\bbep\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
     [/\bbaccalaur[eé]at\s+professionnel\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
     [/\bdipl[oô]me\s+d['’][eé]tat\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
-    [/\b(?:bpjeps|dejeps|deavs|deaes|dees|deeje|deass|decesf|cesf|deme|caferuis|cafdes|cnc\s*mjpm|mjpm|dscg|dcg)\b/i, ""],
+    [/\b(?:bpjeps|dejeps|deavs|deaes|deas|deap|deamp|advf|cafad|aepe|assp|dees|deeje|deass|decesf|cesf|deme|caferuis|cafdes|cnc\s*mjpm|mjpm|dscg|dcg)\b/i, ""],
     [/\bdipl[oô]m[eé]\s+(?:du\s+)?dec\b/i, "dec (expertise comptable)"],
     [/\bdipl[oô]me\s+(?:d['’][eé]tat\s+)?(?:d['’]|de\s+|en\s+|dans\s+le\s+domaine\s+de\s+)(?:[a-zàâäéèêëïîôöùûüç()/-]+\s*){1,5}/i, ""],
     [/\b(?:titre\s+professionnel|brevet\s+(?:professionnel|d['’][eé]tat)|certificat\s+de\s+qualification\s+professionnelle)\s+(?:[a-zàâäéèêëïîôöùûüç0-9()/-]+\s*){1,5}/i, ""],
     [/\bdipl[oô]me\s+d['’](?:educat(?:eur|rice)(?:\(trice\))?\s+specialis[eé](?:\(e\))?|assistant(?:e)?\s+(?:de\s+service\s+)?social(?:e)?|moniteur[- ]educat(?:eur|rice)|puericult(?:rice|eur)|eje)\b/i, "diplome d'etat social / educatif"],
+    [/\b(?:auxiliaire\s+de\s+puericulture|puericult(?:rice|eur))\b/i, "diplome d'etat auxiliaire de puericulture (deap)"],
+    [/\b(?:accompagnant\s+educatif\s+et\s+social|assistant(?:e)?\s+de\s+vie\s+aux\s+familles|aide\s+medico[- ]psychologique)\b/i, "diplome aide a la personne"],
     [/\beducat(?:eur|rice)(?:\(trice\)|\/trice)?\s+(?:specialis[eé](?:\(e\)|\/e)?|de\s+jeunes\s+enfants)\b/i, "diplome d'etat educateur"],
-    [/\b(?:infirmi(?:er|ere)|aide[- ]soignante?)\b/i, "diplome d'etat infirmier / soignant"],
+    [/\b(?:infirmi(?:er|ere)|aides?[- ]soignante?s?)\b/i, "diplome d'etat infirmier / soignant"],
     [/\b(?:medecin|chirurgien|dentiste|pharmacien(?:ne)?|sage[- ]femme|kinesitherapeute|orthophoniste|osteopathe|psychologue|veterinaire)\b/i, "diplome d'etat sante"],
     [/\b(?:avocat|notaire|huissier|commissaire de justice|mandataire judiciaire(?:\s+a\s+la\s+protection\s+des\s+majeurs)?)\b/i, "diplome juridique reglemente"],
   ] as [RegExp, string][]) {

@@ -784,6 +784,29 @@ class TaxonomyTest(unittest.TestCase):
         offers = to_offers(scored, "local", "Nice")
         self.assertEqual(len(offers), 2)
 
+    def test_aide_a_la_personne_diploma_flags(self):
+        script = (
+            f'import {{ getOfferTags }} from "{RADAR_TS.as_uri()}";\n'
+            'const ap = getOfferTags({ title: "Auxiliaire de Puériculture H/F", details_snippet: "Crèche Babilou Nice" });\n'
+            'const asg = getOfferTags({ title: "Aide-Soignant(e) SSIAD H/F", details_snippet: "Soins à domicile" });\n'
+            'const adv = getOfferTags({ title: "Auxiliaire de vie H/F", details_snippet: "DEAES ou ADVF exigé" });\n'
+            'const noDip = getOfferTags({ title: "Aide à domicile H/F", details_snippet: "Poste ouvert sans diplôme, débutant accepté" });\n'
+            'console.log(JSON.stringify({\n'
+            '  ap: ap.diplomaKey, asg: asg.diplomaKey, adv: adv.diplomaKey, noDip: noDip.diplomaKey,\n'
+            '  advReq: adv.requiredDiplomas\n'
+            '}));\n'
+        )
+        res = subprocess.run(
+            ["node", "--experimental-strip-types", "--input-type=module", "-e", script],
+            capture_output=True, text=True, check=True,
+        )
+        data = json.loads(res.stdout.strip())
+        self.assertEqual(data["ap"], "required")
+        self.assertEqual(data["asg"], "required")
+        self.assertEqual(data["adv"], "required")
+        self.assertNotEqual(data["noDip"], "required")
+        self.assertTrue(any("deaes" in d or "advf" in d for d in data["advReq"]))
+
     def test_profile_experience_penalty_and_5y_detection(self):
         script = (
             f'import {{ applyProfileExclusions, deduplicateOffers, getOfferMinExperienceYears, getOfferTags }} from "{RADAR_TS.as_uri()}";\n'
