@@ -1458,7 +1458,10 @@ export function isOfferExpired(o: Offer): boolean {
 
 export function isOfferHiddenFromActive(o: Offer): boolean {
   const status = (o.status || "nouveau").toLowerCase();
-  return status === "rejeté" || status === "refusé" || status === "archivé" || isOfferExpired(o);
+  if (status === "rejeté" || status === "refusé" || status === "archivé" || isOfferExpired(o)) return true;
+  return /\b(?:example\s+(?:ag|gmbh|inc|corp|ltd|sas)|initiativbewerbung|lorem\s+ipsum|acme\s+(?:corp|inc)|test\s+company|demo\s+company)\b/i.test(
+    `${o.title || ""} ${o.company || ""}`
+  );
 }
 
 export function getContractBadgeInfo(o: Offer): { key: string; label: string; className: string } {

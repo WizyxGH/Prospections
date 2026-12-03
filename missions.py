@@ -1130,7 +1130,15 @@ INTERMEDIARIES = (
 )
 
 
+_PLACEHOLDER_OFFER_RE = re.compile(
+    r"\b(?:example\s+(?:ag|gmbh|inc|corp|ltd|sas)|initiativbewerbung|lorem\s+ipsum|acme\s+(?:corp|inc)|test\s+company|demo\s+company)\b",
+    re.I,
+)
+
+
 def is_abroad(mission: dict) -> bool:
+    if _PLACEHOLDER_OFFER_RE.search(f"{mission.get('title', '')} {mission.get('company', '')}"):
+        return True
     if mission["source"] == "Product Jobs Anywhere":
         return False
     return any(place in mission["location"].lower() for place in FOREIGN_LOCATIONS)

@@ -189,6 +189,12 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
         "OR lower(COALESCE(details_snippet,'')) LIKE '%véhicule de service%' " +
         "OR lower(COALESCE(details_snippet,'')) LIKE '%avantages :%véhicule%')"
     );
+    await db.execute(
+      "UPDATE offers SET status = 'rejeté' " +
+        "WHERE COALESCE(status,'nouveau') != 'rejeté' " +
+        "AND (lower(COALESCE(company,'')) IN ('example ag','example gmbh','example inc','test company','demo company') " +
+        "OR lower(COALESCE(title,'')) LIKE '%initiativbewerbung%')"
+    );
   } catch {
     _offersCleaned = false;
   }
