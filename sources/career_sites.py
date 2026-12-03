@@ -32,7 +32,11 @@ _CAREER_LINK_RE = re.compile(
 def _strip_html(raw_html: str) -> str:
     if not raw_html:
         return ""
-    txt = BeautifulSoup(html.unescape(raw_html), "html.parser").get_text("\n")
+    unescaped = html.unescape(html.unescape(raw_html))
+    txt = BeautifulSoup(unescaped, "html.parser").get_text("\n")
+    txt = html.unescape(txt)
+    if "<" in txt and ">" in txt:
+        txt = re.sub(r"<[^>]{1,120}>", " ", txt)
     lines = [re.sub(r"\s+", " ", l).strip() for l in txt.splitlines()]
     return "\n".join(l for l in lines if l)
 

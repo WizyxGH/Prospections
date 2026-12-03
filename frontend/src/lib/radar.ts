@@ -412,10 +412,16 @@ export function cleanOfferSummary(
 ): string {
   if (!text) return "";
   let formatted = text
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/<[^>]{1,120}>/g, " ")
     .replace(
       /Cr[eé]ez\s+votre\s+compte\s+Hellowork\s+et\s+activez\s+votre\s+alerte[\s\S]*?(?:Stage\s+de\s+lyc[eé]e(?:\s+Postuler)?|Postuler)\b/gi,
       ""
     )
+    .replace(/\s{2,}/g, " ")
     .replace(/publi[ée]e?\s*le\s*(\d{4})-(\d{2})-(\d{2})/gi, (_, y, m, d) => {
     const months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
     const monthStr = months[parseInt(m, 10) - 1] || m;

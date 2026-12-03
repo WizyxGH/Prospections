@@ -50,12 +50,32 @@ interface OfferSection {
 const HELLOWORK_ALERT_BLOCK_RE =
   /Cr[eé]ez\s+votre\s+compte\s+Hellowork\s+et\s+activez\s+votre\s+alerte[\s\S]*?(?:Stage\s+de\s+lyc[eé]e(?:\s+Postuler)?|Postuler)\b/gi;
 
+function decodeAndStripHtml(raw: string): string {
+  if (!raw) return "";
+  let s = raw
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&");
+  if (/<[a-z!/][^>]*>/i.test(s)) {
+    s = s
+      .replace(/<\s*br\s*\/?>/gi, "\n")
+      .replace(/<\/\s*(?:p|div|li|ul|ol|h[1-6]|tr|section|article)\s*>/gi, "\n")
+      .replace(/<\s*li\b[^>]*>/gi, "• ")
+      .replace(/<[^>]+>/g, " ");
+  }
+  return s;
+}
+
 function stripOfferBoilerplate(raw: string): string {
-  return (raw || "")
+  return decodeAndStripHtml(raw || "")
     .replace(/\\r\\n|\\n/g, "\n")
     .replace(/\\t/g, " ")
     .replace(HELLOWORK_ALERT_BLOCK_RE, "")
     .replace(/^\s*(?:Cr[eé]ez\s+votre\s+compte\s+Hellowork\s+et\s+activez\s+votre\s+alerte|Cr[eé]ez\s+une\s+alerte)\s*$/gim, "")
+    .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
