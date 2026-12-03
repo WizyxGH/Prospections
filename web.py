@@ -1857,25 +1857,20 @@ def _run_post_collect() -> None:
                     print(f"Nettoyage contrats freelance erronés : {len(_updates)} offre(s) corrigée(s).")
                 from sources.regional_boards import _boulangerie_loc_matches_city as _blm
                 _eb_rows = _conn.execute(
-                    "SELECT id, location, city FROM offers WHERE source = 'EmploiBoulangerie'"
+                    "SELECT id, location, city, title FROM offers WHERE source = 'EmploiBoulangerie'"
                 ).fetchall()
-                _eb_fix = []
                 _eb_del = []
                 for _eb in _eb_rows:
-                    _oid, _loc, _city = _eb[0], (_eb[1] or "").strip(), (_eb[2] or "").strip()
-                    if _city and not _blm(_loc, _city):
-                        if _loc and _loc.lower() != _city.lower():
-                            _eb_fix.append((_loc, _oid))
-                        else:
-                            _eb_del.append((_oid,))
-                if _eb_fix:
-                    _conn.executemany("UPDATE offers SET city = ?, latitude = NULL, longitude = NULL WHERE id = ?", _eb_fix)
+                    _oid = _eb[0]
+                    _loc = (_eb[1] or "").strip()
+                    _title = (_eb[3] or "").strip()
+                    if not any(_blm(_loc or _title, _c) for _c in ("Nice", "Toulon", "Saintes")):
+                        _eb_del.append((_oid,))
                 if _eb_del:
                     _conn.executemany("DELETE FROM offers WHERE id = ?", _eb_del)
-                if _eb_fix or _eb_del:
                     _conn.commit()
                     _bump_db_version()
-                    print(f"Nettoyage EmploiBoulangerie hors ville : {len(_eb_fix)} corrigée(s), {len(_eb_del)} supprimée(s).")
+                    print(f"Nettoyage EmploiBoulangerie hors villes cibles : {len(_eb_del)} supprimée(s).")
                 _conn.execute(
                     """
                     DELETE FROM offers
