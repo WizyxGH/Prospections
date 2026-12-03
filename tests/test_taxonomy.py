@@ -776,6 +776,31 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(data["decDip"], "required")
         self.assertEqual(data["decLvl"], 5)
 
+    def test_wttj_mission_salary_geo_and_sections(self):
+        from sources.wttj import _wttj_mission
+
+        hit = {
+            "name": "Product Designer",
+            "slug": "product-designer",
+            "organization": {"name": "Acme", "slug": "acme"},
+            "offices": [{"address": "10 Rue Masséna", "zip_code": "06000", "city": "Nice"}],
+            "_geoloc": {"lat": 43.698, "lng": 7.269},
+            "contract_type": "full_time",
+            "salary_minimum": None,
+            "salary_maximum": 70000,
+            "salary_period": "yearly",
+            "summary": "Résumé du poste.",
+            "key_missions": ["Concevoir l'interface"],
+            "profile": "3 ans d'expérience",
+            "benefits": [{"name": "Mutuelle"}],
+        }
+        m = _wttj_mission(hit, "cdi")
+        self.assertEqual(m["rate"], "70 k€/an")
+        self.assertEqual(m["latitude"], 43.698)
+        self.assertIn("10 Rue Masséna", m["location"])
+        self.assertIn("Vos missions :\n• Concevoir l'interface", m["details_snippet"])
+        self.assertIn("Avantages :\nMutuelle", m["details_snippet"])
+
 
 if __name__ == "__main__":
     unittest.main()

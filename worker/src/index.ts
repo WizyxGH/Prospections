@@ -338,6 +338,88 @@ async function enrichFranceTravailOnWorker(
   }
 }
 
+async function enrichWttjOnWorker(
+  offerUrl: string
+): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; location?: string; rate?: string; expired?: boolean }> {
+  const m = offerUrl.match(/welcometothejungle\.com\/(?:[a-z]{2}\/)?companies\/([^/]+)\/jobs\/([^/?#]+)/i);
+  if (!m) return {};
+  const apiUrl = `https://api.welcometothejungle.com/api/v1/organizations/${encodeURIComponent(m[1])}/jobs/${encodeURIComponent(m[2])}`;
+  try {
+    const resp = await fetch(apiUrl, {
+      headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
+    });
+    if (resp.status === 404 || resp.status === 410) return { expired: true };
+    if (!resp.ok) return {};
+    const json = (await resp.json()) as { job?: Record<string, unknown> };
+    const job = json?.job;
+    if (!job) return {};
+    if (job.archived_at || String(job.status || "").toLowerCase() === "archived") {
+      return { expired: true };
+    }
+    const cleanField = (v: unknown) =>
+      typeof v === "string" && v.trim()
+        ? cleanHtmlText(v)
+        : "";
+    const sections: string[] = [];
+    const compDesc = cleanField(job.company_description);
+    if (compDesc) sections.push(`À propos de l'entreprise :\n${compDesc}`);
+    const summary = cleanField(job.summary);
+    if (summary) sections.push(summary);
+    const desc = cleanField(job.description);
+    if (desc) sections.push(`Descriptif du poste :\n${desc}`);
+    const profile = cleanField(job.profile);
+    if (profile) sections.push(`Profil recherché :\n${profile}`);
+    const proc = cleanField(job.recruitment_process);
+    if (proc) sections.push(`Processus de recrutement :\n${proc}`);
+    if (typeof job.start_date === "string" && job.start_date.trim()) {
+      sections.push(`Prise de poste : ${job.start_date.trim().slice(0, 10)}`);
+    }
+    if (Array.isArray(job.benefits) && job.benefits.length) {
+      const bNames = job.benefits
+        .map((b) => (typeof b === "object" && b && "name" in b ? String((b as { name: unknown }).name || "") : String(b || "")).trim())
+        .filter(Boolean);
+      if (bNames.length) sections.push(`Avantages :\n${bNames.join(", ")}`);
+    }
+    const office = (job.office && typeof job.office === "object" ? job.office : {}) as Record<string, unknown>;
+    const addrParts = [office.address, office.zip_code, office.city]
+      .map((x) => (typeof x === "string" ? x.trim() : ""))
+      .filter(Boolean);
+    const loc = addrParts.join(", ");
+    let rateVal = "";
+    const sMin = Number(job.salary_min || 0);
+    const sMax = Number(job.salary_max || 0);
+    const a = sMin > 0 ? sMin : sMax;
+    const b = sMax > 0 ? sMax : sMin;
+    if (a > 0) {
+      const period = String(job.salary_period || "");
+      if (period === "yearly" || a >= 10000) {
+        const ka = Math.round(a / 1000);
+        const kb = Math.round(b / 1000);
+        rateVal = ka !== kb ? `${ka}–${kb} k€/an` : `${ka} k€/an`;
+      } else {
+        const unit = period === "monthly" ? "€/mois" : period === "daily" ? "€/jour" : "€";
+        rateVal = Math.round(a) !== Math.round(b) ? `${Math.round(a)}–${Math.round(b)} ${unit}` : `${Math.round(a)} ${unit}`;
+      }
+    }
+    const skills = Array.isArray(job.skills)
+      ? job.skills
+          .map((s) => (typeof s === "object" && s && "name" in s ? String((s as { name: unknown }).name || "") : String(s || "")).trim())
+          .filter(Boolean)
+          .slice(0, 10)
+          .join(", ")
+      : "";
+    const snippet = sections.join("\n\n").slice(0, 12000);
+    return {
+      details_snippet: snippet || undefined,
+      skills_req: skills || undefined,
+      location: loc || undefined,
+      rate: rateVal || undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
 async function enrichOfferOnWorker(
   offerUrl: string
 ): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; location?: string; rate?: string; expired?: boolean }> {
@@ -345,6 +427,10 @@ async function enrichOfferOnWorker(
   if (/candidat\.francetravail\.fr\/offres\/recherche\/detail\//i.test(offerUrl)) {
     const ft = await enrichFranceTravailOnWorker(offerUrl);
     if (ft.expired || ft.details_snippet) return ft;
+  }
+  if (/welcometothejungle\.com\/(?:[a-z]{2}\/)?companies\/[^/]+\/jobs\//i.test(offerUrl)) {
+    const wttj = await enrichWttjOnWorker(offerUrl);
+    if (wttj.expired || wttj.details_snippet) return wttj;
   }
   try {
     const resp = await fetch(offerUrl, {

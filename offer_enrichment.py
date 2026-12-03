@@ -368,6 +368,83 @@ def _is_redirected_to_search(orig_url: str, final_url: str) -> bool:
     )
 
 
+def _fetch_wttj_details(org_slug: str, job_slug: str, title: str, http, headers: Optional[dict]) -> dict:
+    api_url = f"https://api.welcometothejungle.com/api/v1/organizations/{org_slug}/jobs/{job_slug}"
+    try:
+        r = http.get(api_url, headers={"Accept": "application/json", **(headers or {})}, timeout=12)
+    except requests.RequestException:
+        return {}
+    if r.status_code in (404, 410):
+        return {"expired": True}
+    if not r.ok:
+        return {}
+    try:
+        job = (r.json() or {}).get("job") or {}
+    except ValueError:
+        return {}
+    if not job:
+        return {}
+    if job.get("archived_at") or str(job.get("status") or "").lower() == "archived":
+        return {"expired": True}
+
+    def _clean(v) -> str:
+        if not isinstance(v, str) or not v.strip():
+            return ""
+        s = BeautifulSoup(v, "html.parser").get_text("\n")
+        return "\n".join(re.sub(r"\s+", " ", ln).strip() for ln in s.splitlines() if ln.strip())
+
+    sections = []
+    comp_desc = _clean(job.get("company_description"))
+    if comp_desc:
+        sections.append(f"À propos de l'entreprise :\n{comp_desc}")
+    summ = _clean(job.get("summary"))
+    if summ:
+        sections.append(summ)
+    desc = _clean(job.get("description"))
+    if desc:
+        sections.append(f"Descriptif du poste :\n{desc}")
+    prof = _clean(job.get("profile"))
+    if prof:
+        sections.append(f"Profil recherché :\n{prof}")
+    proc = _clean(job.get("recruitment_process"))
+    if proc:
+        sections.append(f"Processus de recrutement :\n{proc}")
+    if isinstance(job.get("start_date"), str) and job["start_date"].strip():
+        sections.append(f"Prise de poste : {job['start_date'].strip()[:10]}")
+    benefits = job.get("benefits")
+    if isinstance(benefits, list) and benefits:
+        b_names = [
+            (b.get("name") if isinstance(b, dict) else str(b)).strip()
+            for b in benefits
+            if (isinstance(b, dict) and b.get("name")) or (isinstance(b, str) and b.strip())
+        ]
+        if b_names:
+            sections.append("Avantages :\n" + ", ".join(b_names[:15]))
+
+    full_text = "\n\n".join(sections).strip()
+    flat = re.sub(r"\s+", " ", full_text).strip()
+    reqs = extract_requirements({"title": title, "details": flat[:12000]})
+    reqs["details_snippet"] = full_text[:12000]
+
+    office = job.get("office") if isinstance(job.get("office"), dict) else {}
+    addr_parts = [str(office.get(k) or "").strip() for k in ("address", "zip_code", "city") if str(office.get(k) or "").strip()]
+    if addr_parts:
+        reqs["location"] = ", ".join(addr_parts)
+
+    from sources.wttj import _wttj_format_rate
+    rate_val = _wttj_format_rate(job.get("salary_min"), job.get("salary_max"), str(job.get("salary_period") or ""))
+    if rate_val:
+        reqs["rate"] = rate_val
+
+    skills = job.get("skills")
+    if isinstance(skills, list) and skills and not reqs.get("skills_req"):
+        s_names = [(s.get("name") if isinstance(s, dict) else str(s)).strip() for s in skills]
+        s_names = [x for x in s_names if x]
+        if s_names:
+            reqs["skills_req"] = ", ".join(s_names[:10])
+    return reqs
+
+
 def fetch_offer_details(
     url: str,
     title: str = "",
@@ -385,6 +462,11 @@ def fetch_offer_details(
         ft_res = _fetch_france_travail_details(ft_match.group(1), url, title, http, headers, contract_detector)
         if ft_res:
             return ft_res
+    wttj_match = re.search(r"welcometothejungle\.com/(?:[a-z]{2}/)?companies/([^/]+)/jobs/([^/?#]+)", url, re.I)
+    if wttj_match:
+        wttj_res = _fetch_wttj_details(wttj_match.group(1), wttj_match.group(2), title, http, headers)
+        if wttj_res:
+            return wttj_res
     try:
         resp = http.get(url, headers=headers, timeout=15, allow_redirects=True)
     except requests.RequestException:

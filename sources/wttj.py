@@ -72,17 +72,39 @@ def _wttj_hits(filters: str, query: str = "", paginate: bool = False) -> List[di
     return all_hits
 
 
+def _wttj_format_rate(s_min, s_max, period: str, s_yearly_min=None) -> str:
+    lo = s_min if isinstance(s_min, (int, float)) and s_min > 0 else None
+    hi = s_max if isinstance(s_max, (int, float)) and s_max > 0 else None
+    if lo is None and hi is None and isinstance(s_yearly_min, (int, float)) and s_yearly_min > 0:
+        lo = s_yearly_min
+    if lo is None and hi is None:
+        return ""
+    a = lo if lo is not None else hi
+    b = hi if hi is not None else lo
+    if a > b:
+        a, b = b, a
+    amount = f"{round(a)}–{round(b)}" if round(a) != round(b) else f"{round(a)}"
+    if period == "yearly" or a >= 10000:
+        k_a, k_b = round(a / 1000), round(b / 1000)
+        k_amt = f"{k_a}–{k_b}" if k_a != k_b else f"{k_a}"
+        return f"{k_amt} k€/an"
+    p_lbl = {"monthly": " €/mois", "daily": " €/jour", "hourly": " €/h"}.get(period or "", " €")
+    return f"{amount}{p_lbl}"
+
+
 def _wttj_mission(hit: dict, kind: str) -> dict:
     organization = hit.get("organization") or {}
-    rate = ""
-    if hit.get("salary_minimum"):
-        low, high = hit["salary_minimum"], hit.get("salary_maximum") or hit["salary_minimum"]
-        amount = lambda a, b: f"{a}–{b}" if a != b else f"{a}"
-        if hit.get("salary_period") == "yearly" or low >= 10000:
-            rate = f"{amount(round(low / 1000), round(high / 1000))} k€/an"
-        else:
-            period = {"monthly": "/mois", "daily": "/jour", "hourly": "/h"}.get(hit.get("salary_period"), "")
-            rate = f"{amount(round(low), round(high))} €{period}"
+    rate = _wttj_format_rate(
+        hit.get("salary_minimum"),
+        hit.get("salary_maximum"),
+        hit.get("salary_period") or "",
+        hit.get("salary_yearly_minimum"),
+    )
+
+    offices = hit.get("offices") or []
+    first_off = offices[0] if offices and isinstance(offices[0], dict) else {}
+    addr_parts = [p for p in (first_off.get("address"), first_off.get("zip_code"), first_off.get("city")) if p]
+    loc = ", ".join(addr_parts) if addr_parts else ", ".join(o.get("city") or "" for o in offices if isinstance(o, dict) and o.get("city"))
 
     contract = WTTJ_CONTRACT_MAP.get(hit.get("contract_type") or "", kind)
     mission = _mission(
@@ -90,29 +112,54 @@ def _wttj_mission(hit: dict, kind: str) -> dict:
         f"https://www.welcometothejungle.com/fr/companies/{organization.get('slug')}/jobs/{hit.get('slug')}",
         "Welcome to the Jungle",
         company=organization.get("name", ""),
-        location=", ".join(o.get("city") or "" for o in hit.get("offices") or []),
+        location=loc,
         remote={"fulltime": "full", "partial": "partial"}.get(hit.get("remote"), ""),
         rate=rate,
         published=hit.get("published_at"),
         contract=contract,
     )
 
-    parts = []
+    geoloc = hit.get("_geoloc") or {}
+    if isinstance(geoloc, list) and geoloc:
+        geoloc = geoloc[0]
+    if isinstance(geoloc, dict) and geoloc.get("lat") and geoloc.get("lng"):
+        mission["latitude"] = geoloc.get("lat")
+        mission["longitude"] = geoloc.get("lng")
+
+    sections = []
     if hit.get("summary"):
-        parts.append(str(hit["summary"]).strip())
+        sections.append(str(hit["summary"]).strip())
     km = hit.get("key_missions")
     if isinstance(km, list) and km:
-        parts.append("Missions : " + "; ".join(str(x).strip() for x in km if x))
+        bullets = "\n".join(f"• {str(x).strip()}" for x in km if x and str(x).strip())
+        if bullets:
+            sections.append(f"Vos missions :\n{bullets}")
     elif isinstance(km, str) and km.strip():
-        parts.append(km.strip())
+        sections.append(f"Vos missions :\n{km.strip()}")
     if hit.get("profile"):
-        parts.append("Profil : " + str(hit["profile"]).strip())
-    full_text = re.sub(r"\s+", " ", " ".join(parts)).strip()
-    if full_text:
-        mission["details"] = full_text.lower()
+        sections.append(f"Profil recherché :\n{str(hit['profile']).strip()}")
+    benefits = hit.get("benefits")
+    if isinstance(benefits, list) and benefits:
+        b_names = [
+            (b.get("name") if isinstance(b, dict) else str(b)).strip()
+            for b in benefits
+            if (isinstance(b, dict) and b.get("name")) or (isinstance(b, str) and b.strip())
+        ]
+        if b_names:
+            sections.append("Avantages :\n" + ", ".join(b_names[:15]))
+    d_min = hit.get("contract_duration_minimum")
+    d_max = hit.get("contract_duration_maximum")
+    if d_min or d_max:
+        dur = f"{d_min} à {d_max} mois" if d_min and d_max and d_min != d_max else f"{d_min or d_max} mois"
+        sections.append(f"Durée du contrat : {dur}")
+
+    full_text = "\n\n".join(sections).strip()
+    flat_text = re.sub(r"\s+", " ", full_text).strip()
+    if flat_text:
+        mission["details"] = flat_text.lower()
         mission["details_snippet"] = full_text[:12000]
-        mission["required_years"] = _required_years(full_text)
-        reqs = extract_requirements({"title": mission["title"], "details": full_text})
+        mission["required_years"] = _required_years(flat_text)
+        reqs = extract_requirements({"title": mission["title"], "details": flat_text})
         mission["certifications"] = reqs.get("certifications", "")
         mission["skills_req"] = reqs.get("skills_req", "")
 
