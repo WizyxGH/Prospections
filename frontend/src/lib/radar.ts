@@ -670,6 +670,8 @@ export interface OfferTagsInfo {
   certKeys: string[];
   langKey: string;
   langKeys: string[];
+  requiredLangKeys: string[];
+  optionalLangKeys: string[];
   licenseKey: string;
   licenseKeys: string[];
   isNight: boolean;
@@ -1006,20 +1008,38 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   }
   const langText = `${text} ${stripAccents(o.details_snippet || "")}`;
   const langKeys: string[] = [];
+  const requiredLangKeys: string[] = [];
+  const optionalLangKeys: string[] = [];
   const langRules: [RegExp, string, string][] = [
-    [/anglais|english|fluent|bilingue|toeic|toefl|\bus\b|\buk\b/i, "en", "Anglais requis"],
+    [/\b(?:anglais|english|fluent|bilingue|toeic|toefl|us|uk)\b/i, "en", "Anglais requis"],
     [/\b(?:espagnol|spanish|castillan)\b/i, "es", "Espagnol requis"],
     [/\b(?:italien|italian)\b/i, "it", "Italien requis"],
     [/\b(?:allemand|german)\b/i, "de", "Allemand requis"],
+    [/\b(?:neerlandais|dutch|flamand)\b/i, "nl", "Néerlandais requis"],
     [/\b(?:portugais|portuguese)\b/i, "pt", "Portugais requis"],
     [/\b(?:arabe|arabic)\b/i, "ar", "Arabe requis"],
     [/\b(?:russe|russian)\b/i, "ru", "Russe requis"],
     [/\b(?:chinois|mandarin|chinese)\b/i, "zh", "Chinois / Mandarin requis"],
+    [/\b(?:japonais|japanese)\b/i, "ja", "Japonais requis"],
+    [/\b(?:polonais|polish)\b/i, "pl", "Polonais requis"],
+    [/\b(?:turc|turkish)\b/i, "tr", "Turc requis"],
   ];
+  const OPTIONAL_LANG_RE = /\b(?:un\s+plus|serait\s+un\s+plus|atout|appreci[eé]|souhait[eé]|souhaitable|optionnel|bonus|idealement|notions?)\b/i;
+  const STRONG_MANDATORY_LANG_RE = /\b(?:obligatoire|exig[eé]e?|indispensable|imperatif|requis)\b/i;
   for (const [reLang, lKey, lLabel] of langRules) {
-    if (reLang.test(langText)) {
+    const m = langText.match(reLang);
+    if (m) {
       langKeys.push(lKey);
-      reqTags.push({ key: `lang_${lKey}`, label: lLabel });
+      const idx = m.index ?? 0;
+      const ctx = langText.slice(Math.max(0, idx - 50), Math.min(langText.length, idx + m[0].length + 50));
+      const isOptional = OPTIONAL_LANG_RE.test(ctx) && !STRONG_MANDATORY_LANG_RE.test(ctx);
+      if (isOptional) {
+        optionalLangKeys.push(lKey);
+        reqTags.push({ key: `lang_${lKey}`, label: lLabel.replace(" requis", " apprécié") });
+      } else {
+        requiredLangKeys.push(lKey);
+        reqTags.push({ key: `lang_${lKey}`, label: lLabel });
+      }
     }
   }
   const langKey = langKeys.includes("en") ? "en" : (langKeys[0] || "fr");
@@ -1071,6 +1091,8 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     certKeys,
     langKey,
     langKeys,
+    requiredLangKeys,
+    optionalLangKeys,
     licenseKey,
     licenseKeys,
     isNight,
@@ -2104,6 +2126,22 @@ export function findExcludedOfferMatches(
   return matches;
 }
 
+const PROFILE_LANG_CODES: Record<string, string> = {
+  francais: "fr", french: "fr", fr: "fr",
+  anglais: "en", english: "en", en: "en",
+  espagnol: "es", spanish: "es", es: "es",
+  italien: "it", italian: "it", it: "it",
+  allemand: "de", german: "de", de: "de",
+  neerlandais: "nl", dutch: "nl", flamand: "nl", nl: "nl",
+  portugais: "pt", portuguese: "pt", pt: "pt",
+  arabe: "ar", arabic: "ar", ar: "ar",
+  russe: "ru", russian: "ru", ru: "ru",
+  chinois: "zh", mandarin: "zh", chinese: "zh", zh: "zh",
+  japonais: "ja", japanese: "ja", ja: "ja",
+  polonais: "pl", polish: "pl", pl: "pl",
+  turc: "tr", turkish: "tr", tr: "tr",
+};
+
 export function applyProfileExclusions(offers: Offer[], profile?: UserProfile | null): Offer[] {
   if (!offers.length || !profile) return offers;
   const excluded = (profile.excluded_companies || [])
@@ -2111,11 +2149,25 @@ export function applyProfileExclusions(offers: Offer[], profile?: UserProfile | 
     .filter(Boolean);
   const hideCompletely = Boolean(profile.exclude_companies_completely);
   const hasExpLimit = typeof profile.experience_years === "number" && Number.isFinite(profile.experience_years);
+  const userLangs = new Set(
+    (profile.languages || [])
+      .map((l) => PROFILE_LANG_CODES[normalizeForDedupe(l).trim()] || "")
+      .filter(Boolean)
+  );
+  const checkLangs = userLangs.size > 0;
 
-  const filtered =
-    hideCompletely && excluded.length
-      ? offers.filter((o) => getMatchedExclusionTerms(o, excluded).length === 0)
-      : offers;
+  const filtered = offers.filter((o) => {
+    if (hideCompletely && excluded.length && getMatchedExclusionTerms(o, excluded).length > 0) {
+      return false;
+    }
+    if (checkLangs) {
+      const { requiredLangKeys } = getOfferTags(o);
+      if (requiredLangKeys.some((lk) => !userLangs.has(lk))) {
+        return false;
+      }
+    }
+    return true;
+  });
 
   return filtered.map((o) => {
     let penalty = 0;
@@ -2127,6 +2179,12 @@ export function applyProfileExclusions(offers: Offer[], profile?: UserProfile | 
       if (minYrs !== null && minYrs > (profile.experience_years as number) + 1) {
         const gap = minYrs - (profile.experience_years as number);
         penalty += gap >= 3 ? 35 : 20;
+      }
+    }
+    if (checkLangs) {
+      const { optionalLangKeys } = getOfferTags(o);
+      if (optionalLangKeys.some((lk) => !userLangs.has(lk))) {
+        penalty += 15;
       }
     }
     if (penalty === 0) return o;

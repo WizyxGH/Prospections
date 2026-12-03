@@ -750,7 +750,10 @@ class TaxonomyTest(unittest.TestCase):
             'const offer5y = { url: "https://hw/1", title: "Chargé du Suivi", score: 80, details_snippet: "Expérience 5 ans minimum exigée" };\n'
             'const minY = getOfferMinExperienceYears(offer5y);\n'
             'const [penalized] = applyProfileExclusions([offer5y], { experience_years: 1 });\n'
-            'process.stdout.write(JSON.stringify({ minY, score: penalized.score }));\n'
+            'const dutchReq = { url: "https://hw/2", title: "Conseiller", score: 80, details_snippet: "Néerlandais obligatoire" };\n'
+            'const dutchOpt = { url: "https://hw/3", title: "Vendeur", score: 80, details_snippet: "La maîtrise du néerlandais serait un plus" };\n'
+            'const resLang = applyProfileExclusions([dutchReq, dutchOpt], { languages: ["Français"] });\n'
+            'process.stdout.write(JSON.stringify({ minY, score: penalized.score, resLen: resLang.length, optScore: resLang[0]?.score }));\n'
         )
         out = subprocess.run(
             ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
@@ -759,6 +762,8 @@ class TaxonomyTest(unittest.TestCase):
         data = json.loads(out.stdout)
         self.assertEqual(data["minY"], 5)
         self.assertEqual(data["score"], 45)
+        self.assertEqual(data["resLen"], 1)
+        self.assertEqual(data["optScore"], 65)
 
 
 if __name__ == "__main__":

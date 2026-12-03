@@ -367,20 +367,24 @@ def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, defau
 
 
 _LOCAL_SITEMAP_RE = re.compile(
-    r"(?:\bnice\b|saint[- ]laurent|cap[- ]?3000|cannes|antibes|grasse|menton|cagnes|monaco|toulon|valette|mayol|avenue[- ]?83|hy[eè]res|saintes|06\d{3}|83\d{3}|17\d{3})",
+    r"(?:nice|saint[- ]laurent|cap[- ]?3000|cannes|antibes|grasse|menton|cagnes|monaco|toulon|valette|mayol|avenue[- ]?83|hy[eè]res|saintes|\b(?:06|83|17)\d{3}\b)",
     re.I,
 )
 
 
 def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 30) -> List[dict]:
-    """Récupère les offres locales depuis un sitemap XML (SuccessFactors / portail carrières) via JobPosting JSON-LD."""
+    """Récupère les offres locales depuis un sitemap XML (SuccessFactors / portail carrières) via JSON-LD ou HTML."""
     resp = _get(sitemap_url)
     if not resp or not resp.ok:
         return []
-    urls = [
-        u for u in re.findall(r"https?://[^\s<\"']+", resp.text)
-        if any(seg in u.lower() for seg in ("/job/", "/offre", "/annonce/")) and _LOCAL_SITEMAP_RE.search(u)
-    ]
+    urls = []
+    for u in re.findall(r"https?://[^\s<\"']+", resp.text):
+        low_u = u.lower()
+        if not any(seg in low_u for seg in ("/job/", "/offre", "/annonce/")):
+            continue
+        slug = urlparse(u).path.rsplit("/", 2)[0]
+        if _LOCAL_SITEMAP_RE.search(slug):
+            urls.append(u)
     if not urls:
         return []
     loc_hint = (default_loc or "").strip().lower()
@@ -396,7 +400,28 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
         if not j_resp or not j_resp.ok:
             continue
         soup = BeautifulSoup(j_resp.text, "html.parser")
-        out.extend(_extract_jsonld_jobs(soup, j_resp.url, company, default_loc, kind))
+        ld_jobs = _extract_jsonld_jobs(soup, j_resp.url, company, default_loc, kind)
+        if ld_jobs:
+            out.extend(ld_jobs)
+            continue
+        title = _text(soup.select_one("h1[itemprop='title'], h1, meta[property='og:title']"))
+        if not title:
+            og = soup.select_one("meta[property='og:title']")
+            title = (og.get("content") or "").strip() if og else ""
+        if not title:
+            continue
+        desc_el = soup.select_one("[itemprop='description'], .jobdescription, main")
+        desc = _strip_html(str(desc_el)) if desc_el else ""
+        loc_el = soup.select_one("[itemprop='addressLocality'], .jobLocation")
+        loc = _text(loc_el) or default_loc
+        low = f"{title} {loc} {desc}".lower()
+        detected = detect_contract(title, low, "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            continue
+        m = _mission(title, j_resp.url, "Site Carrière", company=company, location=loc, contract=detected)
+        m["details"] = low[:2000]
+        m["details_snippet"] = desc[:6000]
+        out.append(m)
     return out
 
 
