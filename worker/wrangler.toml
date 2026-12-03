@@ -6,3 +6,13 @@ compatibility_date = "2025-04-01"
 ALLOWED_ORIGIN = "https://wizyxgh.github.io"
 SITE_URL = "https://wizyxgh.github.io/Prospections/"
 EMAIL_FROM = "Prospections <onboarding@resend.dev>"
+GITHUB_REPOSITORY_ID = "1384992925"
+
+# Déclenchement fiable de la collecte via `workflow_dispatch` GitHub.
+# Secret requis côté Worker : `wrangler secret put GITHUB_DISPATCH_TOKEN`
+# (token fine-grained sur WizyxGH/Prospections avec Actions: Read and write).
+[triggers]
+crons = ["17 */4 * * *"]
+
+[observability]
+enabled = true

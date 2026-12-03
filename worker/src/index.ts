@@ -48,6 +48,8 @@ export interface Env {
   VAPID_PRIVATE_KEY?: string;
   EMAIL_API_KEY?: string;
   EMAIL_FROM?: string;
+  GITHUB_REPOSITORY_ID?: string;
+  GITHUB_DISPATCH_TOKEN?: string;
 }
 
 const DEFAULT_SETTINGS = {
@@ -1044,6 +1046,33 @@ export default {
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Erreur interne";
       return jsonResp({ error: msg }, env, req, 500);
+    }
+  },
+
+  async scheduled(_event: ScheduledEvent, env: Env, _ctx: ExecutionContext): Promise<void> {
+    const token = (env.GITHUB_DISPATCH_TOKEN || "").trim();
+    const repoId = (env.GITHUB_REPOSITORY_ID || "1384992925").trim();
+    if (!token || !repoId) {
+      console.log("scheduled: GITHUB_DISPATCH_TOKEN absent, réveil collecte ignoré.");
+      return;
+    }
+    const url = `https://api.github.com/repositories/${encodeURIComponent(repoId)}/actions/workflows/collect.yml/dispatches`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "User-Agent": "prospections-api-worker",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ref: "master" }),
+    });
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      console.error(`scheduled: dispatch collect.yml HTTP ${res.status}: ${txt.slice(0, 200)}`);
+    } else {
+      console.log("scheduled: dispatch collect.yml OK");
     }
   },
 };
