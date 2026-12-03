@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatCompanyName, getAvatarColors, getEntityDomain, getInitials } from "@/lib/radar";
 import { cn } from "@/lib/utils";
-import { apiUrl } from "@/lib/api";
 
 interface EntityAvatarProps {
   name?: string;
@@ -44,11 +43,10 @@ export function EntityAvatar({
         `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`,
         `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`
       );
-    } else if (isClient && nameStr && !["Entreprise", "Contact", "—", "-"].includes(nameStr)) {
-      list.push(apiUrl(`/api/company-logo?name=${encodeURIComponent(nameStr)}`));
-      if (photo_url || avatar_url) {
-        list.push((photo_url || avatar_url) as string);
-      }
+    } else if (!isClient && (photo_url || avatar_url)) {
+      list.push((photo_url || avatar_url) as string);
+    } else if (isClient && (photo_url || avatar_url)) {
+      list.push((photo_url || avatar_url) as string);
     }
     return list;
   }, [isClient, photo_url, avatar_url, domain, nameStr]);
@@ -82,6 +80,7 @@ export function EntityAvatar({
           key={imgSrc}
           src={imgSrc}
           alt={nameStr}
+          loading="lazy"
           decoding="async"
           onLoad={(e) => {
             const w = e.currentTarget.naturalWidth;

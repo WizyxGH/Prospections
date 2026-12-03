@@ -2,8 +2,9 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import { Navbar } from "@/components/Navbar";
-import { SearchView } from "@/components/SearchView";
 import type { CrmItem } from "@/components/CrmCard";
+
+const SearchView = lazy(() => import("@/components/SearchView").then((m) => ({ default: m.SearchView })));
 
 const FavsView = lazy(() => import("@/components/FavsView").then((m) => ({ default: m.FavsView })));
 const OfferDetailView = lazy(() => import("@/components/OfferDetailView").then((m) => ({ default: m.OfferDetailView })));
@@ -438,8 +439,18 @@ export function App() {
   }, [loadOffers]);
 
   const initialCrmLoadedRef = useRef(false);
+  const crmNeeded = activeView === "favs" || activeView === "company" || activeView === "offer" || (activeView === "search" && scope === "crm");
 
   useEffect(() => {
+    if (!crmNeeded && !initialCrmLoadedRef.current) {
+      const idleTimer = setTimeout(() => {
+        if (!initialCrmLoadedRef.current) {
+          initialCrmLoadedRef.current = true;
+          loadCRM();
+        }
+      }, 2500);
+      return () => clearTimeout(idleTimer);
+    }
     if (!initialCrmLoadedRef.current) {
       initialCrmLoadedRef.current = true;
       loadCRM();
@@ -449,7 +460,7 @@ export function App() {
       loadCRM();
     }, 150);
     return () => clearTimeout(timer);
-  }, [loadCRM]);
+  }, [loadCRM, crmNeeded]);
 
   const checkStarred = useCallback(
     (item: Prospect | CrmItem) => {
