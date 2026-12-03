@@ -632,6 +632,29 @@ class TaxonomyTest(unittest.TestCase):
         self.assertGreaterEqual(data["educationLevel"], 4)
         self.assertIn("diplome juridique reglemente", data["requiredDiplomas"])
 
+    def test_avatar_domain_salary_hours_and_boulangerie_city(self):
+        from sources.regional_boards import _boulangerie_loc_matches_city
+
+        self.assertFalse(_boulangerie_loc_matches_city("Ille-Et-Vilaine", "Nice"))
+        self.assertTrue(_boulangerie_loc_matches_city("06000 Nice", "Nice"))
+        script = (
+            f'import {{ getEntityDomain, getOfferCompensation, getOfferWeeklyHours }} from "{RADAR_TS.as_uri()}";\n'
+            'const dom = getEntityDomain({ company: "SAS CARAMEL Boulangerie Lou" });\n'
+            'const domB = getEntityDomain({ company: "Boulanger Nice" });\n'
+            'const comp = getOfferCompensation({ title: "Boulanger", details_snippet: "Salaire : 2 300 € brut / mois" });\n'
+            'const hrs = getOfferWeeklyHours({ title: "Vendeur", details_snippet: "Base 39 heures hebdo" });\n'
+            'process.stdout.write(JSON.stringify({ dom, domB, monthly: comp?.monthly, hrs }));\n'
+        )
+        out = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        data = json.loads(out.stdout)
+        self.assertEqual(data["dom"], "")
+        self.assertEqual(data["domB"], "boulanger.com")
+        self.assertEqual(data["monthly"], 2300)
+        self.assertEqual(data["hrs"], 39)
+
 
 if __name__ == "__main__":
     unittest.main()

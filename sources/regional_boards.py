@@ -453,6 +453,24 @@ def armonia_evenementiel(kind: str, city: str) -> List[dict]:
     return results
 
 
+def _boulangerie_loc_matches_city(loc_text: str, city: str) -> bool:
+    c = (city or "").strip().lower()
+    if not c:
+        return True
+    low = (loc_text or "").strip().lower()
+    if not low:
+        return False
+    if c in low:
+        return True
+    if "nice" in c:
+        return bool(re.search(r"\b(?:06\d{0,3}|alpes[- ]maritimes|cannes|antibes|grasse|menton|cagnes|monaco|sophia|vallauris|vence|carros|beausoleil|saint[- ]laurent[- ]du[- ]var)\b", low))
+    if "toulon" in c:
+        return bool(re.search(r"\b(?:83\d{0,3}|var|hy[eè]res|fr[eé]jus|draguignan|la\s+seyne)\b", low))
+    if "saintes" in c:
+        return bool(re.search(r"\b(?:17\d{0,3}|charente[- ]maritime|rochefort|royan|la\s+rochelle|cognac)\b", low))
+    return False
+
+
 def emploi_boulangerie(kind: str, city: str) -> List[dict]:
     """Récupère les offres boulangerie & pâtisserie depuis emploiboulangerie.fr."""
     if kind not in ("cdi", "cdd", "local"):
@@ -472,7 +490,10 @@ def emploi_boulangerie(kind: str, city: str) -> List[dict]:
         seen_urls.add(href)
         parts = [p.strip() for p in txt.split("·") if p.strip()]
         title = parts[0] if parts else txt
-        loc = parts[1] if len(parts) > 1 else city
+        loc = parts[1] if len(parts) > 1 else ""
+        if city and not _boulangerie_loc_matches_city(loc or txt, city):
+            continue
+        loc = loc or city
         low = txt.lower()
         m = _mission(
             title,

@@ -58,6 +58,7 @@ import {
   getOfferMinExperienceYears,
   getOfferMode,
   getOfferTags,
+  getOfferCompensation,
   offerMatchesTransit,
   getOfferWeeklyHours,
   LANG_OPTIONS,
@@ -78,7 +79,6 @@ import {
   WEEKLY_HOURS_MAX,
   WEEKLY_HOURS_MIN,
   JOB_TAXONOMY,
-  parseCompensation,
   isOfferExpired,
   isOfferHiddenFromActive,
   matchesSmartSearch,
@@ -742,7 +742,7 @@ export function SearchView(props: SearchViewProps) {
 
       if (marketScreenType !== "all" && tagsInfo.screenKey !== marketScreenType) return false;
 
-      const comp = parseCompensation(o.rate);
+      const comp = getOfferCompensation(o);
       if (marketTjmMin > 0) {
         if (!comp || (comp.tjm && comp.tjm < marketTjmMin)) return false;
       }
@@ -790,8 +790,8 @@ export function SearchView(props: SearchViewProps) {
       );
     } else if (props.marketSortBy === "rate") {
       filtered.sort((a, b) => {
-        const ca = parseCompensation(a.rate);
-        const cb = parseCompensation(b.rate);
+        const ca = getOfferCompensation(a);
+        const cb = getOfferCompensation(b);
         const va = ca ? ca.annual || (ca.hourly ? ca.hourly * 1820 : 0) : 0;
         const vb = cb ? cb.annual || (cb.hourly ? cb.hourly * 1820 : 0) : 0;
         return vb - va;

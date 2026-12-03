@@ -562,12 +562,12 @@ def fetch_offer_details(
 
     if not reqs.get("rate"):
         rate_match = re.search(
-            r"(\d[\d\s.,]{1,8}\s*€(?:\s*[-–à]\s*\d[\d\s.,]{1,8}\s*€)?(?:\s*/\s*(?:an|mois|jour|heure)|(?:\s+par\s+(?:an|mois|jour|heure)))?)",
+            r"(\d[\d\s.,]{1,8}\s*(?:k\s*)?€(?:\s*[-–à]\s*\d[\d\s.,]{1,8}\s*(?:k\s*)?€)?(?:\s*(?:brut|net))?(?:\s*(?:/|\s*par\s*|\s*de\s*l['’]?)\s*(?:an|mois|jour|heure))?)",
             flat_check[:4000],
             re.I,
         )
         if rate_match:
-            reqs["rate"] = rate_match.group(1).strip()
+            reqs["rate"] = re.sub(r"\s+", " ", rate_match.group(1)).strip()
 
     emp_type = str(job_ld.get("employmentType") or "").upper()
     if emp_type == "CONTRACTOR":

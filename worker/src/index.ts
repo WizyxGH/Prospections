@@ -447,6 +447,12 @@ async function enrichOfferOnWorker(
       if (bestDesc.length >= 120) break;
     }
     if (bestDesc.length >= 40) {
+      if (!rateVal) {
+        const rm = bestDesc
+          .slice(0, 4000)
+          .match(/(\d[\d\s.,]{1,8}\s*(?:k\s*)?€(?:\s*[-–à]\s*\d[\d\s.,]{1,8}\s*(?:k\s*)?€)?(?:\s*(?:brut|net))?(?:\s*(?:\/|\s*par\s*|\s*de\s*l['’]?)\s*(?:an|mois|jour|heure))?)/i);
+        if (rm) rateVal = rm[1].replace(/\s+/g, " ").trim();
+      }
       return {
         details_snippet: bestDesc.slice(0, 12000),
         skills_req: skillsReq || undefined,

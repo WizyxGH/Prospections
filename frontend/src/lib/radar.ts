@@ -186,7 +186,9 @@ export function getEntityDomain(item: { website?: string; company?: string; name
     ["mahola", "mahola-hotesses.fr"], ["charlestown", "charlestown.fr"], ["armonia", "armonia.fr"],
   ];
   for (const [k, dom] of known) {
-    if (comp.includes(k) || li.includes(k)) return dom;
+    const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const wordRe = new RegExp(`(?<![a-zàâäéèêëïîôöùûüç0-9])${escaped}(?![a-zàâäéèêëïîôöùûüç0-9])`, "i");
+    if (wordRe.test(comp) || li.includes(k)) return dom;
   }
   const domainMatch = comp.match(/\b([a-z0-9-]+\.(?:com|fr|io|ai|eu|net|org|co|tech|app|dev))\b/i);
   if (domainMatch && !isIgnoredFaviconHost(domainMatch[1])) {
@@ -459,31 +461,37 @@ export function parseCompensation(rateStr?: string) {
   if (!rateStr) return null;
   const s = rateStr.toLowerCase().replace(/\s+/g, " ").replace(/\u202f|\u00a0/g, "");
   const tjmMatch =
-    s.match(/(?:tjm\s*|de\s*)?(\d{2,4})\s*(?:[€e]|eur)?\s*(?:[–\-àa]\s*(\d{2,4}))?\s*(?:€|eur)?\s*(?:\/|\s*par\s*)?(?:j|jour)/i) ||
+    s.match(/(?:tjm\s*|de\s*)?(\d{2,4})\s*(?:[€e]|eur)?\s*(?:[–\-àa]\s*(\d{2,4}))?\s*(?:€|eur)?\s*(?:brut|net)?(?:\s*\/\s*|\s+par\s+|\s+)?(?:j|jour)\b/i) ||
     s.match(/tjm\s*(\d{2,4})(?:\s*[–\-]\s*(\d{2,4}))?/i);
   if (tjmMatch) {
     const val = parseInt(tjmMatch[1], 10);
     return { type: "tjm", tjm: val, hourly: Math.round(val / 7), annual: Math.round(val * 218) };
   }
-  const hourMatch = s.match(/(\d+(?:[.,]\d+)?)\s*(?:€|eur)?\s*(?:\/|\s*par\s*)?h(?:eure)?/i);
+  const hourMatch = s.match(/(\d+(?:[.,]\d+)?)\s*(?:€|eur)\s*(?:brut|net)?(?:\s*\/\s*|\s+par\s+|\s+de\s+l['’]?|\s*)h(?:eure)?\b/i);
   if (hourMatch) {
     const val = parseFloat(hourMatch[1].replace(",", "."));
     return { type: "hourly", hourly: val, tjm: Math.round(val * 7), annual: Math.round(val * 1607) };
   }
-  const monthMatch = s.match(/(\d[\d\s]*)\s*(?:€|eur)?\s*(?:\/|\s*par\s*)?mois/i);
+  const monthMatch = s.match(/(\d[\d\s]{2,6})\s*(?:€|eur)\s*(?:brut|net)?(?:\s*\/\s*|\s+par\s+|\s+)?mois\b/i);
   if (monthMatch) {
     const val = parseInt(monthMatch[1].replace(/\s/g, ""), 10);
-    return { type: "monthly", monthly: val, annual: val * 12, hourly: Math.round(val / 151.67), tjm: Math.round(val / 21) };
+    if (val >= 400 && val <= 25000) {
+      return { type: "monthly", monthly: val, annual: val * 12, hourly: Math.round(val / 151.67), tjm: Math.round(val / 21) };
+    }
   }
-  const kanMatch = s.match(/(\d{2,3})\s*(?:[–\-]\s*(\d{2,3}))?\s*k(?:€|eur)?(?:\/|\s*par\s*)?an/i);
+  const kanMatch = s.match(/(\d{2,3})\s*(?:k\b)?\s*(?:[–\-àa]\s*(\d{2,3}))?\s*k(?:€|eur)?(?:\s*(?:brut|net))?(?:(?:\s*\/\s*|\s+par\s+|\s+)?an)?\b/i);
   if (kanMatch) {
     const val = parseInt(kanMatch[1], 10) * 1000;
-    return { type: "annual", annual: val, hourly: Math.round(val / 1607), tjm: Math.round(val / 218) };
+    if (val >= 10000 && val <= 300000) {
+      return { type: "annual", annual: val, hourly: Math.round(val / 1607), tjm: Math.round(val / 218) };
+    }
   }
-  const anMatch = s.match(/(\d{4,6})\s*(?:€|eur)?\s*(?:\/|\s*par\s*)?an/i);
+  const anMatch = s.match(/(\d{4,6})\s*(?:€|eur)\s*(?:brut|net)?(?:\s*\/\s*|\s+par\s+|\s+)?an\b/i);
   if (anMatch) {
     const val = parseInt(anMatch[1], 10);
-    return { type: "annual", annual: val, hourly: Math.round(val / 1607), tjm: Math.round(val / 218) };
+    if (val >= 10000 && val <= 300000) {
+      return { type: "annual", annual: val, hourly: Math.round(val / 1607), tjm: Math.round(val / 218) };
+    }
   }
   const genericMatch = s.match(/(\d{2,4})\s*(?:€|eur)/i);
   if (genericMatch) {
@@ -493,6 +501,10 @@ export function parseCompensation(rateStr?: string) {
     }
   }
   return null;
+}
+
+export function getOfferCompensation(o: Offer) {
+  return parseCompensation(o.rate) || parseCompensation(`${o.summary || ""} ${(o.details_snippet || "").slice(0, 4000)}`);
 }
 
 export function isNightOrShiftWork(offer: Offer): boolean {
@@ -1086,8 +1098,8 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
 }
 
 export function getOfferWorkTime(o: Offer): "parttime" | "fulltime" {
-  const text = `${o.title || ""} ${o.summary || ""}`.toLowerCase();
-  return /temps partiel|mi-temps|part-?time|partiel|\b17h|\b20h|\b24h|\b28h|mi temps/i.test(text) ? "parttime" : "fulltime";
+  const text = `${o.title || ""} ${o.summary || ""} ${(o.details_snippet || "").slice(0, 3000)}`.toLowerCase();
+  return /temps partiel|mi-temps|part-?time|\b(?:17|18|20|22|24|25|28|30)\s*h(?:eures?)?(?:\s*(?:\/|\s*par\s*)?sem|\b)|mi temps/i.test(text) ? "parttime" : "fulltime";
 }
 
 export const WEEKLY_HOURS_MIN = 0;
@@ -1122,8 +1134,11 @@ export function formatWeeklyHoursLabel(minH: number, maxH: number): string {
 }
 
 export function getOfferWeeklyHours(o: Offer): number | null {
-  const text = `${o.title || ""} ${o.summary || ""} ${o.rate || ""}`.toLowerCase();
-  const explicitMatch = text.match(/\b(\d{1,2})\s*(?:h|heures?)(?:\s*(?:\/|\s*par\s*)\s*sem(?:aine)?|\b)/i);
+  const text = `${o.title || ""} ${o.summary || ""} ${o.rate || ""} ${(o.details_snippet || "").slice(0, 3000)}`.toLowerCase();
+  const explicitMatch =
+    text.match(/\b(\d{1,2})\s*(?:h|heures?)\s*(?:hebdo(?:madaire)?|(?:\/|\s*par\s*)?sem(?:aine)?)\b/i) ||
+    text.match(/\bbase\s*(\d{1,2})\s*(?:h|heures?)\b/i) ||
+    text.match(/\b(\d{1,2})\s*h(?:eures?)?\b/i);
   if (explicitMatch) {
     const h = parseInt(explicitMatch[1], 10);
     if (h >= 5 && h <= 60) return h;
@@ -1557,7 +1572,7 @@ export function filterOffersByAlert(
 
     if (alert.screen_type && alert.screen_type !== "all" && tags.screenKey !== alert.screen_type) return false;
 
-    const comp = parseCompensation(o.rate);
+    const comp = getOfferCompensation(o);
     if (alert.min_tjm && alert.min_tjm > 0) {
       if (!comp?.tjm || comp.tjm < alert.min_tjm) return false;
     }
