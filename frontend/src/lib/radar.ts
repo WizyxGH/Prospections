@@ -863,6 +863,10 @@ export function expandLegacyMetierKeys(keys: string[]): string[] {
   if (out.has("rh") && !out.has("direction")) {
     out.add("direction");
   }
+  if (out.has("event") && !out.has("accueil_billetterie") && !out.has("tourisme_voyage")) {
+    out.add("accueil_billetterie");
+    out.add("tourisme_voyage");
+  }
   return Array.from(out);
 }
 

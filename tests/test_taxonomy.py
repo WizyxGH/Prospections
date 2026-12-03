@@ -114,7 +114,7 @@ class TaxonomyTest(unittest.TestCase):
         self.assertNotIn("event", tags[17])
         self.assertIn("banque", tags[17])
         self.assertIn("animalier", tags[18])
-        self.assertIn("event", tags[19])
+        self.assertIn("accueil_billetterie", tags[19])
         self.assertIn("esthetique", tags[20])
         self.assertIn("esthetique", tags[21])
         self.assertIn("esthetique", tags[22])
@@ -762,7 +762,8 @@ class TaxonomyTest(unittest.TestCase):
             'const saTags = getOfferTags({ title: "Conseiller de ventes sales advisor H/F" }).metierTags.map(m => m.key);\n'
             'const cineTags = getOfferTags({ title: "Agent d\'accueil et billetterie cinéma concert H/F" }).metierTags.map(m => m.key);\n'
             'const majTags = getOfferTags({ title: "Majordome / Butler H/F" }).metierTags.map(m => m.key);\n'
-            'process.stdout.write(JSON.stringify({ minY, score: penalized.score, resLen: resLang.length, optScore: resLang[0]?.score, armMah, accTags, decDip: decTags.diplomaKey, decLvl: decTags.educationLevel, saTags, cineTags, majTags }));\n'
+            'const voyTags = getOfferTags({ title: "Conseiller voyages / agent de réservation H/F" }).metierTags.map(m => m.key);\n'
+            'process.stdout.write(JSON.stringify({ minY, score: penalized.score, resLen: resLang.length, optScore: resLang[0]?.score, armMah, accTags, decDip: decTags.diplomaKey, decLvl: decTags.educationLevel, saTags, cineTags, majTags, voyTags }));\n'
         )
         out = subprocess.run(
             ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
@@ -775,13 +776,15 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(data["optScore"], 65)
         self.assertEqual(data["armMah"], 1)
         self.assertNotIn("commercial", data["accTags"])
-        self.assertIn("event", data["accTags"])
+        self.assertIn("accueil_billetterie", data["accTags"])
         self.assertEqual(data["decDip"], "required")
         self.assertEqual(data["decLvl"], 5)
         self.assertIn("boutique", data["saTags"])
         self.assertNotIn("commercial", data["saTags"])
+        self.assertIn("accueil_billetterie", data["cineTags"])
         self.assertIn("event", data["cineTags"])
         self.assertIn("hotellerie", data["majTags"])
+        self.assertIn("tourisme_voyage", data["voyTags"])
 
     def test_wttj_mission_salary_geo_and_sections(self):
         from sources.wttj import _wttj_mission
