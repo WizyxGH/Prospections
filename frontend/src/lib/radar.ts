@@ -1499,7 +1499,7 @@ export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: 
 export function filterOffersByAlert(
   offers: Offer[],
   alert: SearchAlert,
-  profile?: { education_level?: string; diplomas?: string[]; certifications?: string[]; skills?: string[] }
+  profile?: { education_level?: string; diplomas?: string[]; certifications?: string[]; skills?: string[]; home_lat?: number | null; home_lng?: number | null } | null
 ): Offer[] {
   const seenUrls = new Set<string>();
   const seenFingerprints = new Set<string>();
@@ -1567,10 +1567,13 @@ export function filterOffersByAlert(
 
     if (alert.shift_type === "day" && tags.isNight) return false;
     if (alert.shift_type === "night" && !tags.isNight) return false;
-    if (!matchesDiplomaFilter(tags, normalizeDiplomaFilter(alert.diploma), profile)) return false;
+    if (alert.max_transit_min && alert.max_transit_min > 0 && !offerMatchesTransit(o, profile, alert.max_transit_min)) {
+      return false;
+    }
+    if (!matchesDiplomaFilter(tags, normalizeDiplomaFilter(alert.diploma), profile ?? undefined)) return false;
     if (!matchesLangFilter(tags, normalizeLangFilter(alert.lang))) return false;
     if (!matchesLicenseFilter(tags, normalizeLicenseFilter(alert.license))) return false;
-    if (!matchesCertFilter(tags, Array.isArray(alert.certifications) ? alert.certifications : [], profile)) return false;
+    if (!matchesCertFilter(tags, Array.isArray(alert.certifications) ? alert.certifications : [], profile ?? undefined)) return false;
     if (alert.work_time && alert.work_time !== "all" && getOfferWorkTime(o) !== alert.work_time) return false;
 
     if (alert.weekly_hours && alert.weekly_hours !== "all") {
@@ -1589,7 +1592,7 @@ export function filterOffersByAlert(
 export function countAlertMatches(
   offers: Offer[],
   alert: SearchAlert,
-  profile?: { education_level?: string; diplomas?: string[]; certifications?: string[]; skills?: string[] }
+  profile?: { education_level?: string; diplomas?: string[]; certifications?: string[]; skills?: string[]; home_lat?: number | null; home_lng?: number | null } | null
 ): number {
   return filterOffersByAlert(offers, alert, profile).length;
 }
@@ -2010,7 +2013,7 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
 
 export function estimateTransitRoundTripMinutes(
   o: Offer,
-  profile?: UserProfile | null
+  profile?: { home_lat?: number | null; home_lng?: number | null } | null
 ): number | null {
   if (
     !profile ||
@@ -2035,7 +2038,7 @@ export function estimateTransitRoundTripMinutes(
 
 export function offerMatchesTransit(
   o: Offer,
-  profile: UserProfile | null | undefined,
+  profile: { home_lat?: number | null; home_lng?: number | null } | null | undefined,
   maxDailyMinutes: number
 ): boolean {
   if (!maxDailyMinutes || maxDailyMinutes <= 0) return true;

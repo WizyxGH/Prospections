@@ -55,6 +55,7 @@ interface AlertFormState {
   work_time: "all" | "fulltime" | "parttime";
   weekly_hours: string;
   shift_type: "all" | "day" | "night";
+  max_transit_min: number;
   lang: string[];
   license: string[];
   min_salary: number;
@@ -80,6 +81,7 @@ const EMPTY_FORM: AlertFormState = {
   work_time: "all",
   weekly_hours: "all",
   shift_type: "all",
+  max_transit_min: 0,
   lang: [],
   license: [],
   min_salary: 0,
@@ -129,6 +131,7 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
       work_time: al.work_time || "all",
       weekly_hours: al.weekly_hours || "all",
       shift_type: al.shift_type || "all",
+      max_transit_min: al.max_transit_min ?? 0,
       lang: normalizeLangFilter(al.lang),
       license: normalizeLicenseFilter(al.license),
       min_salary: al.min_salary ?? 0,
@@ -452,6 +455,22 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
                 <option value="night">Nuit / Décalés</option>
               </select>
             </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium">Trajet transports A/R</label>
+              <select
+                value={String(form.max_transit_min || 0)}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, max_transit_min: Number(e.target.value) || 0 }))
+                }
+                className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+              >
+                <option value="0">Tous</option>
+                <option value="30">≤ 30 min</option>
+                <option value="45">≤ 45 min</option>
+                <option value="60">≤ 60 min</option>
+                <option value="90">≤ 90 min</option>
+              </select>
+            </div>
           </div>
 
           <div className="grid gap-3 md:grid-cols-2">
@@ -698,6 +717,9 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
                     {al.weekly_hours && al.weekly_hours !== "all" && (
                       <Badge variant="outline">{al.weekly_hours}h/sem</Badge>
                     )}
+                    {al.max_transit_min ? (
+                      <Badge variant="outline">Trajet A/R ≤ {al.max_transit_min} min</Badge>
+                    ) : null}
                     {al.min_salary ? <Badge variant="outline">≥ {al.min_salary / 1000}k€</Badge> : null}
                     <Badge variant="outline">Pertinence {al.min_score}+</Badge>
                     <Badge variant="secondary">

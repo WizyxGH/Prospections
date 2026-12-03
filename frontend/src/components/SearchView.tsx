@@ -469,6 +469,7 @@ export function SearchView(props: SearchViewProps) {
     setMarketWorkTime(al.work_time || "all");
     setMarketWeeklyHours(al.weekly_hours || "all");
     setMarketShiftType(al.shift_type || "all");
+    setMarketMaxTransit(al.max_transit_min && al.max_transit_min > 0 ? String(al.max_transit_min) : "all");
     setMarketLangs(normalizeLangFilter(al.lang));
     setMarketLicenses(normalizeLicenseFilter(al.license));
     setMarketCerts(Array.isArray(al.certifications) ? al.certifications : []);
@@ -498,6 +499,7 @@ export function SearchView(props: SearchViewProps) {
       work_time: marketWorkTime as SearchAlert["work_time"],
       weekly_hours: marketWeeklyHours,
       shift_type: marketShiftType as SearchAlert["shift_type"],
+      max_transit_min: marketMaxTransit !== "all" ? Number(marketMaxTransit) : 0,
       lang: marketLangs.length ? marketLangs : "all",
       license: marketLicenses.length ? marketLicenses : "all",
       certifications: marketCerts.length ? marketCerts : "all",
@@ -675,14 +677,16 @@ export function SearchView(props: SearchViewProps) {
           work_time: marketWorkTime as SearchAlert["work_time"],
           weekly_hours: marketWeeklyHours,
           shift_type: marketShiftType as SearchAlert["shift_type"],
+          max_transit_min: marketMaxTransit !== "all" ? Number(marketMaxTransit) : 0,
           lang: marketLangs.length ? marketLangs : "all",
           license: marketLicenses.length ? marketLicenses : "all",
+          certifications: marketCerts.length ? marketCerts : "all",
           min_salary: marketSalaryMin,
           min_score: marketScoreMin,
         }
       : null;
     const filtered = alertFilters
-      ? filterOffersByAlert(unique, alertFilters).filter((o) => {
+      ? filterOffersByAlert(unique, alertFilters, props.userProfile).filter((o) => {
           const status = (o.status || "nouveau").toLowerCase();
           const ageDays = getOfferAgeDays(o);
           if (marketSource !== "all" && !(o.source || "").toLowerCase().includes(marketSource)) return false;

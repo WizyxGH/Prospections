@@ -207,6 +207,7 @@ export interface SearchAlert {
   work_time?: "all" | "fulltime" | "parttime";
   weekly_hours?: string;
   shift_type?: "all" | "day" | "night";
+  max_transit_min?: number;
   lang?: "all" | "fr" | "en" | string[];
   license?: "all" | "required" | "no" | string[];
   min_salary?: number;

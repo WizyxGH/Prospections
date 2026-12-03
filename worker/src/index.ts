@@ -867,7 +867,7 @@ export default {
             : typeof body.url === "string" && body.url.length > 0
               ? [body.url]
               : [];
-          const merged = Array.from(new Set([...current, ...incoming])).slice(-500);
+          const merged = Array.from(new Set([...current, ...incoming])).slice(-5000);
           await setState(db, "viewed_offers", merged);
           return jsonResp({ ok: true, urls: merged }, env, req);
         }

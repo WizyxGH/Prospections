@@ -262,7 +262,7 @@ export function App() {
         if (prev.has(offer.url)) return prev;
         const next = new Set(prev);
         next.add(offer.url);
-        const arr = Array.from(next).slice(-500);
+        const arr = Array.from(next).slice(-5000);
         writeStorageCache("p_viewed_offers", arr);
         void saveViewedOffersApi([offer.url]);
         return next;
@@ -427,7 +427,7 @@ export function App() {
         return;
       }
       setViewedUrls((prev) => {
-        const merged = Array.from(new Set([...Array.from(prev), ...cloudUrls])).slice(-500);
+        const merged = Array.from(new Set([...Array.from(prev), ...cloudUrls])).slice(-5000);
         writeStorageCache("p_viewed_offers", merged);
         if (merged.length > cloudUrls.length) {
           void saveViewedOffersApi(merged);
