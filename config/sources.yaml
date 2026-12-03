@@ -423,3 +423,7 @@ portails_entreprises:
     name: "Courir (Recruitee)"
     url: "https://courir.recruitee.com/"
     quota_monthly: 100
+  - id: kinepolis
+    name: "Kinepolis Cinémas (SuccessFactors)"
+    url: "https://jobs.kinepolis.com/sitemap.xml"
+    quota_monthly: 100

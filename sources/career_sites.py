@@ -534,7 +534,7 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
         )
     if "groupecentaurus.com" in host_low:
         return _fetch_digitalrecruiters_sitemap(base, name, default_loc, kind)
-    if "jobs.canda.com" in host_low or "jobs.sephora.com" in host_low:
+    if "jobs.canda.com" in host_low or "jobs.sephora.com" in host_low or "jobs.kinepolis.com" in host_low:
         return _fetch_sitemap_jsonld(f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml", name, default_loc, kind)
 
     resp = _get(base)
@@ -591,6 +591,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("C&A", "https://jobs.canda.com/sitemap.xml", ""),
     ("Sephora", "https://jobs.sephora.com/sitemap.xml", ""),
     ("Courir", "https://courir.recruitee.com/", ""),
+    ("Kinepolis", "https://jobs.kinepolis.com/sitemap.xml", ""),
 ]
 
 
