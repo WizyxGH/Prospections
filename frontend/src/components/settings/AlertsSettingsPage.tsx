@@ -56,6 +56,7 @@ interface AlertFormState {
   weekly_hours: string;
   shift_type: "all" | "day" | "night";
   weekend_work: "all" | "no_weekend" | "weekend_only";
+  start_date_min: string;
   max_transit_min: number;
   lang: string[];
   license: string[];
@@ -83,6 +84,7 @@ const EMPTY_FORM: AlertFormState = {
   weekly_hours: "all",
   shift_type: "all",
   weekend_work: "all",
+  start_date_min: "",
   max_transit_min: 0,
   lang: [],
   license: [],
@@ -134,6 +136,7 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
       weekly_hours: al.weekly_hours || "all",
       shift_type: al.shift_type || "all",
       weekend_work: al.weekend_work || "all",
+      start_date_min: al.start_date_min || "",
       max_transit_min: al.max_transit_min ?? 0,
       lang: normalizeLangFilter(al.lang),
       license: normalizeLicenseFilter(al.license),
@@ -488,6 +491,15 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
                 <option value="90">≤ 90 min</option>
               </select>
             </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium">Prise de poste à partir du</label>
+              <input
+                type="date"
+                value={form.start_date_min}
+                onChange={(e) => setForm((f) => ({ ...f, start_date_min: e.target.value }))}
+                className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+              />
+            </div>
           </div>
 
           <div className="grid gap-3 md:grid-cols-2">
@@ -741,6 +753,9 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
                       <Badge variant="outline">
                         {al.weekend_work === "no_weekend" ? "Sans week-end / fériés" : "Avec week-end / fériés"}
                       </Badge>
+                    )}
+                    {al.start_date_min && (
+                      <Badge variant="outline">Début ≥ {al.start_date_min}</Badge>
                     )}
                     {al.min_salary ? <Badge variant="outline">≥ {al.min_salary / 1000}k€</Badge> : null}
                     <Badge variant="outline">Pertinence {al.min_score}+</Badge>

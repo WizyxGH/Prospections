@@ -1141,6 +1141,52 @@ export function getOfferStartDate(o: Offer): string | null {
   return null;
 }
 
+const FR_MONTHS: Record<string, string> = {
+  janvier: "01", janv: "01",
+  fevrier: "02", "février": "02", fevr: "02", "févr": "02",
+  mars: "03",
+  avril: "04", avr: "04",
+  mai: "05",
+  juin: "06",
+  juillet: "07", juil: "07",
+  aout: "08", "août": "08",
+  septembre: "09", sept: "09",
+  octobre: "10", oct: "10",
+  novembre: "11", nov: "11",
+  decembre: "12", "décembre": "12", dec: "12", "déc": "12",
+};
+
+export function parseStartDateIso(o: Offer): string | null {
+  const s = getOfferStartDate(o);
+  if (!s) return null;
+  const low = s.toLowerCase();
+  if (/d[eè]s\s+que\s+possible|imm[eé]diat|rapide|d[eè]s\s+[àa]\s+pr[eé]sent|au\s+plus\s+t[oô]t/i.test(low)) {
+    return new Date().toISOString().slice(0, 10);
+  }
+  const isoM = low.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
+  if (isoM) return `${isoM[1]}-${isoM[2]}-${isoM[3]}`;
+  const dmyM = low.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/);
+  if (dmyM) {
+    return `${dmyM[3]}-${dmyM[2].padStart(2, "0")}-${dmyM[1].padStart(2, "0")}`;
+  }
+  const frM = low.match(/\b(?:(\d{1,2})(?:er)?\s+)?([a-zéûîôà]+)\.?\s+(20\d{2})\b/i);
+  if (frM) {
+    const m = FR_MONTHS[frM[2].toLowerCase()];
+    if (m) {
+      const d = (frM[1] || "01").padStart(2, "0");
+      return `${frM[3]}-${m}-${d}`;
+    }
+  }
+  return null;
+}
+
+export function offerMatchesStartDate(o: Offer, minDateIso: string): boolean {
+  if (!minDateIso) return true;
+  const iso = parseStartDateIso(o);
+  if (!iso) return true;
+  return iso >= minDateIso;
+}
+
 export const WEEKLY_HOURS_MIN = 0;
 export const WEEKLY_HOURS_MAX = 60;
 
@@ -1623,6 +1669,7 @@ export function filterOffersByAlert(
     if (alert.shift_type === "night" && !tags.isNight) return false;
     if (alert.weekend_work === "no_weekend" && tags.isWeekendOrHoliday) return false;
     if (alert.weekend_work === "weekend_only" && !tags.isWeekendOrHoliday) return false;
+    if (alert.start_date_min && !offerMatchesStartDate(o, alert.start_date_min)) return false;
     if (alert.max_transit_min && alert.max_transit_min > 0 && !offerMatchesTransit(o, profile, alert.max_transit_min)) {
       return false;
     }
