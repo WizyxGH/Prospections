@@ -411,3 +411,15 @@ portails_entreprises:
     name: "EF Education First (Oracle Recruiting)"
     url: "https://jobs.ef.com/en/sites/ef/jobs"
     quota_monthly: 100
+  - id: canda
+    name: "C&A (SuccessFactors)"
+    url: "https://jobs.canda.com/sitemap.xml"
+    quota_monthly: 100
+  - id: sephora
+    name: "Sephora (SuccessFactors)"
+    url: "https://jobs.sephora.com/sitemap.xml"
+    quota_monthly: 100
+  - id: courir
+    name: "Courir (Recruitee)"
+    url: "https://courir.recruitee.com/"
+    quota_monthly: 100

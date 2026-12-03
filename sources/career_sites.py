@@ -366,6 +366,40 @@ def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, defau
     return out
 
 
+_LOCAL_SITEMAP_RE = re.compile(
+    r"(?:\bnice\b|saint[- ]laurent|cap[- ]?3000|cannes|antibes|grasse|menton|cagnes|monaco|toulon|valette|mayol|avenue[- ]?83|hy[eè]res|saintes|06\d{3}|83\d{3}|17\d{3})",
+    re.I,
+)
+
+
+def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 30) -> List[dict]:
+    """Récupère les offres locales depuis un sitemap XML (SuccessFactors / portail carrières) via JobPosting JSON-LD."""
+    resp = _get(sitemap_url)
+    if not resp or not resp.ok:
+        return []
+    urls = [
+        u for u in re.findall(r"https?://[^\s<\"']+", resp.text)
+        if any(seg in u.lower() for seg in ("/job/", "/offre", "/annonce/")) and _LOCAL_SITEMAP_RE.search(u)
+    ]
+    if not urls:
+        return []
+    loc_hint = (default_loc or "").strip().lower()
+    if loc_hint:
+        urls.sort(key=lambda u: (0 if loc_hint in u.lower() else 1, u))
+    out: List[dict] = []
+    seen = set()
+    for job_url in urls[:max_jobs]:
+        if job_url in seen:
+            continue
+        seen.add(job_url)
+        j_resp = _get(job_url)
+        if not j_resp or not j_resp.ok:
+            continue
+        soup = BeautifulSoup(j_resp.text, "html.parser")
+        out.extend(_extract_jsonld_jobs(soup, j_resp.url, company, default_loc, kind))
+    return out
+
+
 def _fetch_digitalrecruiters_sitemap(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 35) -> List[dict]:
     """Récupère les offres d'un portail DigitalRecruiters via sitemap.xml + JobPosting JSON-LD."""
     parsed = urlparse(base_url)
@@ -475,6 +509,8 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
         )
     if "groupecentaurus.com" in host_low:
         return _fetch_digitalrecruiters_sitemap(base, name, default_loc, kind)
+    if "jobs.canda.com" in host_low or "jobs.sephora.com" in host_low:
+        return _fetch_sitemap_jsonld(f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml", name, default_loc, kind)
 
     resp = _get(base)
     if not resp:
@@ -527,6 +563,9 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Lagardère", "https://careers.lagardere.com/jobs", ""),
     ("Groupe Centaurus", "https://careers.groupecentaurus.com/fr/annonces", ""),
     ("EF Education First", "https://jobs.ef.com/en/sites/ef/jobs", ""),
+    ("C&A", "https://jobs.canda.com/sitemap.xml", ""),
+    ("Sephora", "https://jobs.sephora.com/sitemap.xml", ""),
+    ("Courir", "https://courir.recruitee.com/", ""),
 ]
 
 
