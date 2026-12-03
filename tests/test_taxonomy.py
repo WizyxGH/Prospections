@@ -671,7 +671,9 @@ class TaxonomyTest(unittest.TestCase):
             'const sStd = getOfferTags({ title: "Standardiste H/F" }).screenKey;\n'
             'const sRec = getOfferTags({ title: "Réceptionniste H/F", details_snippet: "Accueil physique et gestion du standard téléphonique" }).screenKey;\n'
             'const sHost = getOfferTags({ title: "Hôte d\'accueil / Standardiste H/F" }).screenKey;\n'
-            'process.stdout.write(JSON.stringify({ w1, w2, w3, k1, k2, expGt10, sd1, sd2, sdMatchFuture, sdMatchAsap, sStd, sRec, sHost }));\n'
+            'const dir1 = getOfferTags({ title: "Directeur de magasin H/F" }).metierTags.map(m => m.key);\n'
+            'const dir2 = getOfferTags({ title: "Assistant de direction H/F" }).metierTags.map(m => m.key);\n'
+            'process.stdout.write(JSON.stringify({ w1, w2, w3, k1, k2, expGt10, sd1, sd2, sdMatchFuture, sdMatchAsap, sStd, sRec, sHost, dir1, dir2 }));\n'
         )
         out = subprocess.run(
             ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
@@ -690,6 +692,9 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(data["sStd"], "screen")
         self.assertEqual(data["sRec"], "noscreen")
         self.assertEqual(data["sHost"], "noscreen")
+        self.assertIn("direction", data["dir1"])
+        self.assertIn("boutique", data["dir1"])
+        self.assertNotIn("direction", data["dir2"])
 
 
 if __name__ == "__main__":

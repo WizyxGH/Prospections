@@ -858,6 +858,9 @@ export function expandLegacyMetierKeys(keys: string[]): string[] {
     out.add("btp_etudes");
     out.add("btp_elec_cvc");
   }
+  if (out.has("rh") && !out.has("direction")) {
+    out.add("direction");
+  }
   return Array.from(out);
 }
 
