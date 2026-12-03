@@ -1480,6 +1480,7 @@ def _scrape_mall_recrutement(base_url: str, source_label: str, default_city: str
     resp = _get(f"{base_url.rstrip('/')}/recrutement")
     if not resp:
         return []
+    resp.encoding = "utf-8"
     soup = BeautifulSoup(resp.text, "html.parser")
     results: List[dict] = []
     seen = set()
