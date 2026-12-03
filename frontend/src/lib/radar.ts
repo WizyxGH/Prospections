@@ -1808,9 +1808,22 @@ export function offerDedupeKey(o: Pick<Offer, "title" | "company" | "location" |
 
 export function deduplicateOffers(offers: Offer[]): Offer[] {
   const seenUrls = new Set<string>();
-  const byKey = new Map<string, number>();
-  const byTitleLoc = new Map<string, number>();
+  const byKey = new Map<string, number[]>();
+  const byTitleLoc = new Map<string, number[]>();
   const out: Offer[] = [];
+
+  const explicitContract = (o: Offer): string => {
+    const c = (o.contract || o.offer_type || "").trim().toLowerCase();
+    if (c) return c;
+    const m = normalizeForDedupe(o.title || "").match(/\b(cdi|cdd|interim|freelance|stage|alternance)\b/);
+    return m ? m[1] : "";
+  };
+
+  const contractsConflict = (a: Offer, b: Offer): boolean => {
+    const ca = explicitContract(a);
+    const cb = explicitContract(b);
+    return Boolean(ca && cb && ca !== cb);
+  };
 
   const richness = (o: Offer) =>
     (o.status && o.status !== "nouveau" ? 10000 : 0) +
@@ -1896,14 +1909,23 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
     const dk = titleKey ? (compWord ? `${titleKey}::${compWord}` : `${titleKey}::loc:${locKey}`) : "";
     const titleLocKey = titleKey ? `${titleKey}::loc:${locKey}` : "";
 
-    let prevIdx = dk ? byKey.get(dk) : undefined;
-    if (prevIdx === undefined && titleLocKey) {
-      const candidateIdx = byTitleLoc.get(titleLocKey);
-      if (candidateIdx !== undefined) {
+    let prevIdx: number | undefined;
+    if (dk && byKey.has(dk)) {
+      for (const candidateIdx of byKey.get(dk)!) {
+        if (!contractsConflict(o, out[candidateIdx])) {
+          prevIdx = candidateIdx;
+          break;
+        }
+      }
+    }
+    if (prevIdx === undefined && titleLocKey && byTitleLoc.has(titleLocKey)) {
+      for (const candidateIdx of byTitleLoc.get(titleLocKey)!) {
         const candidate = out[candidateIdx];
+        if (contractsConflict(o, candidate)) continue;
         const candComp = extractDedupeParts(candidate).compWord;
         if (!compWord || isOpaqueDedupeCompany(candidate.company) || (locKey && isSameCompanyOrText(o, compWord, candidate, candComp, titleKey.length))) {
           prevIdx = candidateIdx;
+          break;
         }
       }
     }
@@ -1911,15 +1933,14 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
     if (prevIdx !== undefined) {
       const existing = out[prevIdx];
       out[prevIdx] = richness(o) > richness(existing) ? mergeOffers(o, existing) : mergeOffers(existing, o);
-      if (dk) byKey.set(dk, prevIdx);
       if (url) seenUrls.add(url);
       continue;
     }
 
     const idx = out.length;
     if (url) seenUrls.add(url);
-    if (dk) byKey.set(dk, idx);
-    if (titleLocKey) byTitleLoc.set(titleLocKey, idx);
+    if (dk) byKey.set(dk, [...(byKey.get(dk) || []), idx]);
+    if (titleLocKey) byTitleLoc.set(titleLocKey, [...(byTitleLoc.get(titleLocKey) || []), idx]);
     out.push(o);
   }
   return out;

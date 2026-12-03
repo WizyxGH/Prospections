@@ -744,6 +744,46 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(rows[1][3], "sauvegardé")
         conn.close()
 
+    def test_dedupe_keeps_distinct_contracts_cdi_vs_cdd(self):
+        import sqlite3
+        from web import _deduplicate_offers_in_db
+        from missions import to_offers
+
+        conn = sqlite3.connect(":memory:")
+        conn.execute(
+            """
+            CREATE TABLE offers (
+                id INTEGER PRIMARY KEY,
+                title TEXT, company TEXT, location TEXT, city TEXT,
+                rate TEXT, score INTEGER, summary TEXT, details_snippet TEXT,
+                status TEXT, notes TEXT, education TEXT, certifications TEXT,
+                experience_req TEXT, skills_req TEXT, first_seen_at TEXT, contract TEXT
+            )
+            """
+        )
+        conn.executemany(
+            "INSERT INTO offers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (1, "CDI - Conseiller de vente - Nice H/F/X", "Chanel", "Nice", "Nice", "", 70, "Vente", "", "nouveau", "", "", "", "", "", "2026-12-01", "cdi"),
+                (2, "CDD - Conseiller de vente - Nice H/F/X", "Chanel", "Nice", "Nice", "", 70, "Vente", "", "nouveau", "", "", "", "", "", "2026-12-01", "cdd"),
+                (3, "CDI - Responsable de ventes - Nice H/F", "Chanel", "Nice", "Nice", "", 80, "Mgmt", "", "nouveau", "", "", "", "", "", "2026-12-01", "cdi"),
+                (4, "Responsable de ventes - Nice", "Chanel", "Nice", "Nice", "3000 €", 75, "Mgmt", "Desc", "nouveau", "", "", "", "", "", "2026-12-02", ""),
+            ],
+        )
+        removed = _deduplicate_offers_in_db(conn)
+        self.assertEqual(removed, 1)
+        titles = [r[0] for r in conn.execute("SELECT title FROM offers ORDER BY id").fetchall()]
+        self.assertEqual(len(titles), 3)
+        conn.close()
+
+        from sources.http import _mission
+        scored = [
+            (_mission("CDI - Conseiller de vente - Nice H/F/X", "https://chanel/1", "Workday", company="Chanel", location="Nice", contract="cdi"), 80, "CDI"),
+            (_mission("CDD - Conseiller de vente - Nice H/F/X", "https://chanel/2", "Workday", company="Chanel", location="Nice", contract="cdd"), 79, "CDD"),
+        ]
+        offers = to_offers(scored, "local", "Nice")
+        self.assertEqual(len(offers), 2)
+
     def test_profile_experience_penalty_and_5y_detection(self):
         script = (
             f'import {{ applyProfileExclusions, deduplicateOffers, getOfferMinExperienceYears, getOfferTags }} from "{RADAR_TS.as_uri()}";\n'

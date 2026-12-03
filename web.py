@@ -1719,10 +1719,23 @@ def _deduplicate_offers_in_db(conn) -> int:
         union = len(wa) + len(wb) - inter
         return union > 0 and (inter / union) >= 0.6
 
+    def explicit_contract(item) -> str:
+        c = (item.get("contract") or "").strip().lower()
+        if c:
+            return c
+        m = re.search(r"\b(cdi|cdd|interim|freelance|stage|alternance)\b", norm(item.get("title") or ""))
+        return m.group(1) if m else ""
+
+    def contracts_conflict(a, b) -> bool:
+        ca, cb = explicit_contract(a), explicit_contract(b)
+        return bool(ca and cb and ca != cb)
+
+    has_contract_col = any(r[1] == "contract" for r in conn.execute("PRAGMA table_info(offers)").fetchall())
+    contract_sel = ", contract" if has_contract_col else ""
     rows = conn.execute(
-        """
+        f"""
         SELECT id, title, company, location, city, rate, score, summary, details_snippet,
-               status, notes, education, certifications, experience_req, skills_req, first_seen_at
+               status, notes, education, certifications, experience_req, skills_req, first_seen_at{contract_sel}
         FROM offers
         WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
         """
@@ -1733,7 +1746,7 @@ def _deduplicate_offers_in_db(conn) -> int:
     cols = [
         "id", "title", "company", "location", "city", "rate", "score", "summary", "details_snippet",
         "status", "notes", "education", "certifications", "experience_req", "skills_req", "first_seen_at",
-    ]
+    ] + (["contract"] if has_contract_col else [])
     items = [{c: (r[i] if r[i] is not None else (0 if c == "score" else "")) for i, c in enumerate(cols)} for r in rows]
 
     def richness(o) -> int:
@@ -1757,13 +1770,21 @@ def _deduplicate_offers_in_db(conn) -> int:
         dk = f"{tk}::{cw}" if (tk and cw) else (f"{tk}::loc:{lk}" if tk else "")
         tlk = f"{tk}::loc:{lk}" if tk else ""
 
-        prev_idx = by_key.get(dk) if dk else None
+        prev_idx = None
+        if dk and dk in by_key:
+            for c_idx in by_key[dk]:
+                if not contracts_conflict(o, kept[c_idx]):
+                    prev_idx = c_idx
+                    break
         if prev_idx is None and tlk and tlk in by_title_loc:
-            c_idx = by_title_loc[tlk]
-            cand = kept[c_idx]
-            _, cand_cw, _ = parts(cand["title"], cand["company"], cand["location"], cand["city"])
-            if not cw or is_opaque(cand["company"]) or (lk and same_comp_or_text(o, cw, cand, cand_cw, len(tk))):
-                prev_idx = c_idx
+            for c_idx in by_title_loc[tlk]:
+                cand = kept[c_idx]
+                if contracts_conflict(o, cand):
+                    continue
+                _, cand_cw, _ = parts(cand["title"], cand["company"], cand["location"], cand["city"])
+                if not cw or is_opaque(cand["company"]) or (lk and same_comp_or_text(o, cw, cand, cand_cw, len(tk))):
+                    prev_idx = c_idx
+                    break
 
         if prev_idx is not None:
             ex = kept[prev_idx]
@@ -1783,15 +1804,15 @@ def _deduplicate_offers_in_db(conn) -> int:
                 winner["first_seen_at"] = loser["first_seen_at"]
             kept[prev_idx] = winner
             dirty_ids.add(winner["id"])
-            if dk:
-                by_key[dk] = prev_idx
+            if dk and prev_idx not in by_key.get(dk, []):
+                by_key.setdefault(dk, []).append(prev_idx)
             continue
 
         idx = len(kept)
         if dk:
-            by_key[dk] = idx
+            by_key.setdefault(dk, []).append(idx)
         if tlk:
-            by_title_loc[tlk] = idx
+            by_title_loc.setdefault(tlk, []).append(idx)
         kept.append(o)
 
     if not delete_ids:

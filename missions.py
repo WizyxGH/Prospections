@@ -1476,21 +1476,36 @@ def offer_dedupe_key(title: str, company: str, location: str = "") -> tuple:
     return (title_key, loc_words[0] if loc_words else "")
 
 
+def _dedupe_explicit_contract(title: str, contract: str = "") -> str:
+    c = (contract or "").strip().lower()
+    if c:
+        return c
+    m = _DEDUPE_CONTRACT_TAG_RE.search(normalize_text(title))
+    return m.group(1) if m and m.lastindex else (m.group(0) if m else "")
+
+
+def _contracts_conflict(c1: str, c2: str) -> bool:
+    return bool(c1 and c2 and c1 != c2)
+
+
 def to_offers(scored: List[tuple], kind: str, city: str, limit: Optional[int] = None) -> List[Offer]:
     """(mission, score, résumé) -> offres triées et dédoublonnées par URL et intitulé+entreprise."""
     seen_urls = set()
-    seen_keys = set()
+    seen_keys: dict = {}
     now = datetime.now().isoformat(timespec="seconds")
     offers = []
     for mission, score, summary in sorted(scored, key=lambda item: item[1], reverse=True):
         url = (mission.get("url") or "").strip()
         dk = offer_dedupe_key(mission["title"], mission["company"], mission.get("location", ""))
-        if (url and url in seen_urls) or (dk[0] and dk in seen_keys):
+        mc = _dedupe_explicit_contract(mission["title"], mission.get("contract") or "")
+        if url and url in seen_urls:
+            continue
+        if dk[0] and dk in seen_keys and any(not _contracts_conflict(mc, sc) for sc in seen_keys[dk]):
             continue
         if url:
             seen_urls.add(url)
         if dk[0]:
-            seen_keys.add(dk)
+            seen_keys.setdefault(dk, []).append(mc)
         metier = mission.get("metier") or mission.get("family")  # recherche principale ou locale
         detected_contract = detect_contract(mission["title"], mission.get("details", ""), mission.get("contract") or kind)
         reqs = extract_requirements(mission)
@@ -1729,12 +1744,15 @@ def search_local_jobs(city: str = "Nice", limit: Optional[int] = None) -> List[O
         if not family or not is_local(job, city) or is_abroad(job):
             continue
         key = offer_dedupe_key(job["title"], job["company"], job.get("location", ""))
-        if key not in unique:
+        jc = _dedupe_explicit_contract(job["title"], job.get("contract") or "")
+        bucket = unique.setdefault(key, [])
+        if not any(not _contracts_conflict(jc, _dedupe_explicit_contract(ex["title"], ex.get("contract") or "")) for ex in bucket):
             job["family"] = family
-            unique[key] = job
+            bucket.append(job)
 
     scored = []
-    for job in unique.values():
+    for bucket in unique.values():
+      for job in bucket:
         loc_bonus = 30 if job.get("remote") == "full" else 25
         score = job["family"].points + loc_bonus + recherche.title_adjustment(job["title"])
         age = _age_days(job["published"])
