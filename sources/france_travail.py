@@ -128,8 +128,17 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
                 url = f"https://candidat.francetravail.fr/offres/recherche/detail/{oid}"
             remote = "full" if any(k in f"{title} {desc}".lower() for k in ("full remote", "100% télétravail", "télétravail total")) else ""
             m = _mission(title, url, "France Travail", company=comp, location=loc_lbl, remote=remote, rate=rate, published=pub, contract=detected_c)
-            m["details"] = f"{title} {tc_lbl} {item.get('romeLibelle') or ''} {desc}".lower()
-            m["details_snippet"] = desc[:6000]
+            duree_lbl = str(item.get("dureeTravailLibelle") or "").strip()
+            duree_conv = str(item.get("dureeTravailLibelleConverti") or "").strip()
+            if duree_lbl and duree_conv and duree_conv.lower() not in duree_lbl.lower():
+                hours_info = f"{duree_lbl} ({duree_conv})"
+            else:
+                hours_info = duree_lbl or duree_conv
+            snippet = desc
+            if hours_info and hours_info.lower() not in desc.lower():
+                snippet = f"Horaires : {hours_info}\n\n{desc}" if desc else f"Horaires : {hours_info}"
+            m["details"] = f"{title} {tc_lbl} {hours_info} {item.get('romeLibelle') or ''} {desc}".lower()
+            m["details_snippet"] = snippet[:6000]
             if item.get("romeLibelle"):
                 m["metier_hint"] = str(item["romeLibelle"])
             if lieu.get("latitude") is not None and lieu.get("longitude") is not None:

@@ -10,7 +10,7 @@ from bs4 import BeautifulSoup
 
 import storage
 from storage import PROSPECTS_DB
-from sources.http import _get, _mission, _post_json, _text, detect_contract
+from sources.http import _get, _http_session, _mission, _post_json, _text, detect_contract
 
 _ATS_PATTERNS = {
     "lever": re.compile(r"https?://jobs\.lever\.co/([a-zA-Z0-9._-]+)", re.I),
@@ -353,6 +353,9 @@ def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, defau
                 if isinstance(addr, dict):
                     loc = (addr.get("addressLocality") or loc or "").strip()
             desc = _strip_html(node.get("description") or "")
+            wh = str(node.get("workHours") or "").strip()
+            if wh and wh.lower() not in desc.lower():
+                desc = f"Horaires : {wh}\n\n{desc}" if desc else f"Horaires : {wh}"
             emp = str(node.get("employmentType") or "")
             low = f"{title} {emp} {desc}".lower()
             detected = detect_contract(title, f"{emp} {low}", "cdi" if kind == "local" else kind)
@@ -547,6 +550,89 @@ def _fetch_oracle_recruiting(
     return out
 
 
+def _fetch_workday(board_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 25) -> List[dict]:
+    """Récupère les offres d'un portail Workday (*.myworkdayjobs.com) via son API JSON CXS."""
+    parsed = urlparse(board_url)
+    host = parsed.netloc
+    if not host or "myworkdayjobs.com" not in host.lower():
+        return []
+    tenant = host.split(".")[0]
+    parts = [p for p in parsed.path.split("/") if p]
+    if not parts:
+        return []
+    site = parts[-1]
+    api_base = f"{parsed.scheme or 'https'}://{host}/wday/cxs/{tenant}/{site}"
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    search_city = (default_loc or "").strip()
+    try:
+        r = _http_session().post(
+            f"{api_base}/jobs",
+            json={"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": search_city},
+            headers=headers,
+            timeout=15,
+        )
+        if not r.ok:
+            return []
+        postings = (r.json() or {}).get("jobPostings") or []
+    except Exception:
+        return []
+
+    city_low = search_city.lower()
+    filtered = []
+    for jp in postings:
+        title = (jp.get("title") or "").strip()
+        ext_path = (jp.get("externalPath") or "").strip()
+        loc_txt = (jp.get("locationsText") or "").strip()
+        if not title or not ext_path:
+            continue
+        if city_low and city_low not in loc_txt.lower() and f"/job/{city_low}" not in ext_path.lower():
+            continue
+        filtered.append(jp)
+        if len(filtered) >= max_jobs:
+            break
+
+    if not filtered:
+        return []
+
+    def _fetch_one(jp: dict) -> Optional[dict]:
+        title = (jp.get("title") or "").strip()
+        ext_path = (jp.get("externalPath") or "").strip()
+        loc_txt = (jp.get("locationsText") or search_city or "").strip()
+        job_url = f"{parsed.scheme or 'https'}://{host}/{site}{ext_path}"
+        desc = ""
+        pub = ""
+        time_type = ""
+        try:
+            dr = _http_session().get(f"{api_base}{ext_path}", headers={"Accept": "application/json"}, timeout=15)
+            if dr.ok:
+                info = (dr.json() or {}).get("jobPostingInfo") or {}
+                job_url = (info.get("externalUrl") or job_url).strip()
+                loc_txt = (info.get("location") or loc_txt).strip()
+                pub = str(info.get("startDate") or "")[:10]
+                tt = str(info.get("timeType") or "").strip()
+                time_type = {"Full time": "Temps plein", "Part time": "Temps partiel"}.get(tt, tt)
+                desc = _strip_html(info.get("jobDescription") or "")
+        except Exception:
+            pass
+        if time_type and time_type.lower() not in desc.lower():
+            desc = f"Horaires : {time_type}\n\n{desc}" if desc else f"Horaires : {time_type}"
+        low = f"{title} {time_type} {desc}".lower()
+        detected = detect_contract(title, low[:2000], "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            return None
+        m = _mission(title, job_url, "Site Carrière", company=company, location=loc_txt, published=pub or None, contract=detected)
+        m["details"] = low[:6000]
+        m["details_snippet"] = desc[:6000] or title
+        return m
+
+    out: List[dict] = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for res in pool.map(_fetch_one, filtered):
+            if res:
+                out.append(res)
+    return out
+
+
 def _scrape_company_career(name: str, website: str, default_loc: str, kind: str) -> List[dict]:
     base = website.strip()
     if not base:
@@ -571,6 +657,8 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
         return _fetch_sitemap_jsonld(f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml", name, default_loc, kind)
     if "nous-recrutons.fr" in host_low:
         return _fetch_nous_recrutons(base, name, default_loc, kind)
+    if "myworkdayjobs.com" in host_low:
+        return _fetch_workday(base, name, default_loc, kind)
 
     resp = _get(base)
     if not resp:
@@ -629,6 +717,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Kinepolis", "https://jobs.kinepolis.com/sitemap.xml", ""),
     ("Ponant", "https://ponant.nous-recrutons.fr/offres-emploi/", ""),
     ("Ponant UMS", "https://ums.nous-recrutons.fr/offres-emploi/", ""),
+    ("Chanel", "https://cc.wd3.myworkdayjobs.com/fr-FR/ChanelCareers", ""),
 ]
 
 
@@ -663,7 +752,16 @@ def career_sites_jobs(kind: str, city: str, max_sites: int = 35) -> List[dict]:
     results: List[dict] = []
     seen_urls = set()
     with ThreadPoolExecutor(max_workers=8) as pool:
-        futs = [pool.submit(_scrape_company_career, name, web, pcity, kind) for name, web, pcity in targets]
+        futs = [
+            pool.submit(
+                _scrape_company_career,
+                name,
+                web,
+                pcity or (city if "myworkdayjobs.com" in web.lower() else ""),
+                kind,
+            )
+            for name, web, pcity in targets
+        ]
         for fut in as_completed(futs):
             try:
                 for item in fut.result() or []:
