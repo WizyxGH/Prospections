@@ -172,25 +172,55 @@ def find_website(company: dict) -> Optional[Tuple[requests.Response, str]]:
     return None
 
 
-CONTACT_PAGES = ("mentions-legales", "contact", "nous-contacter", "legal")
+CONTACT_PAGES = ("mentions-legales", "mentions_legales", "contact", "nous-contacter", "legal", "a-propos", "about", "recrutement")
+
+
+def _decode_cf_emails(raw_html: str) -> List[str]:
+    """Décode les adresses protégées par Cloudflare Email Protection (data-cfemail)."""
+    out: List[str] = []
+    for hex_str in re.findall(r'data-cfemail=["\']([0-9a-fA-F]{6,})["\']', raw_html or ""):
+        try:
+            key = int(hex_str[:2], 16)
+            decoded = "".join(chr(int(hex_str[i:i + 2], 16) ^ key) for i in range(2, len(hex_str), 2))
+            if "@" in decoded:
+                out.append(decoded.lower())
+        except Exception:
+            pass
+    return out
 
 
 def contact_pages_html(response: requests.Response, soup: BeautifulSoup) -> str:
-    """Récupère les pages mentions légales / contact liées depuis l'accueil (2 au maximum)."""
+    """Récupère les pages mentions légales / contact liées depuis l'accueil (même domaine, 4 max)."""
+    site_host = (requests.utils.urlparse(response.url).hostname or "").lower().removeprefix("www.")
     links = []
     for anchor in soup.select("a[href]"):
-        href = anchor["href"]
-        if any(page in href.lower() for page in CONTACT_PAGES):
+        href = anchor["href"].strip()
+        txt = anchor.get_text(" ", strip=True).lower()
+        if any(page in href.lower() for page in CONTACT_PAGES) or any(
+            k in txt for k in ("contact", "mentions légales", "mentions legales", "à propos", "a propos")
+        ):
             url = requests.compat.urljoin(response.url, href)
-            if url.startswith("http") and url not in links:
+            parsed = requests.utils.urlparse(url)
+            host = (parsed.hostname or "").lower().removeprefix("www.")
+            if (
+                url.startswith("http")
+                and host == site_host
+                and not re.search(r"\.(?:png|jpe?g|gif|svg|webp|pdf|zip|css|js)$", parsed.path, re.I)
+                and url not in links
+            ):
                 links.append(url)
-    pages = [fetch_page(url) for url in links[:2]]
+    for fallback_path in ("/contact", "/mentions-legales"):
+        fb = requests.compat.urljoin(response.url, fallback_path)
+        if fb not in links and len(links) < 4:
+            links.append(fb)
+    pages = [fetch_page(url) for url in links[:4]]
     return " ".join(page.text for page in pages if page)
 
 
 EMAIL_SKIP = ("dpo", "rgpd", "gdpr", "legal", "juridique", "privacy", "billing", "factur", "compta",
               "noreply", "no-reply", "mediateur", "abuse", "webmaster", "cnil")
-EMAIL_PREFERRED = ("contact", "hello", "bonjour", "info", "commercial", "business", "partenariat")
+EMAIL_PREFERRED = ("contact", "hello", "bonjour", "info", "commercial", "business", "partenariat",
+                   "rh", "recrutement", "jobs", "carriere", "direction", "accueil")
 
 
 def rank_emails(emails: List[str], site_url: str) -> List[str]:
@@ -208,9 +238,12 @@ def rank_emails(emails: List[str], site_url: str) -> List[str]:
 
 
 def analyze_website(response: requests.Response, html: str) -> dict:
+    import html as html_lib
     soup = BeautifulSoup(response.text, "html.parser")
+    decoded_html = html_lib.unescape(html or "")
+    raw_emails = set(EMAIL_RE.findall(decoded_html)) | set(_decode_cf_emails(html))
     emails = sorted({
-        re.sub(r"^(?:%20|u003e|x3e)+", "", e.lower()) for e in EMAIL_RE.findall(html)
+        re.sub(r"^(?:%20|u003e|x3e)+", "", e.lower()) for e in raw_emails
         if not any(bad in e.lower() for bad in EMAIL_BLACKLIST)
     })
     phones = sorted({re.sub(r"[\s.-]", "", p) for p in PHONE_RE.findall(BeautifulSoup(html, "html.parser").get_text(" "))})
