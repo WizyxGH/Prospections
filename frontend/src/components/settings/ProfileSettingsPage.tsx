@@ -352,8 +352,8 @@ export function ProfileSettingsPage({
             />
             <p className="text-[11px] text-muted-foreground">
               {profile.home_lat != null && profile.home_lng != null
-                ? "Adresse géolocalisée : le filtre de temps de trajet en transports en commun est actif."
-                : "Géolocalisée automatiquement à l'enregistrement. Utilisée uniquement lorsque l'adresse exacte de l'offre est connue."}
+                ? "Adresse géolocalisée : vous pouvez maintenant choisir un plafond dans le filtre « Trajet transports » sur la page Recherche (désactivé par défaut)."
+                : "Géolocalisée automatiquement à l'enregistrement. Utilisée uniquement lorsque vous activez le filtre « Trajet transports » et que l'adresse exacte de l'offre est connue."}
             </p>
           </div>
 

@@ -1651,11 +1651,11 @@ export function SearchView(props: SearchViewProps) {
                       }
                       className="h-7 rounded-md border bg-background px-2 text-xs"
                     >
-                      <option value="all">Trajet A/R : Tous</option>
-                      <option value="30">Trajet A/R ≤ 30 min</option>
-                      <option value="45">Trajet A/R ≤ 45 min</option>
-                      <option value="60">Trajet A/R ≤ 60 min</option>
-                      <option value="90">Trajet A/R ≤ 90 min</option>
+                      <option value="all">Trajet transports : Tous</option>
+                      <option value="30">Trajet transports A/R ≤ 30 min</option>
+                      <option value="45">Trajet transports A/R ≤ 45 min</option>
+                      <option value="60">Trajet transports A/R ≤ 60 min</option>
+                      <option value="90">Trajet transports A/R ≤ 90 min</option>
                     </select>
                   </div>
                   <div className="space-y-1.5 border-t pt-2">
@@ -2045,11 +2045,11 @@ export function SearchView(props: SearchViewProps) {
                         }
                         className="h-7 rounded-md border bg-background px-2 text-xs"
                       >
-                        <option value="all">Trajet A/R : Tous</option>
-                        <option value="30">Trajet A/R ≤ 30 min</option>
-                        <option value="45">Trajet A/R ≤ 45 min</option>
-                        <option value="60">Trajet A/R ≤ 60 min</option>
-                        <option value="90">Trajet A/R ≤ 90 min</option>
+                        <option value="all">Trajet transports : Tous</option>
+                        <option value="30">Trajet transports A/R ≤ 30 min</option>
+                        <option value="45">Trajet transports A/R ≤ 45 min</option>
+                        <option value="60">Trajet transports A/R ≤ 60 min</option>
+                        <option value="90">Trajet transports A/R ≤ 90 min</option>
                       </select>
                     </div>
 
