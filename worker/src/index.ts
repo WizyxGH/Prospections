@@ -195,6 +195,14 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
         "AND (lower(COALESCE(company,'')) IN ('example ag','example gmbh','example inc','test company','demo company') " +
         "OR lower(COALESCE(title,'')) LIKE '%initiativbewerbung%')"
     );
+    await db.execute(
+      "UPDATE offers SET status = 'rejeté' " +
+        "WHERE source = 'EmploiBoulangerie' AND COALESCE(status,'nouveau') != 'rejeté' " +
+        "AND lower(COALESCE(city,'')) = 'nice' " +
+        "AND lower(COALESCE(details_snippet,'')) GLOB '*([0-9][0-9])*' " +
+        "AND lower(COALESCE(details_snippet,'')) NOT LIKE '%(06)%' " +
+        "AND lower(COALESCE(details_snippet,'')) NOT LIKE '%nice%'"
+    );
   } catch {
     _offersCleaned = false;
   }
@@ -458,7 +466,10 @@ async function enrichOfferOnWorker(
       return { expired: true };
     }
     const EXPIRED_HTML_RE =
-      /n['’]est plus disponible|offre expir[ée]e|annonce expir[ée]e|offre pourvue|poste pourvu|offre a [ée]t[ée] pourvue|cette offre n['’]existe plus|no longer available|job has expired|position has been filled/i;
+      /n['’]est plus disponible|n['’]est plus en ligne|n['’]est plus ouverte|offre expir[ée]e|annonce expir[ée]e|offre pourvue|poste pourvu|offre a [ée]t[ée] pourvue|cette offre n['’]existe plus|no longer available|no longer accepting applications|job has expired|position has been filled/i;
+    if (EXPIRED_HTML_RE.test(html.slice(0, 40000))) {
+      return { expired: true };
+    }
     const ldScripts = html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
     let bestDesc = "";
     let skillsReq = "";
@@ -555,7 +566,7 @@ async function enrichOfferOnWorker(
         rate: rateVal || undefined,
       };
     }
-    if (EXPIRED_HTML_RE.test(html.slice(0, 25000))) {
+    if (EXPIRED_HTML_RE.test(html.slice(0, 40000))) {
       return { expired: true };
     }
     const strippedHtml = html
@@ -740,12 +751,22 @@ export default {
             currSnippet.includes("pagehide@window") ||
             (/hellowork\.com/i.test(String(row.url || "")) && /\bvoir\s+plus\s*$/i.test(currSnippet));
           const needsEnrich = !row.details_fetched || currSnippet.length < 250 || isPollutedSnippet;
-          if (row.status !== "expiré" && needsEnrich && typeof row.url === "string") {
+          const lastSeenMs = Date.parse(String(row.last_seen_at || ""));
+          const freshnessAgeMs = /hellowork\.com/i.test(String(row.url || "")) ? 12 * 3600 * 1000 : 24 * 3600 * 1000;
+          const needsFreshnessCheck =
+            row.status !== "expiré" &&
+            Boolean(row.details_fetched) &&
+            (Number.isNaN(lastSeenMs) || Date.now() - lastSeenMs > freshnessAgeMs);
+          if (row.status !== "expiré" && (needsEnrich || needsFreshnessCheck) && typeof row.url === "string") {
             const extra = await enrichOfferOnWorker(row.url);
             if (extra.expired) {
               row.status = "expiré";
               row.score = 0;
               await db.execute("UPDATE offers SET status = 'expiré', score = 0 WHERE url = ?", [row.url]);
+            } else if (!needsEnrich && needsFreshnessCheck && extra.details_snippet) {
+              const nowIso = new Date().toISOString().slice(0, 19);
+              row.last_seen_at = nowIso;
+              await db.execute("UPDATE offers SET last_seen_at = ? WHERE url = ?", [nowIso, row.url]);
             } else if (extra.details_snippet) {
               const currLen = currSnippet.length;
               if (isPollutedSnippet || extra.details_snippet.length > currLen) {

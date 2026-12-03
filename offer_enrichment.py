@@ -506,6 +506,9 @@ def fetch_offer_details(
     valid_through = str(job_ld.get("validThrough") or "").strip()[:10]
     if re.match(r"^\d{4}-\d{2}-\d{2}$", valid_through) and valid_through < datetime.now().strftime("%Y-%m-%d"):
         return {"expired": True}
+    raw_visible_check = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))[:4000]
+    if EXPIRED_OFFER_RE.search(raw_visible_check):
+        return {"expired": True}
 
     for tag in soup(["script", "style", "noscript", "svg", "nav", "header", "footer"]):
         tag.decompose()

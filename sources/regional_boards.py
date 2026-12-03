@@ -578,7 +578,7 @@ def _boulangerie_loc_matches_city(loc_text: str, city: str) -> bool:
     low = (loc_text or "").strip().lower()
     if not low:
         return False
-    if c in low:
+    if re.search(rf"\b{re.escape(c)}\b", low):
         return True
     if "nice" in c:
         return bool(re.search(r"\b(?:06\d{0,3}|alpes[- ]maritimes|cannes|antibes|grasse|menton|cagnes|monaco|sophia|vallauris|vence|carros|beausoleil|saint[- ]laurent[- ]du[- ]var)\b", low))
@@ -609,7 +609,7 @@ def emploi_boulangerie(kind: str, city: str) -> List[dict]:
         parts = [p.strip() for p in txt.split("·") if p.strip()]
         title = parts[0] if parts else txt
         loc = parts[1] if len(parts) > 1 else ""
-        if city and not _boulangerie_loc_matches_city(loc or txt, city):
+        if city and not _boulangerie_loc_matches_city(loc, city):
             continue
         loc = loc or city
         low = txt.lower()
