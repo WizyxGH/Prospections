@@ -1830,6 +1830,27 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
         : winner.first_seen_at || loser.first_seen_at,
   });
 
+  const significantWords = (o: Offer): Set<string> => {
+    const raw = normalizeForDedupe(`${o.summary || ""} ${(o.details_snippet || "").slice(0, 1200)}`);
+    const tokens = raw.match(/[a-z]{5,}/g) || [];
+    return new Set(tokens.slice(0, 80));
+  };
+
+  const isSameCompanyOrText = (a: Offer, compA: string, b: Offer, compB: string): boolean => {
+    if (compA && compB && compA.length >= 4 && compB.length >= 4) {
+      if (compA.startsWith(compB) || compB.startsWith(compA)) return true;
+    }
+    const wa = significantWords(a);
+    const wb = significantWords(b);
+    if (wa.size < 6 || wb.size < 6) return false;
+    let inter = 0;
+    for (const w of wa) {
+      if (wb.has(w)) inter++;
+    }
+    const union = wa.size + wb.size - inter;
+    return union > 0 && inter / union >= 0.6;
+  };
+
   for (const o of offers) {
     const url = (o.url || "").trim();
     if (url && seenUrls.has(url)) continue;
@@ -1842,7 +1863,8 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
       const candidateIdx = byTitleLoc.get(titleLocKey);
       if (candidateIdx !== undefined) {
         const candidate = out[candidateIdx];
-        if (!compWord || isOpaqueDedupeCompany(candidate.company)) {
+        const candComp = extractDedupeParts(candidate).compWord;
+        if (!compWord || isOpaqueDedupeCompany(candidate.company) || (locKey && isSameCompanyOrText(o, compWord, candidate, candComp))) {
           prevIdx = candidateIdx;
         }
       }

@@ -657,7 +657,7 @@ class TaxonomyTest(unittest.TestCase):
 
     def test_weekend_and_holiday_work_detection(self):
         script = (
-            f'import {{ getOfferTags, offerDedupeKey, getOfferMinExperienceYears, getOfferStartDate, offerMatchesStartDate }} from "{RADAR_TS.as_uri()}";\n'
+            f'import {{ getOfferTags, offerDedupeKey, deduplicateOffers, getOfferMinExperienceYears, getOfferStartDate, offerMatchesStartDate }} from "{RADAR_TS.as_uri()}";\n'
             'const w1 = getOfferTags({ title: "Vendeur", details_snippet: "Travail le week-end et jours fériés" }).isWeekendOrHoliday;\n'
             'const w2 = getOfferTags({ title: "Assistant", details_snippet: "Repos hebdomadaire samedi et dimanche, pas de travail le week-end" }).isWeekendOrHoliday;\n'
             'const w3 = getOfferTags({ title: "Réceptionniste", details_snippet: "Ouvert 7j/7, dimanches et jours fériés par roulement" }).isWeekendOrHoliday;\n'
@@ -675,7 +675,15 @@ class TaxonomyTest(unittest.TestCase):
             'const dir2 = getOfferTags({ title: "Assistant de direction H/F" }).metierTags.map(m => m.key);\n'
             'const u1 = offerDedupeKey({ title: "Employé de mise en rayon fruits et légumes H/F", company: "Coopérative U", location: "Nice" });\n'
             'const u2 = offerDedupeKey({ title: "Employé de mise en rayon fruits et légumes H/F", company: "U Commercants", location: "Nice" });\n'
-            'process.stdout.write(JSON.stringify({ w1, w2, w3, k1, k2, expGt10, sd1, sd2, sdMatchFuture, sdMatchAsap, sStd, sRec, sHost, dir1, dir2, u1, u2 }));\n'
+            'const dedPrefix = deduplicateOffers([\n'
+            '  { url: "https://a/1", title: "Vendeur H/F", company: "Carrefour", location: "Nice" },\n'
+            '  { url: "https://b/2", title: "Vendeur H/F", company: "CarrefourMarket", location: "Nice" },\n'
+            ']).length;\n'
+            'const dedDistinct = deduplicateOffers([\n'
+            '  { url: "https://a/1", title: "Vendeur H/F", company: "Zara", location: "Nice", summary: "Conseil client pret a porter mode femme collection" },\n'
+            '  { url: "https://b/2", title: "Vendeur H/F", company: "Fnac", location: "Nice", summary: "Vente produits culturels livres informatique audio televiseurs" },\n'
+            ']).length;\n'
+            'process.stdout.write(JSON.stringify({ w1, w2, w3, k1, k2, expGt10, sd1, sd2, sdMatchFuture, sdMatchAsap, sStd, sRec, sHost, dir1, dir2, u1, u2, dedPrefix, dedDistinct }));\n'
         )
         out = subprocess.run(
             ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
@@ -698,6 +706,8 @@ class TaxonomyTest(unittest.TestCase):
         self.assertIn("boutique", data["dir1"])
         self.assertNotIn("direction", data["dir2"])
         self.assertEqual(data["u1"], data["u2"])
+        self.assertEqual(data["dedPrefix"], 1)
+        self.assertEqual(data["dedDistinct"], 2)
 
 
 if __name__ == "__main__":
