@@ -512,6 +512,15 @@ export function isNightOrShiftWork(offer: Offer): boolean {
   return /travail de nuit|\bnuit\b|nocturne|nocturnes|horaires d[ée]cal[ée]s|soir[ée]e|astreinte|2x8|3x8|garde/i.test(text);
 }
 
+export function isWeekendOrHolidayWork(offer: Offer): boolean {
+  const raw = `${offer.title || ""} ${offer.summary || ""} ${offer.notes || ""} ${(offer.details_snippet || "").slice(0, 4000)}`;
+  const cleaned = raw
+    .toLowerCase()
+    .replace(/(?:pas\s+de\s+travail|jamais|sans|hors|repos(?:\s+hebdomadaire)?)\s+(?:le\s+|les\s+|en\s+)?(?:week[- ]?ends?|samedi(?:s)?(?:\s+et\s+dimanche(?:s)?)?|dimanche(?:s)?(?:\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?)?|jours?\s+f[eé]ri[eé]s?)/gi, " ")
+    .replace(/(?:week[- ]?ends?|samedi\s+et\s+dimanche)\s+(?:de\s+repos|off|libres?)/gi, " ");
+  return /\b(?:week[- ]?ends?(?:\s+et\s+jours?\s+f[eé]ri[eé]s?)?|samedi\s+et\s+dimanche|dimanches?\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?|jours?\s+f[eé]ri[eé]s?|travail(?:ler|lez)?\s+(?:le\s+|les\s+)?(?:week[- ]?end|samedi|dimanche)|7\s*j\s*\/\s*7|6\s*j\s*\/\s*7)\b/i.test(cleaned);
+}
+
 export function getOfferMode(offer: Offer): "remote" | "hybrid" | "onsite" {
   const remote = (offer.remote || "").toLowerCase();
   const text = `${offer.title || ""} ${offer.summary || ""} ${offer.location || ""}`.toLowerCase();
@@ -664,6 +673,7 @@ export interface OfferTagsInfo {
   licenseKey: string;
   licenseKeys: string[];
   isNight: boolean;
+  isWeekendOrHoliday: boolean;
 }
 
 export const DIPLOMA_OPTIONS = [
@@ -1041,6 +1051,8 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   }
   const isNight = isNightOrShiftWork(o);
   if (isNight) reqTags.push({ key: "night", label: "Nuit / Décalé" });
+  const isWeekendOrHoliday = isWeekendOrHolidayWork(o);
+  if (isWeekendOrHoliday) reqTags.push({ key: "weekend", label: "Week-end / Fériés" });
 
   const result = {
     metierTags: matchedSubs,
@@ -1056,6 +1068,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     licenseKey,
     licenseKeys,
     isNight,
+    isWeekendOrHoliday,
   };
   _offerTagsCache.set(o, result);
   return result;
@@ -1582,6 +1595,8 @@ export function filterOffersByAlert(
 
     if (alert.shift_type === "day" && tags.isNight) return false;
     if (alert.shift_type === "night" && !tags.isNight) return false;
+    if (alert.weekend_work === "no_weekend" && tags.isWeekendOrHoliday) return false;
+    if (alert.weekend_work === "weekend_only" && !tags.isWeekendOrHoliday) return false;
     if (alert.max_transit_min && alert.max_transit_min > 0 && !offerMatchesTransit(o, profile, alert.max_transit_min)) {
       return false;
     }
@@ -1659,7 +1674,7 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
       (w) => !DEDUPE_COMPANY_NOISE.has(w)
     );
     if (words.length >= 2 && words[0].length === 1) words = words.slice(1);
-    compWord = words[0] || "";
+    compWord = (words[0] || "").replace(/^accorhotels?$/, "accor");
   }
   return { titleKey, compWord, locKey };
 }

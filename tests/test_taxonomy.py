@@ -655,6 +655,26 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(data["monthly"], 2300)
         self.assertEqual(data["hrs"], 39)
 
+    def test_weekend_and_holiday_work_detection(self):
+        script = (
+            f'import {{ getOfferTags, offerDedupeKey }} from "{RADAR_TS.as_uri()}";\n'
+            'const w1 = getOfferTags({ title: "Vendeur", details_snippet: "Travail le week-end et jours fériés" }).isWeekendOrHoliday;\n'
+            'const w2 = getOfferTags({ title: "Assistant", details_snippet: "Repos hebdomadaire samedi et dimanche, pas de travail le week-end" }).isWeekendOrHoliday;\n'
+            'const w3 = getOfferTags({ title: "Réceptionniste", details_snippet: "Ouvert 7j/7, dimanches et jours fériés par roulement" }).isWeekendOrHoliday;\n'
+            'const k1 = offerDedupeKey({ title: "Réceptionniste H/F", company: "Accor", location: "Nice" });\n'
+            'const k2 = offerDedupeKey({ title: "Réceptionniste H/F", company: "AccorHotel", location: "Nice" });\n'
+            'process.stdout.write(JSON.stringify({ w1, w2, w3, k1, k2 }));\n'
+        )
+        out = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        data = json.loads(out.stdout)
+        self.assertTrue(data["w1"])
+        self.assertFalse(data["w2"])
+        self.assertTrue(data["w3"])
+        self.assertEqual(data["k1"], data["k2"])
+
 
 if __name__ == "__main__":
     unittest.main()

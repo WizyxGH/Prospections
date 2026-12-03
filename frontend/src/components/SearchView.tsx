@@ -275,6 +275,9 @@ export function SearchView(props: SearchViewProps) {
   const [marketMaxTransit, setMarketMaxTransit] = useState<string>(
     () => urlParams?.get("trajet") ?? (typeof savedFilters.marketMaxTransit === "string" ? savedFilters.marketMaxTransit : "all")
   );
+  const [marketWeekendWork, setMarketWeekendWork] = useState<string>(
+    () => urlParams?.get("weekend") ?? (typeof savedFilters.marketWeekendWork === "string" ? savedFilters.marketWeekendWork : "all")
+  );
   const [marketDiploma, setMarketDiploma] = useState<string[]>(() => {
     const u = urlParams?.get("diplome");
     if (u) return normalizeDiplomaFilter(u);
@@ -344,6 +347,7 @@ export function SearchView(props: SearchViewProps) {
           marketSalaryMin,
           marketShiftType,
           marketMaxTransit,
+          marketWeekendWork,
           marketDiploma,
           marketLangs,
           marketLicenses,
@@ -375,6 +379,7 @@ export function SearchView(props: SearchViewProps) {
     marketSalaryMin,
     marketShiftType,
     marketMaxTransit,
+    marketWeekendWork,
     marketDiploma,
     marketLangs,
     marketLicenses,
@@ -439,6 +444,7 @@ export function SearchView(props: SearchViewProps) {
     marketSalaryMin,
     marketShiftType,
     marketMaxTransit,
+    marketWeekendWork,
     marketDiploma,
     marketLangs,
     marketLicenses,
@@ -470,6 +476,7 @@ export function SearchView(props: SearchViewProps) {
     setMarketWeeklyHours(al.weekly_hours || "all");
     setMarketShiftType(al.shift_type || "all");
     setMarketMaxTransit(al.max_transit_min && al.max_transit_min > 0 ? String(al.max_transit_min) : "all");
+    setMarketWeekendWork(al.weekend_work || "all");
     setMarketLangs(normalizeLangFilter(al.lang));
     setMarketLicenses(normalizeLicenseFilter(al.license));
     setMarketCerts(Array.isArray(al.certifications) ? al.certifications : []);
@@ -500,6 +507,7 @@ export function SearchView(props: SearchViewProps) {
       weekly_hours: marketWeeklyHours,
       shift_type: marketShiftType as SearchAlert["shift_type"],
       max_transit_min: marketMaxTransit !== "all" ? Number(marketMaxTransit) : 0,
+      weekend_work: marketWeekendWork as SearchAlert["weekend_work"],
       lang: marketLangs.length ? marketLangs : "all",
       license: marketLicenses.length ? marketLicenses : "all",
       certifications: marketCerts.length ? marketCerts : "all",
@@ -678,6 +686,7 @@ export function SearchView(props: SearchViewProps) {
           weekly_hours: marketWeeklyHours,
           shift_type: marketShiftType as SearchAlert["shift_type"],
           max_transit_min: marketMaxTransit !== "all" ? Number(marketMaxTransit) : 0,
+          weekend_work: marketWeekendWork as SearchAlert["weekend_work"],
           lang: marketLangs.length ? marketLangs : "all",
           license: marketLicenses.length ? marketLicenses : "all",
           certifications: marketCerts.length ? marketCerts : "all",
@@ -755,6 +764,8 @@ export function SearchView(props: SearchViewProps) {
       if (marketMaxTransit !== "all" && !offerMatchesTransit(o, props.userProfile, Number(marketMaxTransit))) {
         return false;
       }
+      if (marketWeekendWork === "no_weekend" && tagsInfo.isWeekendOrHoliday) return false;
+      if (marketWeekendWork === "weekend_only" && !tagsInfo.isWeekendOrHoliday) return false;
       if (!matchesDiplomaFilter(tagsInfo, marketDiploma, props.userProfile)) return false;
       if (!matchesLangFilter(tagsInfo, marketLangs)) return false;
       if (!matchesLicenseFilter(tagsInfo, marketLicenses)) return false;
@@ -840,6 +851,7 @@ export function SearchView(props: SearchViewProps) {
     marketSalaryMin,
     marketShiftType,
     marketMaxTransit,
+    marketWeekendWork,
     marketDiploma,
     marketLangs,
     marketLicenses,
@@ -960,6 +972,7 @@ export function SearchView(props: SearchViewProps) {
     marketSalaryMin,
     marketShiftType,
     marketMaxTransit,
+    marketWeekendWork,
     marketDiploma,
     marketLangs,
     marketLicenses,
@@ -997,6 +1010,7 @@ export function SearchView(props: SearchViewProps) {
     if (marketSalaryMin > 0) c++;
     if (marketShiftType !== "all") c++;
     if (marketMaxTransit !== "all") c++;
+    if (marketWeekendWork !== "all") c++;
     if (marketDiploma.length > 0) c++;
     if (marketLangs.length > 0) c++;
     if (marketLicenses.length > 0) c++;
@@ -1021,6 +1035,7 @@ export function SearchView(props: SearchViewProps) {
     marketSalaryMin,
     marketShiftType,
     marketMaxTransit,
+    marketWeekendWork,
     marketDiploma,
     marketLangs,
     marketLicenses,
@@ -1085,6 +1100,7 @@ export function SearchView(props: SearchViewProps) {
     marketSalaryMin,
     marketShiftType,
     marketMaxTransit,
+    marketWeekendWork,
     marketDiploma,
     marketLangs,
     marketLicenses,
@@ -1121,6 +1137,7 @@ export function SearchView(props: SearchViewProps) {
       setMarketSalaryMin(0);
       setMarketShiftType("all");
       setMarketMaxTransit("all");
+      setMarketWeekendWork("all");
       setMarketDiploma([]);
       setMarketLangs([]);
       setMarketLicenses([]);
@@ -1661,6 +1678,11 @@ export function SearchView(props: SearchViewProps) {
                       <option value="60">Trajet transports A/R ≤ 60 min</option>
                       <option value="90">Trajet transports A/R ≤ 90 min</option>
                     </select>
+                    <select value={marketWeekendWork} onChange={(e) => setMarketWeekendWork(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                      <option value="all">Week-end / Fériés : Tous</option>
+                      <option value="no_weekend">Sans week-end / fériés</option>
+                      <option value="weekend_only">Inclut week-end / fériés</option>
+                    </select>
                   </div>
                   <div className="space-y-1.5 border-t pt-2">
                     <div className="flex items-center justify-between font-semibold text-foreground">
@@ -2054,6 +2076,11 @@ export function SearchView(props: SearchViewProps) {
                         <option value="45">Trajet transports A/R ≤ 45 min</option>
                         <option value="60">Trajet transports A/R ≤ 60 min</option>
                         <option value="90">Trajet transports A/R ≤ 90 min</option>
+                      </select>
+                      <select value={marketWeekendWork} onChange={(e) => setMarketWeekendWork(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">Week-end / Fériés : Tous</option>
+                        <option value="no_weekend">Sans week-end / fériés</option>
+                        <option value="weekend_only">Inclut week-end / fériés</option>
                       </select>
                     </div>
 

@@ -55,6 +55,7 @@ interface AlertFormState {
   work_time: "all" | "fulltime" | "parttime";
   weekly_hours: string;
   shift_type: "all" | "day" | "night";
+  weekend_work: "all" | "no_weekend" | "weekend_only";
   max_transit_min: number;
   lang: string[];
   license: string[];
@@ -81,6 +82,7 @@ const EMPTY_FORM: AlertFormState = {
   work_time: "all",
   weekly_hours: "all",
   shift_type: "all",
+  weekend_work: "all",
   max_transit_min: 0,
   lang: [],
   license: [],
@@ -131,6 +133,7 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
       work_time: al.work_time || "all",
       weekly_hours: al.weekly_hours || "all",
       shift_type: al.shift_type || "all",
+      weekend_work: al.weekend_work || "all",
       max_transit_min: al.max_transit_min ?? 0,
       lang: normalizeLangFilter(al.lang),
       license: normalizeLicenseFilter(al.license),
@@ -456,6 +459,20 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
               </select>
             </div>
             <div className="space-y-1">
+              <label className="text-xs font-medium">Week-end &amp; jours fériés</label>
+              <select
+                value={form.weekend_work}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, weekend_work: e.target.value as AlertFormState["weekend_work"] }))
+                }
+                className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+              >
+                <option value="all">Tous</option>
+                <option value="no_weekend">Sans week-end / fériés</option>
+                <option value="weekend_only">Inclut week-end / fériés</option>
+              </select>
+            </div>
+            <div className="space-y-1">
               <label className="text-xs font-medium">Trajet transports A/R</label>
               <select
                 value={String(form.max_transit_min || 0)}
@@ -720,6 +737,11 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
                     {al.max_transit_min ? (
                       <Badge variant="outline">Trajet A/R ≤ {al.max_transit_min} min</Badge>
                     ) : null}
+                    {al.weekend_work && al.weekend_work !== "all" && (
+                      <Badge variant="outline">
+                        {al.weekend_work === "no_weekend" ? "Sans week-end / fériés" : "Avec week-end / fériés"}
+                      </Badge>
+                    )}
                     {al.min_salary ? <Badge variant="outline">≥ {al.min_salary / 1000}k€</Badge> : null}
                     <Badge variant="outline">Pertinence {al.min_score}+</Badge>
                     <Badge variant="secondary">
