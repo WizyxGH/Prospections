@@ -1652,6 +1652,172 @@ def _auto_scrape_due(last_run_ts: float, now: float) -> bool:
     return now - last_run_ts >= AUTO_SCRAPE_INTERVAL_SECONDS
 
 
+def _deduplicate_offers_in_db(conn) -> int:
+    """Fusionne et supprime les offres en doublon dans la base (même poste/entreprise ou alias)."""
+    import unicodedata
+
+    noise = {
+        "sas", "sasu", "sarl", "sa", "eurl", "group", "groupe", "holding", "france",
+        "europe", "azur", "paris", "nice", "sophia", "lyon", "sud", "est", "ouest",
+        "nord", "cote", "d", "de", "la", "le", "les", "l", "the",
+    }
+    opaque = {
+        "hellowork", "indeed", "glassdoor", "meteojob", "francetravail", "poleemploi",
+        "linkedin", "welcometothejungle", "wttj", "apec", "cadremploi", "regionsjob",
+        "regionjob", "monster", "keljob", "talent", "jooble", "adzuna", "optioncarriere",
+        "directemploi",
+    }
+
+    def norm(s: str) -> str:
+        return unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode("ascii").lower()
+
+    def is_opaque(comp: str) -> bool:
+        low = norm(comp)
+        if not low.strip() or re.search(r"confidentiel|non communique|entreprise anonyme", low):
+            return True
+        compact = re.sub(r"[^a-z0-9]", "", low)
+        return not compact or compact in opaque
+
+    def parts(title: str, comp: str, loc: str, city: str):
+        tk = norm(title)
+        tk = re.sub(r"\(\s*(?:h/f|f/h|h-f|f-h|m/f|f/m|h/f/x|f/h/x)\s*\)|\b(?:h/f|f/h|h-f|f-h|m/f|f/m|h/f/x|f/h/x)\b", " ", tk)
+        tk = re.sub(r"\((?:e|es|s|se|te|le|ere|rice|ne|ve)\)|[·.](?:e\.?s?|rice|se|te|ne|ve)\b", "", tk)
+        tk = re.sub(r"\b([a-z]{4,})([a-z]*)\s*/\s*\1[a-z]*\b", r"\1\2", tk)
+        tk = re.sub(r"\b(?:cdi|cdd|interim|freelance|stage|alternance|urgent|nouveau)\b", " ", tk)
+        tk = re.sub(r"\b(?:en|de|du|des|la|le|les|l|d|au|aux)\b", " ", tk)
+        tk = re.sub(r"\b([a-z]{3,})s\b", r"\1", tk)
+        tk = re.sub(r"[^a-z0-9]+", "", tk)[:60]
+        loc_words = [w for w in re.findall(r"[a-z]+", norm(loc or city)) if w not in ("france", "cedex")]
+        lk = loc_words[0] if loc_words else ""
+        cw = ""
+        if not is_opaque(comp):
+            nc = norm(comp)
+            if re.search(r"\b(?:cooperative\s+u|u\s+commercants?|systeme\s+u|super\s+u|hyper\s+u|u\s+express|u\s+logistique)\b", nc):
+                cw = "systemeu"
+            else:
+                words = [w for w in re.findall(r"[a-z0-9]+", nc) if w not in noise]
+                if len(words) >= 2 and len(words[0]) == 1:
+                    words = words[1:]
+                cw = re.sub(r"^accorhotels?$", "accor", words[0] if words else "")
+        return tk, cw, lk
+
+    def sig_words(summ: str, snip: str) -> set[str]:
+        return set(re.findall(r"[a-z]{5,}", norm(f"{summ} {snip[:1200]}"))[:80])
+
+    def same_comp_or_text(a, ca: str, b, cb: str) -> bool:
+        if ca and cb and len(ca) >= 4 and len(cb) >= 4 and (ca.startswith(cb) or cb.startswith(ca)):
+            return True
+        wa = sig_words(a["summary"], a["details_snippet"])
+        wb = sig_words(b["summary"], b["details_snippet"])
+        if len(wa) < 6 or len(wb) < 6:
+            return False
+        inter = len(wa & wb)
+        union = len(wa) + len(wb) - inter
+        return union > 0 and (inter / union) >= 0.6
+
+    rows = conn.execute(
+        """
+        SELECT id, title, company, location, city, rate, score, summary, details_snippet,
+               status, notes, education, certifications, experience_req, skills_req, first_seen_at
+        FROM offers
+        WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
+        """
+    ).fetchall()
+    if len(rows) < 2:
+        return 0
+
+    cols = [
+        "id", "title", "company", "location", "city", "rate", "score", "summary", "details_snippet",
+        "status", "notes", "education", "certifications", "experience_req", "skills_req", "first_seen_at",
+    ]
+    items = [{c: (r[i] if r[i] is not None else (0 if c == "score" else "")) for i, c in enumerate(cols)} for r in rows]
+
+    def richness(o) -> int:
+        return (
+            (10000 if (o["status"] and o["status"] != "nouveau") else 0)
+            + (500 if not is_opaque(o["company"]) else 0)
+            + len(o["details_snippet"] or "")
+            + len(o["summary"] or "")
+            + (50 if o["rate"] else 0)
+            + int(o["score"] or 0)
+        )
+
+    by_key = {}
+    by_title_loc = {}
+    kept = []
+    dirty_ids = set()
+    delete_ids = []
+
+    for o in items:
+        tk, cw, lk = parts(o["title"], o["company"], o["location"], o["city"])
+        dk = f"{tk}::{cw}" if (tk and cw) else (f"{tk}::loc:{lk}" if tk else "")
+        tlk = f"{tk}::loc:{lk}" if tk else ""
+
+        prev_idx = by_key.get(dk) if dk else None
+        if prev_idx is None and tlk and tlk in by_title_loc:
+            c_idx = by_title_loc[tlk]
+            cand = kept[c_idx]
+            _, cand_cw, _ = parts(cand["title"], cand["company"], cand["location"], cand["city"])
+            if not cw or is_opaque(cand["company"]) or (lk and same_comp_or_text(o, cw, cand, cand_cw)):
+                prev_idx = c_idx
+
+        if prev_idx is not None:
+            ex = kept[prev_idx]
+            winner, loser = (o, ex) if richness(o) > richness(ex) else (ex, o)
+            delete_ids.append((loser["id"],))
+            if is_opaque(winner["company"]) and not is_opaque(loser["company"]):
+                winner["company"] = loser["company"]
+            for field in ("location", "rate", "education", "certifications", "experience_req", "skills_req", "notes"):
+                if not winner[field] and loser[field]:
+                    winner[field] = loser[field]
+            if len(loser["summary"] or "") > len(winner["summary"] or ""):
+                winner["summary"] = loser["summary"]
+            if len(loser["details_snippet"] or "") > len(winner["details_snippet"] or ""):
+                winner["details_snippet"] = loser["details_snippet"]
+            winner["score"] = max(int(winner["score"] or 0), int(loser["score"] or 0))
+            if loser["first_seen_at"] and (not winner["first_seen_at"] or loser["first_seen_at"] < winner["first_seen_at"]):
+                winner["first_seen_at"] = loser["first_seen_at"]
+            kept[prev_idx] = winner
+            dirty_ids.add(winner["id"])
+            if dk:
+                by_key[dk] = prev_idx
+            continue
+
+        idx = len(kept)
+        if dk:
+            by_key[dk] = idx
+        if tlk:
+            by_title_loc[tlk] = idx
+        kept.append(o)
+
+    if not delete_ids:
+        return 0
+
+    updates = [
+        (
+            o["company"], o["location"], o["rate"], o["score"], o["summary"],
+            o["details_snippet"], o["notes"], o["education"], o["certifications"],
+            o["experience_req"], o["skills_req"], o["first_seen_at"], o["id"],
+        )
+        for o in kept
+        if o["id"] in dirty_ids
+    ]
+    if updates:
+        conn.executemany(
+            """
+            UPDATE offers SET
+                company = ?, location = ?, rate = ?, score = ?, summary = ?,
+                details_snippet = ?, notes = ?, education = ?, certifications = ?,
+                experience_req = ?, skills_req = ?, first_seen_at = ?
+            WHERE id = ?
+            """,
+            updates,
+        )
+    conn.executemany("DELETE FROM offers WHERE id = ?", delete_ids)
+    conn.commit()
+    return len(delete_ids)
+
+
 def _run_post_collect() -> None:
     """Exécute l'expiration, le nettoyage, la synchro et l'enrichissement entreprises après collecte."""
     try:
@@ -1723,6 +1889,10 @@ def _run_post_collect() -> None:
                     """
                 )
                 _conn.commit()
+                _dedup_removed = _deduplicate_offers_in_db(_conn)
+                if _dedup_removed > 0:
+                    _bump_db_version()
+                    print(f"Déduplication base en ligne : {_dedup_removed} doublon(s) fusionné(s)/supprimé(s).")
             finally:
                 _conn.close()
     except Exception as exc:

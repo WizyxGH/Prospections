@@ -709,6 +709,41 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(data["dedPrefix"], 1)
         self.assertEqual(data["dedDistinct"], 2)
 
+    def test_deduplicate_offers_in_db(self):
+        import sqlite3
+        from web import _deduplicate_offers_in_db
+
+        conn = sqlite3.connect(":memory:")
+        conn.execute(
+            """
+            CREATE TABLE offers (
+                id INTEGER PRIMARY KEY,
+                title TEXT, company TEXT, location TEXT, city TEXT,
+                rate TEXT, score INTEGER, summary TEXT, details_snippet TEXT,
+                status TEXT, notes TEXT, education TEXT, certifications TEXT,
+                experience_req TEXT, skills_req TEXT, first_seen_at TEXT
+            )
+            """
+        )
+        conn.executemany(
+            "INSERT INTO offers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (1, "Employé de mise en rayon H/F", "Coopérative U", "Nice", "Nice", "", 70, "Mise en rayon", "", "nouveau", "", "", "", "", "", "2026-12-01"),
+                (2, "Employé de mise en rayon H/F", "U Commercants", "Nice", "Nice", "1800 € / mois", 75, "Mise en rayon fruits", "Longue description", "nouveau", "", "", "", "", "", "2026-12-02"),
+                (3, "Réceptionniste H/F", "Accor", "Nice", "Nice", "", 80, "Accueil clients", "", "sauvegardé", "", "", "", "", "", "2026-12-01"),
+                (4, "Réceptionniste H/F", "AccorHotel", "Nice", "Nice", "2100 € / mois", 65, "Accueil clients hôtel", "", "nouveau", "", "", "", "", "", "2026-12-02"),
+            ],
+        )
+        removed = _deduplicate_offers_in_db(conn)
+        self.assertEqual(removed, 2)
+        rows = conn.execute("SELECT id, company, rate, status FROM offers ORDER BY id").fetchall()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0][0], 2)
+        self.assertEqual(rows[1][0], 3)
+        self.assertEqual(rows[1][2], "2100 € / mois")
+        self.assertEqual(rows[1][3], "sauvegardé")
+        conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()
