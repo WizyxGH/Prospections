@@ -1694,6 +1694,8 @@ def _deduplicate_offers_in_db(conn) -> int:
             nc = norm(comp)
             if re.search(r"\b(?:cooperative\s+u|u\s+commercants?|systeme\s+u|super\s+u|hyper\s+u|u\s+express|u\s+logistique)\b", nc):
                 cw = "systemeu"
+            elif re.search(r"\b(?:armonia|mahola)\b", nc):
+                cw = "armonia"
             else:
                 words = [w for w in re.findall(r"[a-z0-9]+", nc) if w not in noise]
                 if len(words) >= 2 and len(words[0]) == 1:
@@ -1704,8 +1706,10 @@ def _deduplicate_offers_in_db(conn) -> int:
     def sig_words(summ: str, snip: str) -> set[str]:
         return set(re.findall(r"[a-z]{5,}", norm(f"{summ} {snip[:1200]}"))[:80])
 
-    def same_comp_or_text(a, ca: str, b, cb: str) -> bool:
+    def same_comp_or_text(a, ca: str, b, cb: str, tk_len: int = 0) -> bool:
         if ca and cb and len(ca) >= 4 and len(cb) >= 4 and (ca.startswith(cb) or cb.startswith(ca)):
+            return True
+        if tk_len >= 42:
             return True
         wa = sig_words(a["summary"], a["details_snippet"])
         wb = sig_words(b["summary"], b["details_snippet"])
@@ -1758,7 +1762,7 @@ def _deduplicate_offers_in_db(conn) -> int:
             c_idx = by_title_loc[tlk]
             cand = kept[c_idx]
             _, cand_cw, _ = parts(cand["title"], cand["company"], cand["location"], cand["city"])
-            if not cw or is_opaque(cand["company"]) or (lk and same_comp_or_text(o, cw, cand, cand_cw)):
+            if not cw or is_opaque(cand["company"]) or (lk and same_comp_or_text(o, cw, cand, cand_cw, len(tk))):
                 prev_idx = c_idx
 
         if prev_idx is not None:

@@ -1779,6 +1779,8 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
     const normComp = normalizeForDedupe(o.company || "");
     if (/\b(?:cooperative\s+u|u\s+commercants?|systeme\s+u|super\s+u|hyper\s+u|u\s+express|u\s+logistique)\b/.test(normComp)) {
       compWord = "systemeu";
+    } else if (/\b(?:armonia|mahola)\b/.test(normComp)) {
+      compWord = "armonia";
     } else {
       let words = (normComp.match(/[a-z0-9]+/g) || []).filter(
         (w) => !DEDUPE_COMPANY_NOISE.has(w)
@@ -1863,10 +1865,11 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
     return new Set(tokens.slice(0, 80));
   };
 
-  const isSameCompanyOrText = (a: Offer, compA: string, b: Offer, compB: string): boolean => {
+  const isSameCompanyOrText = (a: Offer, compA: string, b: Offer, compB: string, titleKeyLen = 0): boolean => {
     if (compA && compB && compA.length >= 4 && compB.length >= 4) {
       if (compA.startsWith(compB) || compB.startsWith(compA)) return true;
     }
+    if (titleKeyLen >= 42) return true;
     const wa = significantWords(a);
     const wb = significantWords(b);
     if (wa.size < 6 || wb.size < 6) return false;
@@ -1891,7 +1894,7 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
       if (candidateIdx !== undefined) {
         const candidate = out[candidateIdx];
         const candComp = extractDedupeParts(candidate).compWord;
-        if (!compWord || isOpaqueDedupeCompany(candidate.company) || (locKey && isSameCompanyOrText(o, compWord, candidate, candComp))) {
+        if (!compWord || isOpaqueDedupeCompany(candidate.company) || (locKey && isSameCompanyOrText(o, compWord, candidate, candComp, titleKey.length))) {
           prevIdx = candidateIdx;
         }
       }

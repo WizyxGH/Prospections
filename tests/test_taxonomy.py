@@ -746,14 +746,18 @@ class TaxonomyTest(unittest.TestCase):
 
     def test_profile_experience_penalty_and_5y_detection(self):
         script = (
-            f'import {{ applyProfileExclusions, getOfferMinExperienceYears }} from "{RADAR_TS.as_uri()}";\n'
+            f'import {{ applyProfileExclusions, deduplicateOffers, getOfferMinExperienceYears }} from "{RADAR_TS.as_uri()}";\n'
             'const offer5y = { url: "https://hw/1", title: "Chargé du Suivi", score: 80, details_snippet: "Expérience 5 ans minimum exigée" };\n'
             'const minY = getOfferMinExperienceYears(offer5y);\n'
             'const [penalized] = applyProfileExclusions([offer5y], { experience_years: 1 });\n'
             'const dutchReq = { url: "https://hw/2", title: "Conseiller", score: 80, details_snippet: "Néerlandais obligatoire" };\n'
             'const dutchOpt = { url: "https://hw/3", title: "Vendeur", score: 80, details_snippet: "La maîtrise du néerlandais serait un plus" };\n'
             'const resLang = applyProfileExclusions([dutchReq, dutchOpt], { languages: ["Français"] });\n'
-            'process.stdout.write(JSON.stringify({ minY, score: penalized.score, resLen: resLang.length, optScore: resLang[0]?.score }));\n'
+            'const armMah = deduplicateOffers([\n'
+            '  { url: "https://arm/1", title: "ACCUEIL CENTRE COMMERCIAL @ NISSA LA BELLA ! - WEEK-END, samedi et dimanche", company: "Armonia", location: "06000 Nice" },\n'
+            '  { url: "https://hw/4", title: "Accueil Centre Commercial Nissa la Bella - Week-End Samedi et Dimanche H/F", company: "MAHOLA", location: "Nice - 06" },\n'
+            ']).length;\n'
+            'process.stdout.write(JSON.stringify({ minY, score: penalized.score, resLen: resLang.length, optScore: resLang[0]?.score, armMah }));\n'
         )
         out = subprocess.run(
             ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
@@ -764,6 +768,7 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(data["score"], 45)
         self.assertEqual(data["resLen"], 1)
         self.assertEqual(data["optScore"], 65)
+        self.assertEqual(data["armMah"], 1)
 
 
 if __name__ == "__main__":
