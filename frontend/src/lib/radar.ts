@@ -893,11 +893,13 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   const cleanInclusive = (s: string) =>
     stripAccents(s)
       .replace(/([a-z]{3,})\((?:e\.?s?|s|se|te|ne|ve|ere|trice|rice)\)/gi, "$1")
+      .replace(/\b([a-z]{3,})\s*\/\s*(?:e\.?s?|se|euse|ere|trice|rice)\b/gi, "$1")
       .replace(/\b([a-z]{4,})([a-z]*)\s*\/\s*\1[a-z]*\b/g, "$1$2")
       .replace(/([a-z])[·.](?:e\.?s?|trice|rice|se|te|ne|ve|ere)\b/gi, "$1")
       .replace(/\b(charg[eé]|employ[eé]|conseiller|assistant|agent|adjoint|directeur|responsable)[-·.](?:e|ere|trice)\b/gi, "$1");
   const titleText = cleanInclusive(`${title} ${metier}`);
-  const text = cleanInclusive(`${title} ${summary} ${metier} ${skills} ${contract} ${o.remote || ""}`);
+  const descFallback = summary.trim().length >= 40 ? summary : `${summary} ${(o.details_snippet || "").slice(0, 1200)}`;
+  const text = cleanInclusive(`${title} ${descFallback} ${metier} ${skills} ${contract} ${o.remote || ""}`);
 
   const matchedSubs: { key: string; label: string; category: string }[] = [];
   const companyLow = stripAccents(o.company || "");
