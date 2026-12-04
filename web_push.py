@@ -95,34 +95,53 @@ def send_notification(payload: dict) -> dict:
     if not subscriptions:
         return {"sent": 0, "expired": 0, "failed": 0}
 
+    import tempfile
+
+    vapid = _vapid()
     env_pem = (os.getenv("VAPID_PRIVATE_KEY") or "").strip()
-    private_key = env_pem.replace("\\n", "\n") if env_pem else str(PRIVATE_KEY_FILE)
-    _vapid()
+    temp_pem_path = ""
+    if env_pem:
+        tmp = tempfile.NamedTemporaryFile(mode="wb", suffix=".pem", delete=False)
+        try:
+            tmp.write(vapid.private_pem())
+        finally:
+            tmp.close()
+        temp_pem_path = tmp.name
+        private_key = temp_pem_path
+    else:
+        private_key = str(PRIVATE_KEY_FILE)
     sent = expired = failed = 0
     errors = []
     remaining = []
-    for subscription in subscriptions:
-        try:
-            webpush(
-                subscription_info=subscription,
-                data=json.dumps(payload, ensure_ascii=False),
-                vapid_private_key=private_key,
-                vapid_claims={"sub": "mailto:notifications@localhost"},
-            )
-            sent += 1
-            remaining.append(subscription)
-        except WebPushException as exc:
-            status = getattr(getattr(exc, "response", None), "status_code", None)
-            if status in (404, 410):
-                expired += 1
-            else:
-                failed += 1
-                errors.append(f"WebPushException (HTTP {status or 'inconnu'})")
+    try:
+        for subscription in subscriptions:
+            try:
+                webpush(
+                    subscription_info=subscription,
+                    data=json.dumps(payload, ensure_ascii=False),
+                    vapid_private_key=private_key,
+                    vapid_claims={"sub": "mailto:notifications@localhost"},
+                )
+                sent += 1
                 remaining.append(subscription)
-        except Exception as exc:
-            failed += 1
-            errors.append(type(exc).__name__)
-            remaining.append(subscription)
+            except WebPushException as exc:
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                if status in (404, 410):
+                    expired += 1
+                else:
+                    failed += 1
+                    errors.append(f"WebPushException (HTTP {status or 'inconnu'})")
+                    remaining.append(subscription)
+            except Exception as exc:
+                failed += 1
+                errors.append(f"{type(exc).__name__}: {exc}")
+                remaining.append(subscription)
+    finally:
+        if temp_pem_path:
+            try:
+                os.unlink(temp_pem_path)
+            except OSError:
+                pass
 
     if expired:
         _save_subscriptions(remaining)
