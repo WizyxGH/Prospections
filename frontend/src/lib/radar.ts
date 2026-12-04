@@ -1162,8 +1162,12 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
 }
 
 export function getOfferWorkTime(o: Offer): "parttime" | "fulltime" {
-  const text = `${o.title || ""} ${o.summary || ""} ${(o.details_snippet || "").slice(0, 3000)}`.toLowerCase();
-  return /temps partiel|mi-temps|part-?time|\b(?:17|18|20|22|24|25|28|30)\s*h(?:eures?)?(?:\s*(?:\/|\s*par\s*)?sem|\b)|mi temps/i.test(text) ? "parttime" : "fulltime";
+  const titleLow = (o.title || "").toLowerCase();
+  const partTimeRe = /temps partiel|mi-temps|mi temps|part-?time|\b(?:[1-9]|[12]\d|3[0-2])\s*h(?:eures?)?(?:\s*(?:\/|\s*par\s*)?sem(?:aine)?|\s*hebdo)\b|\b(?:1[5-9]|2\d|3[0-2])\s*h(?:eures?)?(?:\s*[-–|,]|\s*$)/i;
+  if (partTimeRe.test(titleLow)) return "parttime";
+  if (/\b(?:temps plein|full-?time|35\s*h|37\s*h|38\s*h|39\s*h)\b/i.test(titleLow)) return "fulltime";
+  const text = `${titleLow} ${o.summary || ""} ${(o.details_snippet || "").slice(0, 3000)}`.toLowerCase();
+  return partTimeRe.test(text) ? "parttime" : "fulltime";
 }
 
 export function getOfferStartDate(o: Offer): string | null {
