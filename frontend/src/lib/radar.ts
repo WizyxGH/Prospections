@@ -870,6 +870,12 @@ export function expandLegacyMetierKeys(keys: string[]): string[] {
   if (out.has("services") && !out.has("proprete")) {
     out.add("proprete");
   }
+  if (out.has("social_edu")) {
+    out.delete("social_edu");
+    out.add("travail_social");
+    out.add("petite_enfance");
+    out.add("aide_domicile");
+  }
   return Array.from(out);
 }
 

@@ -134,7 +134,7 @@ class TaxonomyTest(unittest.TestCase):
         self.assertNotIn("transport", tags[26])
         self.assertIn("transport", tags[27])
         self.assertIn("logistique", tags[28])
-        self.assertIn("social", tags[29])
+        self.assertIn("travail_social", tags[29])
         self.assertEqual(tags[30], ["data"])
         self.assertEqual(tags[31], ["dev"])
         self.assertEqual(tags[32], ["it_support"])
@@ -606,7 +606,7 @@ class TaxonomyTest(unittest.TestCase):
             capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
         )
         data = json.loads(res.stdout)
-        self.assertIn("social", data["t1"])
+        self.assertIn("travail_social", data["t1"])
         self.assertIn("hotellerie", data["t2k"])
         self.assertEqual(data["t2s"], "noscreen")
         self.assertIn("industrie", data["t3"])

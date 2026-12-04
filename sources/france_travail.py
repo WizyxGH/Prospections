@@ -130,14 +130,18 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
             m = _mission(title, url, "France Travail", company=comp, location=loc_lbl, remote=remote, rate=rate, published=pub, contract=detected_c)
             duree_lbl = str(item.get("dureeTravailLibelle") or "").strip()
             duree_conv = str(item.get("dureeTravailLibelleConverti") or "").strip()
+            cond_ex = str(item.get("complementExercice") or item.get("conditionExercice") or "").strip()
             if duree_lbl and duree_conv and duree_conv.lower() not in duree_lbl.lower():
                 hours_info = f"{duree_lbl} ({duree_conv})"
             else:
                 hours_info = duree_lbl or duree_conv
-            snippet = desc
+            extra_lines = []
             if hours_info and hours_info.lower() not in desc.lower():
-                snippet = f"Horaires : {hours_info}\n\n{desc}" if desc else f"Horaires : {hours_info}"
-            m["details"] = f"{title} {tc_lbl} {hours_info} {item.get('romeLibelle') or ''} {desc}".lower()
+                extra_lines.append(f"Horaires : {hours_info}")
+            if cond_ex and cond_ex.lower() not in desc.lower():
+                extra_lines.append(f"Conditions : {cond_ex}")
+            snippet = f"{chr(10).join(extra_lines)}\n\n{desc}".strip() if extra_lines else desc
+            m["details"] = f"{title} {tc_lbl} {hours_info} {cond_ex} {item.get('romeLibelle') or ''} {desc}".lower()
             m["details_snippet"] = snippet[:6000]
             if item.get("romeLibelle"):
                 m["metier_hint"] = str(item["romeLibelle"])
