@@ -892,6 +892,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const cleanInclusive = (s: string) =>
     stripAccents(s)
+      .replace(/([a-z]{3,})\((?:e\.?s?|s|se|te|ne|ve|ere|trice|rice)\)/gi, "$1")
       .replace(/\b([a-z]{4,})([a-z]*)\s*\/\s*\1[a-z]*\b/g, "$1$2")
       .replace(/([a-z])[·.](?:e\.?s?|trice|rice|se|te|ne|ve|ere)\b/gi, "$1")
       .replace(/\b(charg[eé]|employ[eé]|conseiller|assistant|agent|adjoint|directeur|responsable)[-·.](?:e|ere|trice)\b/gi, "$1");
