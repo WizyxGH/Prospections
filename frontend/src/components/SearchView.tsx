@@ -61,6 +61,7 @@ import {
   getOfferCompensation,
   offerMatchesStartDate,
   offerMatchesTransit,
+  parseStartDateIso,
   getOfferWeeklyHours,
   LANG_OPTIONS,
   LICENSE_OPTIONS,
@@ -823,6 +824,15 @@ export function SearchView(props: SearchViewProps) {
       filtered.sort((a, b) =>
         (b.first_seen_at || b.published || "").localeCompare(a.first_seen_at || a.published || "")
       );
+    } else if (props.marketSortBy === "start_date") {
+      filtered.sort((a, b) => {
+        const da = parseStartDateIso(a);
+        const db = parseStartDateIso(b);
+        if (da && db) return da !== db ? da.localeCompare(db) : (b.score || 0) - (a.score || 0);
+        if (da) return -1;
+        if (db) return 1;
+        return (b.score || 0) - (a.score || 0);
+      });
     } else if (props.marketSortBy === "rate") {
       filtered.sort((a, b) => {
         const ca = getOfferCompensation(a);
@@ -1327,6 +1337,7 @@ export function SearchView(props: SearchViewProps) {
               >
                 <option value="score">Pertinence</option>
                 <option value="recent">Plus récentes</option>
+                <option value="start_date">Prise de poste</option>
                 <option value="rate">Rémunération / TJM</option>
                 <option value="name">Entreprise (A-Z)</option>
               </select>
