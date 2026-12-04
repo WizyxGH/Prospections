@@ -1297,34 +1297,6 @@ export function SearchView(props: SearchViewProps) {
           </div>
 
           <div className="flex items-center gap-2 text-xs">
-            <div className="inline-flex h-8 items-center rounded-md border bg-background p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewMode("list")}
-                className={cn(
-                  "inline-flex h-6.5 items-center gap-1 rounded px-2 text-xs font-medium transition-colors",
-                  viewMode === "list"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <List className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Liste</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("map")}
-                className={cn(
-                  "inline-flex h-6.5 items-center gap-1 rounded px-2 text-xs font-medium transition-colors",
-                  viewMode === "map"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <MapIcon className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Carte</span>
-              </button>
-            </div>
             {props.scope === "crm" ? (
               <>
                 <Button
@@ -1401,34 +1373,6 @@ export function SearchView(props: SearchViewProps) {
                   </div>
                 </div>
                 <div className="overflow-y-auto px-4 py-3">
-                  <div className="inline-flex h-8 items-center rounded-md border bg-background p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewMode("list")}
-                className={cn(
-                  "inline-flex h-6.5 items-center gap-1 rounded px-2 text-xs font-medium transition-colors",
-                  viewMode === "list"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <List className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Liste</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("map")}
-                className={cn(
-                  "inline-flex h-6.5 items-center gap-1 rounded px-2 text-xs font-medium transition-colors",
-                  viewMode === "map"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <MapIcon className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Carte</span>
-              </button>
-            </div>
             {props.scope === "crm" ? (
               <div className="grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs">
@@ -1819,34 +1763,6 @@ export function SearchView(props: SearchViewProps) {
         ) : (
           <Collapsible open={drawerOpen} onOpenChange={setDrawerOpen}>
             <CollapsibleContent className="pt-3">
-              <div className="inline-flex h-8 items-center rounded-md border bg-background p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewMode("list")}
-                className={cn(
-                  "inline-flex h-6.5 items-center gap-1 rounded px-2 text-xs font-medium transition-colors",
-                  viewMode === "list"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <List className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Liste</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("map")}
-                className={cn(
-                  "inline-flex h-6.5 items-center gap-1 rounded px-2 text-xs font-medium transition-colors",
-                  viewMode === "map"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <MapIcon className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Carte</span>
-              </button>
-            </div>
             {props.scope === "crm" ? (
                 <div className="grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="space-y-1.5">
@@ -2249,6 +2165,38 @@ export function SearchView(props: SearchViewProps) {
           </TabsTrigger>
         </TabsList>
       </Tabs>
+
+      {/* View Mode Switcher (Liste / Carte) */}
+      <div className="flex items-center justify-end">
+        <div className="inline-flex h-8 items-center rounded-md border bg-background p-0.5">
+          <button
+            type="button"
+            onClick={() => setViewMode("list")}
+            className={cn(
+              "inline-flex h-6.5 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors",
+              viewMode === "list"
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <List className="h-3.5 w-3.5" />
+            <span>Liste</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("map")}
+            className={cn(
+              "inline-flex h-6.5 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors",
+              viewMode === "map"
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <MapIcon className="h-3.5 w-3.5" />
+            <span>Carte</span>
+          </button>
+        </div>
+      </div>
 
       {/* Results List or Map */}
       <div className="space-y-3">

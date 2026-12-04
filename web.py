@@ -2157,7 +2157,8 @@ def main():
 
     if not args.no_browser:
         threading.Timer(0.5, webbrowser.open, [local_url]).start()
-    threading.Thread(target=_daily_scrape_loop, daemon=True).start()
+    if os.getenv("DISABLE_DAILY_SCRAPE", "").strip().lower() not in ("1", "true", "yes"):
+        threading.Thread(target=_daily_scrape_loop, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

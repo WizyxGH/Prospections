@@ -155,6 +155,8 @@ def edrh_sud(kind: str, city: str) -> List[dict]:
         return []
     city_key = (city or "").strip().lower()
     territory = _EDRH_TERRITORY_BY_CITY.get(city_key, "")
+    if not territory and city_key not in ("", "france"):
+        return []
     territories = [territory] if territory else ["alpes-maritimes", "var"]
     results: List[dict] = []
     seen_urls = set()
@@ -749,6 +751,11 @@ def emploi_boulangerie(kind: str, city: str) -> List[dict]:
                     loc = m_loc.group(1).strip()
         if city and not _boulangerie_loc_matches_city(loc, city):
             continue
+        title_loc_m = re.search(r"[—–]\s*([A-Za-zÀ-ÿ'’\-\s]{2,40})$", title or "")
+        if city and title_loc_m:
+            title_loc = title_loc_m.group(1).strip()
+            if title_loc.lower() not in ("cdi", "cdd", "h/f", "f/h") and not _boulangerie_loc_matches_city(title_loc, city):
+                continue
         if not loc or loc.lower() == "france":
             continue
         low = txt.lower()

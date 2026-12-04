@@ -13,6 +13,8 @@ services:
         value: /var/data
       - key: PYTHONUNBUFFERED
         value: "1"
+      - key: DISABLE_DAILY_SCRAPE
+        value: "1"
     disk:
       name: prospections-data
       mountPath: /var/data

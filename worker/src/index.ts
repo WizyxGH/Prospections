@@ -199,9 +199,16 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
       "UPDATE offers SET status = 'rejeté' " +
         "WHERE source = 'EmploiBoulangerie' AND COALESCE(status,'nouveau') != 'rejeté' " +
         "AND lower(COALESCE(city,'')) = 'nice' " +
-        "AND lower(COALESCE(details_snippet,'')) GLOB '*([0-9][0-9])*' " +
+        "AND ((lower(COALESCE(details_snippet,'')) GLOB '*([0-9][0-9])*' " +
         "AND lower(COALESCE(details_snippet,'')) NOT LIKE '%(06)%' " +
-        "AND lower(COALESCE(details_snippet,'')) NOT LIKE '%nice%'"
+        "AND lower(COALESCE(details_snippet,'')) NOT LIKE '%nice%') " +
+        "OR (COALESCE(title,'') LIKE '%—%' AND lower(COALESCE(title,'')) NOT LIKE '%nice%' AND lower(COALESCE(title,'')) NOT LIKE '%06%'))"
+    );
+    await db.execute(
+      "UPDATE offers SET status = 'rejeté' " +
+        "WHERE source = 'eDRH Sud' AND COALESCE(status,'nouveau') != 'rejeté' " +
+        "AND lower(COALESCE(city,'')) = 'nice' " +
+        "AND lower(COALESCE(title,'')) LIKE '%bouches-du-rh%'"
     );
     await db.execute(
       "UPDATE offers SET location = 'Cannes-Mandelieu' " +
@@ -273,6 +280,9 @@ function cleanHtmlText(raw: string): string {
     .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
+    .replace(/Abonnez-vous\s+[àa]\s+notre\s+flux\s+RSS[\s\S]*?Pr[eé]f[eé]rences\s+de\s+cookies/gi, "")
+    .replace(/Nous\s+utilisons\s+des\s+cookies\s+(?:pour\s+des\s+t[aâ]ches\s+de\s+fond|pour\s+vous\s+apporter|afin\s+d['’]am[eé]liorer|et\s+des\s+technologies)[\s\S]*?(?:Politique\s+(?:relative\s+aux\s+|de\s+)?cookies|Tout\s+accepter|Tout\s+refuser|Pr[eé]f[eé]rences\s+de\s+cookies|En\s+savoir\s+plus\.?)/gi, "")
+    .replace(/Pr[eé]f[eé]rences\s+de\s+cookies/gi, "")
     .trim();
 }
 
@@ -604,8 +614,11 @@ async function enrichOfferOnWorker(
         hwBlock = endIdx > 0 ? tail.slice(0, endIdx) : tail.slice(0, 20000);
       }
     }
+    const indeedBlock = /indeed\./i.test(offerUrl)
+      ? strippedHtml.match(/<div[^>]*\bid=["']jobDescriptionText["'][^>]*>([\s\S]*?)<\/div>/i)?.[1] || ""
+      : "";
     const hwMatch =
-      !hwBlock
+      !hwBlock && !indeedBlock
         ? strippedHtml.match(/data-truncate-text-target=["']content["'][^>]*>([\s\S]*?)<\/section>/i) ||
           strippedHtml.match(/data-cy=["']jobDescription["'][^>]*>([\s\S]*?)<\/div>/i)
         : null;
@@ -614,7 +627,7 @@ async function enrichOfferOnWorker(
       strippedHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) ||
       strippedHtml.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i) ||
       strippedHtml.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
-    const domText = cleanHtmlText(hwBlock || (mainMatch ? mainMatch[1] : strippedHtml))
+    const domText = cleanHtmlText(hwBlock || indeedBlock || (mainMatch ? mainMatch[1] : strippedHtml))
       .replace(
         /Cr[eé]ez\s+votre\s+compte\s+Hellowork\s+et\s+activez\s+votre\s+alerte[\s\S]*?(?:Stage\s+de\s+lyc[eé]e(?:\s+Postuler)?|Postuler)\b/gi,
         ""
@@ -768,6 +781,7 @@ export default {
             /^suivi de candidature\b/i.test(currSnippet) ||
             currSnippet.includes("side-panel#") ||
             currSnippet.includes("pagehide@window") ||
+            /nous utilisons des cookies|pr[eé]f[eé]rences de cookies|abonnez-vous [àa] notre flux rss/i.test(currSnippet) ||
             (/hellowork\.com/i.test(String(row.url || "")) && /\bvoir\s+plus\s*$/i.test(currSnippet));
           const needsEnrich = !row.details_fetched || currSnippet.length < 250 || isPollutedSnippet;
           const lastSeenMs = Date.parse(String(row.last_seen_at || ""));
@@ -962,6 +976,20 @@ export default {
           const offerUrl = String(body.url || "");
           if (!offerUrl) return jsonResp({ error: "url requise" }, env, req, 400);
           await db.execute("UPDATE offers SET status = 'rejeté' WHERE url = ?", [offerUrl]);
+          const dismissedRows = await db.execute("SELECT title, company FROM offers WHERE url = ? LIMIT 1", [offerUrl]);
+          const dTitle = String(dismissedRows[0]?.title || "").trim().toLowerCase();
+          const dComp = String(dismissedRows[0]?.company || "").trim().toLowerCase();
+          if (dTitle && dComp) {
+            await db.execute(
+              "UPDATE offers SET status = 'rejeté' WHERE lower(trim(COALESCE(title,''))) = ? AND lower(trim(COALESCE(company,''))) = ? AND COALESCE(status,'nouveau') != 'rejeté'",
+              [dTitle, dComp]
+            );
+          } else if (dTitle) {
+            await db.execute(
+              "UPDATE offers SET status = 'rejeté' WHERE lower(trim(COALESCE(title,''))) = ? AND COALESCE(status,'nouveau') != 'rejeté'",
+              [dTitle]
+            );
+          }
           const recs = await getState(db, "recommendations", DEFAULT_RECS);
           const company = String(body.company || "").trim();
           const keyword = String(body.keyword || "").trim();

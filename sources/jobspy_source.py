@@ -1,5 +1,6 @@
 """Collecteur multi-sources via python-jobspy (Indeed, Glassdoor, Google Jobs)."""
 import math
+import re
 from typing import List, Optional, Sequence
 
 from sources.http import _mission, detect_contract
@@ -38,9 +39,11 @@ def _row_to_mission(row, default_contract: str, default_city: str) -> Optional[d
     loc = str(row.get("location") or default_city).strip()
     if loc.lower() == "nan":
         loc = default_city
+    loc = re.sub(r",\s*(?:[A-Z]{2}|[A-Z]\d)\s*,\s*France$", "", loc, flags=re.IGNORECASE).strip()
     desc = str(row.get("description") or "").strip()
     if desc.lower() == "nan":
         desc = ""
+    desc = re.sub(r"(?:Nous utilisons des cookies|Préférences de cookies)[\s\S]*$", "", desc, flags=re.IGNORECASE).strip()
     job_type = str(row.get("job_type") or "").strip()
     if job_type.lower() == "nan":
         job_type = ""
