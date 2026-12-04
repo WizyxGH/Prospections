@@ -6,12 +6,14 @@ from sources.jobspy_source import jobspy_local, jobspy_search
 from sources.linkedin import linkedin_local, linkedin_search
 from sources.regional_boards import (
     aeroport_nice,
+    aladom_jobs,
     armonia_evenementiel,
     bluewater_yachting,
     crit_job,
     edrh_sud,
     emploi_boulangerie,
     extracadabra,
+    fashionjobs_jobs,
     hosco,
     nice_metropole,
     profilculture,
@@ -22,6 +24,7 @@ from sources.wttj import welcome_to_the_jungle
 
 __all__ = [
     "aeroport_nice",
+    "aladom_jobs",
     "armonia_evenementiel",
     "bluewater_yachting",
     "browser_portals",
@@ -30,6 +33,7 @@ __all__ = [
     "emploi_boulangerie",
     "enrich_offers_romeo",
     "extracadabra",
+    "fashionjobs_jobs",
     "fetch_bonne_boite",
     "france_travail",
     "hosco",

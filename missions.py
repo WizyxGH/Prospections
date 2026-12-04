@@ -35,6 +35,7 @@ from sources.interim import interim_direct_jobs
 from sources.jobspy_source import jobspy_local
 from sources.regional_boards import (
     aeroport_nice,
+    aladom_jobs,
     armonia_evenementiel,
     bluewater_yachting,
     crit_job,
@@ -42,6 +43,7 @@ from sources.regional_boards import (
     elan_hugodecrypte,
     emploi_boulangerie,
     extracadabra,
+    fashionjobs_jobs,
     hosco,
     nice_metropole,
     nice_etoile,
@@ -1716,6 +1718,8 @@ LOCAL_SOURCES = [
     lambda q, city: bluewater_yachting("local", city) if not q else [],
     lambda q, city: aeroport_nice("local", city) if not q else [],
     lambda q, city: armonia_evenementiel("local", city) if not q else [],
+    lambda q, city: aladom_jobs("local", city) if not q else [],
+    lambda q, city: fashionjobs_jobs("local", city) if not q else [],
     lambda q, city: career_sites_jobs("local", city) if not q else [],
     lambda q, city: aggregator_jobs("local", city) if not q else [],
     lambda q, city: interim_direct_jobs("local", city) if not q else [],

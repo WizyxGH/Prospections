@@ -2027,3 +2027,126 @@ def major_brand_portals(kind: str, city: str) -> List[dict]:
                 seen_urls.add(m["url"])
                 results.append(m)
     return results
+
+
+_ALADOM_CITY_SLUGS = {
+    "nice": "nice-06",
+    "toulon": "toulon-83",
+    "saintes": "saintes-17",
+    "pons": "saintes-17",
+}
+
+
+def aladom_jobs(kind: str, city: str) -> List[dict]:
+    """Collecte Aladom (aide à domicile, garde d'enfants, ménage, soutien scolaire)."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    slug = _ALADOM_CITY_SLUGS.get((city or "").strip().lower())
+    if not slug:
+        return []
+    results: List[dict] = []
+    seen: set = set()
+    for page in (1, 2, 3):
+        url = f"https://www.aladom.fr/emploi/{slug}/" if page == 1 else f"https://www.aladom.fr/emploi/{slug}/?page={page}"
+        resp = _get(url)
+        if not resp:
+            break
+        soup = BeautifulSoup(resp.text, "html.parser")
+        links = soup.find_all("a", href=re.compile(r"/emploi/.*-[a-z0-9]{4,}\.html$"))
+        if not links:
+            break
+        for a in links:
+            href = (a.get("href") or "").strip()
+            if not href:
+                continue
+            full_url = f"https://www.aladom.fr{href}" if href.startswith("/") else href
+            if full_url in seen:
+                continue
+            seen.add(full_url)
+            card = a.find_parent("article") or a.find_parent("li") or a.find_parent("div", class_=True)
+            parts = list((card or a).stripped_strings)
+            title = " ".join(a.get_text(" ", strip=True).split())
+            if not title or len(title) < 4:
+                continue
+            company = ""
+            loc = city
+            rate = ""
+            contract_hint = ""
+            for p in parts:
+                pl = p.lower()
+                if p == title or pl in ("voir l'offre", "aujourd'hui", "hier"):
+                    continue
+                if "€" in p and not rate:
+                    rate = " ".join(p.split())[:40]
+                elif re.search(r"\(\d{5}\)", p) or pl.startswith((city or "").lower()):
+                    loc = " ".join(p.split())
+                elif pl in ("cdi", "cdd", "intérim", "interim", "stage", "alternance", "freelance", "temps partiel", "temps plein"):
+                    contract_hint = f"{contract_hint} {p}".strip()
+                elif not company and len(p) <= 60 and not re.match(r"^\d+\s*(?:mois|jours?|h)", pl):
+                    company = p
+            snippet = " · ".join(parts[:8])
+            contract = detect_contract(title, f"{contract_hint} {snippet}", "cdi")
+            m = _mission(title, full_url, "Aladom", company=company, location=loc, contract=contract, rate=rate)
+            m["details"] = f"{title} {company} {snippet}".lower()[:4000]
+            m["details_snippet"] = snippet[:1500]
+            results.append(m)
+    return results
+
+
+_FASHIONJOBS_DEPT_URLS = {
+    "nice": "https://fr.fashionjobs.com/departement/Alpes-Maritimes,89.html",
+    "toulon": "https://fr.fashionjobs.com/departement/Var,91.html",
+    "saintes": "https://fr.fashionjobs.com/departement/Charente-Maritime,84.html",
+    "pons": "https://fr.fashionjobs.com/departement/Charente-Maritime,84.html",
+}
+
+
+def fashionjobs_jobs(kind: str, city: str) -> List[dict]:
+    """Collecte FashionJobs (vente boutique, prêt-à-porter, beauté, luxe) par département."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    city_l = (city or "").strip().lower()
+    dept_url = _FASHIONJOBS_DEPT_URLS.get(city_l)
+    if not dept_url:
+        return []
+    resp = _get(dept_url)
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    results: List[dict] = []
+    seen: set = set()
+    known_towns = (
+        "nice", "cannes", "antibes", "cagnes-sur-mer", "saint-laurent-du-var", "menton", "grasse", "vallauris",
+        "toulon", "hyères", "la seyne-sur-mer", "fréjus", "saint-tropez", "draguignan", "la garde",
+        "saintes", "la rochelle", "royan", "rochefort", "cognac", "pons",
+    )
+    for a in soup.find_all("a", href=re.compile(r"fashionjobs\.com/emploi/.*,\d+\.html$")):
+        href = (a.get("href") or "").strip()
+        if not href or href in seen:
+            continue
+        seen.add(href)
+        p = a
+        for _ in range(4):
+            if p.parent:
+                p = p.parent
+            if len(list(p.stripped_strings)) >= 3:
+                break
+        parts = list(p.stripped_strings)
+        title = " ".join(a.get_text(" ", strip=True).split())
+        if not title or len(title) < 4:
+            continue
+        company = parts[1].strip() if len(parts) > 1 and parts[1].strip() != title else ""
+        desc = " ".join(parts[2:]).strip() if len(parts) > 2 else ""
+        loc = city
+        title_l = title.lower()
+        for tname in known_towns:
+            if re.search(rf"\b{re.escape(tname)}\b", title_l):
+                loc = tname.title()
+                break
+        contract = detect_contract(title, desc[:1500], "cdi")
+        m = _mission(title, href, "FashionJobs", company=company, location=loc, contract=contract)
+        m["details"] = f"{title} {company} {desc}".lower()[:4000]
+        if desc:
+            m["details_snippet"] = desc[:2000]
+        results.append(m)
+    return results
