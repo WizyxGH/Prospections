@@ -1014,7 +1014,11 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     reqTags.push({ key: "diploma_book", label: "Book requis" });
   }
 
-  const certText = `${o.certifications || ""} ${text} ${stripAccents(o.details_snippet || "")}`;
+  const cleanStoredCerts = (o.certifications || "").replace(/\b(?:haccp|sst)\b/gi, " ");
+  const certRawText = `${cleanStoredCerts} ${text} ${stripAccents(o.details_snippet || "")}`;
+  const certText = certRawText
+    .replace(/\b(?:sans|aucun|pas\s+de)\s+(?:haccp|caces|bafa|bnssa|ssiap|sst|carte\s+pro\w*|habilitation\s+[eé]lectrique)\b/gi, " ")
+    .replace(/\b(?:haccp|caces|bafa|bnssa|ssiap|sst)\s+non\s+(?:exig[eé]e?|requise?|obligatoire)\b/gi, " ");
   const certKeys: string[] = [];
   for (const rule of reqRules.certifications) {
     if (rule.key === "caces") continue;

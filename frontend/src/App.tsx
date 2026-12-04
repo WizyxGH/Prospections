@@ -249,6 +249,8 @@ export function App() {
   const [viewedUrls, setViewedUrls] = useState<Set<string>>(
     () => new Set(readStorageCache<string[]>("p_viewed_offers", []))
   );
+  const viewedUrlsRef = useRef(viewedUrls);
+  viewedUrlsRef.current = viewedUrls;
 
   const isOfferViewed = useCallback(
     (offerOrUrl: Offer | string) => {
@@ -265,21 +267,14 @@ export function App() {
 
   const markOfferViewed = useCallback((offer: Offer) => {
     const urls = [offer.url, ...(offer.alt_sources || []).map((a) => a.url)].filter(Boolean);
-    if (!urls.length) return;
-    const toPersist: string[] = [];
-    setViewedUrls((prev) => {
-      const missing = urls.filter((u) => !prev.has(u));
-      if (!missing.length) return prev;
-      toPersist.push(...missing);
-      const next = new Set(prev);
-      for (const u of missing) next.add(u);
-      const arr = Array.from(next).slice(-5000);
-      writeStorageCache("p_viewed_offers", arr);
-      return next;
-    });
-    if (toPersist.length) {
-      void saveViewedOffersApi(toPersist);
-    }
+    const missing = urls.filter((u) => !viewedUrlsRef.current.has(u));
+    if (!missing.length) return;
+    const next = new Set(viewedUrlsRef.current);
+    for (const u of missing) next.add(u);
+    viewedUrlsRef.current = next;
+    writeStorageCache("p_viewed_offers", Array.from(next).slice(-5000));
+    setViewedUrls(next);
+    void saveViewedOffersApi(missing);
   }, []);
 
   const handleOpenOffer = useCallback(
