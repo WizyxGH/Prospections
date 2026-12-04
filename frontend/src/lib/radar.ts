@@ -894,7 +894,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     stripAccents(s)
       .replace(/([a-z]{3,})\((?:e\.?s?|s|se|te|ne|ve|ere|trice|rice)\)/gi, "$1")
       .replace(/\b([a-z]{3,})\s*\/\s*(?:e\.?s?|se|euse|ere|trice|rice)\b/gi, "$1")
-      .replace(/\b([a-z]{4,})([a-z]*)\s*\/\s*\1[a-z]*\b/g, "$1$2")
+      .replace(/\b([a-z]{4,})([a-z]*)\s*[\/\-]\s*\1[a-z]*\b/g, "$1$2")
       .replace(/([a-z])[·.](?:e\.?s?|trice|rice|se|te|ne|ve|ere)\b/gi, "$1")
       .replace(/\b(charg[eé]|employ[eé]|conseiller|assistant|agent|adjoint|directeur|responsable)[-·.](?:e|ere|trice)\b/gi, "$1");
   const titleText = cleanInclusive(`${title} ${metier}`);
@@ -1785,7 +1785,7 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
   const titleKey = normalizeForDedupe(o.title || "")
     .replace(/\(\s*(?:h\/f|f\/h|h-f|f-h|m\/f|f\/m|h\/f\/x|f\/h\/x)\s*\)|\b(?:h\/f|f\/h|h-f|f-h|m\/f|f\/m|h\/f\/x|f\/h\/x)\b/g, " ")
     .replace(/\((?:e|es|s|se|te|le|ere|rice|ne|ve)\)|[·.](?:e\.?s?|rice|se|te|ne|ve)\b/g, "")
-    .replace(/\b([a-z]{4,})([a-z]*)\s*\/\s*\1[a-z]*\b/g, "$1$2")
+    .replace(/\b([a-z]{4,})([a-z]*)\s*[\/\-]\s*\1[a-z]*\b/g, "$1$2")
     .replace(/\b(?:cdi|cdd|interim|freelance|stage|alternance|urgent|nouveau)\b/g, " ")
     .replace(/\b(?:en|de|du|des|la|le|les|l|d|au|aux)\b/g, " ")
     .replace(/\b([a-z]{3,})s\b/g, "$1")
