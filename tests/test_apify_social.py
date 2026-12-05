@@ -1,6 +1,7 @@
 import unittest
 
 from sources.apify_social import (
+    build_low_cost_actor_input,
     parse_apify_items,
     parse_social_post,
     score_and_store_social_offers,
@@ -97,6 +98,19 @@ class ApifySocialTests(unittest.TestCase):
         self.assertEqual(res["matched"], 1)
         self.assertEqual(res["stored"], 0)
         self.assertIn("score", res["offers"][0])
+
+    def test_low_cost_actor_inputs(self):
+        plat_ig, ig = build_low_cost_actor_input("instagram", limit=15, newer_than_days=7)
+        self.assertEqual(plat_ig, "instagram")
+        self.assertEqual(ig["resultsLimit"], 15)
+        self.assertEqual(ig["onlyPostsNewerThan"], "7 days")
+        self.assertLessEqual(len(ig["hashtags"]), 3)
+
+        plat_tt, tt = build_low_cost_actor_input("tiktok", limit=12)
+        self.assertEqual(plat_tt, "tiktok")
+        self.assertEqual(tt["resultsPerPage"], 12)
+        self.assertFalse(tt["shouldDownloadVideos"])
+        self.assertFalse(tt["shouldDownloadCovers"])
 
 
 if __name__ == "__main__":

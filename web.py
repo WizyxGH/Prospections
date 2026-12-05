@@ -1519,6 +1519,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"publicKey": web_push.get_public_key()})
             except Exception as exc:
                 self._json({"error": f"Impossible de préparer les notifications push : {exc}"}, 500)
+        elif url.path == "/api/social/apify/quota":
+            from sources import apify_social
+            try:
+                self._json(apify_social.get_apify_quota())
+            except Exception as exc:
+                self._json({"configured": bool(os.getenv("APIFY_TOKEN")), "error": str(exc)}, 400)
         elif url.path == "/api/search":
             types = [t for t in params.get("types", "").split(",") if t in SEARCH_TYPES]
             city = params.get("city", "").strip() or recherche.DEFAULT_CITY
@@ -1754,9 +1760,13 @@ class Handler(BaseHTTPRequestHandler):
             query = str(data.get("query") or "")
             dry_run = bool(data.get("dry_run", False))
             try:
-                limit = int(data.get("limit", 50))
+                limit = int(data.get("limit", 15))
             except (TypeError, ValueError):
-                limit = 50
+                limit = 15
+            try:
+                newer_than_days = int(data.get("days", 14))
+            except (TypeError, ValueError):
+                newer_than_days = 14
             try:
                 if isinstance(data.get("items"), list):
                     raw_items = data["items"]
@@ -1772,6 +1782,7 @@ class Handler(BaseHTTPRequestHandler):
                         accounts=accounts,
                         queries=queries,
                         limit=limit,
+                        newer_than_days=newer_than_days,
                     )
                 parsed = apify_social.parse_apify_items(raw_items, platform=platform, default_city=city)
                 if query:

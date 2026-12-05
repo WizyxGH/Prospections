@@ -36,8 +36,6 @@ PLATFORM_LABELS: dict[str, str] = {
 DEFAULT_LOCAL_HASHTAGS: tuple[str, ...] = (
     "recrutementnice",
     "emploinice",
-    "nice06recrute",
-    "jobnice",
 )
 
 _RECRUIT_SIGNAL_RE = re.compile(
@@ -268,42 +266,126 @@ def fetch_apify_dataset(dataset_id: str, token: Optional[str] = None, limit: int
     return data if isinstance(data, list) else []
 
 
+def get_apify_quota(token: Optional[str] = None) -> dict[str, Any]:
+    """Consulte les limites et l'usage mensuel Apify sans consommer de crédit."""
+    api_token = (token or os.getenv("APIFY_TOKEN", "")).strip()
+    if not api_token:
+        return {"configured": False, "error": "APIFY_TOKEN non configuré"}
+    limits_resp = requests.get(
+        "https://api.apify.com/v2/users/me/limits",
+        params={"token": api_token},
+        timeout=15,
+    )
+    limits_resp.raise_for_status()
+    limits_data = (limits_resp.json() or {}).get("data") or {}
+    limits = limits_data.get("limits") or {}
+    current = limits_data.get("current") or {}
+    max_usd = limits.get("maxMonthlyUsageUsd")
+    used_usd = current.get("monthlyUsageUsd")
+    remaining_usd = (
+        round(float(max_usd) - float(used_usd), 4)
+        if isinstance(max_usd, (int, float)) and isinstance(used_usd, (int, float))
+        else None
+    )
+    return {
+        "configured": True,
+        "monthly_limit_usd": max_usd,
+        "used_usd": used_usd,
+        "remaining_usd": remaining_usd,
+        "max_concurrent_runs": limits.get("maxConcurrentActorJobs"),
+        "cycle_end": (limits_data.get("monthlyUsageCycle") or {}).get("endAt"),
+    }
+
+
+def build_low_cost_actor_input(
+    platform: str,
+    hashtags: Optional[List[str]] = None,
+    accounts: Optional[List[str]] = None,
+    queries: Optional[List[str]] = None,
+    limit: int = 15,
+    newer_than_days: int = 14,
+) -> tuple[str, dict[str, Any]]:
+    """Construit l'input minimaliste d'un Actor Apify (texte seul, sans médias, fenêtre récente)."""
+    plat = normalize_platform(platform)
+    tags = [t.lstrip("#").strip() for t in (hashtags or list(DEFAULT_LOCAL_HASHTAGS)) if t and t.strip()]
+    max_items = max(1, min(int(limit), 50))
+    days = max(1, min(int(newer_than_days), 60))
+
+    if plat == "instagram":
+        payload: dict[str, Any] = {
+            "hashtags": tags[:3],
+            "resultsLimit": max_items,
+            "resultsType": "posts",
+            "onlyPostsNewerThan": f"{days} days",
+        }
+        if accounts:
+            payload["directUrls"] = [
+                f"https://www.instagram.com/{a.lstrip('@').strip()}/" for a in accounts[:5] if a.strip()
+            ]
+    elif plat == "tiktok":
+        payload = {
+            "hashtags": tags[:3],
+            "resultsPerPage": max_items,
+            "shouldDownloadVideos": False,
+            "shouldDownloadCovers": False,
+            "shouldDownloadSubtitles": False,
+            "shouldDownloadSlideshowImages": False,
+        }
+        if accounts:
+            payload["profiles"] = [a.lstrip("@").strip() for a in accounts[:5] if a.strip()]
+    else:
+        search_terms = queries or [f'("recrute" OR "recrutement") #{t}' for t in tags[:2]]
+        payload = {"searchTerms": search_terms, "maxItems": max_items, "tweetLanguage": "fr"}
+
+    return plat, payload
+
+
 def run_apify_actor(
     platform: str = "instagram",
     hashtags: Optional[List[str]] = None,
     accounts: Optional[List[str]] = None,
     queries: Optional[List[str]] = None,
-    limit: int = 30,
+    limit: int = 15,
     token: Optional[str] = None,
     actor_id: Optional[str] = None,
+    newer_than_days: int = 14,
+    memory_mb: int = 512,
+    timeout_secs: int = 60,
 ) -> List[dict]:
-    """Lance un Actor Apify à la demande (crédits Apify) et renvoie les items bruts du dataset."""
+    """Lance un Actor Apify en mode économique (mémoire/timeout/maxItems plafonnés) et renvoie les items."""
     api_token = (token or os.getenv("APIFY_TOKEN", "")).strip()
     if not api_token:
         raise RuntimeError("APIFY_TOKEN manquant dans l'environnement")
 
-    plat = normalize_platform(platform)
+    plat, payload = build_low_cost_actor_input(
+        platform=platform,
+        hashtags=hashtags,
+        accounts=accounts,
+        queries=queries,
+        limit=limit,
+        newer_than_days=newer_than_days,
+    )
     chosen_actor = (actor_id or DEFAULT_ACTORS.get(plat) or "").strip()
     if not chosen_actor:
         raise ValueError(f"Aucun actor Apify configuré pour {plat}")
 
-    tags = [t.lstrip("#").strip() for t in (hashtags or list(DEFAULT_LOCAL_HASHTAGS)) if t and t.strip()]
-    max_items = max(1, min(int(limit), 200))
-
-    if plat == "instagram":
-        payload: dict[str, Any] = {"hashtags": tags, "resultsLimit": max_items}
-        if accounts:
-            payload["directUrls"] = [f"https://www.instagram.com/{a.lstrip('@').strip()}/" for a in accounts if a.strip()]
-    elif plat == "tiktok":
-        payload = {"hashtags": tags, "resultsPerPage": max_items}
-        if accounts:
-            payload["profiles"] = [a.lstrip("@").strip() for a in accounts if a.strip()]
-    else:
-        search_terms = queries or [f'("recrute" OR "recrutement") ({t})' for t in tags[:4]]
-        payload = {"searchTerms": search_terms, "maxItems": max_items, "tweetLanguage": "fr"}
+    max_items = max(1, min(int(limit), 50))
+    mem = max(128, min(int(memory_mb), 4096))
+    tout = max(15, min(int(timeout_secs), 180))
 
     url = f"https://api.apify.com/v2/acts/{quote(chosen_actor, safe='~')}/run-sync-get-dataset-items"
-    resp = requests.post(url, params={"token": api_token}, json=payload, timeout=180)
+    resp = requests.post(
+        url,
+        params={
+            "token": api_token,
+            "memory": mem,
+            "timeout": tout,
+            "maxItems": max_items,
+            "clean": "true",
+        },
+        json=payload,
+        timeout=tout + 20,
+    )
     resp.raise_for_status()
     data = resp.json()
     return data if isinstance(data, list) else []
@@ -364,17 +446,28 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--dataset", default="", help="ID d'un dataset Apify existant à importer")
     parser.add_argument("--file", default="", help="Chemin vers un export JSON Apify local")
     parser.add_argument("--hashtags", nargs="*", default=None, help="Hashtags à scraper si appel Actor Apify")
-    parser.add_argument("--limit", type=int, default=30, help="Nombre max de posts")
+    parser.add_argument("--limit", type=int, default=15, help="Nombre max de posts (défaut économique: 15)")
+    parser.add_argument("--days", type=int, default=14, help="Fenêtre temporelle en jours (défaut: 14)")
+    parser.add_argument("--quota", action="store_true", help="Affiche le quota Apify restant et quitte")
     parser.add_argument("--query", default="", help="Filtrer les résultats trouvés par mots-clés")
     parser.add_argument("--dry-run", action="store_true", help="Analyse sans écrire en base")
     args = parser.parse_args(argv)
+
+    if args.quota:
+        print(json.dumps(get_apify_quota(), ensure_ascii=False, indent=2))
+        return 0
 
     if args.file:
         raw_items = load_apify_file(args.file)
     elif args.dataset:
         raw_items = fetch_apify_dataset(args.dataset, limit=args.limit)
     else:
-        raw_items = run_apify_actor(platform=args.platform, hashtags=args.hashtags, limit=args.limit)
+        raw_items = run_apify_actor(
+            platform=args.platform,
+            hashtags=args.hashtags,
+            limit=args.limit,
+            newer_than_days=args.days,
+        )
 
     offers = parse_apify_items(raw_items, platform=args.platform, default_city=args.city)
     if args.query:
