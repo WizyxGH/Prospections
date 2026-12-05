@@ -25,7 +25,7 @@ import {
   updateProspectApi,
 } from "@/lib/api";
 import { applyConsultationScoring, applyProfileExclusions, deduplicateOffers, isProspectStarred, toggleStarProspectInStorage } from "@/lib/radar";
-import { syncUrlSearchParams } from "@/lib/url-params";
+import { getUrlParam, syncUrlSearchParams } from "@/lib/url-params";
 import type {
   CrmSortBy,
   CrmTargetType,
@@ -41,13 +41,23 @@ import type {
 
 const VIEW_PATHS: Record<MainView, string> = {
   search: "/",
-  favs: "/favoris",
-  offer: "/offre",
-  company: "/entreprise",
-  settings: "/parametres",
-  profile: "/parametres/profil",
-  alerts: "/parametres/alertes",
-  notifications: "/parametres/notifications",
+  favs: "/favorites",
+  offer: "/offer",
+  company: "/company",
+  settings: "/settings",
+  profile: "/settings/profile",
+  alerts: "/settings/alerts",
+  notifications: "/settings/notifications",
+};
+
+const LEGACY_VIEW_PATHS: Record<string, MainView> = {
+  "/favoris": "favs",
+  "/offre": "offer",
+  "/entreprise": "company",
+  "/parametres": "settings",
+  "/parametres/profil": "profile",
+  "/parametres/alertes": "alerts",
+  "/parametres/notifications": "notifications",
 };
 
 const BASE_PREFIX = (import.meta.env.BASE_URL || "/").replace(/\/+$/, "");
@@ -62,6 +72,7 @@ function viewFromPath(pathname: string): MainView {
   if (BASE_PREFIX && clean.startsWith(BASE_PREFIX)) {
     clean = clean.slice(BASE_PREFIX.length) || "/";
   }
+  if (LEGACY_VIEW_PATHS[clean]) return LEGACY_VIEW_PATHS[clean];
   for (const [view, path] of Object.entries(VIEW_PATHS) as [MainView, string][]) {
     if (path === clean) return view;
   }
@@ -133,19 +144,23 @@ export function App() {
   // Search bar state (URL params > localStorage > defaults)
   const [searchQ, setSearchQ] = useState(() => initialUrlParams?.get("q") ?? initialUi.searchQ ?? "");
   const [searchLocation, setSearchLocation] = useState(
-    () => initialUrlParams?.get("ville") ?? initialUi.searchLocation ?? "Nice"
+    () => getUrlParam(initialUrlParams, "city", "ville") ?? initialUi.searchLocation ?? "Nice"
   );
   const [searchRadius, setSearchRadius] = useState(
-    () => initialUrlParams?.get("rayon") ?? initialUi.searchRadius ?? "exact"
+    () => getUrlParam(initialUrlParams, "radius", "rayon") ?? initialUi.searchRadius ?? "exact"
   );
 
   // CRM state (hydrated synchronously from cache for instant display)
   const [prospects, setProspects] = useState<Prospect[]>(() => readStorageCache("p_cache_prospects", []));
   const [network, setNetwork] = useState<NetworkContact[]>(() => readStorageCache("p_cache_network", []));
-  const [crmStatus, setCrmStatus] = useState(() => initialUrlParams?.get("statut") ?? initialUi.crmStatus ?? "");
-  const [crmSize, setCrmSize] = useState(() => initialUrlParams?.get("taille") ?? initialUi.crmSize ?? "");
+  const [crmStatus, setCrmStatus] = useState(
+    () => getUrlParam(initialUrlParams, "status", "statut") ?? initialUi.crmStatus ?? ""
+  );
+  const [crmSize, setCrmSize] = useState(
+    () => getUrlParam(initialUrlParams, "size", "taille") ?? initialUi.crmSize ?? ""
+  );
   const [crmMinScore, setCrmMinScore] = useState(() => {
-    const u = initialUrlParams?.get("score_min");
+    const u = getUrlParam(initialUrlParams, "min_score", "score_min");
     return u !== null ? Number(u) || 0 : (initialUi.crmMinScore ?? 0);
   });
   const [crmHasEmail, setCrmHasEmail] = useState(() => {
@@ -153,11 +168,11 @@ export function App() {
     return u !== null ? u === "1" : (initialUi.crmHasEmail ?? false);
   });
   const [crmTargetType, setCrmTargetType] = useState<CrmTargetType>(
-    () => (initialUrlParams?.get("cible") as CrmTargetType) || initialUi.crmTargetType || "all"
+    () => (getUrlParam(initialUrlParams, "target", "cible") as CrmTargetType) || initialUi.crmTargetType || "all"
   );
   const [crmSortBy, setCrmSortBy] = useState<CrmSortBy>(() => {
-    const tri = initialUrlParams?.get("tri");
-    if (scope === "crm" && tri && ["score", "name", "age", "recent"].includes(tri)) return tri as CrmSortBy;
+    const sortVal = getUrlParam(initialUrlParams, "sort", "tri");
+    if (scope === "crm" && sortVal && ["score", "name", "age", "recent"].includes(sortVal)) return sortVal as CrmSortBy;
     return initialUi.crmSortBy ?? "score";
   });
   const [starTick, setStarTick] = useState(0);
@@ -167,8 +182,8 @@ export function App() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [totalOffersCount, setTotalOffersCount] = useState<number>(() => readStorageCache("p_cache_offers", []).length);
   const [marketSortBy, setMarketSortBy] = useState<MarketSortBy>(() => {
-    const tri = initialUrlParams?.get("tri");
-    if (tri && ["score", "date", "salary", "tjm"].includes(tri)) return tri as MarketSortBy;
+    const sortVal = getUrlParam(initialUrlParams, "sort", "tri");
+    if (sortVal && ["score", "date", "salary", "tjm"].includes(sortVal)) return sortVal as MarketSortBy;
     return initialUi.marketSortBy ?? "score";
   });
 
@@ -211,23 +226,26 @@ export function App() {
         { key: "tab", value: scope, isDefault: isDefaultScope },
         { key: "q", value: searchQ.trim() },
         {
-          key: "ville",
+          key: "city",
           value: searchLocation.trim(),
           isDefault: searchLocation.trim() === "Nice" && isDefaultScope,
         },
-        { key: "rayon", value: searchRadius, isDefault: searchRadius === "exact" },
-        { key: "tri", value: activeSort, isDefault: activeSort === "score" },
+        { key: "radius", value: searchRadius, isDefault: searchRadius === "exact" },
+        { key: "sort", value: activeSort, isDefault: activeSort === "score" },
         ...(scope === "crm"
           ? [
-              { key: "statut", value: crmStatus },
-              { key: "taille", value: crmSize },
-              { key: "score_min", value: crmMinScore > 0 ? String(crmMinScore) : "" },
+              { key: "status", value: crmStatus },
+              { key: "size", value: crmSize },
+              { key: "min_score", value: crmMinScore > 0 ? String(crmMinScore) : "" },
               { key: "email", value: crmHasEmail ? "1" : "" },
-              { key: "cible", value: crmTargetType, isDefault: crmTargetType === "all" },
+              { key: "target", value: crmTargetType, isDefault: crmTargetType === "all" },
             ]
           : []),
       ],
-      scope === "crm" ? [] : ["statut", "taille", "score_min", "email", "cible"]
+      [
+        "ville", "rayon", "tri", "statut", "taille", "score_min", "cible",
+        ...(scope === "crm" ? [] : ["status", "size", "min_score", "email", "target"]),
+      ]
     );
   }, [
     activeView,
@@ -282,7 +300,7 @@ export function App() {
       setSelectedOffer(offer);
       markOfferViewed(offer);
       setActiveView("offer");
-      const offerPath = offer.id ? `/offre?id=${offer.id}` : `/offre?url=${encodeURIComponent(offer.url)}`;
+      const offerPath = offer.id ? `/offer?id=${offer.id}` : `/offer?url=${encodeURIComponent(offer.url)}`;
       window.history.pushState(null, "", withBase(offerPath));
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
@@ -294,7 +312,7 @@ export function App() {
     setActiveView("company");
     const sp = new URLSearchParams({ name });
     if (siren) sp.set("siren", siren);
-    window.history.pushState(null, "", withBase(`/entreprise?${sp.toString()}`));
+    window.history.pushState(null, "", withBase(`/company?${sp.toString()}`));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 

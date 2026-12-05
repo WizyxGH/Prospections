@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import type { MapMarkerItem } from "@/components/MapView";
 import { resolveCrmCoordinates, resolveOfferCoordinates } from "@/lib/geo";
-import { syncUrlSearchParams } from "@/lib/url-params";
+import { getUrlParam, syncUrlSearchParams } from "@/lib/url-params";
 
 const MapView = lazy(() => import("@/components/MapView").then((m) => ({ default: m.MapView })));
 import { toast } from "sonner";
@@ -207,9 +207,9 @@ export function SearchView(props: SearchViewProps) {
   }, [isMobile, drawerOpen]);
   const listTopRef = useRef<HTMLDivElement | null>(null);
   const [viewMode, setViewMode] = useState<"list" | "map">(() => {
-    const u = urlParams?.get("vue");
-    if (u === "carte") return "map";
-    if (u === "liste") return "list";
+    const u = getUrlParam(urlParams, "view", "vue");
+    if (u === "map" || u === "carte") return "map";
+    if (u === "list" || u === "liste") return "list";
     return savedFilters.viewMode === "map" ? "map" : "list";
   });
   const [crmPage, setCrmPage] = useState(1);
@@ -230,7 +230,7 @@ export function SearchView(props: SearchViewProps) {
 
   // Market local filters (URL params > localStorage > defaults)
   const [marketContracts, setMarketContracts] = useState<string[]>(() => {
-    const u = urlParams?.get("contrats");
+    const u = getUrlParam(urlParams, "contracts", "contrats");
     if (u) return u.split(",").filter(Boolean);
     return Array.isArray(savedFilters.marketContracts) ? (savedFilters.marketContracts as string[]) : ALL_CONTRACTS;
   });
@@ -240,14 +240,14 @@ export function SearchView(props: SearchViewProps) {
     return Array.isArray(savedFilters.marketModes) ? (savedFilters.marketModes as string[]) : ALL_MODES;
   });
   const [marketMetiers, setMarketMetiers] = useState<string[]>(() => {
-    const u = urlParams?.get("metiers");
+    const u = getUrlParam(urlParams, "categories", "metiers");
     if (u) return expandLegacyMetierKeys(u.split(",").filter(Boolean));
     return Array.isArray(savedFilters.marketMetiers)
       ? expandLegacyMetierKeys(savedFilters.marketMetiers as string[])
       : ALL_METIER_KEYS;
   });
   const [marketExcludedJobs, setMarketExcludedJobs] = useState<string[]>(() => {
-    const u = urlParams?.get("exclure_metiers");
+    const u = getUrlParam(urlParams, "exclude_jobs", "exclure_metiers");
     if (u) return u.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
     return Array.isArray(savedFilters.marketExcludedJobs)
       ? (savedFilters.marketExcludedJobs as string[]).map((s) => String(s).trim().toLowerCase()).filter(Boolean)
@@ -270,7 +270,7 @@ export function SearchView(props: SearchViewProps) {
     () => Boolean(savedFilters.marketMatchProfileExp)
   );
   const [marketCompanyTypes, setMarketCompanyTypes] = useState<string[]>(() => {
-    const u = urlParams?.get("entreprises");
+    const u = getUrlParam(urlParams, "companies", "entreprises");
     if (u) return u.split(",").filter(Boolean);
     return Array.isArray(savedFilters.marketCompanyTypes)
       ? (savedFilters.marketCompanyTypes as string[])
@@ -282,47 +282,47 @@ export function SearchView(props: SearchViewProps) {
     return typeof savedFilters.marketScoreMin === "number" ? savedFilters.marketScoreMin : 0;
   });
   const [marketTjmMin, setMarketTjmMin] = useState<number>(() => {
-    const u = urlParams?.get("tjm");
+    const u = getUrlParam(urlParams, "rate", "tjm");
     if (u !== null) return Number(u) || 0;
     return typeof savedFilters.marketTjmMin === "number" ? savedFilters.marketTjmMin : 0;
   });
   const [marketScreenType, setMarketScreenType] = useState<string>(
-    () => urlParams?.get("ecran") ?? (typeof savedFilters.marketScreenType === "string" ? savedFilters.marketScreenType : "all")
+    () => getUrlParam(urlParams, "screen", "ecran") ?? (typeof savedFilters.marketScreenType === "string" ? savedFilters.marketScreenType : "all")
   );
   const [marketSalaryMin, setMarketSalaryMin] = useState<number>(() => {
-    const u = urlParams?.get("salaire");
+    const u = getUrlParam(urlParams, "salary", "salaire");
     if (u !== null) return Number(u) || 0;
     return typeof savedFilters.marketSalaryMin === "number" ? savedFilters.marketSalaryMin : 0;
   });
   const [marketShiftType, setMarketShiftType] = useState<string>(
-    () => urlParams?.get("horaires") ?? (typeof savedFilters.marketShiftType === "string" ? savedFilters.marketShiftType : "all")
+    () => getUrlParam(urlParams, "shifts", "horaires") ?? (typeof savedFilters.marketShiftType === "string" ? savedFilters.marketShiftType : "all")
   );
   const [marketMaxTransit, setMarketMaxTransit] = useState<string>(
-    () => urlParams?.get("trajet") ?? (typeof savedFilters.marketMaxTransit === "string" ? savedFilters.marketMaxTransit : "all")
+    () => getUrlParam(urlParams, "transit", "trajet") ?? (typeof savedFilters.marketMaxTransit === "string" ? savedFilters.marketMaxTransit : "all")
   );
   const [marketWeekendWork, setMarketWeekendWork] = useState<string>(
     () => urlParams?.get("weekend") ?? (typeof savedFilters.marketWeekendWork === "string" ? savedFilters.marketWeekendWork : "all")
   );
   const [marketStartDateMin, setMarketStartDateMin] = useState<string>(
-    () => urlParams?.get("debut") ?? (typeof savedFilters.marketStartDateMin === "string" ? savedFilters.marketStartDateMin : "")
+    () => getUrlParam(urlParams, "start_date", "debut") ?? (typeof savedFilters.marketStartDateMin === "string" ? savedFilters.marketStartDateMin : "")
   );
   const [marketDiploma, setMarketDiploma] = useState<string[]>(() => {
-    const u = urlParams?.get("diplome");
+    const u = getUrlParam(urlParams, "diploma", "diplome");
     if (u) return normalizeDiplomaFilter(u);
     return normalizeDiplomaFilter(savedFilters.marketDiploma);
   });
   const [marketLangs, setMarketLangs] = useState<string[]>(() => {
-    const u = urlParams?.get("langues");
+    const u = getUrlParam(urlParams, "languages", "langues");
     if (u) return u.split(",").filter(Boolean);
     return normalizeLangFilter(savedFilters.marketLangs ?? savedFilters.marketLang);
   });
   const [marketLicenses, setMarketLicenses] = useState<string[]>(() => {
-    const u = urlParams?.get("permis");
+    const u = getUrlParam(urlParams, "licenses", "permis");
     if (u) return u.split(",").filter(Boolean);
     return normalizeLicenseFilter(savedFilters.marketLicenses ?? savedFilters.marketLicense);
   });
   const [marketCerts, setMarketCerts] = useState<string[]>(() => {
-    const u = urlParams?.get("certifs");
+    const u = getUrlParam(urlParams, "certifications", "certifs");
     if (u) return u.split(",").filter(Boolean);
     return Array.isArray(savedFilters.marketCerts) ? (savedFilters.marketCerts as string[]) : [];
   });
@@ -330,7 +330,7 @@ export function SearchView(props: SearchViewProps) {
     () => urlParams?.get("source") ?? (typeof savedFilters.marketSource === "string" ? savedFilters.marketSource : "all")
   );
   const [marketStatus, setMarketStatus] = useState<string>(
-    () => urlParams?.get("statut_offre") ?? (typeof savedFilters.marketStatus === "string" ? savedFilters.marketStatus : "all")
+    () => getUrlParam(urlParams, "offer_status", "statut_offre") ?? (typeof savedFilters.marketStatus === "string" ? savedFilters.marketStatus : "all")
   );
   useEffect(() => {
     const statuses = marketStatus && marketStatus !== "all" ? marketStatus.split(",") : [];
@@ -342,16 +342,16 @@ export function SearchView(props: SearchViewProps) {
     () => urlParams?.get("date") ?? (typeof savedFilters.marketDatePosted === "string" ? savedFilters.marketDatePosted : "all")
   );
   const [marketWorkTime, setMarketWorkTime] = useState<string>(
-    () => urlParams?.get("temps") ?? (typeof savedFilters.marketWorkTime === "string" ? savedFilters.marketWorkTime : "all")
+    () => getUrlParam(urlParams, "work_time", "temps") ?? (typeof savedFilters.marketWorkTime === "string" ? savedFilters.marketWorkTime : "all")
   );
   const [marketRqth, setMarketRqth] = useState<string>(
     () => urlParams?.get("rqth") ?? (typeof savedFilters.marketRqth === "string" ? savedFilters.marketRqth : "all")
   );
   const [marketWeeklyHours, setMarketWeeklyHours] = useState<string>(
-    () => urlParams?.get("heures") ?? (typeof savedFilters.marketWeeklyHours === "string" ? savedFilters.marketWeeklyHours : "all")
+    () => getUrlParam(urlParams, "hours", "heures") ?? (typeof savedFilters.marketWeeklyHours === "string" ? savedFilters.marketWeeklyHours : "all")
   );
   const [marketDuration, setMarketDuration] = useState<string>(
-    () => urlParams?.get("duree") ?? (typeof savedFilters.marketDuration === "string" ? savedFilters.marketDuration : "all")
+    () => getUrlParam(urlParams, "duration", "duree") ?? (typeof savedFilters.marketDuration === "string" ? savedFilters.marketDuration : "all")
   );
   const showDurationFilter =
     marketContracts.length > 0 &&
@@ -430,41 +430,45 @@ export function SearchView(props: SearchViewProps) {
 
   useEffect(() => {
     if (props.isActiveSearchView === false) return;
+    const legacyFrKeys = [
+      "vue", "contrats", "metiers", "exclure_metiers", "entreprises", "tjm", "salaire",
+      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "statut_offre", "temps", "heures", "duree",
+    ];
     const marketFilterKeys = [
-      "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "source", "statut_offre", "date", "temps", "heures", "duree", "exclure_metiers",
+      "contracts", "modes", "categories", "exclude_jobs", "exp", "companies", "score", "rate", "salary",
+      "screen", "shifts", "diploma", "languages", "licenses", "certifications", "source", "offer_status", "date", "work_time", "hours", "duration",
     ];
     syncUrlSearchParams(
       window.location.pathname,
       [
-        { key: "vue", value: viewMode === "map" ? "carte" : "", isDefault: viewMode !== "map" },
+        { key: "view", value: viewMode === "map" ? "map" : "", isDefault: viewMode !== "map" },
         ...(props.scope === "market"
           ? [
-              { key: "contrats", value: marketContracts.join(","), isDefault: marketContracts.length === ALL_CONTRACTS.length },
+              { key: "contracts", value: marketContracts.join(","), isDefault: marketContracts.length === ALL_CONTRACTS.length },
               { key: "modes", value: marketModes.join(","), isDefault: marketModes.length === ALL_MODES.length },
-              { key: "metiers", value: marketMetiers.join(","), isDefault: marketMetiers.length === ALL_METIER_KEYS.length },
-              { key: "exclure_metiers", value: marketExcludedJobs.join(","), isDefault: marketExcludedJobs.length === 0 },
+              { key: "categories", value: marketMetiers.join(","), isDefault: marketMetiers.length === ALL_METIER_KEYS.length },
+              { key: "exclude_jobs", value: marketExcludedJobs.join(","), isDefault: marketExcludedJobs.length === 0 },
               { key: "exp", value: `${marketMinExpYears}-${marketMaxExpYears}`, isDefault: marketMinExpYears === 0 && marketMaxExpYears === 10 },
-              { key: "entreprises", value: marketCompanyTypes.join(","), isDefault: marketCompanyTypes.length === ALL_COMPANY_TYPES.length },
+              { key: "companies", value: marketCompanyTypes.join(","), isDefault: marketCompanyTypes.length === ALL_COMPANY_TYPES.length },
               { key: "score", value: String(marketScoreMin), isDefault: marketScoreMin <= 0 },
-              { key: "tjm", value: String(marketTjmMin), isDefault: marketTjmMin <= 0 },
-              { key: "salaire", value: String(marketSalaryMin), isDefault: marketSalaryMin <= 0 },
-              { key: "ecran", value: marketScreenType, isDefault: marketScreenType === "all" },
-              { key: "horaires", value: marketShiftType, isDefault: marketShiftType === "all" },
-              { key: "diplome", value: marketDiploma.join(","), isDefault: marketDiploma.length === 0 },
-              { key: "langues", value: marketLangs.join(","), isDefault: marketLangs.length === 0 },
-              { key: "permis", value: marketLicenses.join(","), isDefault: marketLicenses.length === 0 },
-              { key: "certifs", value: marketCerts.join(","), isDefault: marketCerts.length === 0 },
+              { key: "rate", value: String(marketTjmMin), isDefault: marketTjmMin <= 0 },
+              { key: "salary", value: String(marketSalaryMin), isDefault: marketSalaryMin <= 0 },
+              { key: "screen", value: marketScreenType, isDefault: marketScreenType === "all" },
+              { key: "shifts", value: marketShiftType, isDefault: marketShiftType === "all" },
+              { key: "diploma", value: marketDiploma.join(","), isDefault: marketDiploma.length === 0 },
+              { key: "languages", value: marketLangs.join(","), isDefault: marketLangs.length === 0 },
+              { key: "licenses", value: marketLicenses.join(","), isDefault: marketLicenses.length === 0 },
+              { key: "certifications", value: marketCerts.join(","), isDefault: marketCerts.length === 0 },
               { key: "source", value: marketSource, isDefault: marketSource === "all" },
-              { key: "statut_offre", value: marketStatus, isDefault: marketStatus === "all" },
+              { key: "offer_status", value: marketStatus, isDefault: marketStatus === "all" },
               { key: "date", value: marketDatePosted, isDefault: marketDatePosted === "all" },
-              { key: "temps", value: marketWorkTime, isDefault: marketWorkTime === "all" },
-              { key: "heures", value: marketWeeklyHours, isDefault: marketWeeklyHours === "all" },
-              { key: "duree", value: marketDuration, isDefault: marketDuration === "all" || !showDurationFilter },
+              { key: "work_time", value: marketWorkTime, isDefault: marketWorkTime === "all" },
+              { key: "hours", value: marketWeeklyHours, isDefault: marketWeeklyHours === "all" },
+              { key: "duration", value: marketDuration, isDefault: marketDuration === "all" || !showDurationFilter },
             ]
           : []),
       ],
-      props.scope === "market" ? [] : marketFilterKeys
+      props.scope === "market" ? legacyFrKeys : [...legacyFrKeys, ...marketFilterKeys]
     );
   }, [
     props.isActiveSearchView,
@@ -1026,41 +1030,45 @@ export function SearchView(props: SearchViewProps) {
 
   useEffect(() => {
     if (props.isActiveSearchView === false) return;
+    const legacyFrKeys = [
+      "vue", "contrats", "metiers", "exclure_metiers", "entreprises", "tjm", "salaire",
+      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "statut_offre", "temps", "heures", "duree",
+    ];
     const marketFilterKeys = [
-      "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "source", "statut_offre", "date", "temps", "heures", "duree", "exclure_metiers",
+      "contracts", "modes", "categories", "exclude_jobs", "exp", "companies", "score", "rate", "salary",
+      "screen", "shifts", "diploma", "languages", "licenses", "certifications", "source", "offer_status", "date", "work_time", "hours", "duration",
     ];
     syncUrlSearchParams(
       window.location.pathname,
       [
-        { key: "vue", value: viewMode === "map" ? "carte" : "", isDefault: viewMode !== "map" },
+        { key: "view", value: viewMode === "map" ? "map" : "", isDefault: viewMode !== "map" },
         ...(props.scope === "market"
           ? [
-              { key: "contrats", value: marketContracts.join(","), isDefault: marketContracts.length === ALL_CONTRACTS.length },
+              { key: "contracts", value: marketContracts.join(","), isDefault: marketContracts.length === ALL_CONTRACTS.length },
               { key: "modes", value: marketModes.join(","), isDefault: marketModes.length === ALL_MODES.length },
-              { key: "metiers", value: marketMetiers.join(","), isDefault: marketMetiers.length === ALL_METIER_KEYS.length },
-              { key: "exclure_metiers", value: marketExcludedJobs.join(","), isDefault: marketExcludedJobs.length === 0 },
+              { key: "categories", value: marketMetiers.join(","), isDefault: marketMetiers.length === ALL_METIER_KEYS.length },
+              { key: "exclude_jobs", value: marketExcludedJobs.join(","), isDefault: marketExcludedJobs.length === 0 },
               { key: "exp", value: `${marketMinExpYears}-${marketMaxExpYears}`, isDefault: marketMinExpYears === 0 && marketMaxExpYears === 10 },
-              { key: "entreprises", value: marketCompanyTypes.join(","), isDefault: marketCompanyTypes.length === ALL_COMPANY_TYPES.length },
+              { key: "companies", value: marketCompanyTypes.join(","), isDefault: marketCompanyTypes.length === ALL_COMPANY_TYPES.length },
               { key: "score", value: String(marketScoreMin), isDefault: marketScoreMin <= 0 },
-              { key: "tjm", value: String(marketTjmMin), isDefault: marketTjmMin <= 0 },
-              { key: "salaire", value: String(marketSalaryMin), isDefault: marketSalaryMin <= 0 },
-              { key: "ecran", value: marketScreenType, isDefault: marketScreenType === "all" },
-              { key: "horaires", value: marketShiftType, isDefault: marketShiftType === "all" },
-              { key: "diplome", value: marketDiploma.join(","), isDefault: marketDiploma.length === 0 },
-              { key: "langues", value: marketLangs.join(","), isDefault: marketLangs.length === 0 },
-              { key: "permis", value: marketLicenses.join(","), isDefault: marketLicenses.length === 0 },
-              { key: "certifs", value: marketCerts.join(","), isDefault: marketCerts.length === 0 },
+              { key: "rate", value: String(marketTjmMin), isDefault: marketTjmMin <= 0 },
+              { key: "salary", value: String(marketSalaryMin), isDefault: marketSalaryMin <= 0 },
+              { key: "screen", value: marketScreenType, isDefault: marketScreenType === "all" },
+              { key: "shifts", value: marketShiftType, isDefault: marketShiftType === "all" },
+              { key: "diploma", value: marketDiploma.join(","), isDefault: marketDiploma.length === 0 },
+              { key: "languages", value: marketLangs.join(","), isDefault: marketLangs.length === 0 },
+              { key: "licenses", value: marketLicenses.join(","), isDefault: marketLicenses.length === 0 },
+              { key: "certifications", value: marketCerts.join(","), isDefault: marketCerts.length === 0 },
               { key: "source", value: marketSource, isDefault: marketSource === "all" },
-              { key: "statut_offre", value: marketStatus, isDefault: marketStatus === "all" },
+              { key: "offer_status", value: marketStatus, isDefault: marketStatus === "all" },
               { key: "date", value: marketDatePosted, isDefault: marketDatePosted === "all" },
-              { key: "temps", value: marketWorkTime, isDefault: marketWorkTime === "all" },
-              { key: "heures", value: marketWeeklyHours, isDefault: marketWeeklyHours === "all" },
-              { key: "duree", value: marketDuration, isDefault: marketDuration === "all" || !showDurationFilter },
+              { key: "work_time", value: marketWorkTime, isDefault: marketWorkTime === "all" },
+              { key: "hours", value: marketWeeklyHours, isDefault: marketWeeklyHours === "all" },
+              { key: "duration", value: marketDuration, isDefault: marketDuration === "all" || !showDurationFilter },
             ]
           : []),
       ],
-      props.scope === "market" ? [] : marketFilterKeys
+      props.scope === "market" ? legacyFrKeys : [...legacyFrKeys, ...marketFilterKeys]
     );
   }, [
     props.isActiveSearchView,
@@ -1163,41 +1171,45 @@ export function SearchView(props: SearchViewProps) {
 
   useEffect(() => {
     if (props.isActiveSearchView === false) return;
+    const legacyFrKeys = [
+      "vue", "contrats", "metiers", "exclure_metiers", "entreprises", "tjm", "salaire",
+      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "statut_offre", "temps", "heures", "duree",
+    ];
     const marketFilterKeys = [
-      "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "source", "statut_offre", "date", "temps", "heures", "duree", "exclure_metiers",
+      "contracts", "modes", "categories", "exclude_jobs", "exp", "companies", "score", "rate", "salary",
+      "screen", "shifts", "diploma", "languages", "licenses", "certifications", "source", "offer_status", "date", "work_time", "hours", "duration",
     ];
     syncUrlSearchParams(
       window.location.pathname,
       [
-        { key: "vue", value: viewMode === "map" ? "carte" : "", isDefault: viewMode !== "map" },
+        { key: "view", value: viewMode === "map" ? "map" : "", isDefault: viewMode !== "map" },
         ...(props.scope === "market"
           ? [
-              { key: "contrats", value: marketContracts.join(","), isDefault: marketContracts.length === ALL_CONTRACTS.length },
+              { key: "contracts", value: marketContracts.join(","), isDefault: marketContracts.length === ALL_CONTRACTS.length },
               { key: "modes", value: marketModes.join(","), isDefault: marketModes.length === ALL_MODES.length },
-              { key: "metiers", value: marketMetiers.join(","), isDefault: marketMetiers.length === ALL_METIER_KEYS.length },
-              { key: "exclure_metiers", value: marketExcludedJobs.join(","), isDefault: marketExcludedJobs.length === 0 },
+              { key: "categories", value: marketMetiers.join(","), isDefault: marketMetiers.length === ALL_METIER_KEYS.length },
+              { key: "exclude_jobs", value: marketExcludedJobs.join(","), isDefault: marketExcludedJobs.length === 0 },
               { key: "exp", value: `${marketMinExpYears}-${marketMaxExpYears}`, isDefault: marketMinExpYears === 0 && marketMaxExpYears === 10 },
-              { key: "entreprises", value: marketCompanyTypes.join(","), isDefault: marketCompanyTypes.length === ALL_COMPANY_TYPES.length },
+              { key: "companies", value: marketCompanyTypes.join(","), isDefault: marketCompanyTypes.length === ALL_COMPANY_TYPES.length },
               { key: "score", value: String(marketScoreMin), isDefault: marketScoreMin <= 0 },
-              { key: "tjm", value: String(marketTjmMin), isDefault: marketTjmMin <= 0 },
-              { key: "salaire", value: String(marketSalaryMin), isDefault: marketSalaryMin <= 0 },
-              { key: "ecran", value: marketScreenType, isDefault: marketScreenType === "all" },
-              { key: "horaires", value: marketShiftType, isDefault: marketShiftType === "all" },
-              { key: "diplome", value: marketDiploma.join(","), isDefault: marketDiploma.length === 0 },
-              { key: "langues", value: marketLangs.join(","), isDefault: marketLangs.length === 0 },
-              { key: "permis", value: marketLicenses.join(","), isDefault: marketLicenses.length === 0 },
-              { key: "certifs", value: marketCerts.join(","), isDefault: marketCerts.length === 0 },
+              { key: "rate", value: String(marketTjmMin), isDefault: marketTjmMin <= 0 },
+              { key: "salary", value: String(marketSalaryMin), isDefault: marketSalaryMin <= 0 },
+              { key: "screen", value: marketScreenType, isDefault: marketScreenType === "all" },
+              { key: "shifts", value: marketShiftType, isDefault: marketShiftType === "all" },
+              { key: "diploma", value: marketDiploma.join(","), isDefault: marketDiploma.length === 0 },
+              { key: "languages", value: marketLangs.join(","), isDefault: marketLangs.length === 0 },
+              { key: "licenses", value: marketLicenses.join(","), isDefault: marketLicenses.length === 0 },
+              { key: "certifications", value: marketCerts.join(","), isDefault: marketCerts.length === 0 },
               { key: "source", value: marketSource, isDefault: marketSource === "all" },
-              { key: "statut_offre", value: marketStatus, isDefault: marketStatus === "all" },
+              { key: "offer_status", value: marketStatus, isDefault: marketStatus === "all" },
               { key: "date", value: marketDatePosted, isDefault: marketDatePosted === "all" },
-              { key: "temps", value: marketWorkTime, isDefault: marketWorkTime === "all" },
-              { key: "heures", value: marketWeeklyHours, isDefault: marketWeeklyHours === "all" },
-              { key: "duree", value: marketDuration, isDefault: marketDuration === "all" || !showDurationFilter },
+              { key: "work_time", value: marketWorkTime, isDefault: marketWorkTime === "all" },
+              { key: "hours", value: marketWeeklyHours, isDefault: marketWeeklyHours === "all" },
+              { key: "duration", value: marketDuration, isDefault: marketDuration === "all" || !showDurationFilter },
             ]
           : []),
       ],
-      props.scope === "market" ? [] : marketFilterKeys
+      props.scope === "market" ? legacyFrKeys : [...legacyFrKeys, ...marketFilterKeys]
     );
   }, [
     props.isActiveSearchView,
