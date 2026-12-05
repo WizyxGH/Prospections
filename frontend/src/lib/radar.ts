@@ -1863,6 +1863,11 @@ const DEDUPE_COMPANY_NOISE = new Set([
   "hotel", "hotels", "hotellerie", "restaurant", "magasin", "supermarche", "hypermarche",
 ]);
 
+const DEDUPE_GENERIC_FIRST_WORDS = new Set([
+  "sushi", "pizza", "burger", "boulangerie", "patisserie", "coiffure", "garage",
+  "pharmacie", "clinique", "cabinet", "agence", "studio", "atelier", "maison",
+]);
+
 const DEDUPE_JOBBOARD_COMPANIES = new Set([
   "hellowork", "indeed", "glassdoor", "meteojob", "francetravail", "poleemploi", "linkedin",
   "welcometothejungle", "wttj", "apec", "cadremploi", "regionsjob", "regionjob", "monster",
@@ -1913,6 +1918,8 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
       if (words.length >= 2 && words[0].length === 1) words = words.slice(1);
       if (normComp.includes("campanile") || (normComp.includes("louvre") && normComp.includes("hotel"))) {
         compWord = "campanile";
+      } else if (words.length >= 2 && DEDUPE_GENERIC_FIRST_WORDS.has(words[0])) {
+        compWord = `${words[0]}${words[1]}`;
       } else {
         compWord = (words[0] || "").replace(/^accorhotels?$/, "accor");
       }

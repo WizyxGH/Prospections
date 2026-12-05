@@ -1454,6 +1454,12 @@ COMPANY_NOISE = {
 }
 
 
+_GENERIC_FIRST_WORDS = {
+    "sushi", "pizza", "burger", "boulangerie", "patisserie", "coiffure", "garage",
+    "pharmacie", "clinique", "cabinet", "agence", "studio", "atelier", "maison",
+}
+
+
 def company_group(company: str) -> str:
     """'EXALT AZUR', 'eXalt', '@eXalt Azur' -> 'exalt' ; 'E.Leclerc' -> 'leclerc' ; '' si inconnue."""
     low = normalize_text(company)
@@ -1464,7 +1470,11 @@ def company_group(company: str) -> str:
     words = [w for w in re.findall(r"[a-z0-9]+", low) if w not in COMPANY_NOISE]
     if len(words) >= 2 and len(words[0]) == 1:
         words = words[1:]
-    return re.sub(r"^accorhotels?$", "accor", words[0]) if words else ""
+    if not words:
+        return ""
+    if len(words) >= 2 and words[0] in _GENERIC_FIRST_WORDS:
+        return f"{words[0]}{words[1]}"
+    return re.sub(r"^accorhotels?$", "accor", words[0])
 
 
 def normalize_text(text: str) -> str:

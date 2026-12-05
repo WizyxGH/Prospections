@@ -628,7 +628,7 @@ def _fetch_hw_recruteur_sitemap(sitemap_url: str, company: str, default_loc: str
             if _LOCAL_SITEMAP_RE.search(dec) or (loc_hint and loc_hint in dec.lower()):
                 filtered.append(u)
         if not filtered:
-            return []
+            filtered = all_urls
     else:
         filtered = all_urls
 
@@ -1040,7 +1040,7 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
         return _fetch_talentview(base, name, default_loc, kind)
     if "recrutement.metro.fr" in host_low:
         return _fetch_metro_jobs(base, name, default_loc, kind)
-    if any(h in host_low for h in ("recrutement.flunch.fr", "carrieres.fnacdarty.com", "recrutement.i-run.fr")):
+    if any(h in host_low for h in ("recrutement.flunch.fr", "carrieres.fnacdarty.com", "recrutement.i-run.fr", "recrutement.groupe-eram.com")):
         return _fetch_hw_recruteur_sitemap(base, name, default_loc, kind)
     if "recrutement.leclerc" in host_low:
         return _fetch_leclerc(base, name, default_loc, kind)
@@ -1133,6 +1133,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Cultura", "https://cultura.myworkdayjobs.com/fr-FR/Cultura", ""),
     ("Nike", "https://nike.wd1.myworkdayjobs.com/nke", ""),
     ("Hively Hospitality", "https://hively-hospitality.talentview.io/", ""),
+    ("Groupe Éram", "https://recrutement.groupe-eram.com/sitemap.xml", ""),
 ]
 
 
