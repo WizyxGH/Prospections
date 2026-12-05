@@ -106,12 +106,25 @@ export async function dismissOfferApi(payload: {
   category?: string;
   keyword?: string;
 }) {
-  const res = await fetch(apiUrl("/api/offers/dismiss"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return res.json();
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(apiUrl("/api/offers/dismiss"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw new Error(text || `HTTP ${res.status}`);
+      }
+      return await res.json();
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 350));
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("Dismiss failed");
 }
 
 export async function updateProspectApi(payload: {

@@ -1188,22 +1188,42 @@ export default {
         if (path === "/api/offers/dismiss") {
           const offerUrl = String(body.url || "");
           if (!offerUrl) return jsonResp({ error: "url requise" }, env, req, 400);
-          await db.execute("UPDATE offers SET status = 'rejeté' WHERE url = ?", [offerUrl]);
-          const dismissedRows = await db.execute("SELECT title, company FROM offers WHERE url = ? LIMIT 1", [offerUrl]);
-          const dTitle = String(dismissedRows[0]?.title || "").trim().toLowerCase();
-          const dComp = String(dismissedRows[0]?.company || "").trim().toLowerCase();
+          let dTitle = String(body.title || "").trim().toLowerCase();
+          let dComp = String(body.company || "").trim().toLowerCase();
+          if (!dTitle) {
+            const dismissedRows = await db.execute("SELECT title, company FROM offers WHERE url = ? LIMIT 1", [offerUrl]);
+            dTitle = String(dismissedRows[0]?.title || "").trim().toLowerCase();
+            dComp = String(dismissedRows[0]?.company || "").trim().toLowerCase();
+          }
+          const updates: Promise<unknown>[] = [
+            db.execute("UPDATE offers SET status = 'rejeté' WHERE url = ?", [offerUrl]),
+          ];
           if (dTitle && dComp) {
-            await db.execute(
-              "UPDATE offers SET status = 'rejeté' WHERE lower(trim(COALESCE(title,''))) = ? AND lower(trim(COALESCE(company,''))) = ? AND COALESCE(status,'nouveau') != 'rejeté'",
-              [dTitle, dComp]
+            updates.push(
+              db.execute(
+                "UPDATE offers SET status = 'rejeté' WHERE lower(trim(COALESCE(title,''))) = ? AND lower(trim(COALESCE(company,''))) = ? AND COALESCE(status,'nouveau') != 'rejeté'",
+                [dTitle, dComp]
+              )
             );
           } else if (dTitle) {
-            await db.execute(
-              "UPDATE offers SET status = 'rejeté' WHERE lower(trim(COALESCE(title,''))) = ? AND COALESCE(status,'nouveau') != 'rejeté'",
-              [dTitle]
+            updates.push(
+              db.execute(
+                "UPDATE offers SET status = 'rejeté' WHERE lower(trim(COALESCE(title,''))) = ? AND COALESCE(status,'nouveau') != 'rejeté'",
+                [dTitle]
+              )
             );
           }
-          const recs = await getState(db, "recommendations", DEFAULT_RECS);
+          const [recsRaw] = await Promise.all([
+            getState(db, "recommendations", DEFAULT_RECS),
+            ...updates,
+          ]);
+          const recs = {
+            ...DEFAULT_RECS,
+            ...(recsRaw && typeof recsRaw === "object" ? recsRaw : {}),
+            disliked_companies: Array.isArray(recsRaw?.disliked_companies) ? [...recsRaw.disliked_companies] : [],
+            disliked_keywords: Array.isArray(recsRaw?.disliked_keywords) ? [...recsRaw.disliked_keywords] : [],
+            rejected_offers: Array.isArray(recsRaw?.rejected_offers) ? [...recsRaw.rejected_offers] : [],
+          };
           const company = String(body.company || "").trim();
           const keyword = String(body.keyword || "").trim();
           if (company && !recs.disliked_companies.includes(company)) {
