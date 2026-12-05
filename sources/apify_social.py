@@ -23,7 +23,7 @@ from sources.http import _mission, detect_contract
 
 DEFAULT_ACTORS: dict[str, str] = {
     "instagram": os.getenv("APIFY_INSTAGRAM_ACTOR", "apify~instagram-hashtag-scraper"),
-    "tiktok": os.getenv("APIFY_TIKTOK_ACTOR", "clockworks~tiktok-hashtag-scraper"),
+    "tiktok": os.getenv("APIFY_TIKTOK_ACTOR", "clockworks~tiktok-scraper"),
     "twitter": os.getenv("APIFY_TWITTER_ACTOR", "apidojo~tweet-scraper"),
 }
 
