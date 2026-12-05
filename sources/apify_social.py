@@ -1,0 +1,390 @@
+"""Collecteur et analyseur à la demande de posts recrutement (Instagram, TikTok, X) via Apify.
+
+Conçu sans collecte automatique par défaut :
+- Peut ingérer un export JSON Apify (`--file`) ou un Dataset ID (`--dataset`) sans consommer de crédits.
+- Peut lancer un Actor Apify à la demande (`APIFY_TOKEN` requis) sur des hashtags/comptes locaux.
+- Filtre les signaux réels de recrutement (exclut les chercheurs d'emploi), normalise, score et stocke
+  les offres trouvées dans la base SQLite pour recherche immédiate dans l'interface.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable, List, Optional
+from urllib.parse import quote
+
+import requests
+
+from sources.http import _mission, detect_contract
+
+DEFAULT_ACTORS: dict[str, str] = {
+    "instagram": os.getenv("APIFY_INSTAGRAM_ACTOR", "apify~instagram-hashtag-scraper"),
+    "tiktok": os.getenv("APIFY_TIKTOK_ACTOR", "clockworks~tiktok-hashtag-scraper"),
+    "twitter": os.getenv("APIFY_TWITTER_ACTOR", "apidojo~tweet-scraper"),
+}
+
+PLATFORM_LABELS: dict[str, str] = {
+    "instagram": "Instagram",
+    "tiktok": "TikTok",
+    "twitter": "X (Twitter)",
+}
+
+DEFAULT_LOCAL_HASHTAGS: tuple[str, ...] = (
+    "recrutementnice",
+    "emploinice",
+    "nice06recrute",
+    "jobnice",
+)
+
+_RECRUIT_SIGNAL_RE = re.compile(
+    r"\b(?:"
+    r"(?:nous|on|l['’]équipe|la\s+team)\s+recrut(?:e|ons)"
+    r"|recrutement(?:\s+en\s+cours)?"
+    r"|poste\s+[àa]\s+pourvoir"
+    r"|offre\s+d['’]emploi"
+    r"|rejoins?\s+(?:notre|l['’])\s*[ée]quipe"
+    r"|rejoignez[- ]nous"
+    r"|envoyez?\s+(?:votre|ton)\s+cv"
+    r"|candidature(?:s)?\s+(?:en\s+dm|par\s+mail|par\s+message)"
+    r"|(?:recherche|cherche)\s+(?:un|une|des|son|sa|notre)\s+"
+    r"(?:vendeur|vendeuse|conseill[eè]r|serveur|serveuse|barista|cuisinier|cuisini[eè]re|"
+    r"p[aâ]tissier|boulanger|coiffeur|coiffeuse|esth[eé]ticienne|h[oô]te|h[oô]tesse|"
+    r"pr[eé]parateur|livreur|manager|responsable|assistant|employ[eé]|community\s+manager|"
+    r"graphiste|designer|alternant|stagiaire)"
+    r")\b",
+    re.I,
+)
+
+_SEEKING_JOB_RE = re.compile(
+    r"\b(?:"
+    r"je\s+(?:suis\s+[àa]\s+la\s+)?recherche(?:\s+d['’]un|\s+active)"
+    r"|je\s+cherche\s+(?:un\s+poste|un\s+emploi|un\s+stage|une\s+alternance|un\s+cdi|un\s+cdd|du\s+travail)"
+    r"|[àa]\s+la\s+recherche\s+d['’]un\s+(?:emploi|poste|stage|cdd|cdi)"
+    r"|open\s+to\s+work"
+    r"|disponible\s+imm[eé]diatement\s+pour\s+(?:un\s+poste|travailler)"
+    r")\b",
+    re.I,
+)
+
+_EMAIL_RE = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
+_PHONE_RE = re.compile(r"(?:\+33|0)[1-9](?:[\s.-]?\d{2}){4}")
+_HASHTAG_RE = re.compile(r"#[\wÀ-ÿ-]+")
+_CITY_HINT_RE = re.compile(
+    r"\b(nice|cannes|antibes|cagnes[- ]sur[- ]mer|saint[- ]laurent[- ]du[- ]var|monaco|"
+    r"menton|villefranche[- ]sur[- ]mer|sophia[- ]antipolis|grasse|vallauris|carros)\b",
+    re.I,
+)
+
+
+def normalize_platform(platform: str) -> str:
+    p = (platform or "").strip().lower()
+    if p in ("ig", "insta", "instagram"):
+        return "instagram"
+    if p in ("tt", "tik", "tiktok"):
+        return "tiktok"
+    if p in ("x", "twitter", "x (twitter)"):
+        return "twitter"
+    return "instagram"
+
+
+def _first_str(obj: dict, *keys: str) -> str:
+    for key in keys:
+        cur: Any = obj
+        for part in key.split("."):
+            if isinstance(cur, dict):
+                cur = cur.get(part)
+            else:
+                cur = None
+                break
+        if isinstance(cur, str) and cur.strip():
+            return cur.strip()
+    return ""
+
+
+def _parse_published(item: dict) -> str:
+    raw = _first_str(item, "timestamp", "createTimeISO", "createdAt", "date", "publishedAt")
+    if raw:
+        m = re.match(r"(\d{4}-\d{2}-\d{2})", raw)
+        if m:
+            return m.group(1)
+    ts = item.get("createTime") or item.get("taken_at")
+    if isinstance(ts, (int, float)) and ts > 1_000_000_000:
+        return datetime.fromtimestamp(float(ts), tz=timezone.utc).strftime("%Y-%m-%d")
+    return datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
+
+
+def _extract_title(text: str, author: str, platform_label: str) -> str:
+    cleaned = _HASHTAG_RE.sub("", text or "")
+    lines = [re.sub(r"\s+", " ", ln).strip(" -•|✨🔥🚀📢") for ln in cleaned.splitlines()]
+    lines = [ln for ln in lines if len(ln) >= 6]
+    if lines:
+        headline = lines[0][:95]
+        return f"📲 {platform_label} ({author}) : {headline}" if author else f"📲 {platform_label} : {headline}"
+    return f"📲 Offre {platform_label} — {author or 'Commerce local'}"
+
+
+def _build_post_url(item: dict, platform: str) -> str:
+    direct = _first_str(item, "url", "webVideoUrl", "postUrl", "tweetUrl", "link")
+    if direct.startswith("http"):
+        return direct
+    if platform == "instagram":
+        code = _first_str(item, "shortCode", "code", "id")
+        if code:
+            return f"https://www.instagram.com/p/{code}/"
+    elif platform == "tiktok":
+        vid = _first_str(item, "id", "videoId")
+        user = _first_str(item, "authorMeta.name", "author.uniqueId", "username")
+        if vid and user:
+            return f"https://www.tiktok.com/@{user}/video/{vid}"
+    elif platform == "twitter":
+        tid = _first_str(item, "id", "id_str", "rest_id")
+        user = _first_str(item, "author.userName", "user.screen_name", "username")
+        if tid and user:
+            return f"https://x.com/{user}/status/{tid}"
+    return ""
+
+
+def parse_social_post(
+    item: dict,
+    platform: str = "instagram",
+    default_city: str = "Nice",
+    require_recruit_signal: bool = True,
+) -> Optional[dict]:
+    """Convertit un item JSON Apify (Instagram/TikTok/X) en offre normalisée si c'est un vrai signal de recrutement."""
+    if not isinstance(item, dict):
+        return None
+    plat = normalize_platform(platform or _first_str(item, "platform", "source"))
+    plat_label = PLATFORM_LABELS.get(plat, "Social")
+
+    text_parts = [
+        _first_str(item, "caption", "text", "desc", "description", "full_text", "title"),
+        _first_str(item, "alt", "transcript", "subtitles"),
+    ]
+    raw_text = "\n".join(p for p in text_parts if p).strip()
+    if not raw_text:
+        return None
+    if _SEEKING_JOB_RE.search(raw_text):
+        return None
+    if require_recruit_signal and not _RECRUIT_SIGNAL_RE.search(raw_text):
+        return None
+
+    url = _build_post_url(item, plat)
+    if not url:
+        return None
+
+    author = _first_str(
+        item,
+        "ownerFullName",
+        "ownerUsername",
+        "authorMeta.nickName",
+        "authorMeta.name",
+        "author.name",
+        "author.userName",
+        "username",
+    )
+    handle = _first_str(item, "ownerUsername", "authorMeta.name", "author.userName", "username")
+    company = author or (f"@{handle}" if handle else f"Compte {plat_label}")
+
+    loc_raw = _first_str(item, "locationName", "location", "place.full_name", "city", "authorMeta.region")
+    city_match = _CITY_HINT_RE.search(f"{loc_raw} {raw_text}")
+    city = city_match.group(1).title() if city_match else (loc_raw or default_city)
+
+    title = _extract_title(raw_text, company, plat_label)
+    contract = detect_contract(title, raw_text, "cdi")
+    published = _parse_published(item)
+
+    emails = sorted(set(_EMAIL_RE.findall(raw_text)))
+    phones = sorted(set(_PHONE_RE.findall(raw_text)))
+    contact_lines = []
+    if handle:
+        contact_lines.append(f"Compte : @{handle.lstrip('@')}")
+    if emails:
+        contact_lines.append(f"Email : {', '.join(emails[:2])}")
+    if phones:
+        contact_lines.append(f"Tél : {', '.join(phones[:2])}")
+
+    snippet = "\n".join(contact_lines + ["", raw_text]).strip() if contact_lines else raw_text
+
+    m = _mission(
+        title,
+        url,
+        plat_label,
+        company=company,
+        location=city,
+        remote="",
+        rate="",
+        published=published,
+        contract=contract,
+    )
+    m["city"] = city
+    m["summary"] = re.sub(r"\s+", " ", raw_text)[:320]
+    m["details"] = f"{title} {company} {city} {raw_text}".lower()[:4000]
+    m["details_snippet"] = snippet[:6000]
+    if handle:
+        m["social_handle"] = f"@{handle.lstrip('@')}"
+    return m
+
+
+def parse_apify_items(
+    items: Iterable[dict],
+    platform: str = "instagram",
+    default_city: str = "Nice",
+    require_recruit_signal: bool = True,
+) -> List[dict]:
+    """Filtre et normalise un lot d'items Apify en offres prêtes à être scorées/stockées."""
+    seen_urls: set[str] = set()
+    offers: List[dict] = []
+    for item in items or []:
+        offer = parse_social_post(
+            item,
+            platform=platform,
+            default_city=default_city,
+            require_recruit_signal=require_recruit_signal,
+        )
+        if not offer or offer["url"] in seen_urls:
+            continue
+        seen_urls.add(offer["url"])
+        offers.append(offer)
+    return offers
+
+
+def fetch_apify_dataset(dataset_id: str, token: Optional[str] = None, limit: int = 200) -> List[dict]:
+    """Récupère les items JSON d'un dataset Apify existant (sans lancer de nouveau scraping)."""
+    ds_id = (dataset_id or "").strip()
+    if not ds_id:
+        raise ValueError("dataset_id requis")
+    api_token = (token or os.getenv("APIFY_TOKEN", "")).strip()
+    params: dict[str, Any] = {"clean": "true", "limit": max(1, min(int(limit), 1000))}
+    if api_token:
+        params["token"] = api_token
+    url = f"https://api.apify.com/v2/datasets/{quote(ds_id)}/items"
+    resp = requests.get(url, params=params, timeout=45)
+    resp.raise_for_status()
+    data = resp.json()
+    return data if isinstance(data, list) else []
+
+
+def run_apify_actor(
+    platform: str = "instagram",
+    hashtags: Optional[List[str]] = None,
+    accounts: Optional[List[str]] = None,
+    queries: Optional[List[str]] = None,
+    limit: int = 30,
+    token: Optional[str] = None,
+    actor_id: Optional[str] = None,
+) -> List[dict]:
+    """Lance un Actor Apify à la demande (crédits Apify) et renvoie les items bruts du dataset."""
+    api_token = (token or os.getenv("APIFY_TOKEN", "")).strip()
+    if not api_token:
+        raise RuntimeError("APIFY_TOKEN manquant dans l'environnement")
+
+    plat = normalize_platform(platform)
+    chosen_actor = (actor_id or DEFAULT_ACTORS.get(plat) or "").strip()
+    if not chosen_actor:
+        raise ValueError(f"Aucun actor Apify configuré pour {plat}")
+
+    tags = [t.lstrip("#").strip() for t in (hashtags or list(DEFAULT_LOCAL_HASHTAGS)) if t and t.strip()]
+    max_items = max(1, min(int(limit), 200))
+
+    if plat == "instagram":
+        payload: dict[str, Any] = {"hashtags": tags, "resultsLimit": max_items}
+        if accounts:
+            payload["directUrls"] = [f"https://www.instagram.com/{a.lstrip('@').strip()}/" for a in accounts if a.strip()]
+    elif plat == "tiktok":
+        payload = {"hashtags": tags, "resultsPerPage": max_items}
+        if accounts:
+            payload["profiles"] = [a.lstrip("@").strip() for a in accounts if a.strip()]
+    else:
+        search_terms = queries or [f'("recrute" OR "recrutement") ({t})' for t in tags[:4]]
+        payload = {"searchTerms": search_terms, "maxItems": max_items, "tweetLanguage": "fr"}
+
+    url = f"https://api.apify.com/v2/acts/{quote(chosen_actor, safe='~')}/run-sync-get-dataset-items"
+    resp = requests.post(url, params={"token": api_token}, json=payload, timeout=180)
+    resp.raise_for_status()
+    data = resp.json()
+    return data if isinstance(data, list) else []
+
+
+def score_and_store_social_offers(offers: List[dict], city: str = "Nice", dry_run: bool = False) -> dict[str, Any]:
+    """Classe, score et enregistre les offres sociales dans SQLite via web.store_offers."""
+    import missions
+
+    scored: List[dict] = []
+    for offer in offers:
+        item = dict(offer)
+        fam = missions.local_family(f"{item.get('title', '')} {item.get('summary', '')}")
+        if fam is not None and hasattr(fam, "value"):
+            item["metier"] = fam.value
+        item["score"] = missions.score_mission(item, item.get("city") or city)
+        scored.append(item)
+
+    scored.sort(key=lambda o: (o.get("score", 0), o.get("published", "")), reverse=True)
+    stored = 0
+    if not dry_run and scored:
+        import web
+
+        stored = web.store_offers(scored)
+    return {"matched": len(scored), "stored": stored, "offers": scored}
+
+
+def search_social_offers(offers: Iterable[dict], query: str = "", city: str = "") -> List[dict]:
+    """Recherche simple dans des offres sociales récupérées (mots-clés + ville)."""
+    terms = [t for t in re.split(r"\s+", (query or "").strip().lower()) if t]
+    city_low = (city or "").strip().lower()
+    results: List[dict] = []
+    for o in offers:
+        hay = " ".join(
+            str(o.get(k) or "") for k in ("title", "company", "location", "city", "summary", "details_snippet")
+        ).lower()
+        if city_low and city_low not in hay:
+            continue
+        if terms and not all(t in hay for t in terms):
+            continue
+        results.append(o)
+    return results
+
+
+def load_apify_file(path: str | Path) -> List[dict]:
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    if isinstance(raw, list):
+        return raw
+    if isinstance(raw, dict) and isinstance(raw.get("items"), list):
+        return raw["items"]
+    return []
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Ingestion & recherche d'offres sociales Apify (Instagram/TikTok/X)")
+    parser.add_argument("--platform", default="instagram", help="instagram, tiktok ou twitter")
+    parser.add_argument("--city", default="Nice", help="Ville par défaut si absente du post")
+    parser.add_argument("--dataset", default="", help="ID d'un dataset Apify existant à importer")
+    parser.add_argument("--file", default="", help="Chemin vers un export JSON Apify local")
+    parser.add_argument("--hashtags", nargs="*", default=None, help="Hashtags à scraper si appel Actor Apify")
+    parser.add_argument("--limit", type=int, default=30, help="Nombre max de posts")
+    parser.add_argument("--query", default="", help="Filtrer les résultats trouvés par mots-clés")
+    parser.add_argument("--dry-run", action="store_true", help="Analyse sans écrire en base")
+    args = parser.parse_args(argv)
+
+    if args.file:
+        raw_items = load_apify_file(args.file)
+    elif args.dataset:
+        raw_items = fetch_apify_dataset(args.dataset, limit=args.limit)
+    else:
+        raw_items = run_apify_actor(platform=args.platform, hashtags=args.hashtags, limit=args.limit)
+
+    offers = parse_apify_items(raw_items, platform=args.platform, default_city=args.city)
+    if args.query:
+        offers = search_social_offers(offers, query=args.query)
+    res = score_and_store_social_offers(offers, dry_run=args.dry_run)
+    print(f"Posts bruts: {len(raw_items)} | Recrutements détectés: {res['matched']} | Stockés: {res['stored']}")
+    for o in res["offers"][:15]:
+        print(f"- [{o.get('score', 0)}] {o.get('title')} ({o.get('location')}) -> {o.get('url')}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

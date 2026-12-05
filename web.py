@@ -1746,6 +1746,46 @@ class Handler(BaseHTTPRequestHandler):
             ok = update_network(url_val, status=data.get("status"), notes=data.get("notes"))
             _bump_db_version()
             self._json({"ok": ok})
+        elif url.path == "/api/social/apify/import":
+            from sources import apify_social
+
+            platform = str(data.get("platform") or "instagram")
+            city = str(data.get("city") or "Nice")
+            query = str(data.get("query") or "")
+            dry_run = bool(data.get("dry_run", False))
+            try:
+                limit = int(data.get("limit", 50))
+            except (TypeError, ValueError):
+                limit = 50
+            try:
+                if isinstance(data.get("items"), list):
+                    raw_items = data["items"]
+                elif data.get("dataset_id"):
+                    raw_items = apify_social.fetch_apify_dataset(str(data["dataset_id"]), limit=limit)
+                else:
+                    hashtags = data.get("hashtags") if isinstance(data.get("hashtags"), list) else None
+                    accounts = data.get("accounts") if isinstance(data.get("accounts"), list) else None
+                    queries = data.get("queries") if isinstance(data.get("queries"), list) else None
+                    raw_items = apify_social.run_apify_actor(
+                        platform=platform,
+                        hashtags=hashtags,
+                        accounts=accounts,
+                        queries=queries,
+                        limit=limit,
+                    )
+                parsed = apify_social.parse_apify_items(raw_items, platform=platform, default_city=city)
+                if query:
+                    parsed = apify_social.search_social_offers(parsed, query=query)
+                res = apify_social.score_and_store_social_offers(parsed, dry_run=dry_run)
+                self._json({
+                    "ok": True,
+                    "raw_count": len(raw_items),
+                    "matched": res["matched"],
+                    "stored": res["stored"],
+                    "offers": res["offers"],
+                })
+            except Exception as exc:
+                self._json({"error": str(exc)}, 400)
         else:
             self._send(404, b"introuvable", "text/plain; charset=utf-8")
 

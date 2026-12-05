@@ -1,0 +1,103 @@
+import unittest
+
+from sources.apify_social import (
+    parse_apify_items,
+    parse_social_post,
+    score_and_store_social_offers,
+    search_social_offers,
+)
+
+
+class ApifySocialTests(unittest.TestCase):
+    def test_instagram_hiring_post_extracted(self):
+        item = {
+            "shortCode": "Cx123Abc",
+            "caption": (
+                "🔥 On recrute un(e) vendeur(se) en CDI temps plein pour notre boutique de Nice !\n"
+                "Envoyez votre CV à recrutement@boutiquenice.fr #recrutementnice #nice06"
+            ),
+            "ownerUsername": "boutiquenice",
+            "ownerFullName": "Boutique Nice Centre",
+            "locationName": "Nice, France",
+            "timestamp": "2026-12-01T10:15:00.000Z",
+        }
+        offer = parse_social_post(item, platform="instagram")
+        self.assertIsNotNone(offer)
+        assert offer is not None
+        self.assertEqual(offer["source"], "Instagram")
+        self.assertEqual(offer["contract"], "cdi")
+        self.assertEqual(offer["company"], "Boutique Nice Centre")
+        self.assertEqual(offer["city"], "Nice")
+        self.assertEqual(offer["published"], "2026-12-01")
+        self.assertEqual(offer["url"], "https://www.instagram.com/p/Cx123Abc/")
+        self.assertIn("recrutement@boutiquenice.fr", offer["details_snippet"])
+
+    def test_tiktok_and_twitter_hiring_posts(self):
+        tt_item = {
+            "id": "740000111222",
+            "text": "Nous recrutons un barista en CDD sur Nice Port ! Candidature en DM",
+            "authorMeta": {"name": "cafeduport", "nickName": "Café du Port"},
+            "createTimeISO": "2026-12-02T09:00:00Z",
+        }
+        tt_offer = parse_social_post(tt_item, platform="tiktok")
+        self.assertIsNotNone(tt_offer)
+        assert tt_offer is not None
+        self.assertEqual(tt_offer["source"], "TikTok")
+        self.assertEqual(tt_offer["contract"], "cdd")
+        self.assertEqual(tt_offer["url"], "https://www.tiktok.com/@cafeduport/video/740000111222")
+
+        x_item = {
+            "id": "188888888",
+            "full_text": "Poste à pourvoir : serveur(se) CDI 35h à Antibes !",
+            "author": {"userName": "bistrot06", "name": "Le Bistrot 06"},
+            "createdAt": "2026-12-03T12:00:00Z",
+        }
+        x_offer = parse_social_post(x_item, platform="x")
+        self.assertIsNotNone(x_offer)
+        assert x_offer is not None
+        self.assertEqual(x_offer["source"], "X (Twitter)")
+        self.assertEqual(x_offer["city"], "Antibes")
+        self.assertEqual(x_offer["url"], "https://x.com/bistrot06/status/188888888")
+
+    def test_filters_candidate_and_lifestyle_posts(self):
+        candidate = {
+            "shortCode": "Cand1",
+            "caption": "Je cherche un emploi de vendeur sur Nice disponible immédiatement #nice06",
+            "ownerUsername": "jean06",
+        }
+        lifestyle = {
+            "shortCode": "Life1",
+            "caption": "Magnifique coucher de soleil sur la Promenade des Anglais ! #nice06 #cotedazur",
+            "ownerUsername": "nicevibes",
+        }
+        self.assertIsNone(parse_social_post(candidate, platform="instagram"))
+        self.assertIsNone(parse_social_post(lifestyle, platform="instagram"))
+
+    def test_search_and_dry_run_scoring(self):
+        items = [
+            {
+                "shortCode": "A1",
+                "caption": "On recrute un(e) barista sur Nice !",
+                "ownerUsername": "coffee06",
+            },
+            {
+                "shortCode": "A2",
+                "caption": "Nous recrutons un(e) esthéticienne sur Cannes !",
+                "ownerUsername": "spa06",
+            },
+        ]
+        parsed = parse_apify_items(items, platform="instagram", default_city="Nice")
+        self.assertEqual(len(parsed), 2)
+        barista_hits = search_social_offers(parsed, query="barista", city="nice")
+        self.assertEqual(len(barista_hits), 1)
+        self.assertEqual(barista_hits[0]["company"], "coffee06")
+        self.assertEqual(barista_hits[0]["social_handle"], "@coffee06")
+
+        res = score_and_store_social_offers(barista_hits, dry_run=True)
+        self.assertEqual(res["matched"], 1)
+        self.assertEqual(res["stored"], 0)
+        self.assertIn("score", res["offers"][0])
+
+
+if __name__ == "__main__":
+    unittest.main()
