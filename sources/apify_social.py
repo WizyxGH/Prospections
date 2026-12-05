@@ -541,18 +541,22 @@ def auto_local_social_jobs(city: str = "Nice", cooldown_hours: int = _COOLDOWN_H
     except Exception:
         pass
 
-    try:
-        ig_raw = run_apify_actor(
-            platform="instagram",
-            hashtags=[f"recrutement{c_slug}", f"emploi{c_slug}"],
-            limit=10,
-            newer_than_days=7,
-            memory_mb=512,
-            timeout_secs=60,
-        )
-        collected.extend(parse_apify_items(ig_raw, platform="instagram", default_city=c_clean))
-    except Exception:
-        pass
+    ig_accounts = [
+        a.strip() for a in os.getenv("APIFY_INSTAGRAM_ACCOUNTS", "").split(",") if a.strip()
+    ]
+    if ig_accounts:
+        try:
+            ig_raw = run_apify_actor(
+                platform="instagram",
+                accounts=ig_accounts,
+                limit=10,
+                newer_than_days=7,
+                memory_mb=512,
+                timeout_secs=60,
+            )
+            collected.extend(parse_apify_items(ig_raw, platform="instagram", default_city=c_clean))
+        except Exception:
+            pass
 
     return collected
 
