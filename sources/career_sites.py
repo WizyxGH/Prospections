@@ -147,7 +147,11 @@ def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str)
                     break
         url = f"https://jobs.smartrecruiters.com/{slug}/{jid}"
         loc_obj = item.get("location") or {}
-        loc = (loc_obj.get("city") or loc_obj.get("country") or default_loc or "").strip()
+        street = str(loc_obj.get("address") or "").strip()
+        cp = str(loc_obj.get("postalCode") or "").strip()
+        city_s = str(loc_obj.get("city") or loc_obj.get("country") or default_loc or "").strip()
+        cp_city = f"{cp} {city_s}".strip() if (cp and cp not in city_s) else city_s
+        loc = ", ".join(p for p in (street if (street and street.lower() not in city_s.lower()) else "", cp_city) if p) or city_s
         remote = "full" if loc_obj.get("remote") else ""
         emp = ((item.get("typeOfEmployment") or {}).get("label") or "").strip()
         published = (item.get("releasedDate") or "")[:10]
@@ -157,8 +161,54 @@ def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str)
             continue
         m = _mission(title, url, "Carrière (SmartRecruiters)", company=offer_company, location=loc, remote=remote, published=published, contract=detected)
         m["details"] = low
+        m["_sr_id"] = jid
+        if loc_obj.get("latitude") is not None and loc_obj.get("longitude") is not None:
+            try:
+                m["lat"] = float(loc_obj["latitude"])
+                m["lon"] = float(loc_obj["longitude"])
+            except (TypeError, ValueError):
+                pass
         out.append(m)
-    return out
+
+    def _enrich_sr(m: dict) -> dict:
+        jid = m.pop("_sr_id", "")
+        if not jid:
+            return m
+        dr = _get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings/{jid}")
+        if not dr or not dr.ok:
+            return m
+        try:
+            dd = dr.json()
+        except ValueError:
+            return m
+        sections = ((dd.get("jobAd") or {}).get("sections") or {}) if isinstance(dd, dict) else {}
+        parts = []
+        for sk in ("companyDescription", "jobDescription", "qualifications", "additionalInformation"):
+            sec = sections.get(sk)
+            if isinstance(sec, dict) and sec.get("text"):
+                txt = _strip_html(sec["text"])
+                if txt:
+                    parts.append(txt)
+        if parts:
+            full_desc = "\n\n".join(parts)
+            m["details_snippet"] = full_desc[:6000]
+            m["details"] = f"{m.get('title', '')} {full_desc}".lower()[:2000]
+            m["contract"] = detect_contract(m.get("title", ""), f"{m.get('details', '')[:1500]}", m.get("contract") or "cdi")
+        dloc = dd.get("location") if isinstance(dd, dict) and isinstance(dd.get("location"), dict) else {}
+        if dloc.get("latitude") is not None and dloc.get("longitude") is not None and "lat" not in m:
+            try:
+                m["lat"] = float(dloc["latitude"])
+                m["lon"] = float(dloc["longitude"])
+            except (TypeError, ValueError):
+                pass
+        return m
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        enriched = list(pool.map(_enrich_sr, out[:25]))
+    for rem in out[25:]:
+        rem.pop("_sr_id", None)
+        enriched.append(rem)
+    return [m for m in enriched if not (kind in ("cdi", "cdd", "freelance") and m.get("contract") != kind)]
 
 
 def _fetch_workable(slug: str, company: str, default_loc: str, kind: str) -> List[dict]:
@@ -401,7 +451,21 @@ def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, defau
             if kind in ("cdi", "cdd", "freelance") and detected != kind:
                 continue
             remote = "full" if str(node.get("jobLocationType") or "").upper() == "TELECOMMUTE" else ""
-            m = _mission(title, url, "Site Carrière", company=company, location=loc, remote=remote, published=(node.get("datePosted") or "")[:10], contract=detected)
+            rate = ""
+            bs = node.get("baseSalary")
+            if isinstance(bs, dict):
+                cur = str(bs.get("currency") or "EUR").replace("EUR", "€")
+                val = bs.get("value")
+                if isinstance(val, dict):
+                    lo_v, hi_v = val.get("minValue"), val.get("maxValue")
+                    unit = {"YEAR": "/an", "MONTH": "/mois", "HOUR": "/h", "DAY": "/j"}.get(str(val.get("unitText") or "").upper(), "")
+                    if lo_v and hi_v:
+                        rate = f"{lo_v}-{hi_v} {cur}{unit}".strip()
+                    elif lo_v or hi_v:
+                        rate = f"{lo_v or hi_v} {cur}{unit}".strip()
+                elif val:
+                    rate = f"{val} {cur}".strip()
+            m = _mission(title, url, "Site Carrière", company=company, location=loc, remote=remote, rate=rate, published=(node.get("datePosted") or "")[:10], contract=detected)
             if jl_lat is not None and jl_lon is not None:
                 m["lat"] = jl_lat
                 m["lon"] = jl_lon

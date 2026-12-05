@@ -1,0 +1,533 @@
+import { useState, type ReactNode } from "react";
+import { ChevronDown, Search } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Slider } from "@/components/ui/slider";
+import {
+  ALL_METIER_KEYS,
+  JOB_TAXONOMY,
+  WEEKLY_HOURS_MAX,
+  WEEKLY_HOURS_MIN,
+  formatWeeklyHoursLabel,
+  parseWeeklyHoursRange,
+  serializeWeeklyHoursRange,
+} from "@/lib/radar";
+import { cn } from "@/lib/utils";
+import type { UserProfile } from "@/types";
+
+export interface FilterOption {
+  key: string;
+  label: string;
+}
+
+export interface DurationOption {
+  value: string;
+  label: string;
+}
+
+export interface MarketFiltersPanelProps {
+  layout: "mobile" | "desktop";
+  allContracts: string[];
+  contractLabels: Record<string, string>;
+  durationOptions: readonly DurationOption[];
+  diplomaOptions: readonly FilterOption[];
+  langOptions: readonly FilterOption[];
+  licenseOptions: readonly FilterOption[];
+  certOptions: readonly FilterOption[];
+  availableSources: string[];
+  userProfile?: UserProfile;
+  showDurationFilter: boolean;
+  marketContracts: string[];
+  setMarketContracts: (v: string[]) => void;
+  marketDuration: string;
+  setMarketDuration: (v: string) => void;
+  marketModes: string[];
+  setMarketModes: (v: string[]) => void;
+  marketMinExpYears: number;
+  setMarketMinExpYears: (v: number) => void;
+  marketMaxExpYears: number;
+  setMarketMaxExpYears: (v: number) => void;
+  marketMatchProfileExp: boolean;
+  setMarketMatchProfileExp: (v: boolean) => void;
+  marketMetiers: string[];
+  setMarketMetiers: (v: string[]) => void;
+  marketScoreMin: number;
+  setMarketScoreMin: (v: number) => void;
+  marketSalaryMin: number;
+  setMarketSalaryMin: (v: number) => void;
+  marketTjmMin: number;
+  setMarketTjmMin: (v: number) => void;
+  marketWeeklyHours: string;
+  setMarketWeeklyHours: (v: string) => void;
+  marketStatus: string;
+  setMarketStatus: (v: string) => void;
+  marketSource: string;
+  setMarketSource: (v: string) => void;
+  marketScreenType: string;
+  setMarketScreenType: (v: string) => void;
+  marketDatePosted: string;
+  setMarketDatePosted: (v: string) => void;
+  marketWorkTime: string;
+  setMarketWorkTime: (v: string) => void;
+  marketRqth: string;
+  setMarketRqth: (v: string) => void;
+  marketShiftType: string;
+  setMarketShiftType: (v: string) => void;
+  marketMaxTransit: string;
+  setMarketMaxTransit: (v: string) => void;
+  marketWeekendWork: string;
+  setMarketWeekendWork: (v: string) => void;
+  marketStartDateMin: string;
+  setMarketStartDateMin: (v: string) => void;
+  marketDiploma: string[];
+  setMarketDiploma: (v: string[]) => void;
+  marketLangs: string[];
+  setMarketLangs: (v: string[]) => void;
+  marketLicenses: string[];
+  setMarketLicenses: (v: string[]) => void;
+  marketCerts: string[];
+  setMarketCerts: (v: string[]) => void;
+  toggleArrayItem: (arr: string[], item: string, setter: (next: string[]) => void) => void;
+  formatExpRangeLabel: (minY: number, maxY: number) => string;
+  formatSalaryMinLabel: (val: number) => string;
+}
+
+function FilterSection({
+  title,
+  badge,
+  isMobile,
+  defaultOpen = true,
+  className,
+  children,
+}: {
+  title: string;
+  badge?: string | number;
+  isMobile: boolean;
+  defaultOpen?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  if (!isMobile) {
+    return (
+      <div className={cn("space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs", className)}>
+        <div className="flex items-center justify-between gap-2 font-semibold text-foreground">
+          <span>{title}</span>
+          {badge !== undefined && badge !== 0 && badge !== "" && (
+            <Badge variant="secondary" className="text-[10px] font-medium">
+              {badge}
+            </Badge>
+          )}
+        </div>
+        {children}
+      </div>
+    );
+  }
+  return (
+    <div className={cn("rounded-lg border bg-muted/30 text-xs", className)}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left font-semibold text-foreground"
+      >
+        <span className="flex items-center gap-2">
+          <span>{title}</span>
+          {badge !== undefined && badge !== 0 && badge !== "" && (
+            <Badge variant="secondary" className="text-[10px] font-medium">
+              {badge}
+            </Badge>
+          )}
+        </span>
+        <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", open && "rotate-180")} />
+      </button>
+      {open && <div className="space-y-3 border-t px-3 py-3">{children}</div>}
+    </div>
+  );
+}
+
+function MultiCheckGroup({
+  label,
+  emptyLabel,
+  options,
+  selected,
+  setSelected,
+  toggleArrayItem,
+}: {
+  label: string;
+  emptyLabel: string;
+  options: readonly FilterOption[];
+  selected: string[];
+  setSelected: (v: string[]) => void;
+  toggleArrayItem: (arr: string[], item: string, setter: (next: string[]) => void) => void;
+}) {
+  return (
+    <div className="space-y-1.5 border-t pt-2">
+      <div className="flex items-center justify-between font-semibold text-foreground">
+        <span>
+          {label} ({selected.length ? selected.length : emptyLabel})
+        </span>
+        {selected.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setSelected([])}
+            className="text-[11px] font-medium text-primary hover:underline"
+          >
+            {emptyLabel}
+          </button>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+        {options.map((opt) => (
+          <label key={opt.key} className="flex cursor-pointer items-center gap-1.5">
+            <Checkbox
+              checked={selected.includes(opt.key)}
+              onCheckedChange={() => toggleArrayItem(selected, opt.key, setSelected)}
+            />
+            <span>{opt.label}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
+  const [metierQuery, setMetierQuery] = useState("");
+  const isMobile = p.layout === "mobile";
+  const selectCls = cn(
+    "w-full min-w-0 rounded-md border bg-background px-2 text-xs",
+    isMobile ? "h-9" : "h-8"
+  );
+
+  const [hoursLo, hoursHi] = parseWeeklyHoursRange(p.marketWeeklyHours);
+  const contractCount =
+    (p.marketContracts.length < p.allContracts.length ? 1 : 0) +
+    (p.marketModes.length < 3 ? 1 : 0) +
+    (p.showDurationFilter && p.marketDuration !== "all" ? 1 : 0) +
+    (p.marketMinExpYears > 0 || p.marketMaxExpYears < 10 || p.marketMatchProfileExp ? 1 : 0);
+
+  const condCount =
+    (p.marketStatus !== "all" ? 1 : 0) +
+    (p.marketSource !== "all" ? 1 : 0) +
+    (p.marketScreenType !== "all" ? 1 : 0) +
+    (p.marketDatePosted !== "all" ? 1 : 0) +
+    (p.marketWorkTime !== "all" ? 1 : 0) +
+    (p.marketRqth !== "all" ? 1 : 0) +
+    (p.marketShiftType !== "all" ? 1 : 0) +
+    (p.marketMaxTransit !== "all" ? 1 : 0) +
+    (p.marketWeekendWork !== "all" ? 1 : 0) +
+    (p.marketStartDateMin ? 1 : 0) +
+    (p.marketScoreMin > 0 ? 1 : 0) +
+    (p.marketSalaryMin > 0 ? 1 : 0) +
+    (p.marketTjmMin > 0 ? 1 : 0) +
+    (hoursLo > WEEKLY_HOURS_MIN || hoursHi < WEEKLY_HOURS_MAX ? 1 : 0);
+
+  const reqCount =
+    p.marketDiploma.length + p.marketLangs.length + p.marketLicenses.length + p.marketCerts.length;
+
+  const metierQ = metierQuery.trim().toLowerCase();
+  const filteredTaxonomy = metierQ
+    ? JOB_TAXONOMY.map((cat) => ({
+        ...cat,
+        subs: cat.subs.filter(
+          (s) =>
+            s.label.toLowerCase().includes(metierQ) ||
+            cat.categoryLabel.toLowerCase().includes(metierQ)
+        ),
+      })).filter((cat) => cat.subs.length > 0)
+    : JOB_TAXONOMY;
+
+  return (
+    <div className={cn("grid gap-3", !isMobile && "border-t pt-4 md:grid-cols-2 xl:grid-cols-3")}>
+      <FilterSection title="Contrats, Présence & Expérience" badge={contractCount} isMobile={isMobile}>
+        <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+          {p.allContracts.map((ct) => (
+            <label key={ct} className="flex cursor-pointer items-center gap-1.5">
+              <Checkbox
+                checked={p.marketContracts.includes(ct)}
+                onCheckedChange={() => p.toggleArrayItem(p.marketContracts, ct, p.setMarketContracts)}
+              />
+              <span>{p.contractLabels[ct] ?? ct}</span>
+            </label>
+          ))}
+        </div>
+        {p.showDurationFilter && (
+          <div className="space-y-1 border-t pt-2">
+            <div className="font-medium text-foreground">Durée du contrat</div>
+            <select
+              value={p.marketDuration}
+              onChange={(e) => p.setMarketDuration(e.target.value)}
+              className={selectCls}
+            >
+              {p.durationOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <div className="flex flex-wrap gap-x-3 gap-y-1.5 border-t pt-2">
+          {[
+            { k: "remote", l: "Full Remote" },
+            { k: "hybrid", l: "Hybride" },
+            { k: "onsite", l: "Sur site" },
+          ].map((m) => (
+            <label key={m.k} className="flex cursor-pointer items-center gap-1.5">
+              <Checkbox
+                checked={p.marketModes.includes(m.k)}
+                onCheckedChange={() => p.toggleArrayItem(p.marketModes, m.k, p.setMarketModes)}
+              />
+              <span>{m.l}</span>
+            </label>
+          ))}
+        </div>
+        <div className="space-y-1.5 border-t pt-2">
+          <div className="flex items-center justify-between font-medium">
+            <span>Expérience</span>
+            <span className="tabular-nums text-foreground">
+              {p.formatExpRangeLabel(p.marketMinExpYears, p.marketMaxExpYears)}
+            </span>
+          </div>
+          <Slider
+            min={0}
+            max={10}
+            step={1}
+            value={[p.marketMinExpYears, p.marketMaxExpYears]}
+            onValueChange={(v) => {
+              const lo = v[0] ?? 0;
+              const hi = v[1] ?? 10;
+              p.setMarketMinExpYears(Math.min(lo, hi));
+              p.setMarketMaxExpYears(Math.max(lo, hi));
+            }}
+          />
+          <label className="flex cursor-pointer items-center gap-1.5 pt-1 text-[11px] text-muted-foreground">
+            <Checkbox
+              checked={p.marketMatchProfileExp}
+              onCheckedChange={(v) => p.setMarketMatchProfileExp(Boolean(v))}
+            />
+            <span>Compatible avec mon profil (≤ {p.userProfile?.experience_years ?? 0} ans)</span>
+          </label>
+        </div>
+      </FilterSection>
+
+      <FilterSection
+        title="Métiers & Catégories"
+        badge={`${p.marketMetiers.length}/${ALL_METIER_KEYS.length}`}
+        isMobile={isMobile}
+        defaultOpen={!isMobile}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              value={metierQuery}
+              onChange={(e) => setMetierQuery(e.target.value)}
+              placeholder="Filtrer un métier..."
+              className="h-7 w-full rounded-md border bg-background pl-7 pr-2 text-xs outline-none focus:ring-1 focus:ring-primary"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              p.setMarketMetiers(
+                p.marketMetiers.length === ALL_METIER_KEYS.length ? [] : ALL_METIER_KEYS
+              )
+            }
+            className="shrink-0 text-[11px] font-medium text-primary hover:underline"
+          >
+            {p.marketMetiers.length === ALL_METIER_KEYS.length ? "Tout décocher" : "Tout cocher"}
+          </button>
+        </div>
+        <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
+          {filteredTaxonomy.map((cat) => (
+            <div key={cat.category} className="space-y-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {cat.categoryLabel}
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1">
+                {cat.subs.map((sub) => (
+                  <label key={sub.key} className="flex cursor-pointer items-center gap-1.5">
+                    <Checkbox
+                      checked={p.marketMetiers.includes(sub.key)}
+                      onCheckedChange={() =>
+                        p.toggleArrayItem(p.marketMetiers, sub.key, p.setMarketMetiers)
+                      }
+                    />
+                    <span>{sub.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </FilterSection>
+
+      <FilterSection
+        title="Prérequis & Profil"
+        badge={reqCount}
+        isMobile={isMobile}
+        defaultOpen={!isMobile}
+      >
+        <MultiCheckGroup
+          label="Diplômes"
+          emptyLabel="Tous"
+          options={p.diplomaOptions}
+          selected={p.marketDiploma}
+          setSelected={p.setMarketDiploma}
+          toggleArrayItem={p.toggleArrayItem}
+        />
+        <MultiCheckGroup
+          label="Langues"
+          emptyLabel="Toutes"
+          options={p.langOptions}
+          selected={p.marketLangs}
+          setSelected={p.setMarketLangs}
+          toggleArrayItem={p.toggleArrayItem}
+        />
+        <MultiCheckGroup
+          label="Permis & Certifs"
+          emptyLabel="Tous"
+          options={p.licenseOptions}
+          selected={p.marketLicenses}
+          setSelected={p.setMarketLicenses}
+          toggleArrayItem={p.toggleArrayItem}
+        />
+        <MultiCheckGroup
+          label="Certifications"
+          emptyLabel="Toutes"
+          options={p.certOptions}
+          selected={p.marketCerts}
+          setSelected={p.setMarketCerts}
+          toggleArrayItem={p.toggleArrayItem}
+        />
+      </FilterSection>
+
+      <FilterSection
+        title="Rémunération, Conditions & Trajet"
+        badge={condCount}
+        isMobile={isMobile}
+        className={!isMobile ? "md:col-span-2 xl:col-span-3" : undefined}
+      >
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between font-semibold text-foreground">
+              <span>Score min</span>
+              <Badge variant="secondary">{p.marketScoreMin}+</Badge>
+            </div>
+            <Slider min={0} max={95} step={5} value={[p.marketScoreMin]} onValueChange={(v) => p.setMarketScoreMin(v[0] ?? 0)} />
+          </div>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between font-semibold text-foreground">
+              <span>Salaire annuel min</span>
+              <Badge variant="secondary">{p.formatSalaryMinLabel(p.marketSalaryMin)}</Badge>
+            </div>
+            <Slider min={0} max={80000} step={2000} value={[p.marketSalaryMin]} onValueChange={(v) => p.setMarketSalaryMin(v[0] ?? 0)} />
+          </div>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between font-semibold text-foreground">
+              <span>TJM min</span>
+              <Badge variant="secondary">{p.marketTjmMin > 0 ? `${p.marketTjmMin}€` : "Tous"}</Badge>
+            </div>
+            <Slider min={0} max={900} step={50} value={[p.marketTjmMin]} onValueChange={(v) => p.setMarketTjmMin(v[0] ?? 0)} />
+          </div>
+          <div className="space-y-1.5 rounded-md border bg-background px-2.5 py-2">
+            <div className="flex items-center justify-between text-xs font-medium">
+              <span>Heures / semaine</span>
+              <span className="tabular-nums text-foreground">{formatWeeklyHoursLabel(hoursLo, hoursHi)}</span>
+            </div>
+            <Slider
+              min={WEEKLY_HOURS_MIN}
+              max={WEEKLY_HOURS_MAX}
+              step={1}
+              value={[hoursLo, hoursHi]}
+              onValueChange={(v) => {
+                const lo = v[0] ?? WEEKLY_HOURS_MIN;
+                const hi = v[1] ?? WEEKLY_HOURS_MAX;
+                p.setMarketWeeklyHours(serializeWeeklyHoursRange(Math.min(lo, hi), Math.max(lo, hi)));
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 border-t pt-2.5 sm:grid-cols-2 lg:grid-cols-5">
+          <select value={p.marketStatus} onChange={(e) => p.setMarketStatus(e.target.value)} className={selectCls}>
+            <option value="all">Tous statuts</option>
+            <option value="nouveau">Nouveau</option>
+            <option value="non_consultee">Non consultées</option>
+            <option value="consultee">Consultées</option>
+            <option value="sauvegardé">Favoris</option>
+            <option value="postulé">Postulé</option>
+            <option value="expiré">Expirées</option>
+          </select>
+          <select value={p.marketSource} onChange={(e) => p.setMarketSource(e.target.value)} className={selectCls}>
+            <option value="all">Toutes sources</option>
+            {p.availableSources.map((src) => (
+              <option key={src} value={src.toLowerCase()}>
+                {src}
+              </option>
+            ))}
+          </select>
+          <select value={p.marketDatePosted} onChange={(e) => p.setMarketDatePosted(e.target.value)} className={selectCls}>
+            <option value="all">Toute date</option>
+            <option value="1">24 dernières heures</option>
+            <option value="7">7 derniers jours</option>
+            <option value="30">30 derniers jours</option>
+          </select>
+          <select value={p.marketWorkTime} onChange={(e) => p.setMarketWorkTime(e.target.value)} className={selectCls}>
+            <option value="all">Temps : Tous</option>
+            <option value="fulltime">Temps plein</option>
+            <option value="parttime">Temps partiel</option>
+          </select>
+          <select value={p.marketScreenType} onChange={(e) => p.setMarketScreenType(e.target.value)} className={selectCls}>
+            <option value="all">Écran : Tous</option>
+            <option value="screen">Avec écran</option>
+            <option value="noscreen">Sans écran</option>
+          </select>
+          <select value={p.marketRqth} onChange={(e) => p.setMarketRqth(e.target.value)} className={selectCls}>
+            <option value="all">RQTH / EA : Tous</option>
+            <option value="exclude">Masquer postes réservés RQTH</option>
+            <option value="only">Uniquement postes RQTH / EA</option>
+          </select>
+          <select value={p.marketShiftType} onChange={(e) => p.setMarketShiftType(e.target.value)} className={selectCls}>
+            <option value="all">Horaires : Tous</option>
+            <option value="day">Journée</option>
+            <option value="night">Nuit / Décalés</option>
+          </select>
+          <select
+            value={p.marketMaxTransit}
+            onChange={(e) => p.setMarketMaxTransit(e.target.value)}
+            title={
+              p.userProfile?.home_lat != null
+                ? "Filtre uniquement les offres dont l'adresse exacte est connue (aller-retour en transports en commun)"
+                : "Renseignez votre adresse dans Profil pour activer ce filtre"
+            }
+            className={selectCls}
+          >
+            <option value="all">Trajet transports : Tous</option>
+            <option value="30">Trajet transports A/R ≤ 30 min</option>
+            <option value="45">Trajet transports A/R ≤ 45 min</option>
+            <option value="60">Trajet transports A/R ≤ 60 min</option>
+            <option value="90">Trajet transports A/R ≤ 90 min</option>
+          </select>
+          <select value={p.marketWeekendWork} onChange={(e) => p.setMarketWeekendWork(e.target.value)} className={selectCls}>
+            <option value="all">Week-end / Fériés : Tous</option>
+            <option value="no_weekend">Sans week-end / fériés</option>
+            <option value="weekend_only">Inclut week-end / fériés</option>
+          </select>
+          <label className={cn("inline-flex items-center gap-1.5 rounded-md border bg-background px-2 text-xs", isMobile ? "h-9" : "h-8")}>
+            <span className="shrink-0 text-muted-foreground">Début ≥</span>
+            <input
+              type="date"
+              value={p.marketStartDateMin}
+              onChange={(e) => p.setMarketStartDateMin(e.target.value)}
+              title="Filtrer les offres dont la prise de poste connue est à partir de cette date"
+              className="w-full min-w-0 bg-transparent text-xs outline-none"
+            />
+          </label>
+        </div>
+      </FilterSection>
+    </div>
+  );
+}
