@@ -169,7 +169,10 @@ export interface DismissedOffer {
   title: string;
   company: string;
   category?: string;
+  reason?: string;
+  reason_detail?: string;
   dismissed_at?: string;
+  rejected_at?: string;
 }
 
 export interface RecommendationsData {

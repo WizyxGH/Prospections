@@ -164,7 +164,7 @@ def apply_recommendations_to_prospect(prospect: dict) -> dict:
     return prospect
 
 
-def dismiss_offer(url: str, title: str = "", company: str = "", category: str = "", keyword: str = "", block_company: bool = False) -> bool:
+def dismiss_offer(url: str, title: str = "", company: str = "", category: str = "", keyword: str = "", block_company: bool = False, reason: str = "", reason_detail: str = "") -> bool:
     """Marque une offre comme non souhaitée sans bloquer l'employeur entier sauf si block_company=True."""
     data = get_recommendations()
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -172,13 +172,18 @@ def dismiss_offer(url: str, title: str = "", company: str = "", category: str = 
     # Mémoriser l'offre rejetée
     existing_urls = {o.get("url") for o in data["dismissed_offers"]}
     if url not in existing_urls:
-        data["dismissed_offers"].append({
+        entry = {
             "url": url,
             "title": title or "Offre",
             "company": company or "Entreprise",
             "category": category,
-            "dismissed_at": now_iso
-        })
+            "dismissed_at": now_iso,
+        }
+        if reason:
+            entry["reason"] = reason
+        if reason_detail:
+            entry["reason_detail"] = reason_detail[:300]
+        data["dismissed_offers"].append(entry)
 
     clean_comp = (company or "").strip()
     if block_company and clean_comp and clean_comp.lower() not in ("entreprise", "confidentiel", "recrutement"):

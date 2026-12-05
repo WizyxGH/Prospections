@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import { Navbar } from "@/components/Navbar";
+import { DismissOfferDialog } from "@/components/DismissOfferDialog";
 import type { CrmItem } from "@/components/CrmCard";
 
 const SearchView = lazy(() => import("@/components/SearchView").then((m) => ({ default: m.SearchView })));
@@ -536,7 +537,16 @@ export function App() {
     toast.success(`Envoi enregistré · Prochaine relance : ${res.next_action_at || "programmée"}`);
   };
 
-  const handleDismissOffer = async (offer: Offer) => {
+  const [pendingDismissOffer, setPendingDismissOffer] = useState<Offer | null>(null);
+
+  const handleDismissOffer = (offer: Offer) => {
+    setPendingDismissOffer(offer);
+  };
+
+  const confirmDismissOffer = async (reason: string, reasonDetail?: string) => {
+    const offer = pendingDismissOffer;
+    if (!offer) return;
+    setPendingDismissOffer(null);
     setOffers((prev) => prev.filter((o) => o.url !== offer.url));
 
     toast.success("Annonce écartée.");
@@ -548,6 +558,9 @@ export function App() {
         company: offer.company,
         category: offer.metier || "",
         keyword: "",
+        reason,
+        reason_detail: reasonDetail,
+        block_company: reason === "company_not_interested",
       });
     } catch {
       toast.error("Erreur lors de l'exclusion de l'offre");
@@ -712,6 +725,11 @@ export function App() {
       </main>
 
       <Toaster position="bottom-right" richColors />
+      <DismissOfferDialog
+        offer={pendingDismissOffer}
+        onCancel={() => setPendingDismissOffer(null)}
+        onConfirm={confirmDismissOffer}
+      />
     </div>
   );
 }

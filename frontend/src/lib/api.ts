@@ -105,6 +105,9 @@ export async function dismissOfferApi(payload: {
   company?: string;
   category?: string;
   keyword?: string;
+  reason?: string;
+  reason_detail?: string;
+  block_company?: boolean;
 }) {
   let lastErr: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {

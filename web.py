@@ -1662,6 +1662,8 @@ class Handler(BaseHTTPRequestHandler):
                 category=category,
                 keyword=keyword,
                 block_company=bool(data.get("block_company", False)),
+                reason=str(data.get("reason") or ""),
+                reason_detail=str(data.get("reason_detail") or ""),
             )
             _bump_db_version()
             self._json({"ok": ok})

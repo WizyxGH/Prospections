@@ -1226,7 +1226,10 @@ export default {
           };
           const company = String(body.company || "").trim();
           const keyword = String(body.keyword || "").trim();
-          if (company && !recs.disliked_companies.includes(company)) {
+          const reason = String(body.reason || "").trim();
+          const reasonDetail = String(body.reason_detail || "").trim().slice(0, 300);
+          const blockCompany = Boolean(body.block_company) || reason === "company_not_interested";
+          if (blockCompany && company && !recs.disliked_companies.includes(company)) {
             recs.disliked_companies.push(company);
           }
           if (keyword && !recs.disliked_keywords.includes(keyword)) {
@@ -1237,6 +1240,8 @@ export default {
             title: String(body.title || ""),
             company,
             category: String(body.category || ""),
+            reason: reason || undefined,
+            reason_detail: reasonDetail || undefined,
             rejected_at: new Date().toISOString(),
           });
           recs.rejected_offers = recs.rejected_offers.slice(0, 200);
