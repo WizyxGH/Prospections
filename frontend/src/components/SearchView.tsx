@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import type { MapMarkerItem } from "@/components/MapView";
 import { resolveCrmCoordinates, resolveOfferCoordinates } from "@/lib/geo";
-import { getUrlParam, syncUrlSearchParams } from "@/lib/url-params";
+import { syncUrlSearchParams } from "@/lib/url-params";
 
 const MapView = lazy(() => import("@/components/MapView").then((m) => ({ default: m.MapView })));
 import { toast } from "sonner";
@@ -207,9 +207,9 @@ export function SearchView(props: SearchViewProps) {
   }, [isMobile, drawerOpen]);
   const listTopRef = useRef<HTMLDivElement | null>(null);
   const [viewMode, setViewMode] = useState<"list" | "map">(() => {
-    const u = getUrlParam(urlParams, "view", "vue");
-    if (u === "map" || u === "carte") return "map";
-    if (u === "list" || u === "liste") return "list";
+    const u = urlParams?.get("view");
+    if (u === "map") return "map";
+    if (u === "list") return "list";
     return savedFilters.viewMode === "map" ? "map" : "list";
   });
   const [crmPage, setCrmPage] = useState(1);
@@ -230,7 +230,7 @@ export function SearchView(props: SearchViewProps) {
 
   // Market local filters (URL params > localStorage > defaults)
   const [marketContracts, setMarketContracts] = useState<string[]>(() => {
-    const u = getUrlParam(urlParams, "contracts", "contrats");
+    const u = urlParams?.get("contracts");
     if (u) return u.split(",").filter(Boolean);
     return Array.isArray(savedFilters.marketContracts) ? (savedFilters.marketContracts as string[]) : ALL_CONTRACTS;
   });
@@ -240,14 +240,14 @@ export function SearchView(props: SearchViewProps) {
     return Array.isArray(savedFilters.marketModes) ? (savedFilters.marketModes as string[]) : ALL_MODES;
   });
   const [marketMetiers, setMarketMetiers] = useState<string[]>(() => {
-    const u = getUrlParam(urlParams, "categories", "metiers");
+    const u = urlParams?.get("categories");
     if (u) return expandLegacyMetierKeys(u.split(",").filter(Boolean));
     return Array.isArray(savedFilters.marketMetiers)
       ? expandLegacyMetierKeys(savedFilters.marketMetiers as string[])
       : ALL_METIER_KEYS;
   });
   const [marketExcludedJobs, setMarketExcludedJobs] = useState<string[]>(() => {
-    const u = getUrlParam(urlParams, "exclude_jobs", "exclure_metiers");
+    const u = urlParams?.get("exclude_jobs");
     if (u) return u.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
     return Array.isArray(savedFilters.marketExcludedJobs)
       ? (savedFilters.marketExcludedJobs as string[]).map((s) => String(s).trim().toLowerCase()).filter(Boolean)
@@ -270,7 +270,7 @@ export function SearchView(props: SearchViewProps) {
     () => Boolean(savedFilters.marketMatchProfileExp)
   );
   const [marketCompanyTypes, setMarketCompanyTypes] = useState<string[]>(() => {
-    const u = getUrlParam(urlParams, "companies", "entreprises");
+    const u = urlParams?.get("companies");
     if (u) return u.split(",").filter(Boolean);
     return Array.isArray(savedFilters.marketCompanyTypes)
       ? (savedFilters.marketCompanyTypes as string[])
@@ -282,47 +282,47 @@ export function SearchView(props: SearchViewProps) {
     return typeof savedFilters.marketScoreMin === "number" ? savedFilters.marketScoreMin : 0;
   });
   const [marketTjmMin, setMarketTjmMin] = useState<number>(() => {
-    const u = getUrlParam(urlParams, "rate", "tjm");
+    const u = urlParams?.get("rate");
     if (u !== null) return Number(u) || 0;
     return typeof savedFilters.marketTjmMin === "number" ? savedFilters.marketTjmMin : 0;
   });
   const [marketScreenType, setMarketScreenType] = useState<string>(
-    () => getUrlParam(urlParams, "screen", "ecran") ?? (typeof savedFilters.marketScreenType === "string" ? savedFilters.marketScreenType : "all")
+    () => urlParams?.get("screen") ?? (typeof savedFilters.marketScreenType === "string" ? savedFilters.marketScreenType : "all")
   );
   const [marketSalaryMin, setMarketSalaryMin] = useState<number>(() => {
-    const u = getUrlParam(urlParams, "salary", "salaire");
+    const u = urlParams?.get("salary");
     if (u !== null) return Number(u) || 0;
     return typeof savedFilters.marketSalaryMin === "number" ? savedFilters.marketSalaryMin : 0;
   });
   const [marketShiftType, setMarketShiftType] = useState<string>(
-    () => getUrlParam(urlParams, "shifts", "horaires") ?? (typeof savedFilters.marketShiftType === "string" ? savedFilters.marketShiftType : "all")
+    () => urlParams?.get("shifts") ?? (typeof savedFilters.marketShiftType === "string" ? savedFilters.marketShiftType : "all")
   );
   const [marketMaxTransit, setMarketMaxTransit] = useState<string>(
-    () => getUrlParam(urlParams, "transit", "trajet") ?? (typeof savedFilters.marketMaxTransit === "string" ? savedFilters.marketMaxTransit : "all")
+    () => urlParams?.get("transit") ?? (typeof savedFilters.marketMaxTransit === "string" ? savedFilters.marketMaxTransit : "all")
   );
   const [marketWeekendWork, setMarketWeekendWork] = useState<string>(
     () => urlParams?.get("weekend") ?? (typeof savedFilters.marketWeekendWork === "string" ? savedFilters.marketWeekendWork : "all")
   );
   const [marketStartDateMin, setMarketStartDateMin] = useState<string>(
-    () => getUrlParam(urlParams, "start_date", "debut") ?? (typeof savedFilters.marketStartDateMin === "string" ? savedFilters.marketStartDateMin : "")
+    () => urlParams?.get("start_date") ?? (typeof savedFilters.marketStartDateMin === "string" ? savedFilters.marketStartDateMin : "")
   );
   const [marketDiploma, setMarketDiploma] = useState<string[]>(() => {
-    const u = getUrlParam(urlParams, "diploma", "diplome");
+    const u = urlParams?.get("diploma");
     if (u) return normalizeDiplomaFilter(u);
     return normalizeDiplomaFilter(savedFilters.marketDiploma);
   });
   const [marketLangs, setMarketLangs] = useState<string[]>(() => {
-    const u = getUrlParam(urlParams, "languages", "langues");
+    const u = urlParams?.get("languages");
     if (u) return u.split(",").filter(Boolean);
     return normalizeLangFilter(savedFilters.marketLangs ?? savedFilters.marketLang);
   });
   const [marketLicenses, setMarketLicenses] = useState<string[]>(() => {
-    const u = getUrlParam(urlParams, "licenses", "permis");
+    const u = urlParams?.get("licenses");
     if (u) return u.split(",").filter(Boolean);
     return normalizeLicenseFilter(savedFilters.marketLicenses ?? savedFilters.marketLicense);
   });
   const [marketCerts, setMarketCerts] = useState<string[]>(() => {
-    const u = getUrlParam(urlParams, "certifications", "certifs");
+    const u = urlParams?.get("certifications");
     if (u) return u.split(",").filter(Boolean);
     return Array.isArray(savedFilters.marketCerts) ? (savedFilters.marketCerts as string[]) : [];
   });
@@ -330,7 +330,7 @@ export function SearchView(props: SearchViewProps) {
     () => urlParams?.get("source") ?? (typeof savedFilters.marketSource === "string" ? savedFilters.marketSource : "all")
   );
   const [marketStatus, setMarketStatus] = useState<string>(
-    () => getUrlParam(urlParams, "offer_status", "statut_offre") ?? (typeof savedFilters.marketStatus === "string" ? savedFilters.marketStatus : "all")
+    () => urlParams?.get("offer_status") ?? (typeof savedFilters.marketStatus === "string" ? savedFilters.marketStatus : "all")
   );
   useEffect(() => {
     const statuses = marketStatus && marketStatus !== "all" ? marketStatus.split(",") : [];
@@ -342,16 +342,16 @@ export function SearchView(props: SearchViewProps) {
     () => urlParams?.get("date") ?? (typeof savedFilters.marketDatePosted === "string" ? savedFilters.marketDatePosted : "all")
   );
   const [marketWorkTime, setMarketWorkTime] = useState<string>(
-    () => getUrlParam(urlParams, "work_time", "temps") ?? (typeof savedFilters.marketWorkTime === "string" ? savedFilters.marketWorkTime : "all")
+    () => urlParams?.get("work_time") ?? (typeof savedFilters.marketWorkTime === "string" ? savedFilters.marketWorkTime : "all")
   );
   const [marketRqth, setMarketRqth] = useState<string>(
     () => urlParams?.get("rqth") ?? (typeof savedFilters.marketRqth === "string" ? savedFilters.marketRqth : "all")
   );
   const [marketWeeklyHours, setMarketWeeklyHours] = useState<string>(
-    () => getUrlParam(urlParams, "hours", "heures") ?? (typeof savedFilters.marketWeeklyHours === "string" ? savedFilters.marketWeeklyHours : "all")
+    () => urlParams?.get("hours") ?? (typeof savedFilters.marketWeeklyHours === "string" ? savedFilters.marketWeeklyHours : "all")
   );
   const [marketDuration, setMarketDuration] = useState<string>(
-    () => getUrlParam(urlParams, "duration", "duree") ?? (typeof savedFilters.marketDuration === "string" ? savedFilters.marketDuration : "all")
+    () => urlParams?.get("duration") ?? (typeof savedFilters.marketDuration === "string" ? savedFilters.marketDuration : "all")
   );
   const showDurationFilter =
     marketContracts.length > 0 &&
@@ -430,10 +430,6 @@ export function SearchView(props: SearchViewProps) {
 
   useEffect(() => {
     if (props.isActiveSearchView === false) return;
-    const legacyFrKeys = [
-      "vue", "contrats", "metiers", "exclure_metiers", "entreprises", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "statut_offre", "temps", "heures", "duree",
-    ];
     const marketFilterKeys = [
       "contracts", "modes", "categories", "exclude_jobs", "exp", "companies", "score", "rate", "salary",
       "screen", "shifts", "diploma", "languages", "licenses", "certifications", "source", "offer_status", "date", "work_time", "hours", "duration",
@@ -468,7 +464,7 @@ export function SearchView(props: SearchViewProps) {
             ]
           : []),
       ],
-      props.scope === "market" ? legacyFrKeys : [...legacyFrKeys, ...marketFilterKeys]
+      props.scope === "market" ? [] : marketFilterKeys
     );
   }, [
     props.isActiveSearchView,
@@ -1030,10 +1026,6 @@ export function SearchView(props: SearchViewProps) {
 
   useEffect(() => {
     if (props.isActiveSearchView === false) return;
-    const legacyFrKeys = [
-      "vue", "contrats", "metiers", "exclure_metiers", "entreprises", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "statut_offre", "temps", "heures", "duree",
-    ];
     const marketFilterKeys = [
       "contracts", "modes", "categories", "exclude_jobs", "exp", "companies", "score", "rate", "salary",
       "screen", "shifts", "diploma", "languages", "licenses", "certifications", "source", "offer_status", "date", "work_time", "hours", "duration",
@@ -1068,7 +1060,7 @@ export function SearchView(props: SearchViewProps) {
             ]
           : []),
       ],
-      props.scope === "market" ? legacyFrKeys : [...legacyFrKeys, ...marketFilterKeys]
+      props.scope === "market" ? [] : marketFilterKeys
     );
   }, [
     props.isActiveSearchView,
@@ -1171,10 +1163,6 @@ export function SearchView(props: SearchViewProps) {
 
   useEffect(() => {
     if (props.isActiveSearchView === false) return;
-    const legacyFrKeys = [
-      "vue", "contrats", "metiers", "exclure_metiers", "entreprises", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "statut_offre", "temps", "heures", "duree",
-    ];
     const marketFilterKeys = [
       "contracts", "modes", "categories", "exclude_jobs", "exp", "companies", "score", "rate", "salary",
       "screen", "shifts", "diploma", "languages", "licenses", "certifications", "source", "offer_status", "date", "work_time", "hours", "duration",
@@ -1209,7 +1197,7 @@ export function SearchView(props: SearchViewProps) {
             ]
           : []),
       ],
-      props.scope === "market" ? legacyFrKeys : [...legacyFrKeys, ...marketFilterKeys]
+      props.scope === "market" ? [] : marketFilterKeys
     );
   }, [
     props.isActiveSearchView,

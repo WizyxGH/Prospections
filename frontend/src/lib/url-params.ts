@@ -1,16 +1,5 @@
 /** Synchronisation centralisée des paramètres de recherche dans `window.location.search`. */
 
-export function getUrlParam(
-  sp: URLSearchParams | null | undefined,
-  key: string,
-  legacyKey?: string
-): string | null {
-  if (!sp) return null;
-  const direct = sp.get(key);
-  if (direct !== null) return direct;
-  return legacyKey ? sp.get(legacyKey) : null;
-}
-
 export function syncUrlSearchParams(
   basePath: string,
   entries: Array<{ key: string; value: string; isDefault?: boolean }>,

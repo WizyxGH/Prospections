@@ -25,7 +25,7 @@ import {
   updateProspectApi,
 } from "@/lib/api";
 import { applyConsultationScoring, applyProfileExclusions, deduplicateOffers, isProspectStarred, toggleStarProspectInStorage } from "@/lib/radar";
-import { getUrlParam, syncUrlSearchParams } from "@/lib/url-params";
+import { syncUrlSearchParams } from "@/lib/url-params";
 import type {
   CrmSortBy,
   CrmTargetType,
@@ -50,16 +50,6 @@ const VIEW_PATHS: Record<MainView, string> = {
   notifications: "/settings/notifications",
 };
 
-const LEGACY_VIEW_PATHS: Record<string, MainView> = {
-  "/favoris": "favs",
-  "/offre": "offer",
-  "/entreprise": "company",
-  "/parametres": "settings",
-  "/parametres/profil": "profile",
-  "/parametres/alertes": "alerts",
-  "/parametres/notifications": "notifications",
-};
-
 const BASE_PREFIX = (import.meta.env.BASE_URL || "/").replace(/\/+$/, "");
 
 function withBase(path: string): string {
@@ -72,7 +62,6 @@ function viewFromPath(pathname: string): MainView {
   if (BASE_PREFIX && clean.startsWith(BASE_PREFIX)) {
     clean = clean.slice(BASE_PREFIX.length) || "/";
   }
-  if (LEGACY_VIEW_PATHS[clean]) return LEGACY_VIEW_PATHS[clean];
   for (const [view, path] of Object.entries(VIEW_PATHS) as [MainView, string][]) {
     if (path === clean) return view;
   }
@@ -144,23 +133,23 @@ export function App() {
   // Search bar state (URL params > localStorage > defaults)
   const [searchQ, setSearchQ] = useState(() => initialUrlParams?.get("q") ?? initialUi.searchQ ?? "");
   const [searchLocation, setSearchLocation] = useState(
-    () => getUrlParam(initialUrlParams, "city", "ville") ?? initialUi.searchLocation ?? "Nice"
+    () => initialUrlParams?.get("city") ?? initialUi.searchLocation ?? "Nice"
   );
   const [searchRadius, setSearchRadius] = useState(
-    () => getUrlParam(initialUrlParams, "radius", "rayon") ?? initialUi.searchRadius ?? "exact"
+    () => initialUrlParams?.get("radius") ?? initialUi.searchRadius ?? "exact"
   );
 
   // CRM state (hydrated synchronously from cache for instant display)
   const [prospects, setProspects] = useState<Prospect[]>(() => readStorageCache("p_cache_prospects", []));
   const [network, setNetwork] = useState<NetworkContact[]>(() => readStorageCache("p_cache_network", []));
   const [crmStatus, setCrmStatus] = useState(
-    () => getUrlParam(initialUrlParams, "status", "statut") ?? initialUi.crmStatus ?? ""
+    () => initialUrlParams?.get("status") ?? initialUi.crmStatus ?? ""
   );
   const [crmSize, setCrmSize] = useState(
-    () => getUrlParam(initialUrlParams, "size", "taille") ?? initialUi.crmSize ?? ""
+    () => initialUrlParams?.get("size") ?? initialUi.crmSize ?? ""
   );
   const [crmMinScore, setCrmMinScore] = useState(() => {
-    const u = getUrlParam(initialUrlParams, "min_score", "score_min");
+    const u = initialUrlParams?.get("min_score");
     return u !== null ? Number(u) || 0 : (initialUi.crmMinScore ?? 0);
   });
   const [crmHasEmail, setCrmHasEmail] = useState(() => {
@@ -168,10 +157,10 @@ export function App() {
     return u !== null ? u === "1" : (initialUi.crmHasEmail ?? false);
   });
   const [crmTargetType, setCrmTargetType] = useState<CrmTargetType>(
-    () => (getUrlParam(initialUrlParams, "target", "cible") as CrmTargetType) || initialUi.crmTargetType || "all"
+    () => (initialUrlParams?.get("target") as CrmTargetType) || initialUi.crmTargetType || "all"
   );
   const [crmSortBy, setCrmSortBy] = useState<CrmSortBy>(() => {
-    const sortVal = getUrlParam(initialUrlParams, "sort", "tri");
+    const sortVal = initialUrlParams?.get("sort");
     if (scope === "crm" && sortVal && ["score", "name", "age", "recent"].includes(sortVal)) return sortVal as CrmSortBy;
     return initialUi.crmSortBy ?? "score";
   });
@@ -182,7 +171,7 @@ export function App() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [totalOffersCount, setTotalOffersCount] = useState<number>(() => readStorageCache("p_cache_offers", []).length);
   const [marketSortBy, setMarketSortBy] = useState<MarketSortBy>(() => {
-    const sortVal = getUrlParam(initialUrlParams, "sort", "tri");
+    const sortVal = initialUrlParams?.get("sort");
     if (sortVal && ["score", "date", "salary", "tjm"].includes(sortVal)) return sortVal as MarketSortBy;
     return initialUi.marketSortBy ?? "score";
   });
@@ -242,10 +231,7 @@ export function App() {
             ]
           : []),
       ],
-      [
-        "ville", "rayon", "tri", "statut", "taille", "score_min", "cible",
-        ...(scope === "crm" ? [] : ["status", "size", "min_score", "email", "target"]),
-      ]
+      scope === "crm" ? [] : ["status", "size", "min_score", "email", "target"]
     );
   }, [
     activeView,
