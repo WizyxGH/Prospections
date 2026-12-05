@@ -2163,3 +2163,74 @@ def fashionjobs_jobs(kind: str, city: str) -> List[dict]:
             m["details_snippet"] = desc[:2000]
         results.append(m)
     return results
+
+
+_PLANETANIM_CITY_RE = {
+    "nice": re.compile(r"(?:-\s*06\b|\b06\d{3}\b|alpes-maritimes|\bnice\b|\bcannes\b|\bantibes\b|\bmenton\b|\bgrasse\b|\bcagnes)", re.I),
+    "toulon": re.compile(r"(?:-\s*83\b|\b83\d{3}\b|\bvar\b|\btoulon\b|\bhy[eè]res\b|\bfr[eé]jus\b|\bdraguignan\b|\bla\s+seyne\b)", re.I),
+    "saintes": re.compile(r"(?:-\s*17\b|\b17\d{3}\b|charente-maritime|\bsaintes\b|\bpons\b|\bla\s+rochelle\b|\broyan\b|\brochefort\b)", re.I),
+    "pons": re.compile(r"(?:-\s*17\b|\b17\d{3}\b|charente-maritime|\bsaintes\b|\bpons\b|\bla\s+rochelle\b|\broyan\b|\brochefort\b)", re.I),
+}
+
+
+def planetanim_jobs(kind: str, city: str) -> List[dict]:
+    """Collecte PlanetAnim (animation, séjours, périscolaire, BAFA, loisirs)."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    city_l = (city or "").strip().lower()
+    loc_re = _PLANETANIM_CITY_RE.get(city_l)
+    if not loc_re:
+        return []
+    results: List[dict] = []
+    seen: set = set()
+    for page in (1, 2, 3, 4):
+        url = "https://planetanim.fr/offres-emploi" if page == 1 else f"https://planetanim.fr/offres-emploi?page={page}"
+        resp = _get(url)
+        if not resp:
+            break
+        soup = BeautifulSoup(resp.text, "html.parser")
+        cards_found = 0
+        for a in soup.find_all("a", href=True):
+            href = (a.get("href") or "").strip()
+            if "/offres-emploi/" not in href or "/secteur-" in href or href.rstrip("/") == "https://planetanim.fr/offres-emploi":
+                continue
+            full_url = f"https://planetanim.fr{href}" if href.startswith("/") else href
+            if full_url in seen:
+                continue
+            card = a.find_parent("article") or a.find_parent("div", class_=True)
+            if not card:
+                continue
+            parts = list(card.stripped_strings)
+            if len(parts) < 4:
+                continue
+            cards_found += 1
+            full_txt = " ".join(parts)
+            if not loc_re.search(full_txt):
+                continue
+            seen.add(full_url)
+            title = ""
+            company = ""
+            loc = city
+            for idx, p in enumerate(parts):
+                if p.startswith("Réf.") or p.startswith("Créée le"):
+                    continue
+                if p.startswith("Employeur"):
+                    company = p.split(":", 1)[-1].strip() or (parts[idx + 1].strip() if idx + 1 < len(parts) else "")
+                elif p.startswith("Lieu d'"):
+                    raw_loc = parts[idx + 1].strip() if idx + 1 < len(parts) else ""
+                    if raw_loc:
+                        loc = re.sub(r"\s*-\s*\d{2}\s*-\s*$", "", raw_loc).strip().title() or city
+                elif not title and len(p) >= 4:
+                    title = p
+            if not title:
+                title = " ".join(a.get_text(" ", strip=True).split())
+            if not title or len(title) < 4:
+                continue
+            contract = detect_contract(title, full_txt[:1500], "cdd")
+            m = _mission(title, full_url, "PlanetAnim", company=company, location=loc, contract=contract)
+            m["details"] = full_txt.lower()[:4000]
+            m["details_snippet"] = full_txt[:1500]
+            results.append(m)
+        if cards_found == 0:
+            break
+    return results
