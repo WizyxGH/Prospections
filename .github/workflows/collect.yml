@@ -38,14 +38,17 @@ jobs:
         city: [Nice, Toulon, Saintes]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        if: ${{ inputs.city == '' || inputs.city == matrix.city }}
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
+        if: ${{ inputs.city == '' || inputs.city == matrix.city }}
         with:
           python-version: '3.12'
           cache: pip
 
       - name: Installer les dépendances
+        if: ${{ inputs.city == '' || inputs.city == matrix.city }}
         run: pip install -r requirements.txt
 
       - name: Collecter ${{ matrix.city }} vers Turso
@@ -74,9 +77,9 @@ jobs:
     if: ${{ always() && vars.CLOUD_COLLECT_ENABLED == 'true' }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: pip
