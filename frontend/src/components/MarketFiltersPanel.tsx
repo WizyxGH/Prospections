@@ -145,6 +145,23 @@ function FilterSection({
   );
 }
 
+const STATUS_OPTIONS: readonly FilterOption[] = [
+  { key: "nouveau", label: "Nouveau" },
+  { key: "non_consultee", label: "Non consultées" },
+  { key: "consultee", label: "Consultées" },
+  { key: "sauvegardé", label: "Favoris" },
+  { key: "postulé", label: "Postulé" },
+  { key: "expiré", label: "Expirées" },
+];
+
+function parseCsvFilter(val: string): string[] {
+  return val && val !== "all" ? val.split(",").map((s) => s.trim()).filter(Boolean) : [];
+}
+
+function serializeCsvFilter(arr: string[]): string {
+  return arr.length > 0 ? arr.join(",") : "all";
+}
+
 function MultiSelectDropdown({
   label,
   emptyLabel,
@@ -286,27 +303,42 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
   );
 
   const [hoursLo, hoursHi] = parseWeeklyHoursRange(p.marketWeeklyHours);
+  const selectedStatuses = parseCsvFilter(p.marketStatus);
+  const selectedSources = parseCsvFilter(p.marketSource);
+  const sourceOptions: FilterOption[] = p.availableSources.map((src) => ({
+    key: src.toLowerCase(),
+    label: src,
+  }));
+
+  const toggleCsvItem = (current: string, item: string, setter: (v: string) => void) => {
+    const arr = parseCsvFilter(current);
+    const next = arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item];
+    setter(serializeCsvFilter(next));
+  };
+
   const contractCount =
     (p.marketContracts.length < p.allContracts.length ? 1 : 0) +
     (p.marketModes.length < 3 ? 1 : 0) +
     (p.showDurationFilter && p.marketDuration !== "all" ? 1 : 0) +
     (p.marketMinExpYears > 0 || p.marketMaxExpYears < 10 || p.marketMatchProfileExp ? 1 : 0);
 
+  const scheduleCount =
+    (hoursLo > WEEKLY_HOURS_MIN || hoursHi < WEEKLY_HOURS_MAX ? 1 : 0) +
+    (p.marketWorkTime !== "all" ? 1 : 0) +
+    (p.marketShiftType !== "all" ? 1 : 0) +
+    (p.marketWeekendWork !== "all" ? 1 : 0) +
+    (p.marketStartDateMin ? 1 : 0);
+
   const condCount =
-    (p.marketStatus !== "all" ? 1 : 0) +
-    (p.marketSource !== "all" ? 1 : 0) +
+    (selectedStatuses.length > 0 ? 1 : 0) +
+    (selectedSources.length > 0 ? 1 : 0) +
     (p.marketScreenType !== "all" ? 1 : 0) +
     (p.marketDatePosted !== "all" ? 1 : 0) +
-    (p.marketWorkTime !== "all" ? 1 : 0) +
     (p.marketRqth !== "all" ? 1 : 0) +
-    (p.marketShiftType !== "all" ? 1 : 0) +
     (p.marketMaxTransit !== "all" ? 1 : 0) +
-    (p.marketWeekendWork !== "all" ? 1 : 0) +
-    (p.marketStartDateMin ? 1 : 0) +
     (p.marketScoreMin > 0 ? 1 : 0) +
     (p.marketSalaryMin > 0 ? 1 : 0) +
-    (p.marketTjmMin > 0 ? 1 : 0) +
-    (hoursLo > WEEKLY_HOURS_MIN || hoursHi < WEEKLY_HOURS_MAX ? 1 : 0);
+    (p.marketTjmMin > 0 ? 1 : 0);
 
   const reqCount =
     p.marketDiploma.length + p.marketLangs.length + p.marketLicenses.length + p.marketCerts.length;
@@ -395,8 +427,11 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
             <span>Compatible avec mon profil (≤ {p.userProfile?.experience_years ?? 0} ans)</span>
           </label>
         </div>
-        <div className="space-y-1.5 border-t pt-2">
-          <div className="flex items-center justify-between font-medium">
+      </FilterSection>
+
+      <FilterSection title="Horaires & Rythme" badge={scheduleCount} isMobile={isMobile} defaultOpen={!isMobile}>
+        <div className="space-y-1.5 rounded-md border bg-background px-2.5 py-2">
+          <div className="flex items-center justify-between text-xs font-medium">
             <span>Heures / semaine</span>
             <span className="tabular-nums text-foreground">{formatWeeklyHoursLabel(hoursLo, hoursHi)}</span>
           </div>
@@ -411,6 +446,33 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
               p.setMarketWeeklyHours(serializeWeeklyHoursRange(Math.min(lo, hi), Math.max(lo, hi)));
             }}
           />
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <select value={p.marketWorkTime} onChange={(e) => p.setMarketWorkTime(e.target.value)} className={selectCls}>
+            <option value="all">Temps : Tous</option>
+            <option value="fulltime">Temps plein</option>
+            <option value="parttime">Temps partiel</option>
+          </select>
+          <select value={p.marketShiftType} onChange={(e) => p.setMarketShiftType(e.target.value)} className={selectCls}>
+            <option value="all">Horaires : Tous</option>
+            <option value="day">Journée</option>
+            <option value="night">Nuit / Décalés</option>
+          </select>
+          <select value={p.marketWeekendWork} onChange={(e) => p.setMarketWeekendWork(e.target.value)} className={selectCls}>
+            <option value="all">Week-end / Fériés : Tous</option>
+            <option value="no_weekend">Sans week-end / fériés</option>
+            <option value="weekend_only">Inclut week-end / fériés</option>
+          </select>
+          <label className={cn("inline-flex items-center gap-1.5 rounded-md border bg-background px-2 text-xs", isMobile ? "h-9" : "h-8")}>
+            <span className="shrink-0 text-muted-foreground">Début ≥</span>
+            <input
+              type="date"
+              value={p.marketStartDateMin}
+              onChange={(e) => p.setMarketStartDateMin(e.target.value)}
+              title="Filtrer les offres dont la prise de poste connue est à partir de cette date"
+              className="w-full min-w-0 bg-transparent text-xs outline-none"
+            />
+          </label>
         </div>
       </FilterSection>
 
@@ -554,34 +616,30 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-2 border-t pt-2.5 sm:grid-cols-2 lg:grid-cols-5">
-          <select value={p.marketStatus} onChange={(e) => p.setMarketStatus(e.target.value)} className={selectCls}>
-            <option value="all">Tous statuts</option>
-            <option value="nouveau">Nouveau</option>
-            <option value="non_consultee">Non consultées</option>
-            <option value="consultee">Consultées</option>
-            <option value="sauvegardé">Favoris</option>
-            <option value="postulé">Postulé</option>
-            <option value="expiré">Expirées</option>
-          </select>
-          <select value={p.marketSource} onChange={(e) => p.setMarketSource(e.target.value)} className={selectCls}>
-            <option value="all">Toutes sources</option>
-            {p.availableSources.map((src) => (
-              <option key={src} value={src.toLowerCase()}>
-                {src}
-              </option>
-            ))}
-          </select>
+        <div className="grid grid-cols-1 gap-2 border-t pt-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <MultiSelectDropdown
+            label="Statut"
+            emptyLabel="Tous"
+            options={STATUS_OPTIONS}
+            selected={selectedStatuses}
+            setSelected={(next) => p.setMarketStatus(serializeCsvFilter(next))}
+            toggleArrayItem={(_, item) => toggleCsvItem(p.marketStatus, item, p.setMarketStatus)}
+            isMobile={isMobile}
+          />
+          <MultiSelectDropdown
+            label="Sources"
+            emptyLabel="Toutes"
+            options={sourceOptions}
+            selected={selectedSources}
+            setSelected={(next) => p.setMarketSource(serializeCsvFilter(next))}
+            toggleArrayItem={(_, item) => toggleCsvItem(p.marketSource, item, p.setMarketSource)}
+            isMobile={isMobile}
+          />
           <select value={p.marketDatePosted} onChange={(e) => p.setMarketDatePosted(e.target.value)} className={selectCls}>
             <option value="all">Toute date</option>
             <option value="1">24 dernières heures</option>
             <option value="7">7 derniers jours</option>
             <option value="30">30 derniers jours</option>
-          </select>
-          <select value={p.marketWorkTime} onChange={(e) => p.setMarketWorkTime(e.target.value)} className={selectCls}>
-            <option value="all">Temps : Tous</option>
-            <option value="fulltime">Temps plein</option>
-            <option value="parttime">Temps partiel</option>
           </select>
           <select value={p.marketScreenType} onChange={(e) => p.setMarketScreenType(e.target.value)} className={selectCls}>
             <option value="all">Écran : Tous</option>
@@ -592,11 +650,6 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
             <option value="all">RQTH / EA : Tous</option>
             <option value="exclude">Masquer postes réservés RQTH</option>
             <option value="only">Uniquement postes RQTH / EA</option>
-          </select>
-          <select value={p.marketShiftType} onChange={(e) => p.setMarketShiftType(e.target.value)} className={selectCls}>
-            <option value="all">Horaires : Tous</option>
-            <option value="day">Journée</option>
-            <option value="night">Nuit / Décalés</option>
           </select>
           <select
             value={p.marketMaxTransit}
@@ -614,21 +667,6 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
             <option value="60">Trajet transports A/R ≤ 60 min</option>
             <option value="90">Trajet transports A/R ≤ 90 min</option>
           </select>
-          <select value={p.marketWeekendWork} onChange={(e) => p.setMarketWeekendWork(e.target.value)} className={selectCls}>
-            <option value="all">Week-end / Fériés : Tous</option>
-            <option value="no_weekend">Sans week-end / fériés</option>
-            <option value="weekend_only">Inclut week-end / fériés</option>
-          </select>
-          <label className={cn("inline-flex items-center gap-1.5 rounded-md border bg-background px-2 text-xs", isMobile ? "h-9" : "h-8")}>
-            <span className="shrink-0 text-muted-foreground">Début ≥</span>
-            <input
-              type="date"
-              value={p.marketStartDateMin}
-              onChange={(e) => p.setMarketStartDateMin(e.target.value)}
-              title="Filtrer les offres dont la prise de poste connue est à partir de cette date"
-              className="w-full min-w-0 bg-transparent text-xs outline-none"
-            />
-          </label>
         </div>
       </FilterSection>
     </div>
