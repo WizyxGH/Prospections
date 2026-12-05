@@ -31,6 +31,7 @@ function companyWords(raw: string): string[] {
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
+    .replace(/\([^)]*\)/g, " ")
     .replace(/\b(sas|sasu|sarl|sa|eurl|sci|groupe?|france)\b/g, " ")
     .replace(/\s*-\s*(?:\d{2,3}|2[ab])\s*$/i, " ")
     .match(/[a-z0-9]+/g) || [];
@@ -48,7 +49,7 @@ function companiesMatch(aRaw: string, bRaw: string): boolean {
   const kb = wb.join("");
   if (ka === kb) return true;
   const [shorter, longer] = wa.length <= wb.length ? [wa, wb] : [wb, wa];
-  if (shorter.join("").length < 4) return false;
+  if (shorter.length < 2 || shorter.join("").length < 4) return false;
   return shorter.every((w, idx) => longer[idx] === w);
 }
 

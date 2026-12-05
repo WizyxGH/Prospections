@@ -1472,7 +1472,7 @@ def company_group(company: str) -> str:
         words = words[1:]
     if not words:
         return ""
-    if len(words) >= 2 and words[0] in _GENERIC_FIRST_WORDS:
+    if len(words) >= 2:
         return f"{words[0]}{words[1]}"
     return re.sub(r"^accorhotels?$", "accor", words[0])
 
