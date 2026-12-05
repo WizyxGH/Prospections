@@ -1450,6 +1450,7 @@ def search_missions(kind: str, city: str = "Nice", limit: int = 10, full_remote_
 COMPANY_NOISE = {
     "sas", "sasu", "sarl", "sa", "eurl", "group", "groupe", "holding", "france", "europe", "azur", "paris",
     "nice", "sophia", "lyon", "sud", "est", "ouest", "nord", "cote", "d", "de", "la", "le", "les", "l", "the",
+    "hotel", "hotels", "hotellerie", "restaurant", "magasin", "supermarche", "hypermarche",
 }
 
 
@@ -1458,10 +1459,12 @@ def company_group(company: str) -> str:
     low = normalize_text(company)
     if any(k in low for k in ("confidentiel", "non communique", "entreprise anonyme")):
         return ""
+    if "campanile" in low or ("louvre" in low and "hotel" in low):
+        return "campanile"
     words = [w for w in re.findall(r"[a-z0-9]+", low) if w not in COMPANY_NOISE]
     if len(words) >= 2 and len(words[0]) == 1:
         words = words[1:]
-    return words[0] if words else ""
+    return re.sub(r"^accorhotels?$", "accor", words[0]) if words else ""
 
 
 def normalize_text(text: str) -> str:

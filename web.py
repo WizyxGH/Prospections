@@ -2110,7 +2110,7 @@ def _run_post_collect() -> None:
                     FROM offers
                     WHERE status NOT IN ('expiré','rejeté')
                       AND LOWER(COALESCE(contract,'')) = 'freelance'
-                      AND source IN ('HelloWork','France Travail','Indeed','Glassdoor')
+                      AND (source IN ('HelloWork','France Travail','Indeed','Glassdoor','Site Carrière') OR source LIKE 'Carrière%')
                     """
                 ).fetchall()
                 _updates = []

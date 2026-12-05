@@ -68,7 +68,7 @@ def _fetch_lever(slug: str, company: str, default_loc: str, kind: str) -> List[d
         remote = "full" if "remote" in workplace else ("partial" if "hybrid" in workplace else "")
         desc = _strip_html(item.get("description") or item.get("descriptionPlain") or "")
         low = f"{title} {commitment} {desc}".lower()
-        detected = detect_contract(title, f"{commitment} {low}", "cdi" if kind == "local" else kind)
+        detected = detect_contract(title, f"{commitment} {low}", "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Carrière (Lever)", company=company, location=loc, remote=remote, contract=detected)
@@ -101,7 +101,7 @@ def _fetch_greenhouse(slug: str, company: str, default_loc: str, kind: str) -> L
         desc = _strip_html(item.get("content") or "")
         low = f"{title} {loc} {desc}".lower()
         remote = "full" if "remote" in low or "télétravail complet" in low else ("partial" if "hybride" in low or "télétravail" in low else "")
-        detected = detect_contract(title, low, "cdi" if kind == "local" else kind)
+        detected = detect_contract(title, low, "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Carrière (Greenhouse)", company=company, location=loc, remote=remote, contract=detected)
@@ -152,7 +152,7 @@ def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str)
         emp = ((item.get("typeOfEmployment") or {}).get("label") or "").strip()
         published = (item.get("releasedDate") or "")[:10]
         low = f"{title} {emp} {loc}".lower()
-        detected = detect_contract(title, f"{emp} {low}", "cdi" if kind == "local" else kind)
+        detected = detect_contract(title, f"{emp} {low}", "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Carrière (SmartRecruiters)", company=offer_company, location=loc, remote=remote, published=published, contract=detected)
@@ -188,7 +188,7 @@ def _fetch_workable(slug: str, company: str, default_loc: str, kind: str) -> Lis
         emp_type = str(item.get("type") or "").strip()
         published = (item.get("published") or "")[:10]
         low = f"{title} {emp_type} {loc}".lower()
-        detected = detect_contract(title, f"{emp_type} {low}", "cdi" if kind == "local" else kind)
+        detected = detect_contract(title, f"{emp_type} {low}", "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Carrière (Workable)", company=company, location=loc, remote=remote, published=published, contract=detected)
@@ -222,7 +222,7 @@ def _fetch_ashby(slug: str, company: str, default_loc: str, kind: str) -> List[d
         published = (item.get("publishedAt") or "")[:10]
         desc = _strip_html(item.get("descriptionHtml") or item.get("descriptionPlain") or "")
         low = f"{title} {emp} {desc}".lower()
-        detected = detect_contract(title, f"{emp} {low}", "cdi" if kind == "local" else kind)
+        detected = detect_contract(title, f"{emp} {low}", "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Carrière (Ashby)", company=company, location=loc, remote=remote, published=published, contract=detected)
@@ -257,7 +257,7 @@ def _fetch_recruitee(slug: str, company: str, default_loc: str, kind: str) -> Li
         published = (item.get("published_at") or "")[:10]
         desc = _strip_html(item.get("description") or "")
         low = f"{title} {emp} {desc}".lower()
-        detected = detect_contract(title, f"{emp} {low}", "cdi" if kind == "local" else kind)
+        detected = detect_contract(title, f"{emp} {low}", "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Carrière (Recruitee)", company=company, location=loc, remote=remote, published=published, contract=detected)
@@ -291,7 +291,7 @@ def _fetch_teamtailor(base_url: str, company: str, default_loc: str, kind: str, 
                 continue
             desc = _strip_html(it.get("content_html") or it.get("content_text") or "")
             low = f"{title} {desc}".lower()
-            detected = detect_contract(title, low, "cdi" if kind == "local" else kind)
+            detected = detect_contract(title, low, "cdi")
             if kind in ("cdi", "cdd", "freelance") and detected != kind:
                 continue
             remote = "full" if any(k in low for k in ("full remote", "100% télétravail", "100% teletravail", "100% remote")) else ""
@@ -397,7 +397,7 @@ def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, defau
                 desc = f"Horaires : {wh}\n\n{desc}" if desc else f"Horaires : {wh}"
             emp = str(node.get("employmentType") or "")
             low = f"{title} {emp} {desc}".lower()
-            detected = detect_contract(title, f"{emp} {low}", "cdi" if kind == "local" else kind)
+            detected = detect_contract(title, f"{emp} {low}", "cdi")
             if kind in ("cdi", "cdd", "freelance") and detected != kind:
                 continue
             remote = "full" if str(node.get("jobLocationType") or "").upper() == "TELECOMMUTE" else ""
@@ -463,7 +463,7 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
         loc_el = soup.select_one("[itemprop='addressLocality'], .jobLocation")
         loc = _text(loc_el) or default_loc
         low = f"{title} {loc} {desc}".lower()
-        detected = detect_contract(title, low, "cdi" if kind == "local" else kind)
+        detected = detect_contract(title, low, "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             return []
         m = _mission(title, j_resp.url, "Site Carrière", company=company, location=loc, contract=detected)
@@ -530,7 +530,7 @@ def _fetch_talentview(base_url: str, company: str, default_loc: str, kind: str, 
         jtype = str(d.get("job_type") or "").strip()
         desc = _strip_html((d.get("description") or "") + "\n" + (d.get("profile") or ""))
         low = f"{title} {jtype} {loc} {desc}".lower()
-        detected = detect_contract(title, f"{jtype} {low[:2000]}", "cdi" if kind == "local" else kind)
+        detected = detect_contract(title, f"{jtype} {low[:2000]}", "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             return None
         rl = str(d.get("remote_level") or "").lower()
@@ -670,7 +670,7 @@ def _fetch_leclerc(base_url: str, company: str, default_loc: str, kind: str, max
         if not title or len(title) < 4:
             continue
         low = f"{title} {contract_raw} {loc}".lower()
-        detected = detect_contract(title, f"{contract_raw} {low}", "cdi" if kind == "local" else kind)
+        detected = detect_contract(title, f"{contract_raw} {low}", "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, href, "Site Carrière", company=company, location=loc, contract=detected)
@@ -751,7 +751,7 @@ def _fetch_bricodepot(base_url: str, company: str, default_loc: str, kind: str, 
         desc = _strip_html(d.get("description") or "")
         emp = str(d.get("employment_type") or "").strip()
         low = f"{title} {emp} {loc} {desc}".lower()
-        detected = detect_contract(title, f"{emp} {low[:2000]}", "cdi" if kind == "local" else kind)
+        detected = detect_contract(title, f"{emp} {low[:2000]}", "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Site Carrière", company=company, location=loc, published=str(d.get("create_date") or "")[:10] or None, contract=detected)
@@ -792,7 +792,7 @@ def _fetch_grandfrais(base_url: str, company: str, default_loc: str, kind: str, 
         contract_raw = parts[2] if len(parts) >= 4 else parts[1]
         loc = parts[3] if len(parts) >= 4 else (default_loc or "")
         low = f"{title} {contract_raw} {loc}".lower()
-        detected = detect_contract(title, f"{contract_raw} {low}", "cdi" if kind == "local" else kind)
+        detected = detect_contract(title, f"{contract_raw} {low}", "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, urljoin("https://recrutement.grandfrais.com", href), "Site Carrière", company=company, location=loc, contract=detected)
@@ -903,7 +903,7 @@ def _fetch_oracle_recruiting(
             loc = (req.get("PrimaryLocation") or default_loc or "").strip()
             desc = _strip_html(req.get("ShortDescriptionStr") or "")
             low = f"{title} {loc} {desc}".lower()
-            detected = detect_contract(title, low, "cdi" if kind == "local" else kind)
+            detected = detect_contract(title, low, "cdi")
             if kind in ("cdi", "cdd", "freelance") and detected != kind:
                 continue
             workplace = str(req.get("WorkPlaceType") or "").lower()
@@ -993,7 +993,7 @@ def _fetch_workday(board_url: str, company: str, default_loc: str, kind: str, ma
         if time_type and time_type.lower() not in desc.lower():
             desc = f"Horaires : {time_type}\n\n{desc}" if desc else f"Horaires : {time_type}"
         low = f"{title} {time_type} {desc}".lower()
-        detected = detect_contract(title, low[:2000], "cdi" if kind == "local" else kind)
+        detected = detect_contract(title, low[:2000], "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             return None
         m = _mission(title, job_url, "Site Carrière", company=company, location=loc_txt, published=pub or None, contract=detected)

@@ -1860,6 +1860,7 @@ export function countAlertMatches(
 const DEDUPE_COMPANY_NOISE = new Set([
   "sas", "sasu", "sarl", "sa", "eurl", "group", "groupe", "holding", "france", "europe", "azur",
   "paris", "nice", "sophia", "lyon", "sud", "est", "ouest", "nord", "cote", "d", "de", "la", "le", "les", "l", "the",
+  "hotel", "hotels", "hotellerie", "restaurant", "magasin", "supermarche", "hypermarche",
 ]);
 
 const DEDUPE_JOBBOARD_COMPANIES = new Set([
@@ -1910,7 +1911,11 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
         (w) => !DEDUPE_COMPANY_NOISE.has(w)
       );
       if (words.length >= 2 && words[0].length === 1) words = words.slice(1);
-      compWord = (words[0] || "").replace(/^accorhotels?$/, "accor");
+      if (normComp.includes("campanile") || (normComp.includes("louvre") && normComp.includes("hotel"))) {
+        compWord = "campanile";
+      } else {
+        compWord = (words[0] || "").replace(/^accorhotels?$/, "accor");
+      }
     }
   }
   return { titleKey, compWord, locKey };
