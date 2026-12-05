@@ -658,9 +658,9 @@ export function SearchView(props: SearchViewProps) {
     getCrmOfferCount,
   ]);
 
-  // Unique sources from offers
+  // Unique sources from offers (+ social channels always available in filter)
   const availableSources = useMemo(() => {
-    const s = new Set<string>();
+    const s = new Set<string>(["Instagram", "TikTok", "X (Twitter)"]);
     props.offers.forEach((o) => {
       if (o.source) s.add(o.source);
     });
