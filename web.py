@@ -1525,6 +1525,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(apify_social.get_apify_quota())
             except Exception as exc:
                 self._json({"configured": bool(os.getenv("APIFY_TOKEN")), "error": str(exc)}, 400)
+        elif url.path == "/api/social/search":
+            from sources import apify_social
+            q = params.get("q", "")
+            platform = params.get("platform", "")
+            city = params.get("city", "")
+            hits = apify_social.search_stored_social_offers(query=q, platform=platform, city=city)
+            self._json({"total": len(hits), "offers": hits})
         elif url.path == "/api/search":
             types = [t for t in params.get("types", "").split(",") if t in SEARCH_TYPES]
             city = params.get("city", "").strip() or recherche.DEFAULT_CITY

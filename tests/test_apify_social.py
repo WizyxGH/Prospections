@@ -112,6 +112,10 @@ class ApifySocialTests(unittest.TestCase):
         self.assertFalse(tt["shouldDownloadVideos"])
         self.assertFalse(tt["shouldDownloadCovers"])
 
+        _, tt_q = build_low_cost_actor_input("tiktok", queries=["on recrute nice"], limit=10)
+        self.assertEqual(tt_q["searchQueries"], ["on recrute nice"])
+        self.assertNotIn("hashtags", tt_q)
+
 
 if __name__ == "__main__":
     unittest.main()

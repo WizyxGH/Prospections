@@ -324,13 +324,16 @@ def build_low_cost_actor_input(
             ]
     elif plat == "tiktok":
         payload = {
-            "hashtags": tags[:3],
             "resultsPerPage": max_items,
             "shouldDownloadVideos": False,
             "shouldDownloadCovers": False,
             "shouldDownloadSubtitles": False,
             "shouldDownloadSlideshowImages": False,
         }
+        if queries:
+            payload["searchQueries"] = [q.strip() for q in queries[:3] if q and q.strip()]
+        else:
+            payload["hashtags"] = tags[:3]
         if accounts:
             payload["profiles"] = [a.lstrip("@").strip() for a in accounts[:5] if a.strip()]
     else:
@@ -414,13 +417,13 @@ def score_and_store_social_offers(offers: List[dict], city: str = "Nice", dry_ru
 
 
 def search_social_offers(offers: Iterable[dict], query: str = "", city: str = "") -> List[dict]:
-    """Recherche simple dans des offres sociales récupérées (mots-clés + ville)."""
+    """Recherche simple dans les descriptions/métadonnées des offres sociales récupérées."""
     terms = [t for t in re.split(r"\s+", (query or "").strip().lower()) if t]
     city_low = (city or "").strip().lower()
     results: List[dict] = []
     for o in offers:
         hay = " ".join(
-            str(o.get(k) or "") for k in ("title", "company", "location", "city", "summary", "details_snippet")
+            str(o.get(k) or "") for k in ("title", "company", "location", "city", "summary", "details", "details_snippet")
         ).lower()
         if city_low and city_low not in hay:
             continue
@@ -428,6 +431,35 @@ def search_social_offers(offers: Iterable[dict], query: str = "", city: str = ""
             continue
         results.append(o)
     return results
+
+
+def search_stored_social_offers(query: str = "", platform: str = "", city: str = "", limit: int = 100) -> List[dict]:
+    """Recherche directement dans les descriptions des posts sociaux déjà stockés en base."""
+    import storage
+
+    if not storage.db_exists(storage.PROSPECTS_DB):
+        return []
+    conn = storage.connect(storage.PROSPECTS_DB)
+    try:
+        rows = conn.execute(
+            """
+            SELECT title, url, company, location, city, contract, source, score, published, summary, details_snippet
+            FROM offers
+            WHERE source IN ('Instagram', 'TikTok', 'X (Twitter)')
+              AND COALESCE(status, 'nouveau') NOT IN ('rejeté', 'expiré')
+            ORDER BY score DESC, published DESC
+            LIMIT ?
+            """,
+            (max(1, min(int(limit), 500)),),
+        ).fetchall()
+    finally:
+        conn.close()
+    items = [dict(r) for r in rows]
+    if platform:
+        target_label = PLATFORM_LABELS.get(normalize_platform(platform), "")
+        if target_label:
+            items = [i for i in items if (i.get("source") or "") == target_label]
+    return search_social_offers(items, query=query, city=city)
 
 
 def load_apify_file(path: str | Path) -> List[dict]:
@@ -446,15 +478,24 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--dataset", default="", help="ID d'un dataset Apify existant à importer")
     parser.add_argument("--file", default="", help="Chemin vers un export JSON Apify local")
     parser.add_argument("--hashtags", nargs="*", default=None, help="Hashtags à scraper si appel Actor Apify")
+    parser.add_argument("--queries", nargs="*", default=None, help="Mots-clés de recherche dans les descriptions (TikTok/X)")
     parser.add_argument("--limit", type=int, default=15, help="Nombre max de posts (défaut économique: 15)")
     parser.add_argument("--days", type=int, default=14, help="Fenêtre temporelle en jours (défaut: 14)")
     parser.add_argument("--quota", action="store_true", help="Affiche le quota Apify restant et quitte")
+    parser.add_argument("--search-db", action="store_true", help="Cherche dans les descriptions des posts déjà en base")
     parser.add_argument("--query", default="", help="Filtrer les résultats trouvés par mots-clés")
     parser.add_argument("--dry-run", action="store_true", help="Analyse sans écrire en base")
     args = parser.parse_args(argv)
 
     if args.quota:
         print(json.dumps(get_apify_quota(), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.search_db:
+        hits = search_stored_social_offers(query=args.query, platform=args.platform if args.platform != "all" else "", city=args.city)
+        print(f"Résultats en base ({len(hits)}):")
+        for o in hits[:20]:
+            print(f"- [{o.get('source')}] {o.get('title')} ({o.get('city')}) -> {o.get('url')}")
         return 0
 
     if args.file:
@@ -465,6 +506,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         raw_items = run_apify_actor(
             platform=args.platform,
             hashtags=args.hashtags,
+            queries=args.queries,
             limit=args.limit,
             newer_than_days=args.days,
         )
