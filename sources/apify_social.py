@@ -46,13 +46,15 @@ _RECRUIT_SIGNAL_RE = re.compile(
     r"|offre\s+d['’]emploi"
     r"|rejoins?\s+(?:notre|l['’])\s*[ée]quipe"
     r"|rejoignez[- ]nous"
+    r"|agrandir\s+(?:notre|l['’]|la)\s*(?:[ée]quipe|famille)"
     r"|envoyez?\s+(?:votre|ton)\s+cv"
     r"|candidature(?:s)?\s+(?:en\s+dm|par\s+mail|par\s+message)"
-    r"|(?:recherche|cherche)\s+(?:un|une|des|son|sa|notre)\s+"
-    r"(?:vendeur|vendeuse|conseill[eè]r|serveur|serveuse|barista|cuisinier|cuisini[eè]re|"
-    r"p[aâ]tissier|boulanger|coiffeur|coiffeuse|esth[eé]ticienne|h[oô]te|h[oô]tesse|"
-    r"pr[eé]parateur|livreur|manager|responsable|assistant|employ[eé]|community\s+manager|"
-    r"graphiste|designer|alternant|stagiaire)"
+    r"|(?:on\s+|nous\s+)?(?:recherche|recherchons|cherche|cherchons)\s+(?:un|une|des|nos|son|sa|notre)\s+(?:futur(?:e|s)?\s+)?"
+    r"(?:vendeurs?|vendeuses?|conseill[eè]rs?|serveurs?|serveuses?|baristas?|cuisiniers?|cuisini[eè]res?|"
+    r"p[aâ]tissiers?|boulangers?|coiffeurs?|coiffeuses?|esth[eé]ticiennes?|h[oô]tes?|h[oô]tesses?|"
+    r"pr[eé]parateurs?|livreurs?|managers?|responsables?|assistants?|employ[eé]s?|community\s+managers?|"
+    r"graphistes?|designers?|alternants?|stagiaires?|ambassadeurs?|ambassadrices?|animateurs?|animatrices?|"
+    r"[ée]quipiers?|[ée]quipi[eè]res?|collaborateurs?|collaboratrices?)"
     r")\b",
     re.I,
 )
