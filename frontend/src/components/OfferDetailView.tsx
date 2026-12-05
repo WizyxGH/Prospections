@@ -33,6 +33,7 @@ import {
   formatTimeAgo,
   getContractBadgeInfo,
   getOfferDisplaySource,
+  getOfferLogoUrl,
   getOfferMode,
   getOfferStartDate,
   getOfferTags,
@@ -398,6 +399,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
                     name={displayCompany}
                     company={cleanCompany}
                     website={website}
+                    logo_url={getOfferLogoUrl(offer)}
                     isClient={true}
                     className="h-7 w-7 rounded-md p-0.5 text-[10px]"
                   />
@@ -409,6 +411,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
                     name={displayCompany}
                     company={cleanCompany}
                     website={website}
+                    logo_url={getOfferLogoUrl(offer)}
                     isClient={true}
                     className="h-7 w-7 rounded-md p-0.5 text-[10px]"
                   />

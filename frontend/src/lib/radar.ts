@@ -1597,6 +1597,12 @@ const URL_SOURCE_MAP: readonly [RegExp, string][] = [
   [/x\.com|twitter\.com/i, "X (Twitter)"],
 ];
 
+export function getOfferLogoUrl(o: Offer): string {
+  if (o.logo_url && o.logo_url.startsWith("http")) return o.logo_url;
+  const flags = parseOfferFlags(o) as { logo?: string };
+  return typeof flags.logo === "string" && flags.logo.startsWith("http") ? flags.logo : "";
+}
+
 export function getOfferDisplaySource(o: Pick<Offer, "url" | "source">): string {
   const u = o.url || "";
   for (const [rx, label] of URL_SOURCE_MAP) {

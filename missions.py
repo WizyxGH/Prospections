@@ -1557,6 +1557,7 @@ def to_offers(scored: List[tuple], kind: str, city: str, limit: Optional[int] = 
             experience_req=reqs["experience_req"] or mission.get("experience_req", ""),
             skills_req=reqs["skills_req"] or mission.get("skills_req", ""),
             details_snippet=mission.get("details_snippet") or reqs["details_snippet"],
+            logo_url=mission.get("logo_url", ""),
         ))
     return offers[:limit] if limit and limit > 0 else offers
 

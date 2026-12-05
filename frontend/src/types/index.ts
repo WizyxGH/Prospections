@@ -128,6 +128,7 @@ export interface Offer {
   details_snippet?: string;
   details_fetched?: number | boolean;
   offer_flags?: string;
+  logo_url?: string;
   is_new_discovery?: boolean;
   prospect_match?: ProspectMatchSummary | null;
   base_score?: number;

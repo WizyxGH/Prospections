@@ -128,6 +128,9 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
                 url = f"https://candidat.francetravail.fr/offres/recherche/detail/{oid}"
             remote = "full" if any(k in f"{title} {desc}".lower() for k in ("full remote", "100% télétravail", "télétravail total")) else ""
             m = _mission(title, url, "France Travail", company=comp, location=loc_lbl, remote=remote, rate=rate, published=pub, contract=detected_c)
+            ent_logo = str(ent.get("logo") or "").strip()
+            if ent_logo.startswith("http"):
+                m["logo_url"] = ent_logo
             duree_lbl = str(item.get("dureeTravailLibelle") or "").strip()
             duree_conv = str(item.get("dureeTravailLibelleConverti") or "").strip()
             cond_ex = str(item.get("complementExercice") or item.get("conditionExercice") or "").strip()

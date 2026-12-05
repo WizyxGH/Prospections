@@ -565,13 +565,21 @@ def fetch_offer_details(
 
     hiring_org = job_ld.get("hiringOrganization")
     ld_comp = ""
+    ld_logo = ""
     if isinstance(hiring_org, dict):
         ld_comp = _clean_real_company(str(hiring_org.get("name") or ""))
+        raw_logo = hiring_org.get("logo")
+        if isinstance(raw_logo, dict):
+            raw_logo = raw_logo.get("url") or raw_logo.get("contentUrl")
+        if isinstance(raw_logo, str) and raw_logo.strip().startswith("http"):
+            ld_logo = raw_logo.strip()
     elif isinstance(hiring_org, str):
         ld_comp = _clean_real_company(hiring_org)
     real_comp = ld_comp or _extract_client_company_from_text(flat_check)
     if real_comp:
         reqs["company"] = real_comp
+    if ld_logo:
+        reqs["logo_url"] = ld_logo
 
     emp_type = str(job_ld.get("employmentType") or "")
     if contract_detector:

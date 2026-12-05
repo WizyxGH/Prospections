@@ -10,6 +10,7 @@ interface EntityAvatarProps {
   linkedin_url?: string;
   photo_url?: string;
   avatar_url?: string;
+  logo_url?: string;
   isClient?: boolean;
   className?: string;
 }
@@ -22,6 +23,7 @@ export function EntityAvatar({
   linkedin_url,
   photo_url,
   avatar_url,
+  logo_url,
   isClient = true,
   className,
 }: EntityAvatarProps) {
@@ -48,8 +50,11 @@ export function EntityAvatar({
     } else if (isClient && (photo_url || avatar_url)) {
       list.push((photo_url || avatar_url) as string);
     }
+    if (isClient && logo_url && !list.includes(logo_url)) {
+      list.push(logo_url);
+    }
     return list;
-  }, [isClient, photo_url, avatar_url, domain, nameStr]);
+  }, [isClient, photo_url, avatar_url, logo_url, domain, nameStr]);
 
   const candidatesKey = candidates.join("|");
   useEffect(() => {

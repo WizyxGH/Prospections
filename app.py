@@ -36,6 +36,7 @@ class Offer:
     experience_req: str = ""
     skills_req: str = ""
     details_snippet: str = ""
+    logo_url: str = ""
 
     def to_row(self):
         return asdict(self)

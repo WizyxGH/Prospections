@@ -12,6 +12,7 @@ import {
   getContractBadgeInfo,
   getOfferAddress,
   getOfferDisplaySource,
+  getOfferLogoUrl,
   getOfferMode,
   getOfferStartDate,
   getOfferTags,
@@ -84,6 +85,7 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
                   name={displayCompany}
                   company={cleanCompany}
                   website={website}
+                  logo_url={getOfferLogoUrl(offer)}
                   isClient={true}
                   className="h-6 w-6 rounded-md p-0.5 text-[10px]"
                 />

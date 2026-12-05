@@ -258,6 +258,9 @@ def _compute_offer_flags_json(o: dict) -> str:
             langs.append(code)
     if langs:
         flags["lang"] = langs
+    logo_url = str(o.get("logo_url") or "").strip()
+    if logo_url.startswith("http"):
+        flags["logo"] = logo_url
     return json.dumps(flags, ensure_ascii=False)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_company ON offers(company)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_first_seen ON offers(first_seen_at DESC, score DESC)")
@@ -1414,7 +1417,7 @@ class Handler(BaseHTTPRequestHandler):
                             o["details_snippet"] = extra["details_snippet"]
                         if extra.get("details_snippet"):
                             o["details_fetched"] = 1
-                        for k in ("education", "certifications", "experience_req", "skills_req", "rate"):
+                        for k in ("education", "certifications", "experience_req", "skills_req", "rate", "logo_url"):
                             val = extra.get(k)
                             if isinstance(val, dict):
                                 val = val.get("experience") or val.get("libelle") or val.get("name") or ""
@@ -1447,7 +1450,8 @@ class Handler(BaseHTTPRequestHandler):
                                 certifications = COALESCE(NULLIF(certifications, ''), ?),
                                 experience_req = COALESCE(NULLIF(experience_req, ''), ?),
                                 skills_req = COALESCE(NULLIF(skills_req, ''), ?),
-                                rate = COALESCE(NULLIF(rate, ''), ?)
+                                rate = COALESCE(NULLIF(rate, ''), ?),
+                                offer_flags = CASE WHEN ? != '' THEN ? ELSE offer_flags END
                                WHERE url = ?""",
                             (
                                 o.get("company") or "",
@@ -1464,6 +1468,8 @@ class Handler(BaseHTTPRequestHandler):
                                 o.get("experience_req") or "",
                                 o.get("skills_req") or "",
                                 o.get("rate") or "",
+                                o.get("logo_url") or "",
+                                _compute_offer_flags_json(o),
                                 offer_url,
                             ),
                         )
