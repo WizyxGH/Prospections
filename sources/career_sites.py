@@ -1,5 +1,6 @@
 """Scraper automatique des pages carrières & ATS (Lever, Greenhouse, SmartRecruiters, Teamtailor, JSON-LD) depuis les sites des prospects."""
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import gzip
 import html
 import json
 import re
@@ -110,7 +111,10 @@ def _fetch_greenhouse(slug: str, company: str, default_loc: str, kind: str) -> L
 
 
 def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str) -> List[dict]:
-    resp = _get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings", params={"limit": "50"})
+    params = {"limit": "50"}
+    if (default_loc or "").strip():
+        params["q"] = default_loc.strip()
+    resp = _get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings", params=params)
     if not resp:
         return []
     try:
@@ -279,9 +283,17 @@ def _fetch_teamtailor(base_url: str, company: str, default_loc: str, kind: str, 
                 continue
             remote = "full" if any(k in low for k in ("full remote", "100% télétravail", "100% teletravail", "100% remote")) else ""
             loc = default_loc
+            jp = it.get("_jobposting") if isinstance(it.get("_jobposting"), dict) else {}
+            jloc = jp.get("jobLocation")
+            if isinstance(jloc, list) and jloc:
+                jloc = jloc[0]
+            if isinstance(jloc, dict):
+                addr = jloc.get("address") or {}
+                if isinstance(addr, dict) and addr.get("addressLocality"):
+                    loc = str(addr["addressLocality"]).strip()
             if default_loc and default_loc.lower() in low:
                 loc = default_loc
-            elif "nice" in title.lower() or "nice" in desc[:400].lower():
+            elif not loc and ("nice" in title.lower() or "nice" in desc[:400].lower()):
                 loc = "Nice"
             m = _mission(
                 title,
@@ -383,9 +395,16 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
     urls = []
     for u in re.findall(r"https?://[^\s<\"']+", resp.text):
         low_u = u.lower()
-        if not any(seg in low_u for seg in ("/job/", "/offre", "/annonce/")):
+        if not any(seg in low_u for seg in ("/job/", "/offre", "/annonce/", "/emploi/")):
             continue
-        slug = urlparse(u).path.rsplit("/", 2)[0]
+        if "jobs.ikea.com" in low_u and "/fr/emploi/" not in low_u:
+            continue
+        parsed_u = urlparse(u)
+        if "jobs.ikea.com" in low_u:
+            segs = [s for s in parsed_u.path.split("/") if s]
+            slug = segs[2] if len(segs) >= 3 else ""
+        else:
+            slug = re.sub(r"/\d+(?:/\d+)?/?$", "", parsed_u.path)
         if _LOCAL_SITEMAP_RE.search(slug):
             urls.append(u)
     if not urls:
@@ -393,26 +412,22 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
     loc_hint = (default_loc or "").strip().lower()
     if loc_hint:
         urls.sort(key=lambda u: (0 if loc_hint in u.lower() else 1, u))
-    out: List[dict] = []
-    seen = set()
-    for job_url in urls[:max_jobs]:
-        if job_url in seen:
-            continue
-        seen.add(job_url)
+    unique_urls = list(dict.fromkeys(urls))[:max_jobs]
+
+    def _fetch_one(job_url: str) -> List[dict]:
         j_resp = _get(job_url)
         if not j_resp or not j_resp.ok:
-            continue
+            return []
         soup = BeautifulSoup(j_resp.text, "html.parser")
         ld_jobs = _extract_jsonld_jobs(soup, j_resp.url, company, default_loc, kind)
         if ld_jobs:
-            out.extend(ld_jobs)
-            continue
+            return ld_jobs
         title = _text(soup.select_one("h1[itemprop='title'], h1, meta[property='og:title']"))
         if not title:
             og = soup.select_one("meta[property='og:title']")
             title = (og.get("content") or "").strip() if og else ""
         if not title:
-            continue
+            return []
         desc_el = soup.select_one("[itemprop='description'], .jobdescription, main")
         desc = _strip_html(str(desc_el)) if desc_el else ""
         loc_el = soup.select_one("[itemprop='addressLocality'], .jobLocation")
@@ -420,11 +435,140 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
         low = f"{title} {loc} {desc}".lower()
         detected = detect_contract(title, low, "cdi" if kind == "local" else kind)
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
-            continue
+            return []
         m = _mission(title, j_resp.url, "Site Carrière", company=company, location=loc, contract=detected)
         m["details"] = low[:2000]
         m["details_snippet"] = desc[:6000]
-        out.append(m)
+        return [m]
+
+    out: List[dict] = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for res in pool.map(_fetch_one, unique_urls):
+            if res:
+                out.extend(res)
+    return out
+
+
+def _fetch_talentview(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 40) -> List[dict]:
+    """Récupère les offres d'un portail Talentview (*.talentview.io) via son sitemap + API funnel."""
+    parsed = urlparse(base_url)
+    host = parsed.netloc.lower()
+    company_slug = host.split(".")[0] if host.endswith(".talentview.io") else ""
+    if not company_slug:
+        return []
+    origin = f"{parsed.scheme or 'https'}://{parsed.netloc}"
+    sitemap_resp = _get(f"{origin}/sitemap.xml")
+    if not sitemap_resp or not sitemap_resp.ok:
+        return []
+    sub_sitemaps = re.findall(r"<loc>([^<]+)</loc>", sitemap_resp.text)
+    jobs_sm = next((u for u in sub_sitemaps if "/jobs/" in u), "")
+    if not jobs_sm:
+        return []
+    sm_resp = _get(jobs_sm)
+    if not sm_resp or not sm_resp.ok:
+        return []
+    raw_bytes = sm_resp.content or b""
+    xml_txt = gzip.decompress(raw_bytes).decode("utf-8", errors="ignore") if raw_bytes[:2] == b"\x1f\x8b" else sm_resp.text
+    job_urls = [u for u in re.findall(r"<loc>([^<]+)</loc>", xml_txt) if "/jobs/" in u][:max_jobs]
+    if not job_urls:
+        return []
+
+    headers = {"Origin": origin, "Referer": f"{origin}/", "Accept": "application/json"}
+
+    def _fetch_campaign(job_url: str) -> Optional[dict]:
+        slug = job_url.rstrip("/").split("/")[-1]
+        if not slug:
+            return None
+        try:
+            r = _http_session().get(
+                f"https://api.talentview.io/funnel/v2/companies/{company_slug}/campaigns/{slug}",
+                headers=headers,
+                timeout=12,
+            )
+            if not r.ok:
+                return None
+            d = r.json()
+        except Exception:
+            return None
+        if not isinstance(d, dict) or d.get("is_draft") or d.get("is_online") is False:
+            return None
+        title = (d.get("name") or "").strip()
+        if not title:
+            return None
+        addr = d.get("address") if isinstance(d.get("address"), dict) else {}
+        loc = (addr.get("city") or addr.get("name") or default_loc or "").strip()
+        jtype = str(d.get("job_type") or "").strip()
+        desc = _strip_html((d.get("description") or "") + "\n" + (d.get("profile") or ""))
+        low = f"{title} {jtype} {loc} {desc}".lower()
+        detected = detect_contract(title, f"{jtype} {low[:2000]}", "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            return None
+        rl = str(d.get("remote_level") or "").lower()
+        remote = "full" if "full" in rl or "100" in rl else ("partial" if "partial" in rl or "hybrid" in rl else "")
+        rate = ""
+        smin, smax = d.get("salary_min"), d.get("salary_max")
+        if smin or smax:
+            unit = str(d.get("salary_unit") or "year")
+            cur = str(d.get("salary_currency") or "€")
+            if smin and smax:
+                rate = f"{int(smin)}-{int(smax)} {cur}/{unit}"
+            else:
+                rate = f"{int(smin or smax)} {cur}/{unit}"
+        m = _mission(
+            title,
+            f"{origin}/jobs/{slug}",
+            "Site Carrière",
+            company=company,
+            location=loc,
+            remote=remote,
+            rate=rate,
+            published=str(d.get("last_activation_at") or "")[:10] or None,
+            contract=detected,
+        )
+        m["details"] = low[:2000]
+        m["details_snippet"] = desc[:6000]
+        return m
+
+    out: List[dict] = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for res in pool.map(_fetch_campaign, job_urls):
+            if res:
+                out.append(res)
+    return out
+
+
+def _fetch_metro_jobs(base_url: str, company: str, default_loc: str, kind: str, max_pages: int = 4, max_jobs: int = 30) -> List[dict]:
+    """Récupère les offres locales depuis recrutement.metro.fr/jobs via pagination + JSON-LD."""
+    parsed = urlparse(base_url)
+    origin = f"{parsed.scheme or 'https'}://{parsed.netloc}"
+    urls: List[str] = []
+    loc_hint = (default_loc or "").strip().lower()
+    for page in range(1, max_pages + 1):
+        r = _get(f"{origin}/jobs", params={"page": page})
+        if not r or not r.ok:
+            break
+        soup = BeautifulSoup(r.text, "html.parser")
+        page_links = [urljoin(origin, a.get("href") or "") for a in soup.select("a[href*='/job/']")]
+        if not page_links:
+            break
+        for u in page_links:
+            if _LOCAL_SITEMAP_RE.search(u) or (loc_hint and loc_hint in u.lower()):
+                if u not in urls:
+                    urls.append(u)
+    if not urls:
+        return []
+
+    def _fetch_one(job_url: str) -> List[dict]:
+        jr = _get(job_url)
+        if not jr or not jr.ok:
+            return []
+        return _extract_jsonld_jobs(BeautifulSoup(jr.text, "html.parser"), jr.url, company, default_loc, kind)
+
+    out: List[dict] = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for res in pool.map(_fetch_one, urls[:max_jobs]):
+            if res:
+                out.extend(res)
     return out
 
 
@@ -653,12 +797,20 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
         )
     if "groupecentaurus.com" in host_low:
         return _fetch_digitalrecruiters_sitemap(base, name, default_loc, kind)
-    if "jobs.canda.com" in host_low or "jobs.sephora.com" in host_low or "jobs.kinepolis.com" in host_low:
-        return _fetch_sitemap_jsonld(f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml", name, default_loc, kind)
+    if "jobs.canda.com" in host_low or "jobs.sephora.com" in host_low or "jobs.kinepolis.com" in host_low or "recrute.carrefour.fr" in host_low or "jobs.ikea.com" in host_low:
+        sm_url = base if parsed_base.path.lower().endswith(".xml") else f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml"
+        return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind)
+    if "talentview.io" in host_low:
+        return _fetch_talentview(base, name, default_loc, kind)
+    if "recrutement.metro.fr" in host_low:
+        return _fetch_metro_jobs(base, name, default_loc, kind)
     if "nous-recrutons.fr" in host_low:
         return _fetch_nous_recrutons(base, name, default_loc, kind)
     if "myworkdayjobs.com" in host_low:
         return _fetch_workday(base, name, default_loc, kind)
+    sr_match = _ATS_PATTERNS["smartrecruiters"].search(base)
+    if sr_match:
+        return _fetch_smartrecruiters(sr_match.group(1), name, default_loc, kind)
 
     resp = _get(base)
     if not resp:
@@ -718,6 +870,13 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Ponant", "https://ponant.nous-recrutons.fr/offres-emploi/", ""),
     ("Ponant UMS", "https://ums.nous-recrutons.fr/offres-emploi/", ""),
     ("Chanel", "https://cc.wd3.myworkdayjobs.com/fr-FR/ChanelCareers", ""),
+    ("Carrefour", "https://recrute.carrefour.fr/wp-content/themes/crf-2.01-menuV1/offers-sitemap.xml", ""),
+    ("IKEA", "https://jobs.ikea.com/fr/sitemap.xml", ""),
+    ("La Redoute", "https://laredoute-talent.talentview.io/", ""),
+    ("Sergent Major (Groupe GPE)", "https://carrieres.groupe-gpe.com/jobs", ""),
+    ("METRO France", "https://recrutement.metro.fr/jobs", ""),
+    ("Intermarché (Groupement Mousquetaires)", "https://jobs.smartrecruiters.com/GroupementMousquetaires", ""),
+    ("Campanile (Louvre Hotels)", "https://jobs.smartrecruiters.com/LouvreHotelsGroup", ""),
 ]
 
 
@@ -757,7 +916,7 @@ def career_sites_jobs(kind: str, city: str, max_sites: int = 35) -> List[dict]:
                 _scrape_company_career,
                 name,
                 web,
-                pcity or (city if "myworkdayjobs.com" in web.lower() else ""),
+                pcity or (city if ("myworkdayjobs.com" in web.lower() or "smartrecruiters.com" in web.lower()) else ""),
                 kind,
             )
             for name, web, pcity in targets

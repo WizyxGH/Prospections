@@ -168,6 +168,7 @@ export interface NotificationSettings {
   quiet_hours_start?: string;
   quiet_hours_end?: string;
   new_only?: boolean;
+  favorite_expired_enabled?: boolean;
   contracts?: string[];
 }
 

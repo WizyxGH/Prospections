@@ -60,6 +60,7 @@ const DEFAULT_SETTINGS = {
     min_score: 70,
     alert_frequency: "instant",
     sound_enabled: true,
+    favorite_expired_enabled: true,
   },
   profile: {
     education_level: "bac_3",

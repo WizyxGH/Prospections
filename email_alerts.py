@@ -104,3 +104,51 @@ def send_new_offers_email(to: str, offers: List[dict], site_url: str = "", alert
         '</div>'
     )
     return send_email(to=to, subject=subject, html_body=html_body, text_body="\n".join(text_lines))
+
+
+def send_expired_favorites_email(to: str, offers: List[dict], site_url: str = "") -> Dict[str, object]:
+    """Envoie un e-mail prévenant que des offres enregistrées en favoris ne sont plus disponibles."""
+    if not offers:
+        return {"sent": False, "error": "Aucune offre expirée à signaler."}
+
+    radar_url = (site_url or os.getenv("SITE_URL") or DEFAULT_SITE_URL).strip() or DEFAULT_SITE_URL
+    count = len(offers)
+    shown = offers[:25]
+    subject = (
+        f"Prospections · {count} annonce{'s' if count > 1 else ''} en favori "
+        f"n'est plus disponible" if count == 1 else
+        f"Prospections · {count} annonces en favori ne sont plus disponibles"
+    )
+    text_lines = [
+        f"{count} annonce(s) enregistrée(s) en favoris ont expiré :",
+        "",
+    ]
+    html_items = []
+    for o in shown:
+        title = str(o.get("title") or "Annonce")
+        company = str(o.get("company") or "Entreprise")
+        location = str(o.get("location") or o.get("city") or "France")
+        contract = str(o.get("contract") or "").upper()
+        url = str(o.get("url") or radar_url)
+        meta_txt = " · ".join(p for p in [company, location, contract] if p)
+        text_lines.append(f"- {title} ({meta_txt}) : {url}")
+        html_items.append(
+            f'<li style="margin-bottom:12px;">'
+            f'<a href="{html.escape(url)}" style="font-weight:600;color:#b91c1c;text-decoration:none;">'
+            f'{html.escape(title)}</a>'
+            f'<div style="font-size:13px;color:#475569;margin-top:2px;">{html.escape(meta_txt)}</div>'
+            f'</li>'
+        )
+
+    text_lines.append(f"\nOuvrir Prospections : {radar_url}")
+    html_body = (
+        '<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:640px;margin:0 auto;color:#0f172a;">'
+        f'<h2 style="font-size:18px;margin-bottom:8px;">{count} favori{"s" if count > 1 else ""} expiré{"s" if count > 1 else ""}</h2>'
+        '<p style="font-size:14px;color:#334155;margin-top:0;">Les annonces suivantes ne sont plus disponibles en ligne :</p>'
+        f'<ul style="padding-left:18px;margin:16px 0;">{"".join(html_items)}</ul>'
+        f'<p style="margin-top:20px;"><a href="{html.escape(radar_url)}" '
+        'style="display:inline-block;background:#0f172a;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-size:14px;">'
+        'Voir mes favoris</a></p>'
+        '</div>'
+    )
+    return send_email(to=to, subject=subject, html_body=html_body, text_body="\n".join(text_lines))

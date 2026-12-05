@@ -28,6 +28,7 @@ export function NotificationsSettingsPage({ initialNotifs }: NotificationsSettin
   const [quietStart, setQuietStart] = useState(initialNotifs.quiet_hours_start || "22:00");
   const [quietEnd, setQuietEnd] = useState(initialNotifs.quiet_hours_end || "08:00");
   const [newOnly, setNewOnly] = useState(initialNotifs.new_only !== false);
+  const [favoriteExpiredEnabled, setFavoriteExpiredEnabled] = useState(initialNotifs.favorite_expired_enabled !== false);
 
   const handleTogglePush = async (checked: boolean) => {
     if (checked) {
@@ -67,6 +68,7 @@ export function NotificationsSettingsPage({ initialNotifs }: NotificationsSettin
           quiet_hours_start: quietStart,
           quiet_hours_end: quietEnd,
           new_only: newOnly,
+          favorite_expired_enabled: favoriteExpiredEnabled,
         },
       });
       if (!result.ok) throw new Error("Préférences non enregistrées.");
@@ -178,6 +180,16 @@ export function NotificationsSettingsPage({ initialNotifs }: NotificationsSettin
             </div>
           </div>
           <Switch checked={newOnly} onCheckedChange={setNewOnly} />
+        </div>
+
+        <div className="flex items-center justify-between gap-4 border-t pt-4">
+          <div className="space-y-0.5">
+            <div className="text-sm font-medium">Favoris expirés</div>
+            <div className="text-xs text-muted-foreground">
+              Me prévenir lorsqu&apos;une annonce enregistrée en favori n&apos;est plus disponible
+            </div>
+          </div>
+          <Switch checked={favoriteExpiredEnabled} onCheckedChange={setFavoriteExpiredEnabled} />
         </div>
 
         <div className="space-y-3 border-t pt-4">

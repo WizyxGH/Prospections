@@ -484,29 +484,44 @@ def store_offers(offers: list) -> int:
         conn.close()
 
 
-def expire_stale_offers(days_unseen: int = 5, days_published: int = 21, max_seconds: int = 180, max_batch: int = 0) -> int:
-    """Vérifie en ligne les offres 'nouveau' anciennes dans un budget temps et n'expire que celles hors ligne."""
+def expire_stale_offers(
+    days_unseen: int = 5,
+    days_published: int = 21,
+    max_seconds: int = 180,
+    max_batch: int = 0,
+    expired_favorites_out: Optional[List[dict]] = None,
+) -> int:
+    """Vérifie en ligne les offres 'nouveau' anciennes et les favoris ('sauvegardé') dans un budget temps, et n'expire que celles hors ligne."""
     if not storage.db_exists(PROSPECTS_DB):
         return 0
     cutoff_unseen = (datetime.now() - timedelta(days=days_unseen)).isoformat(timespec="seconds")
+    cutoff_fav = (datetime.now() - timedelta(hours=12)).isoformat(timespec="seconds")
     cutoff_pub = (datetime.now() - timedelta(days=days_published)).strftime("%Y-%m-%d")
     now = datetime.now().isoformat(timespec="seconds")
     conn = get_db(PROSPECTS_DB)
     try:
         ensure_offers_table(conn)
         sql = """
-            SELECT url, title FROM offers
-             WHERE COALESCE(status, 'nouveau') = 'nouveau'
-               AND (
-                     (COALESCE(last_seen_at, '') != '' AND last_seen_at < ?)
-                  OR (length(COALESCE(published, '')) >= 10 AND substr(published, 1, 10) LIKE '____-__-__' AND substr(published, 1, 10) < ?)
-               )
-             ORDER BY last_seen_at ASC
+            SELECT url, title, company, location, city, contract, rate, score,
+                   COALESCE(status, 'nouveau') AS status
+              FROM offers
+             WHERE (
+                     COALESCE(status, 'nouveau') = 'nouveau'
+                     AND (
+                           (COALESCE(last_seen_at, '') != '' AND last_seen_at < ?)
+                        OR (length(COALESCE(published, '')) >= 10 AND substr(published, 1, 10) LIKE '____-__-__' AND substr(published, 1, 10) < ?)
+                     )
+                   )
+                OR (
+                     status = 'sauvegardé'
+                     AND (COALESCE(last_seen_at, '') = '' OR last_seen_at < ?)
+                   )
+             ORDER BY CASE WHEN status = 'sauvegardé' THEN 0 ELSE 1 END, last_seen_at ASC
         """
-        params: tuple = (cutoff_unseen, cutoff_pub)
+        params: tuple = (cutoff_unseen, cutoff_pub, cutoff_fav)
         if max_batch and max_batch > 0:
             sql += " LIMIT ?"
-            params = (cutoff_unseen, cutoff_pub, max_batch)
+            params = (cutoff_unseen, cutoff_pub, cutoff_fav, max_batch)
         candidates = conn.execute(sql, params).fetchall()
     finally:
         conn.close()
@@ -515,6 +530,7 @@ def expire_stale_offers(days_unseen: int = 5, days_published: int = 21, max_seco
         return 0
 
     deadline = time.monotonic() + max_seconds
+    cand_by_url = {row["url"]: dict(row) for row in candidates}
 
     def _verify(row):
         if time.monotonic() >= deadline:
@@ -535,6 +551,12 @@ def expire_stale_offers(days_unseen: int = 5, days_published: int = 21, max_seco
         outcomes = list(pool.map(_verify, candidates))
 
     expired_urls = [(u,) for u, st in outcomes if st == "expired"]
+    if expired_favorites_out is not None:
+        for u, st in outcomes:
+            if st == "expired":
+                item = cand_by_url.get(u)
+                if item and item.get("status") == "sauvegardé":
+                    expired_favorites_out.append(item)
     online_urls = [(now, u) for u, st in outcomes if st == "online"]
     conn = get_db(PROSPECTS_DB)
     try:
@@ -548,6 +570,54 @@ def expire_stale_offers(days_unseen: int = 5, days_published: int = 21, max_seco
         return len(expired_urls)
     finally:
         conn.close()
+
+
+def _notify_expired_favorites(expired_favorites: List[dict]) -> None:
+    """Envoie une notification push/e-mail si des offres en favoris ont expiré et que l'option est activée."""
+    if not expired_favorites:
+        return
+    try:
+        settings = recommendations.get_user_settings()
+    except Exception as exc:
+        print(f"Impossible de lire les paramètres utilisateur (favoris expirés) : {exc}")
+        return
+    notif = settings.get("notifications") or {}
+    if notif.get("favorite_expired_enabled") is False:
+        return
+    push_enabled = bool(notif.get("push_enabled"))
+    email_enabled = bool(notif.get("email_enabled"))
+    email_to = str(notif.get("email_to") or "").strip()
+    count = len(expired_favorites)
+
+    if push_enabled:
+        try:
+            sample = str(expired_favorites[0].get("title") or "Annonce")
+            body = (
+                f"Votre favori « {sample} » n'est plus disponible."
+                if count == 1
+                else f"{count} annonces enregistrées en favoris ne sont plus disponibles (dont « {sample} »)."
+            )
+            push_result = web_push.send_notification({
+                "title": "Favori expiré" if count == 1 else f"{count} favoris expirés",
+                "body": body,
+                "icon": "/favicon.ico",
+                "badge": "/favicon.ico",
+                "tag": "radar-expired-favorites",
+                "data": {"url": "/"},
+            })
+            print(f"Notifications push (favoris expirés) : {push_result['sent']} envoyée(s), {push_result['failed']} échec(s).")
+        except Exception as exc:
+            print(f"Échec d'envoi push (favoris expirés) : {exc}")
+
+    if email_enabled and email_to:
+        try:
+            mail_result = email_alerts.send_expired_favorites_email(email_to, expired_favorites)
+            if mail_result.get("sent"):
+                print(f"Alerte e-mail favoris expirés envoyée à {email_to} ({count} offre(s)).")
+            else:
+                print(f"Alerte e-mail favoris expirés non envoyée : {mail_result.get('error')}")
+        except Exception as exc:
+            print(f"Échec d'envoi e-mail (favoris expirés) : {exc}")
 
 
 def get_stored_offers(
@@ -2015,9 +2085,12 @@ def _deduplicate_offers_in_db(conn) -> int:
 def _run_post_collect() -> None:
     """Exécute l'expiration, le nettoyage, la synchro et l'enrichissement entreprises après collecte."""
     try:
-        expired_count = expire_stale_offers(max_batch=0, max_seconds=120)
+        expired_favorites: List[dict] = []
+        expired_count = expire_stale_offers(max_batch=0, max_seconds=120, expired_favorites_out=expired_favorites)
         if expired_count > 0:
             print(f"Expiration automatique : {expired_count} offre(s) marquée(s) comme expirée(s).")
+        if expired_favorites:
+            _notify_expired_favorites(expired_favorites)
     except Exception as exc:
         print(f"Erreur d'expiration automatique des offres : {exc}")
 
