@@ -676,7 +676,27 @@ export function SearchView(props: SearchViewProps) {
     props.offers.forEach((o) => {
       if (o.source) s.add(o.source);
     });
-    return Array.from(s).sort();
+    return Array.from(s).sort((a, b) => a.localeCompare(b, "fr"));
+  }, [props.offers]);
+
+  const excludedJobSuggestions = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+    for (const o of props.offers) {
+      const cleaned = (o.title || "")
+        .replace(/\(\s*(?:h\/f|f\/h|h-f|f-h|m\/f|f\/m|h\/f\/x|f\/h\/x)\s*\)|\b(?:h\/f|f\/h|h-f|f-h|m\/f|f\/m|h\/f\/x|f\/h\/x)\b/gi, " ")
+        .replace(/\s*[-–|]\s*(?:nice|toulon|cannes|antibes|saintes|cdi|cdd|int[eé]rim|temps\s+plein|temps\s+partiel).*$/i, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (cleaned.length < 4 || cleaned.length > 42) continue;
+      const key = cleaned.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const prev = counts.get(key);
+      if (prev) prev.count += 1;
+      else counts.set(key, { label: cleaned.toLowerCase(), count: 1 });
+    }
+    return Array.from(counts.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 120)
+      .map((x) => x.label);
   }, [props.offers]);
 
   // Cities with active offers for autocomplete (strictly real cities/addresses)
@@ -1278,6 +1298,7 @@ export function SearchView(props: SearchViewProps) {
     setMarketMetiers,
     marketExcludedJobs,
     setMarketExcludedJobs,
+    excludedJobSuggestions,
     marketScoreMin,
     setMarketScoreMin,
     marketSalaryMin,

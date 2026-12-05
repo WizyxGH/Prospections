@@ -58,6 +58,7 @@ export interface MarketFiltersPanelProps {
   setMarketMetiers: (v: string[]) => void;
   marketExcludedJobs: string[];
   setMarketExcludedJobs: (v: string[]) => void;
+  excludedJobSuggestions?: string[];
   marketScoreMin: number;
   setMarketScoreMin: (v: number) => void;
   marketSalaryMin: number;
@@ -304,6 +305,36 @@ function MultiCheckGroup({
 export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
   const [metierQuery, setMetierQuery] = useState("");
   const [excludeJobInput, setExcludeJobInput] = useState("");
+  const [excludeSuggestOpen, setExcludeSuggestOpen] = useState(false);
+  const [excludeActiveIdx, setExcludeActiveIdx] = useState(0);
+  const excludeInputNorm = excludeJobInput
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+  const baseExcludePool = [
+    "plonge", "caissier", "hôte de caisse", "ménage", "agent d'entretien",
+    "téléconseiller", "téléprospection", "manutentionnaire", "préparateur de commandes",
+    "livreur", "cariste", "serveur", "commis", "cuisinier", "barista",
+    "agent de sécurité", "aide-soignant", "auxiliaire de vie", "femme de chambre",
+    ...(p.excludedJobSuggestions || []),
+  ];
+  const excludeSuggestions = Array.from(
+    new Map(
+      baseExcludePool
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .filter((s) => !p.marketExcludedJobs.includes(s.toLowerCase()))
+        .map((s) => [
+          s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
+          s,
+        ])
+    ).entries()
+  )
+    .filter(([norm]) => !excludeInputNorm || norm.includes(excludeInputNorm))
+    .slice(0, 8)
+    .map(([, label]) => label);
+
   const addExcludedJob = (raw: string) => {
     const clean = raw.trim().toLowerCase();
     if (!clean) return;
@@ -311,6 +342,8 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
       p.setMarketExcludedJobs([...p.marketExcludedJobs, clean]);
     }
     setExcludeJobInput("");
+    setExcludeSuggestOpen(false);
+    setExcludeActiveIdx(0);
   };
   const isMobile = p.layout === "mobile";
   const selectCls = cn(
@@ -560,15 +593,35 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
               </button>
             )}
           </div>
-          <div className="flex gap-1.5">
+          <div className="relative flex gap-1.5">
             <input
               type="text"
               value={excludeJobInput}
-              onChange={(e) => setExcludeJobInput(e.target.value)}
+              onFocus={() => setExcludeSuggestOpen(true)}
+              onBlur={() => setTimeout(() => setExcludeSuggestOpen(false), 150)}
+              onChange={(e) => {
+                setExcludeJobInput(e.target.value);
+                setExcludeSuggestOpen(true);
+                setExcludeActiveIdx(0);
+              }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (e.key === "ArrowDown" && excludeSuggestions.length > 0) {
                   e.preventDefault();
-                  addExcludedJob(excludeJobInput);
+                  setExcludeSuggestOpen(true);
+                  setExcludeActiveIdx((i) => (i + 1) % excludeSuggestions.length);
+                } else if (e.key === "ArrowUp" && excludeSuggestions.length > 0) {
+                  e.preventDefault();
+                  setExcludeSuggestOpen(true);
+                  setExcludeActiveIdx((i) => (i - 1 + excludeSuggestions.length) % excludeSuggestions.length);
+                } else if (e.key === "Escape") {
+                  setExcludeSuggestOpen(false);
+                } else if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (excludeSuggestOpen && excludeInputNorm && excludeSuggestions[excludeActiveIdx]) {
+                    addExcludedJob(excludeSuggestions[excludeActiveIdx]);
+                  } else {
+                    addExcludedJob(excludeJobInput);
+                  }
                 }
               }}
               placeholder="Ex: plonge, caissier, ménage..."
@@ -583,6 +636,27 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
               <Plus className="h-3 w-3" />
               Exclure
             </button>
+            {excludeSuggestOpen && excludeSuggestions.length > 0 && (
+              <div className="absolute top-8 left-0 right-0 z-50 max-h-44 overflow-y-auto rounded-md border bg-popover p-1 shadow-md">
+                {excludeSuggestions.map((s, idx) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      addExcludedJob(s);
+                    }}
+                    className={cn(
+                      "flex w-full items-center justify-between rounded px-2 py-1 text-left text-xs transition-colors",
+                      idx === excludeActiveIdx ? "bg-accent text-accent-foreground" : "hover:bg-muted"
+                    )}
+                  >
+                    <span className="truncate">{s}</span>
+                    <span className="ml-2 shrink-0 text-[10px] text-muted-foreground">Exclure</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           {p.marketExcludedJobs.length > 0 && (
             <div className="flex flex-wrap gap-1">
