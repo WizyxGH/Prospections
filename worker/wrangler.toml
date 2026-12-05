@@ -3,7 +3,7 @@ main = "src/index.ts"
 compatibility_date = "2025-04-01"
 
 [vars]
-ALLOWED_ORIGIN = "https://work.wizyx.me,https://wizyxgh.github.io"
+ALLOWED_ORIGIN = "https://work.wizyx.me,http://work.wizyx.me,https://wizyxgh.github.io"
 SITE_URL = "https://work.wizyx.me/"
 EMAIL_FROM = "Prospections <onboarding@resend.dev>"
 GITHUB_REPOSITORY_ID = "1384992925"

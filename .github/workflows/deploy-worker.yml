@@ -54,7 +54,7 @@ jobs:
           if [ -n "$url" ] && [ "$url" != "null" ]; then
             origin=$(printf '%s' "$url" | sed -E 's#^(https://[^/]+).*#\1#')
           fi
-          origins="$origin,https://wizyxgh.github.io"
+          origins="$origin,https://work.wizyx.me,http://work.wizyx.me,https://wizyxgh.github.io"
           npx wrangler deploy --var "SITE_URL:${url:-https://work.wizyx.me/}" --var "ALLOWED_ORIGIN:$origins"
         env:
           GH_TOKEN: ${{ github.token }}
