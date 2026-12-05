@@ -742,7 +742,13 @@ export function SearchView(props: SearchViewProps) {
         if (!isOfferExpired(o)) return false;
       } else {
         if (isOfferHiddenFromActive(o)) return false;
-        if (marketStatus !== "all" && status !== marketStatus) return false;
+        if (marketStatus === "consultee") {
+          if (!props.isOfferViewed?.(o)) return false;
+        } else if (marketStatus === "non_consultee") {
+          if (props.isOfferViewed?.(o)) return false;
+        } else if (marketStatus !== "all" && status !== marketStatus) {
+          return false;
+        }
       }
 
       const mode = getOfferMode(o);
@@ -1641,6 +1647,8 @@ export function SearchView(props: SearchViewProps) {
                     <select value={marketStatus} onChange={(e) => setMarketStatus(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
                       <option value="all">Tous statuts</option>
                       <option value="nouveau">Nouveau</option>
+                      <option value="non_consultee">Non consultées</option>
+                      <option value="consultee">Consultées</option>
                       <option value="sauvegardé">Favoris</option>
                       <option value="postulé">Postulé</option>
                       <option value="expiré">Expirées</option>
@@ -2033,6 +2041,8 @@ export function SearchView(props: SearchViewProps) {
                       <select value={marketStatus} onChange={(e) => setMarketStatus(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
                         <option value="all">Tous statuts</option>
                         <option value="nouveau">Nouveau</option>
+                        <option value="non_consultee">Non consultées</option>
+                        <option value="consultee">Consultées</option>
                         <option value="sauvegardé">Favoris</option>
                         <option value="postulé">Postulé</option>
                         <option value="expiré">Expirées</option>
