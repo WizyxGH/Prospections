@@ -678,6 +678,48 @@ def refresh_incomplete_prospects(
                 updates,
             )
             conn.commit()
-        return len(updates)
+        removed = _deduplicate_ext_prospects(conn)
+        return len(updates) + removed
     finally:
         conn.close()
+
+
+def _deduplicate_ext_prospects(conn) -> int:
+    """Supprime les fiches EXT-... redondantes (suffixes - 06/- 83/- 17/(06) ou doublons d'une fiche SIRENE)."""
+    real_rows = conn.execute("SELECT siren, name, city FROM prospects WHERE siren NOT LIKE 'EXT-%'").fetchall()
+    real_keys = set()
+    for r in real_rows:
+        nk = _norm_name(_clean_insee_query(r[1] or ""))
+        if nk:
+            real_keys.add(nk)
+
+    ext_rows = conn.execute(
+        "SELECT siren, name, city, status, score FROM prospects WHERE siren LIKE 'EXT-%'"
+    ).fetchall()
+    to_delete = []
+    seen_ext: dict = {}
+    for siren, name, city, status, score in ext_rows:
+        cleaned = _clean_insee_query(name or "")
+        nk = _norm_name(cleaned)
+        ck = _norm_name(city or "")
+        if not nk:
+            continue
+        if nk in real_keys:
+            to_delete.append((siren,))
+            continue
+        key = (nk, ck)
+        rank = (1 if (status and status != "à contacter") else 0, 1 if cleaned == (name or "").strip() else 0, int(score or 0))
+        if key in seen_ext:
+            prev_siren, prev_rank = seen_ext[key]
+            if rank > prev_rank:
+                to_delete.append((prev_siren,))
+                seen_ext[key] = (siren, rank)
+            else:
+                to_delete.append((siren,))
+        else:
+            seen_ext[key] = (siren, rank)
+
+    if to_delete:
+        conn.executemany("DELETE FROM prospects WHERE siren = ?", to_delete)
+        conn.commit()
+    return len(to_delete)

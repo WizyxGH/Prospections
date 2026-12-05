@@ -227,11 +227,52 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
     await db.execute(
       "UPDATE prospects SET website = '' WHERE lower(COALESCE(website,'')) LIKE '%thesun.co.uk%'"
     );
-    await db.execute(
-      "DELETE FROM prospects WHERE siren LIKE 'EXT-%' AND EXISTS (" +
-        "SELECT 1 FROM prospects p2 WHERE p2.siren NOT LIKE 'EXT-%' " +
-        "AND lower(trim(p2.name)) = lower(trim(replace(replace(replace(prospects.name, ' - 06', ''), ' - 83', ''), ' - 17', ''))))"
-    );
+    try {
+      const cleanProspectKey = (raw: unknown) =>
+        String(raw || "")
+          .normalize("NFKD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/\(\s*\d{2,5}\s*\)\s*$/g, "")
+          .replace(/\s*[-–]\s*(?:\d{2,3}|2[ab]|nice|toulon|cannes|antibes|monaco|france)\s*$/gi, "")
+          .replace(/\b(?:sasu?|sarl|eurl|sa|sci)\b/g, " ")
+          .replace(/[^a-z0-9]+/g, " ")
+          .trim();
+      const realProspects = await db.execute("SELECT siren, name FROM prospects WHERE siren NOT LIKE 'EXT-%'");
+      const realKeys = new Set(realProspects.map((r) => cleanProspectKey(r.name)).filter(Boolean));
+      const extProspects = await db.execute("SELECT siren, name, city, status, score FROM prospects WHERE siren LIKE 'EXT-%'");
+      const seenExt = new Map<string, { siren: string; rank: number }>();
+      const extDeletes: string[] = [];
+      for (const r of extProspects) {
+        const s = String(r.siren || "");
+        const nk = cleanProspectKey(r.name);
+        if (!s || !nk) continue;
+        if (realKeys.has(nk)) {
+          extDeletes.push(s);
+          continue;
+        }
+        const ck = cleanProspectKey(r.city);
+        const key = `${nk}::${ck}`;
+        const hasCleanName = !/\s*[-–]\s*(?:\d{2,3}|2[ab])\s*$/i.test(String(r.name || ""));
+        const rank = (r.status && r.status !== "à contacter" ? 10000 : 0) + (hasCleanName ? 1000 : 0) + Number(r.score || 0);
+        const prev = seenExt.get(key);
+        if (prev) {
+          if (rank > prev.rank) {
+            extDeletes.push(prev.siren);
+            seenExt.set(key, { siren: s, rank });
+          } else {
+            extDeletes.push(s);
+          }
+        } else {
+          seenExt.set(key, { siren: s, rank });
+        }
+      }
+      for (let i = 0; i < extDeletes.length; i += 20) {
+        await Promise.all(extDeletes.slice(i, i + 20).map((s) => db.execute("DELETE FROM prospects WHERE siren = ?", [s])));
+      }
+    } catch {
+      // ignore if prospects table absent
+    }
     try {
       await db.execute("ALTER TABLE offers ADD COLUMN offer_flags TEXT DEFAULT ''");
     } catch {

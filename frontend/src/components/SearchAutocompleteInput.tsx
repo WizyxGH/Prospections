@@ -33,16 +33,33 @@ export function extractSearchSuggestions(offers: Offer[], prospects: Prospect[])
   const byKey = new Map<string, SearchSuggestion>();
 
   const add = (raw: string | undefined | null, kind: SearchSuggestionKind, weight = 1) => {
-    const label = (raw || "").replace(/\s+/g, " ").trim();
+    let label = (raw || "").replace(/\s+/g, " ").trim();
+    if (kind === "company") {
+      label = cleanCompanyName(label)
+        .replace(/\(\s*\d{2,5}\s*\)\s*$/g, "")
+        .replace(/\s*[-–]\s*(?:\d{2,3}|2[ab])\s*$/i, "")
+        .trim();
+    }
     if (label.length < 2 || label.length > 70) return;
     const normalized = normalizeFold(label);
-    if (!normalized || ["—", "-", "non precise", "entreprise", "confid"].includes(normalized)) return;
-    const key = `${kind}:${normalized}`;
+    if (!normalized || ["—", "-", "non precise", "entreprise", "confid", "[object object]"].includes(normalized)) return;
+    const dedupeNorm =
+      kind === "company"
+        ? normalized
+            .replace(/\b(?:sasu?|sarl|eurl|sa|sci|ei|snc)\b/g, " ")
+            .replace(/[^a-z0-9]+/g, " ")
+            .trim()
+        : normalized.replace(/[^a-z0-9]+/g, " ").trim();
+    if (!dedupeNorm) return;
+    const key = `${kind}:${dedupeNorm}`;
     const existing = byKey.get(key);
     if (existing) {
       existing.count += weight;
+      if (label.length < existing.label.length && label.length >= 3) {
+        existing.label = label;
+      }
     } else {
-      byKey.set(key, { label, kind, count: weight, normalized });
+      byKey.set(key, { label, kind, count: weight, normalized: dedupeNorm });
     }
   };
 
