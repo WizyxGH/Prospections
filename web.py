@@ -763,19 +763,18 @@ def _new_offers_before_storage(offers: list) -> list:
             ).fetchall()
             existing.update(row["url"] for row in rows)
         existing_pairs = set()
-        titles = list({(offer.get("title") or "").strip().lower() for offer in by_url.values() if (offer.get("title") or "").strip()})
-        for start in range(0, len(titles), 400):
-            t_batch = titles[start:start + 400]
-            placeholders = ",".join("?" for _ in t_batch)
-            rows = conn.execute(
-                f"SELECT lower(trim(COALESCE(title,''))) AS t, lower(trim(COALESCE(company,''))) AS c FROM offers WHERE lower(trim(COALESCE(title,''))) IN ({placeholders})",
-                t_batch,
-            ).fetchall()
-            for r in rows:
-                if r["t"] and r["c"]:
-                    existing_pairs.add((r["t"], r["c"]))
+        existing_keys = set()
+        for r in conn.execute("SELECT title, company, location, city FROM offers").fetchall():
+            rt = (r["title"] or "").strip().lower()
+            rc = (r["company"] or "").strip().lower()
+            if rt and rc:
+                existing_pairs.add((rt, rc))
+            edk = missions.offer_dedupe_key(r["title"] or "", r["company"] or "", r["location"] or r["city"] or "")
+            if edk[0]:
+                existing_keys.add(edk)
         cutoff_pub = (datetime.now() - timedelta(days=14)).strftime("%Y-%m-%d")
         fresh = []
+        seen_fresh_keys = set()
         for url, offer in by_url.items():
             if url in existing:
                 continue
@@ -783,9 +782,18 @@ def _new_offers_before_storage(offers: list) -> list:
             c_low = (offer.get("company") or "").strip().lower()
             if t_low and c_low and (t_low, c_low) in existing_pairs:
                 continue
+            dk = missions.offer_dedupe_key(
+                offer.get("title") or "",
+                offer.get("company") or "",
+                offer.get("location") or offer.get("city") or "",
+            )
+            if dk[0] and (dk in existing_keys or dk in seen_fresh_keys):
+                continue
             pub_str = str(offer.get("published") or "")[:10]
             if len(pub_str) == 10 and pub_str < cutoff_pub:
                 continue
+            if dk[0]:
+                seen_fresh_keys.add(dk)
             fresh.append(offer)
         return fresh
     finally:
