@@ -141,6 +141,18 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
             forms = [f for f in forms if f]
             exp_lib = str(item.get("experienceLibelle") or "").strip()
             comps = [str(c.get("libelle") or "").strip() for c in (item.get("competences") or []) if isinstance(c, dict) and c.get("libelle")]
+            langs = []
+            for lg in (item.get("langues") or []):
+                if not isinstance(lg, dict) or not lg.get("libelle"):
+                    continue
+                lg_name = str(lg["libelle"]).strip()
+                exig = str(lg.get("exigence") or "").strip().upper()
+                if exig == "E":
+                    langs.append(f"{lg_name} (exigée)")
+                elif exig == "S":
+                    langs.append(f"{lg_name} (souhaitée)")
+                else:
+                    langs.append(lg_name)
 
             extra_lines = []
             if hours_info and hours_info.lower() not in desc.lower():
@@ -153,6 +165,8 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
                 extra_lines.append(f"Formation : {', '.join(forms[:3])}")
             if perm_labels and ", ".join(perm_labels).lower() not in desc.lower():
                 extra_lines.append(f"Permis : {', '.join(perm_labels)}")
+            if langs:
+                extra_lines.append(f"Langues : {', '.join(langs[:4])}")
             if comps:
                 extra_lines.append(f"Compétences : {', '.join(comps[:8])}")
 
@@ -160,7 +174,7 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
             meta_parts = " ".join(
                 p for p in (
                     title, tc_lbl, hours_info, cond_ex, item.get("romeLibelle") or "",
-                    exp_lib, " ".join(forms[:3]), " ".join(perm_labels), " ".join(comps[:8]), desc,
+                    exp_lib, " ".join(forms[:3]), " ".join(perm_labels), " ".join(langs[:4]), " ".join(comps[:8]), desc,
                 ) if p
             )
             m["details"] = meta_parts.lower()

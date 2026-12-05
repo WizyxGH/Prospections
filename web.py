@@ -243,6 +243,16 @@ def _compute_offer_flags_json(o: dict) -> str:
         (r"\b(?:espagnol|spanish|castillan)\b", "es"),
         (r"\b(?:italien|italian)\b", "it"),
         (r"\b(?:allemand|german)\b", "de"),
+        (r"\b(?:neerlandais|dutch|flamand)\b", "nl"),
+        (r"\b(?:portugais|portuguese)\b", "pt"),
+        (r"\b(?:arabe|arabic)\b", "ar"),
+        (r"\b(?:russe|russian)\b", "ru"),
+        (r"\b(?:chinois|mandarin|chinese)\b", "zh"),
+        (r"\b(?:japonais|japanese)\b", "ja"),
+        (r"\b(?:vietnamien(?:ne)?|viet|vietnamese)\b", "vi"),
+        (r"\b(?:coreen(?:ne)?|korean)\b", "ko"),
+        (r"\b(?:polonais|polish)\b", "pl"),
+        (r"\b(?:turc|turkish)\b", "tr"),
     ):
         if re.search(pat, norm):
             langs.append(code)

@@ -761,10 +761,16 @@ export const LANG_OPTIONS = [
   { key: "es", label: "Espagnol" },
   { key: "it", label: "Italien" },
   { key: "de", label: "Allemand" },
+  { key: "nl", label: "Néerlandais" },
   { key: "pt", label: "Portugais" },
   { key: "ar", label: "Arabe" },
   { key: "ru", label: "Russe" },
   { key: "zh", label: "Chinois" },
+  { key: "ja", label: "Japonais" },
+  { key: "vi", label: "Vietnamien" },
+  { key: "ko", label: "Coréen" },
+  { key: "pl", label: "Polonais" },
+  { key: "tr", label: "Turc" },
 ] as const;
 
 export const LICENSE_OPTIONS = [
@@ -1095,6 +1101,8 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     [/\b(?:russe|russian)\b/i, "ru", "Russe requis"],
     [/\b(?:chinois|mandarin|chinese)\b/i, "zh", "Chinois / Mandarin requis"],
     [/\b(?:japonais|japanese)\b/i, "ja", "Japonais requis"],
+    [/\b(?:vietnamien(?:ne)?|viet|vietnamese)\b/i, "vi", "Vietnamien requis"],
+    [/\b(?:coreen(?:ne)?|korean)\b/i, "ko", "Coréen requis"],
     [/\b(?:polonais|polish)\b/i, "pl", "Polonais requis"],
     [/\b(?:turc|turkish)\b/i, "tr", "Turc requis"],
   ];
@@ -2359,6 +2367,8 @@ const PROFILE_LANG_CODES: Record<string, string> = {
   russe: "ru", russian: "ru", ru: "ru",
   chinois: "zh", mandarin: "zh", chinese: "zh", zh: "zh",
   japonais: "ja", japanese: "ja", ja: "ja",
+  vietnamien: "vi", viet: "vi", vietnamese: "vi", vi: "vi",
+  coreen: "ko", korean: "ko", ko: "ko",
   polonais: "pl", polish: "pl", pl: "pl",
   turc: "tr", turkish: "tr", tr: "tr",
 };
