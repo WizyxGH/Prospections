@@ -313,7 +313,8 @@ export function SearchView(props: SearchViewProps) {
     () => urlParams?.get("statut_offre") ?? (typeof savedFilters.marketStatus === "string" ? savedFilters.marketStatus : "all")
   );
   useEffect(() => {
-    if (marketStatus === "expiré") {
+    const statuses = marketStatus && marketStatus !== "all" ? marketStatus.split(",") : [];
+    if (statuses.includes("expiré")) {
       props.onLoadExpiredOffers?.();
     }
   }, [marketStatus, props.onLoadExpiredOffers]);
@@ -720,34 +721,37 @@ export function SearchView(props: SearchViewProps) {
           min_score: marketScoreMin,
         }
       : null;
+    const statusList = marketStatus && marketStatus !== "all" ? marketStatus.split(",").map((s) => s.trim()).filter(Boolean) : [];
+    const sourceList = marketSource && marketSource !== "all" ? marketSource.split(",").map((s) => s.trim()).filter(Boolean) : [];
+    const matchesStatusSelection = (o: Offer, status: string) => {
+      if (statusList.length === 0) return !isOfferHiddenFromActive(o);
+      return statusList.some((st) => {
+        if (st === "expiré") return isOfferExpired(o);
+        if (isOfferHiddenFromActive(o)) return false;
+        if (st === "consultee") return Boolean(props.isOfferViewed?.(o));
+        if (st === "non_consultee") return !props.isOfferViewed?.(o);
+        return status === st;
+      });
+    };
+    const matchesSourceSelection = (o: Offer) =>
+      sourceList.length === 0 || sourceList.some((src) => (o.source || "").toLowerCase().includes(src));
+
     const filtered = alertFilters
       ? filterOffersByAlert(unique, alertFilters, props.userProfile).filter((o) => {
           const status = (o.status || "nouveau").toLowerCase();
           const ageDays = getOfferAgeDays(o);
-          if (marketSource !== "all" && !(o.source || "").toLowerCase().includes(marketSource)) return false;
+          if (!matchesSourceSelection(o)) return false;
           if (marketDatePosted !== "all") {
             const maxDays = parseInt(marketDatePosted, 10);
             if (ageDays === null || ageDays > maxDays) return false;
           }
-          if (marketStatus !== "all" && status !== marketStatus) return false;
+          if (statusList.length > 0 && !matchesStatusSelection(o, status)) return false;
           if (showDurationFilter && marketDuration !== "all" && !offerMatchesDuration(o, marketDuration)) return false;
           return true;
         })
       : unique.filter((o) => {
       const status = (o.status || "nouveau").toLowerCase();
-
-      if (marketStatus === "expiré") {
-        if (!isOfferExpired(o)) return false;
-      } else {
-        if (isOfferHiddenFromActive(o)) return false;
-        if (marketStatus === "consultee") {
-          if (!props.isOfferViewed?.(o)) return false;
-        } else if (marketStatus === "non_consultee") {
-          if (props.isOfferViewed?.(o)) return false;
-        } else if (marketStatus !== "all" && status !== marketStatus) {
-          return false;
-        }
-      }
+      if (!matchesStatusSelection(o, status)) return false;
 
       const mode = getOfferMode(o);
 
@@ -808,7 +812,7 @@ export function SearchView(props: SearchViewProps) {
       if (!matchesLangFilter(tagsInfo, marketLangs)) return false;
       if (!matchesLicenseFilter(tagsInfo, marketLicenses)) return false;
       if (!matchesCertFilter(tagsInfo, marketCerts, props.userProfile)) return false;
-      if (marketSource !== "all" && !(o.source || "").toLowerCase().includes(marketSource)) return false;
+      if (!matchesSourceSelection(o)) return false;
 
       if (marketDatePosted !== "all") {
         const ageDays = getOfferAgeDays(o);
