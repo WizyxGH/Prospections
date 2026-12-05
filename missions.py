@@ -1748,6 +1748,7 @@ LOCAL_SOURCES = [
     lambda q, city: career_sites_jobs("local", city) if not q else [],
     lambda q, city: aggregator_jobs("local", city) if not q else [],
     lambda q, city: interim_direct_jobs("local", city) if not q else [],
+    lambda q, city: __import__("sources.apify_social", fromlist=["auto_local_social_jobs"]).auto_local_social_jobs(city) if not q else [],
 ]
 
 

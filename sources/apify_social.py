@@ -12,7 +12,9 @@ import argparse
 import json
 import os
 import re
-from datetime import datetime, timezone
+import threading
+import unicodedata
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, List, Optional
 from urllib.parse import quote
@@ -468,6 +470,86 @@ def search_stored_social_offers(query: str = "", platform: str = "", city: str =
         if target_label:
             items = [i for i in items if (i.get("source") or "") == target_label]
     return search_social_offers(items, query=query, city=city)
+
+
+_AUTO_LOCK = threading.Lock()
+_COOLDOWN_HOURS = 24
+
+
+def _city_slug(city: str) -> str:
+    norm = unicodedata.normalize("NFKD", city or "nice").encode("ascii", "ignore").decode("ascii").lower()
+    return re.sub(r"[^a-z0-9]+", "", norm) or "nice"
+
+
+def auto_local_social_jobs(city: str = "Nice", cooldown_hours: int = _COOLDOWN_HOURS) -> List[dict]:
+    """Collecte automatique ultra-économique (max 1 fois / 24h / ville) pour LOCAL_SOURCES."""
+    if os.getenv("APIFY_AUTO_COLLECT", "1").strip().lower() in ("0", "false", "no", "off"):
+        return []
+    if not os.getenv("APIFY_TOKEN", "").strip():
+        return []
+
+    c_clean = (city or "Nice").strip()
+    c_slug = _city_slug(c_clean)
+    now = datetime.now(timezone.utc)
+
+    with _AUTO_LOCK:
+        import storage
+
+        state = storage.get_app_state("apify_social_last_run", {}) if storage.db_exists(storage.PROSPECTS_DB) else {}
+        if not isinstance(state, dict):
+            state = {}
+        last_iso = state.get(c_slug)
+        if isinstance(last_iso, str) and last_iso:
+            try:
+                last_dt = datetime.fromisoformat(last_iso)
+                if last_dt.tzinfo is None:
+                    last_dt = last_dt.replace(tzinfo=timezone.utc)
+                if now - last_dt < timedelta(hours=max(1, cooldown_hours)):
+                    return []
+            except ValueError:
+                pass
+
+        try:
+            quota = get_apify_quota()
+            rem = quota.get("remaining_usd")
+            if isinstance(rem, (int, float)) and rem < 0.20:
+                return []
+        except Exception:
+            pass
+
+        state[c_slug] = now.isoformat(timespec="seconds")
+        if storage.db_exists(storage.PROSPECTS_DB):
+            storage.set_app_state("apify_social_last_run", state)
+
+    city_low = c_clean.lower()
+    collected: List[dict] = []
+
+    try:
+        tt_raw = run_apify_actor(
+            platform="tiktok",
+            queries=[f"on recrute {city_low}", f"recrutement {city_low}"],
+            limit=12,
+            memory_mb=512,
+            timeout_secs=60,
+        )
+        collected.extend(parse_apify_items(tt_raw, platform="tiktok", default_city=c_clean))
+    except Exception:
+        pass
+
+    try:
+        ig_raw = run_apify_actor(
+            platform="instagram",
+            hashtags=[f"recrutement{c_slug}", f"emploi{c_slug}"],
+            limit=10,
+            newer_than_days=7,
+            memory_mb=512,
+            timeout_secs=60,
+        )
+        collected.extend(parse_apify_items(ig_raw, platform="instagram", default_city=c_clean))
+    except Exception:
+        pass
+
+    return collected
 
 
 def load_apify_file(path: str | Path) -> List[dict]:

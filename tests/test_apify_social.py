@@ -116,6 +116,20 @@ class ApifySocialTests(unittest.TestCase):
         self.assertEqual(tt_q["searchQueries"], ["on recrute nice"])
         self.assertNotIn("hashtags", tt_q)
 
+    def test_auto_local_social_jobs_respects_disabled_flag(self):
+        import os
+        from sources.apify_social import auto_local_social_jobs
+
+        prev = os.environ.get("APIFY_AUTO_COLLECT")
+        try:
+            os.environ["APIFY_AUTO_COLLECT"] = "0"
+            self.assertEqual(auto_local_social_jobs("Nice"), [])
+        finally:
+            if prev is None:
+                os.environ.pop("APIFY_AUTO_COLLECT", None)
+            else:
+                os.environ["APIFY_AUTO_COLLECT"] = prev
+
 
 if __name__ == "__main__":
     unittest.main()
