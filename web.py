@@ -382,6 +382,7 @@ def store_offers(offers: list) -> int:
         ensure_offers_table(conn)
         existing_by_key = {}
         rejected_pairs = set()
+        rejected_keys = set()
         for erow in conn.execute("SELECT url, title, company, location, city, status FROM offers").fetchall():
             edk = missions.offer_dedupe_key(erow["title"] or "", erow["company"] or "", erow["location"] or erow["city"] or "")
             if edk[0] and edk not in existing_by_key:
@@ -391,6 +392,8 @@ def store_offers(offers: list) -> int:
                 rc = (erow["company"] or "").strip().lower()
                 if rt:
                     rejected_pairs.add((rt, rc))
+                if edk[0]:
+                    rejected_keys.add(edk)
 
         rows = []
         seen_urls = set()
@@ -402,11 +405,11 @@ def store_offers(offers: list) -> int:
             company = o.get("company") or ""
             t_low = title.strip().lower()
             c_low = company.strip().lower()
-            if (t_low, c_low) in rejected_pairs or (t_low, "") in rejected_pairs:
-                continue
             location = o.get("location") or ""
             city = o.get("city") or ""
             dk = missions.offer_dedupe_key(title, company, location or city)
+            if (t_low, c_low) in rejected_pairs or (t_low, "") in rejected_pairs or (dk[0] and dk in rejected_keys):
+                continue
             if dk[0] and dk in existing_by_key:
                 url = existing_by_key[dk]
             elif dk[0]:
