@@ -653,42 +653,57 @@ export function formatFrenchAddress(raw?: string): string {
   return withComma === withComma.toUpperCase() ? titleFrench(withComma) : withComma;
 }
 
-export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: string; siren?: string; address?: string; city?: string; postal_code?: string }> = []): { address: string; isSirene: boolean } {
+export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: string; siren?: string; address?: string; city?: string; postal_code?: string; size?: string }> = []): { address: string; isSirene: boolean } {
   const baseAddress = getOfferAddress(offer);
+  const hasExplicitStreet = /\b\d{1,4}(?:\s*(?:bis|ter|quater))?\s+(?:rue|avenue|av\.?|boulevard|bd|all[eé]e|impasse|chemin|route|place|cours|quai|promenade|passage|square|traverse|lotissement|parc|zone)\b/i.test(baseAddress);
+  if (hasExplicitStreet) {
+    return { address: baseAddress, isSirene: false };
+  }
+
+  const desc = `${offer.details_snippet || ""} ${offer.summary || ""}`;
+  const streetM = desc.match(
+    /\b(\d{1,4}(?:\s*(?:bis|ter))?\s+(?:rue|avenue|av\.?|boulevard|bd|all[eé]e|impasse|chemin|route|place|cours|quai|promenade|passage|square)\s+[^,\n.;]{3,55})/i
+  );
+  if (streetM) {
+    return { address: formatFrenchAddress(`${streetM[1].trim()}${baseAddress ? `, ${baseAddress}` : ""}`), isSirene: false };
+  }
+  const termM = desc.match(/\b(terminal\s*[12](?:\s+de\s+l['’]a[eé]roport[^,\n.;]{0,30})?)/i);
+  if (termM) {
+    return { address: `${termM[1].trim()}${baseAddress ? `, ${baseAddress}` : ""}`, isSirene: false };
+  }
+  const mallM = `${offer.title || ""} ${desc}`.match(/\b(cap\s*3000|nice\s*[ée]toile|lingosti[eè]re|polygone\s*riviera|avenue\s*83|grand\s*var)\b/i);
+  if (mallM) {
+    return { address: `${mallM[1].trim()}${baseAddress ? `, ${baseAddress}` : ""}`, isSirene: false };
+  }
+
   if (!prospects.length) return { address: baseAddress, isSirene: false };
 
   const compKey = normalizeForDedupe(offer.company || "").replace(/[^a-z0-9]/g, "");
   const siren = offer.prospect_match?.siren;
   const offerCity = normalizeForDedupe(offer.location || offer.city || "").split(/[^a-z]+/).filter((w) => w.length >= 3)[0] || "";
+  const offerCp = (baseAddress.match(/\b((?:0[1-9]|[1-8]\d|9[0-8])\d{3})\b/) || [])[1] || "";
+  const isMultiSiteBrand = /\b(?:carrefour|auchan|leclerc|monoprix|franprix|lidl|aldi|intermarche|systeme\s*u|super\s*u|mcdonald|burger\s*king|kfc|quick|starbucks|decathlon|sephora|fnac|boulanger|darty|castorama|leroy\s*merlin|kiabi|la\s*poste|sncf|edf|engie|orange|sfr|bouygues|bnp|societe\s*generale|credit\s*agricole|caisse\s*d['’]epargne|adecco|manpower|randstad|synergie|crit|proman|actual|sodexo|elior|accor|kangourou|kinougarde|o2)\b/i.test(
+    normalizeForDedupe(offer.company || "")
+  );
 
   const match = prospects.find((p) => {
     if (!p.address || !/\d/.test(p.address)) return false;
+    const pCity = normalizeForDedupe(p.city || p.address || "");
+    const pCp = (p.address.match(/\b((?:0[1-9]|[1-8]\d|9[0-8])\d{3})\b/) || [])[1] || "";
+    const isLarge = isMultiSiteBrand || /(?:500|1\s*000|2\s*000|5\s*000|10\s*000)\+/.test(p.size || "");
+    if (isLarge && offerCp && pCp && offerCp !== pCp) return false;
+    if (isLarge && !offerCp) return false;
     if (siren && p.siren === siren) {
-      const pCity = normalizeForDedupe(p.city || p.address || "");
       return !offerCity || pCity.includes(offerCity);
     }
     if (!compKey || compKey.length < 3) return false;
     const pKey = normalizeForDedupe(p.name || "").replace(/[^a-z0-9]/g, "");
     if (!pKey || (pKey !== compKey && !pKey.includes(compKey) && !compKey.includes(pKey))) return false;
-    const pCity = normalizeForDedupe(p.city || p.address || "");
     return !offerCity || pCity.includes(offerCity);
   });
 
   if (match?.address) {
     return { address: formatFrenchAddress(match.address), isSirene: true };
-  }
-  if (!/\d/.test(baseAddress)) {
-    const desc = `${offer.details_snippet || ""} ${offer.summary || ""}`;
-    const streetM = desc.match(
-      /\b(\d{1,4}(?:\s*(?:bis|ter))?\s+(?:rue|avenue|av\.?|boulevard|bd|all[eé]e|impasse|chemin|route|place|cours|quai|promenade|passage|square)\s+[^,\n.;]{3,55})/i
-    );
-    if (streetM) {
-      return { address: formatFrenchAddress(`${streetM[1].trim()}${baseAddress ? `, ${baseAddress}` : ""}`), isSirene: false };
-    }
-    const termM = desc.match(/\b(terminal\s*[12](?:\s+de\s+l['’]a[eé]roport[^,\n.;]{0,30})?)/i);
-    if (termM) {
-      return { address: `${termM[1].trim()}${baseAddress ? `, ${baseAddress}` : ""}`, isSirene: false };
-    }
   }
   return { address: baseAddress, isSirene: false };
 }
