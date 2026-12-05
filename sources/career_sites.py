@@ -133,6 +133,18 @@ def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str)
         jid = item.get("id") or ""
         if not title or not jid:
             continue
+        offer_company = company
+        tl = title.lower()
+        if company == "Intermarché":
+            for brand in ("Netto", "Bricomarché", "Bricorama", "Roady", "Rapid Pare-Brise", "Agromousquetaires"):
+                if brand.lower() in tl:
+                    offer_company = brand
+                    break
+        elif company == "Campanile":
+            for brand in ("Kyriad", "Première Classe", "Golden Tulip", "Tulip Inn", "Royal Tulip"):
+                if brand.lower() in tl:
+                    offer_company = brand
+                    break
         url = f"https://jobs.smartrecruiters.com/{slug}/{jid}"
         loc_obj = item.get("location") or {}
         loc = (loc_obj.get("city") or loc_obj.get("country") or default_loc or "").strip()
@@ -143,7 +155,7 @@ def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str)
         detected = detect_contract(title, f"{emp} {low}", "cdi" if kind == "local" else kind)
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
-        m = _mission(title, url, "Carrière (SmartRecruiters)", company=company, location=loc, remote=remote, published=published, contract=detected)
+        m = _mission(title, url, "Carrière (SmartRecruiters)", company=offer_company, location=loc, remote=remote, published=published, contract=detected)
         m["details"] = low
         out.append(m)
     return out
@@ -1070,10 +1082,10 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Carrefour", "https://recrute.carrefour.fr/wp-content/themes/crf-2.01-menuV1/offers-sitemap.xml", ""),
     ("IKEA", "https://jobs.ikea.com/fr/sitemap.xml", ""),
     ("La Redoute", "https://laredoute-talent.talentview.io/", ""),
-    ("Sergent Major (Groupe GPE)", "https://carrieres.groupe-gpe.com/jobs", ""),
-    ("METRO France", "https://recrutement.metro.fr/jobs", ""),
-    ("Intermarché (Groupement Mousquetaires)", "https://jobs.smartrecruiters.com/GroupementMousquetaires", ""),
-    ("Campanile (Louvre Hotels)", "https://jobs.smartrecruiters.com/LouvreHotelsGroup", ""),
+    ("Sergent Major", "https://carrieres.groupe-gpe.com/jobs", ""),
+    ("METRO", "https://recrutement.metro.fr/jobs", ""),
+    ("Intermarché", "https://jobs.smartrecruiters.com/GroupementMousquetaires", ""),
+    ("Campanile", "https://jobs.smartrecruiters.com/LouvreHotelsGroup", ""),
     ("Amadeus", "https://amadeus.wd502.myworkdayjobs.com/jobs", ""),
     ("Fnac Darty", "https://carrieres.fnacdarty.com/sitemap.xml", ""),
     ("Flunch", "https://recrutement.flunch.fr/sitemap.xml", ""),
