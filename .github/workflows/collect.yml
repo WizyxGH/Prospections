@@ -13,6 +13,11 @@ on:
         required: false
         type: boolean
         default: false
+      city:
+        description: 'Ville unique à collecter (laisser vide pour toutes les villes)'
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: collect
@@ -44,6 +49,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Collecter ${{ matrix.city }} vers Turso
+        if: ${{ inputs.city == '' || inputs.city == matrix.city }}
         run: python web.py --auto-scrape-once --city "${{ matrix.city }}" --skip-post
         env:
           PYTHONUNBUFFERED: "1"
