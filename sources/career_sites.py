@@ -370,13 +370,27 @@ def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, defau
             if not title:
                 continue
             loc = default_loc
+            jl_lat, jl_lon = None, None
             jl = node.get("jobLocation")
             if isinstance(jl, list) and jl:
                 jl = jl[0]
             if isinstance(jl, dict):
                 addr = jl.get("address") or {}
                 if isinstance(addr, dict):
-                    loc = (addr.get("addressLocality") or loc or "").strip()
+                    street = str(addr.get("streetAddress") or "").strip().strip(" -–,")
+                    cp = str(addr.get("postalCode") or "").strip()
+                    city_a = str(addr.get("addressLocality") or "").strip()
+                    cp_city = f"{cp} {city_a}".strip() if (cp and cp not in city_a) else city_a
+                    parts = [p for p in (street if (street and street != cp and street.lower() not in city_a.lower()) else "", cp_city) if p]
+                    if parts:
+                        loc = ", ".join(parts)
+                geo = jl.get("geo") if isinstance(jl.get("geo"), dict) else {}
+                if geo.get("latitude") is not None and geo.get("longitude") is not None:
+                    try:
+                        jl_lat = float(geo["latitude"])
+                        jl_lon = float(geo["longitude"])
+                    except (TypeError, ValueError):
+                        pass
             desc = _strip_html(node.get("description") or "")
             wh = str(node.get("workHours") or "").strip()
             if wh and wh.lower() not in desc.lower():
@@ -388,6 +402,9 @@ def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, defau
                 continue
             remote = "full" if str(node.get("jobLocationType") or "").upper() == "TELECOMMUTE" else ""
             m = _mission(title, url, "Site Carrière", company=company, location=loc, remote=remote, published=(node.get("datePosted") or "")[:10], contract=detected)
+            if jl_lat is not None and jl_lon is not None:
+                m["lat"] = jl_lat
+                m["lon"] = jl_lon
             m["details"] = low[:2000]
             m["details_snippet"] = desc[:6000]
             out.append(m)
@@ -509,7 +526,7 @@ def _fetch_talentview(base_url: str, company: str, default_loc: str, kind: str, 
         if not title:
             return None
         addr = d.get("address") if isinstance(d.get("address"), dict) else {}
-        loc = (addr.get("city") or addr.get("name") or default_loc or "").strip()
+        loc = re.sub(r",\s*France$", "", str(addr.get("name") or addr.get("city") or default_loc or "").strip(), flags=re.I)
         jtype = str(d.get("job_type") or "").strip()
         desc = _strip_html((d.get("description") or "") + "\n" + (d.get("profile") or ""))
         low = f"{title} {jtype} {loc} {desc}".lower()
@@ -540,6 +557,12 @@ def _fetch_talentview(base_url: str, company: str, default_loc: str, kind: str, 
         )
         m["details"] = low[:2000]
         m["details_snippet"] = desc[:6000]
+        if addr.get("lat") is not None and addr.get("lon") is not None:
+            try:
+                m["lat"] = float(addr["lat"])
+                m["lon"] = float(addr["lon"])
+            except (TypeError, ValueError):
+                pass
         return m
 
     out: List[dict] = []
@@ -720,7 +743,11 @@ def _fetch_bricodepot(base_url: str, company: str, default_loc: str, kind: str, 
         if not title or not slug:
             continue
         url = f"https://recrute.bricodepot.fr/jobs/{slug}?lang=fr-fr"
-        loc = (d.get("city") or d.get("location_name") or city_q or "").strip()
+        street = str(d.get("street_address") or "").strip()
+        cp = str(d.get("postal_code") or "").strip()
+        city_b = str(d.get("city") or d.get("location_name") or city_q or "").strip()
+        cp_city = f"{cp} {city_b}".strip() if (cp and cp not in city_b) else city_b
+        loc = ", ".join(p for p in (street if (street and street.lower() not in city_b.lower()) else "", cp_city) if p) or city_b
         desc = _strip_html(d.get("description") or "")
         emp = str(d.get("employment_type") or "").strip()
         low = f"{title} {emp} {loc} {desc}".lower()
@@ -728,6 +755,12 @@ def _fetch_bricodepot(base_url: str, company: str, default_loc: str, kind: str, 
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Site Carrière", company=company, location=loc, published=str(d.get("create_date") or "")[:10] or None, contract=detected)
+        if d.get("latitude") is not None and d.get("longitude") is not None:
+            try:
+                m["lat"] = float(d["latitude"])
+                m["lon"] = float(d["longitude"])
+            except (TypeError, ValueError):
+                pass
         m["details"] = low[:2000]
         m["details_snippet"] = desc[:6000]
         out.append(m)
