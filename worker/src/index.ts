@@ -220,6 +220,10 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
         "WHERE source = 'Aéroports Côte d''Azur' AND lower(COALESCE(location,'')) LIKE '%nice%' " +
         "AND (lower(COALESCE(details_snippet,'')) LIKE '%saint-tropez%' OR lower(COALESCE(details_snippet,'')) LIKE '%golfe de saint-tropez%')"
     );
+    await db.execute(
+      "UPDATE offers SET skills_req = '', details_fetched = 0 " +
+        "WHERE COALESCE(skills_req,'') LIKE '%[object Object]%' OR COALESCE(details_snippet,'') LIKE '%[object Object]%'"
+    );
   } catch {
     _offersCleaned = false;
   }
@@ -332,7 +336,7 @@ async function enrichFranceTravailOnWorker(
     if (typeof data.conditionTravailPoste === "string" && data.conditionTravailPoste.trim()) {
       parts.push(`Conditions de travail :\n${data.conditionTravailPoste.trim()}`);
     }
-    if (typeof data.syntheseHoraire === "string" && data.syntheseHoraire.trim()) {
+    if (typeof data.syntheseHoraire === "string" && data.syntheseHoraire.trim() && !/^non\s+(?:disponible|renseign[eé])/i.test(data.syntheseHoraire.trim())) {
       parts.push(`Horaires : ${data.syntheseHoraire.trim()}`);
     }
     if (typeof data.syntheseSecteurActivite === "string" && data.syntheseSecteurActivite.trim()) {
@@ -408,10 +412,21 @@ async function enrichWttjOnWorker(
     if (typeof job.start_date === "string" && job.start_date.trim()) {
       sections.push(`Prise de poste : ${job.start_date.trim().slice(0, 10)}`);
     }
+    const extractWttjLabel = (item: unknown): string => {
+      if (typeof item === "string") return item.trim();
+      if (!item || typeof item !== "object") return "";
+      const rec = item as Record<string, unknown>;
+      const rawName = rec.name ?? rec.label ?? rec.title ?? rec.fr ?? rec.en;
+      if (typeof rawName === "string") return rawName.trim();
+      if (rawName && typeof rawName === "object") {
+        const langObj = rawName as Record<string, unknown>;
+        const picked = langObj.fr ?? langObj.en ?? Object.values(langObj).find((v) => typeof v === "string");
+        if (typeof picked === "string") return picked.trim();
+      }
+      return "";
+    };
     if (Array.isArray(job.benefits) && job.benefits.length) {
-      const bNames = job.benefits
-        .map((b) => (typeof b === "object" && b && "name" in b ? String((b as { name: unknown }).name || "") : String(b || "")).trim())
-        .filter(Boolean);
+      const bNames = job.benefits.map(extractWttjLabel).filter(Boolean);
       if (bNames.length) sections.push(`Avantages :\n${bNames.join(", ")}`);
     }
     const office = (job.office && typeof job.office === "object" ? job.office : {}) as Record<string, unknown>;
@@ -436,11 +451,7 @@ async function enrichWttjOnWorker(
       }
     }
     const skills = Array.isArray(job.skills)
-      ? job.skills
-          .map((s) => (typeof s === "object" && s && "name" in s ? String((s as { name: unknown }).name || "") : String(s || "")).trim())
-          .filter(Boolean)
-          .slice(0, 10)
-          .join(", ")
+      ? job.skills.map(extractWttjLabel).filter(Boolean).slice(0, 10).join(", ")
       : "";
     const snippet = sections.join("\n\n").slice(0, 12000);
     return {
@@ -781,7 +792,8 @@ export default {
             /^suivi de candidature\b/i.test(currSnippet) ||
             currSnippet.includes("side-panel#") ||
             currSnippet.includes("pagehide@window") ||
-            /nous utilisons des cookies|pr[eé]f[eé]rences de cookies|abonnez-vous [àa] notre flux rss/i.test(currSnippet) ||
+            /nous utilisons des cookies|pr[eé]f[eé]rences de cookies|abonnez-vous [àa] notre flux rss|\[object Object\]/i.test(currSnippet) ||
+            String(row.skills_req || "").includes("[object Object]") ||
             (/hellowork\.com/i.test(String(row.url || "")) && /\bvoir\s+plus\s*$/i.test(currSnippet));
           const needsEnrich = !row.details_fetched || currSnippet.length < 250 || isPollutedSnippet;
           const lastSeenMs = Date.parse(String(row.last_seen_at || ""));
@@ -1044,7 +1056,6 @@ export default {
         }
 
         if (path === "/api/viewed") {
-          const body = await req.json().catch(() => ({})) as { urls?: unknown; url?: unknown };
           const existing = await getState<string[]>(db, "viewed_offers", []);
           const current = Array.isArray(existing) ? existing : [];
           const incoming = Array.isArray(body.urls)

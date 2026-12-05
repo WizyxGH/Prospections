@@ -146,3 +146,18 @@ def filter_new_offers_by_active_alerts(offers: list, alerts: list, matcher_path:
     except (json.JSONDecodeError, TypeError) as exc:
         raise RuntimeError("Réponse invalide du filtre d'alertes push.") from exc
     return [offer for offer in offers if offer.get("url") in matching_urls]
+
+
+def group_new_offers_by_alert(offers: list, alerts: list, matcher_path: Path | None = None) -> list:
+    """Retourne [(alert_name, [offers triées par score desc])] pour chaque alerte active ayant des résultats."""
+    active_alerts = [alert for alert in alerts if alert.get("enabled")]
+    if not offers or not active_alerts:
+        return []
+    groups = []
+    for alert in active_alerts:
+        matched = filter_new_offers_by_active_alerts(offers, [alert], matcher_path=matcher_path)
+        if matched:
+            matched_sorted = sorted(matched, key=lambda o: float(o.get("score") or 0), reverse=True)
+            name = str(alert.get("name") or alert.get("query") or "Alerte").strip()
+            groups.append((name, matched_sorted))
+    return groups

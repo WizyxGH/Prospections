@@ -562,40 +562,40 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
           const rawText = offer.details_snippet || cleanedSummary || "";
           const sections = parseOfferSections(rawText);
           return (
-            <div className="space-y-3">
+            <div className="min-w-0 space-y-3 overflow-hidden">
               {sections.length > 0 ? (
-                <div className="grid gap-3">
+                <div className="grid min-w-0 gap-3">
                   {sections.map((sec) => (
-                    <div key={sec.kind} className="space-y-2 rounded-xl border bg-muted/15 p-4">
+                    <div key={sec.kind} className="min-w-0 space-y-2 overflow-hidden rounded-xl border bg-muted/15 p-4">
                       <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
                         <SectionIcon kind={sec.kind} />
                         {sec.title}
                       </h2>
-                      <div className="space-y-1.5 text-sm leading-relaxed text-foreground/90">
+                      <div className="min-w-0 space-y-1.5 break-words text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">
                         {sec.lines.map((line, idx) => {
                           const isBullet = /^[-•*▪‣]\s+/.test(line);
                           if (isBullet) {
                             return (
-                              <div key={idx} className="flex items-start gap-2 pl-1">
+                              <div key={idx} className="flex min-w-0 items-start gap-2 pl-1">
                                 <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />
-                                <span>{line.replace(/^[-•*▪‣]\s+/, "")}</span>
+                                <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{line.replace(/^[-•*▪‣]\s+/, "")}</span>
                               </div>
                             );
                           }
-                          return <p key={idx}>{line}</p>;
+                          return <p key={idx} className="min-w-0 break-words [overflow-wrap:anywhere]">{line}</p>;
                         })}
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="space-y-2 rounded-xl border bg-muted/15 p-4">
+                <div className="min-w-0 space-y-2 overflow-hidden rounded-xl border bg-muted/15 p-4">
                   <h2 className="text-sm font-semibold text-foreground">Détails de l&apos;annonce</h2>
-                  <p className="whitespace-pre-line text-sm leading-relaxed text-foreground/90">{rawText}</p>
+                  <p className="min-w-0 whitespace-pre-line break-words text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{rawText}</p>
                 </div>
               )}
               {cleanedSummary && offer.details_snippet && cleanedSummary !== offer.details_snippet && (
-                <p className="px-1 text-xs leading-relaxed text-muted-foreground">{cleanedSummary}</p>
+                <p className="min-w-0 break-words px-1 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{cleanedSummary}</p>
               )}
             </div>
           );

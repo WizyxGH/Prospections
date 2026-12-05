@@ -49,7 +49,7 @@ def talent_com(kind: str, city: str) -> List[dict]:
                 added += 1
                 card_txt = _text(card)
                 company = ""
-                loc = city
+                loc = ""
                 for line in [ln.strip() for ln in card.get_text("\n").splitlines() if ln.strip()]:
                     if line == title:
                         continue
@@ -58,8 +58,18 @@ def talent_com(kind: str, city: str) -> List[dict]:
                         company = company or c_part.strip()
                         loc = l_part.strip() or loc
                         break
+                    if re.search(r"(?:,\s*(?:France|Provence|Nouvelle-Aquitaine|Occitanie|Auvergne)|\b\d{5}\b|\(\d{2}\)|-sur-Mer\b|-du-Var\b|-les-Pins\b)", line, re.I):
+                        loc = line
+                        continue
                     if not company and len(line) < 60:
                         company = line
+                if not loc:
+                    m_town = re.search(
+                        r"\b(Beaulieu-sur-Mer|Villefranche-sur-Mer|Saint-Laurent-du-Var|Cagnes-sur-Mer|Villeneuve-Loubet|Antibes|Juan-les-Pins|Cannes|Le Cannet|Mandelieu|Grasse|Menton|Monaco|Carros|Vence|Valbonne|Sophia Antipolis|Biot|Mougins|La Trinité|Èze|Cap-d'Ail|Roquebrune|La Seyne-sur-Mer|Hyères|La Garde|La Valette-du-Var|Ollioules|Six-Fours|Sanary|Fréjus|Saint-Raphaël|Draguignan|Royan|Rochefort|La Rochelle|Cognac)\b",
+                        f"{title} {card_txt}",
+                        re.I,
+                    )
+                    loc = m_town.group(1) if m_town else city
                 low = f"{title} {card_txt}".lower()
                 remote = "full" if any(k in low for k in ("full remote", "100% télétravail", "télétravail total")) else ""
                 m = _mission(
@@ -209,10 +219,13 @@ def edrh_sud(kind: str, city: str) -> List[dict]:
 
                 loc_obj = item.get("location") if isinstance(item.get("location"), dict) else {}
                 prov = item.get("provider") if isinstance(item.get("provider"), dict) else {}
-                prov_loc = prov.get("location") if isinstance(prov.get("location"), dict) else {}
-                loc_city = (loc_obj.get("city") or prov_loc.get("city") or prov.get("city") or "").strip()
-                zip_code = (loc_obj.get("zip_code") or prov_loc.get("zip_code") or prov.get("zip_code") or "").strip()
-                loc_str = f"{loc_city} ({zip_code})" if loc_city and zip_code else (loc_city or "PACA")
+                loc_city = (loc_obj.get("city") or "").strip()
+                zip_code = (loc_obj.get("zip_code") or "").strip()
+                if not loc_city and not zip_code:
+                    # Ne pas hériter aveuglément de la ville du siège/franchiseur si le lieu du poste est absent
+                    loc_str = "Alpes-Maritimes" if terr == "alpes-maritimes" else ("Var" if terr == "var" else "PACA")
+                else:
+                    loc_str = f"{loc_city} ({zip_code})" if loc_city and zip_code else loc_city
 
                 company = (prov.get("name") or "").strip()
                 raw_desc = str(item.get("description") or "")
@@ -2149,75 +2162,4 @@ def fashionjobs_jobs(kind: str, city: str) -> List[dict]:
         if desc:
             m["details_snippet"] = desc[:2000]
         results.append(m)
-    return results
-
-
-_PLANETANIM_CITY_RE = {
-    "nice": re.compile(r"(?:-\s*06\b|\b06\d{3}\b|alpes-maritimes|\bnice\b|\bcannes\b|\bantibes\b|\bmenton\b|\bgrasse\b|\bcagnes)", re.I),
-    "toulon": re.compile(r"(?:-\s*83\b|\b83\d{3}\b|\bvar\b|\btoulon\b|\bhy[eè]res\b|\bfr[eé]jus\b|\bdraguignan\b|\bla\s+seyne\b)", re.I),
-    "saintes": re.compile(r"(?:-\s*17\b|\b17\d{3}\b|charente-maritime|\bsaintes\b|\bpons\b|\bla\s+rochelle\b|\broyan\b|\brochefort\b)", re.I),
-    "pons": re.compile(r"(?:-\s*17\b|\b17\d{3}\b|charente-maritime|\bsaintes\b|\bpons\b|\bla\s+rochelle\b|\broyan\b|\brochefort\b)", re.I),
-}
-
-
-def planetanim_jobs(kind: str, city: str) -> List[dict]:
-    """Collecte PlanetAnim (animation, séjours, périscolaire, BAFA, loisirs)."""
-    if kind not in ("cdi", "cdd", "local"):
-        return []
-    city_l = (city or "").strip().lower()
-    loc_re = _PLANETANIM_CITY_RE.get(city_l)
-    if not loc_re:
-        return []
-    results: List[dict] = []
-    seen: set = set()
-    for page in (1, 2, 3, 4):
-        url = "https://planetanim.fr/offres-emploi" if page == 1 else f"https://planetanim.fr/offres-emploi?page={page}"
-        resp = _get(url)
-        if not resp:
-            break
-        soup = BeautifulSoup(resp.text, "html.parser")
-        cards_found = 0
-        for a in soup.find_all("a", href=True):
-            href = (a.get("href") or "").strip()
-            if "/offres-emploi/" not in href or "/secteur-" in href or href.rstrip("/") == "https://planetanim.fr/offres-emploi":
-                continue
-            full_url = f"https://planetanim.fr{href}" if href.startswith("/") else href
-            if full_url in seen:
-                continue
-            card = a.find_parent("article") or a.find_parent("div", class_=True)
-            if not card:
-                continue
-            parts = list(card.stripped_strings)
-            if len(parts) < 4:
-                continue
-            cards_found += 1
-            full_txt = " ".join(parts)
-            if not loc_re.search(full_txt):
-                continue
-            seen.add(full_url)
-            title = ""
-            company = ""
-            loc = city
-            for idx, p in enumerate(parts):
-                if p.startswith("Réf.") or p.startswith("Créée le"):
-                    continue
-                if p.startswith("Employeur"):
-                    company = p.split(":", 1)[-1].strip() or (parts[idx + 1].strip() if idx + 1 < len(parts) else "")
-                elif p.startswith("Lieu d'"):
-                    raw_loc = parts[idx + 1].strip() if idx + 1 < len(parts) else ""
-                    if raw_loc:
-                        loc = re.sub(r"\s*-\s*\d{2}\s*-\s*$", "", raw_loc).strip().title() or city
-                elif not title and len(p) >= 4:
-                    title = p
-            if not title:
-                title = " ".join(a.get_text(" ", strip=True).split())
-            if not title or len(title) < 4:
-                continue
-            contract = detect_contract(title, full_txt[:1500], "cdd")
-            m = _mission(title, full_url, "PlanetAnim", company=company, location=loc, contract=contract)
-            m["details"] = full_txt.lower()[:4000]
-            m["details_snippet"] = full_txt[:1500]
-            results.append(m)
-        if cards_found == 0:
-            break
     return results

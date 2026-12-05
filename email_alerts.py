@@ -44,15 +44,20 @@ def send_email(to: str, subject: str, html_body: str, text_body: str) -> Dict[st
     return {"sent": True, "id": data.get("id", "")}
 
 
-def send_new_offers_email(to: str, offers: List[dict], site_url: str = "") -> Dict[str, object]:
+def send_new_offers_email(to: str, offers: List[dict], site_url: str = "", alert_name: str = "") -> Dict[str, object]:
     """Envoie un récapitulatif HTML + texte des nouvelles offres correspondant aux alertes."""
     if not offers:
         return {"sent": False, "error": "Aucune offre à envoyer."}
 
     radar_url = (site_url or os.getenv("SITE_URL") or DEFAULT_SITE_URL).strip() or DEFAULT_SITE_URL
-    shown = offers[:25]
-    count = len(offers)
-    subject = f"Prospections · {count} nouvelle{'s' if count > 1 else ''} annonce{'s' if count > 1 else ''}"
+    sorted_offers = sorted(offers, key=lambda o: float(o.get("score") or 0), reverse=True)
+    shown = sorted_offers[:25]
+    count = len(sorted_offers)
+    clean_alert = (alert_name or "").strip()
+    if clean_alert:
+        subject = f"{count} annonce{'s' if count > 1 else ''} trouvée{'s' if count > 1 else ''} pour {clean_alert}"
+    else:
+        subject = f"Prospections · {count} nouvelle{'s' if count > 1 else ''} annonce{'s' if count > 1 else ''}"
 
     text_lines = [
         f"{count} nouvelle(s) annonce(s) correspondent à vos alertes :",

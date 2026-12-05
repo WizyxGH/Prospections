@@ -586,7 +586,32 @@ def _new_offers_before_storage(offers: list) -> list:
                 batch,
             ).fetchall()
             existing.update(row["url"] for row in rows)
-        return [offer for url, offer in by_url.items() if url not in existing]
+        existing_pairs = set()
+        titles = list({(offer.get("title") or "").strip().lower() for offer in by_url.values() if (offer.get("title") or "").strip()})
+        for start in range(0, len(titles), 400):
+            t_batch = titles[start:start + 400]
+            placeholders = ",".join("?" for _ in t_batch)
+            rows = conn.execute(
+                f"SELECT lower(trim(COALESCE(title,''))) AS t, lower(trim(COALESCE(company,''))) AS c FROM offers WHERE lower(trim(COALESCE(title,''))) IN ({placeholders})",
+                t_batch,
+            ).fetchall()
+            for r in rows:
+                if r["t"] and r["c"]:
+                    existing_pairs.add((r["t"], r["c"]))
+        cutoff_pub = (datetime.now() - timedelta(days=14)).strftime("%Y-%m-%d")
+        fresh = []
+        for url, offer in by_url.items():
+            if url in existing:
+                continue
+            t_low = (offer.get("title") or "").strip().lower()
+            c_low = (offer.get("company") or "").strip().lower()
+            if t_low and c_low and (t_low, c_low) in existing_pairs:
+                continue
+            pub_str = str(offer.get("published") or "")[:10]
+            if len(pub_str) == 10 and pub_str < cutoff_pub:
+                continue
+            fresh.append(offer)
+        return fresh
     finally:
         conn.close()
 
@@ -2082,11 +2107,22 @@ def _run_auto_scrape(force: bool = False, cities_override: Optional[List[str]] =
                     print(f"Échec d'envoi push : {exc}")
             if email_enabled and email_to:
                 try:
-                    mail_result = email_alerts.send_new_offers_email(email_to, matching_new_offers)
-                    if mail_result.get("sent"):
-                        print(f"Alerte e-mail envoyée à {email_to} ({len(matching_new_offers)} offre(s)).")
-                    else:
-                        print(f"Alerte e-mail non envoyée : {mail_result.get('error')}")
+                    alert_groups = push_alerts.group_new_offers_by_alert(
+                        list(new_offers_by_url.values()),
+                        alerts,
+                    )
+                    if not alert_groups:
+                        alert_groups = [("Vos alertes", matching_new_offers)]
+                    for alert_label, group_offers in alert_groups:
+                        mail_result = email_alerts.send_new_offers_email(
+                            email_to,
+                            group_offers,
+                            alert_name=alert_label,
+                        )
+                        if mail_result.get("sent"):
+                            print(f"Alerte e-mail envoyée à {email_to} pour « {alert_label} » ({len(group_offers)} offre(s)).")
+                        else:
+                            print(f"Alerte e-mail non envoyée : {mail_result.get('error')}")
                 except Exception as exc:
                     print(f"Échec d'envoi e-mail : {exc}")
         else:
