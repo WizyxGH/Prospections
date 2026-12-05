@@ -32,6 +32,7 @@ import {
   formatSectorLabel,
   formatTimeAgo,
   getContractBadgeInfo,
+  getOfferDisplaySource,
   getOfferMode,
   getOfferStartDate,
   getOfferTags,
@@ -695,7 +696,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
               ))}
             <RippleButton size="sm" className="h-9 gap-1.5 text-xs" asChild>
               <a href={offer.url} target="_blank" rel="noopener noreferrer">
-                Consulter l&apos;annonce originale ({offer.source || "Annonce"})
+                Consulter l&apos;annonce originale ({getOfferDisplaySource(offer)})
                 <ExternalLink className="h-3.5 w-3.5" />
                 <RippleButtonRipples />
               </a>

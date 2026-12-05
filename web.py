@@ -475,7 +475,7 @@ def store_offers(offers: list) -> int:
                     location = excluded.location,
                     remote = excluded.remote,
                     contract = excluded.contract,
-                    source = excluded.source,
+                    source = CASE WHEN COALESCE(offers.source, '') = '' THEN excluded.source ELSE offers.source END,
                     rate = excluded.rate,
                     score = MAX(excluded.score, offers.score),
                     summary = CASE WHEN length(excluded.summary) > length(offers.summary) THEN excluded.summary ELSE offers.summary END,

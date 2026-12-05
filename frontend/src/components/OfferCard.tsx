@@ -11,6 +11,7 @@ import {
   formatTimeAgo,
   getContractBadgeInfo,
   getOfferAddress,
+  getOfferDisplaySource,
   getOfferMode,
   getOfferStartDate,
   getOfferTags,
@@ -116,7 +117,7 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
                   <span>{offer.location || "Full Remote"}</span>
                 )}
                 <Badge variant="secondary" className="h-5 px-2 text-xs font-medium">
-                  {offer.source || "Annonce"}
+                  {getOfferDisplaySource(offer)}
                 </Badge>
                 {timeAgo && <span className="text-xs">· Découverte {timeAgo}</span>}
                 {isViewed && !isFav && !isApplied && (

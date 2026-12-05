@@ -1582,6 +1582,29 @@ export function isOfferHiddenFromActive(o: Offer): boolean {
   );
 }
 
+const URL_SOURCE_MAP: readonly [RegExp, string][] = [
+  [/francetravail\.fr|pole-emploi\.fr/i, "France Travail"],
+  [/hellowork\.com/i, "HelloWork"],
+  [/meteojob\.com/i, "Meteojob"],
+  [/indeed\./i, "Indeed"],
+  [/linkedin\.com\/posts|linkedin\.com\/feed\/update/i, "LinkedIn (Post)"],
+  [/linkedin\.com/i, "LinkedIn"],
+  [/welcometothejungle\.com/i, "Welcome to the Jungle"],
+  [/talent\.com/i, "Talent.com"],
+  [/glassdoor\./i, "Glassdoor"],
+  [/instagram\.com/i, "Instagram"],
+  [/tiktok\.com/i, "TikTok"],
+  [/x\.com|twitter\.com/i, "X (Twitter)"],
+];
+
+export function getOfferDisplaySource(o: Pick<Offer, "url" | "source">): string {
+  const u = o.url || "";
+  for (const [rx, label] of URL_SOURCE_MAP) {
+    if (rx.test(u)) return label;
+  }
+  return o.source || "Annonce";
+}
+
 export function getContractBadgeInfo(o: Offer): { key: string; label: string; className: string } {
   const raw = (o.contract || o.offer_type || "").trim().toLowerCase();
   const titleLower = (o.title || "").toLowerCase();
