@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -141,6 +141,92 @@ function FilterSection({
         <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
       {open && <div className="space-y-3 border-t px-3 py-3">{children}</div>}
+    </div>
+  );
+}
+
+function MultiSelectDropdown({
+  label,
+  emptyLabel,
+  options,
+  selected,
+  setSelected,
+  toggleArrayItem,
+  isMobile,
+}: {
+  label: string;
+  emptyLabel: string;
+  options: readonly FilterOption[];
+  selected: string[];
+  setSelected: (v: string[]) => void;
+  toggleArrayItem: (arr: string[], item: string, setter: (next: string[]) => void) => void;
+  isMobile: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  const summary =
+    selected.length === 0
+      ? `${label} : ${emptyLabel}`
+      : selected.length <= 2
+        ? `${label} : ${options
+            .filter((o) => selected.includes(o.key))
+            .map((o) => o.label)
+            .join(", ")}`
+        : `${label} (${selected.length})`;
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          "flex w-full items-center justify-between gap-2 rounded-md border bg-background px-2.5 text-left text-xs transition-colors hover:bg-accent/40",
+          isMobile ? "h-9" : "h-8",
+          selected.length > 0 && "border-primary/50 font-medium text-foreground"
+        )}
+      >
+        <span className="truncate">{summary}</span>
+        <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className="absolute left-0 right-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-md border bg-popover p-2 text-xs shadow-md">
+          <div className="mb-1.5 flex items-center justify-between border-b pb-1">
+            <span className="font-semibold text-foreground">{label}</span>
+            {selected.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelected([])}
+                className="text-[11px] font-medium text-primary hover:underline"
+              >
+                {emptyLabel}
+              </button>
+            )}
+          </div>
+          <div className="space-y-1">
+            {options.map((opt) => (
+              <label key={opt.key} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 hover:bg-accent/50">
+                <Checkbox
+                  checked={selected.includes(opt.key)}
+                  onCheckedChange={() => toggleArrayItem(selected, opt.key, setSelected)}
+                />
+                <span>{opt.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -309,6 +395,23 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
             <span>Compatible avec mon profil (≤ {p.userProfile?.experience_years ?? 0} ans)</span>
           </label>
         </div>
+        <div className="space-y-1.5 border-t pt-2">
+          <div className="flex items-center justify-between font-medium">
+            <span>Heures / semaine</span>
+            <span className="tabular-nums text-foreground">{formatWeeklyHoursLabel(hoursLo, hoursHi)}</span>
+          </div>
+          <Slider
+            min={WEEKLY_HOURS_MIN}
+            max={WEEKLY_HOURS_MAX}
+            step={1}
+            value={[hoursLo, hoursHi]}
+            onValueChange={(v) => {
+              const lo = v[0] ?? WEEKLY_HOURS_MIN;
+              const hi = v[1] ?? WEEKLY_HOURS_MAX;
+              p.setMarketWeeklyHours(serializeWeeklyHoursRange(Math.min(lo, hi), Math.max(lo, hi)));
+            }}
+          />
+        </div>
       </FilterSection>
 
       <FilterSection
@@ -378,22 +481,26 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
           setSelected={p.setMarketDiploma}
           toggleArrayItem={p.toggleArrayItem}
         />
-        <MultiCheckGroup
-          label="Langues"
-          emptyLabel="Toutes"
-          options={p.langOptions}
-          selected={p.marketLangs}
-          setSelected={p.setMarketLangs}
-          toggleArrayItem={p.toggleArrayItem}
-        />
-        <MultiCheckGroup
-          label="Permis & Certifs"
-          emptyLabel="Tous"
-          options={p.licenseOptions}
-          selected={p.marketLicenses}
-          setSelected={p.setMarketLicenses}
-          toggleArrayItem={p.toggleArrayItem}
-        />
+        <div className="grid gap-2 border-t pt-2 sm:grid-cols-2">
+          <MultiSelectDropdown
+            label="Langues"
+            emptyLabel="Toutes"
+            options={p.langOptions}
+            selected={p.marketLangs}
+            setSelected={p.setMarketLangs}
+            toggleArrayItem={p.toggleArrayItem}
+            isMobile={isMobile}
+          />
+          <MultiSelectDropdown
+            label="Permis de conduire"
+            emptyLabel="Tous"
+            options={p.licenseOptions}
+            selected={p.marketLicenses}
+            setSelected={p.setMarketLicenses}
+            toggleArrayItem={p.toggleArrayItem}
+            isMobile={isMobile}
+          />
+        </div>
         <MultiCheckGroup
           label="Certifications"
           emptyLabel="Toutes"
@@ -405,49 +512,45 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
       </FilterSection>
 
       <FilterSection
-        title="Rémunération, Conditions & Trajet"
+        title="Rémunération, Score & Conditions"
         badge={condCount}
         isMobile={isMobile}
         className={!isMobile ? "md:col-span-2 xl:col-span-3" : undefined}
       >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between font-semibold text-foreground">
-              <span>Score min</span>
-              <Badge variant="secondary">{p.marketScoreMin}+</Badge>
+        <div className="grid gap-3 md:grid-cols-3">
+          <div className="space-y-2.5 rounded-md border bg-background p-2.5 md:col-span-2">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <span>Rémunération minimum</span>
+              <span className="normal-case font-normal">Montants en brut / HT</span>
             </div>
-            <Slider min={0} max={95} step={5} value={[p.marketScoreMin]} onValueChange={(v) => p.setMarketScoreMin(v[0] ?? 0)} />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between font-medium text-foreground">
+                  <span>Salaire annuel min (brut)</span>
+                  <Badge variant="secondary">{p.formatSalaryMinLabel(p.marketSalaryMin)}</Badge>
+                </div>
+                <Slider min={0} max={80000} step={2000} value={[p.marketSalaryMin]} onValueChange={(v) => p.setMarketSalaryMin(v[0] ?? 0)} />
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between font-medium text-foreground">
+                  <span>TJM min (HT)</span>
+                  <Badge variant="secondary">{p.marketTjmMin > 0 ? `${p.marketTjmMin}€ HT` : "Tous"}</Badge>
+                </div>
+                <Slider min={0} max={900} step={50} value={[p.marketTjmMin]} onValueChange={(v) => p.setMarketTjmMin(v[0] ?? 0)} />
+              </div>
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between font-semibold text-foreground">
-              <span>Salaire annuel min</span>
-              <Badge variant="secondary">{p.formatSalaryMinLabel(p.marketSalaryMin)}</Badge>
+          <div className="space-y-2 rounded-md border bg-background p-2.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Pertinence
             </div>
-            <Slider min={0} max={80000} step={2000} value={[p.marketSalaryMin]} onValueChange={(v) => p.setMarketSalaryMin(v[0] ?? 0)} />
-          </div>
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between font-semibold text-foreground">
-              <span>TJM min</span>
-              <Badge variant="secondary">{p.marketTjmMin > 0 ? `${p.marketTjmMin}€` : "Tous"}</Badge>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between font-medium text-foreground">
+                <span>Score min</span>
+                <Badge variant="secondary">{p.marketScoreMin}+</Badge>
+              </div>
+              <Slider min={0} max={95} step={5} value={[p.marketScoreMin]} onValueChange={(v) => p.setMarketScoreMin(v[0] ?? 0)} />
             </div>
-            <Slider min={0} max={900} step={50} value={[p.marketTjmMin]} onValueChange={(v) => p.setMarketTjmMin(v[0] ?? 0)} />
-          </div>
-          <div className="space-y-1.5 rounded-md border bg-background px-2.5 py-2">
-            <div className="flex items-center justify-between text-xs font-medium">
-              <span>Heures / semaine</span>
-              <span className="tabular-nums text-foreground">{formatWeeklyHoursLabel(hoursLo, hoursHi)}</span>
-            </div>
-            <Slider
-              min={WEEKLY_HOURS_MIN}
-              max={WEEKLY_HOURS_MAX}
-              step={1}
-              value={[hoursLo, hoursHi]}
-              onValueChange={(v) => {
-                const lo = v[0] ?? WEEKLY_HOURS_MIN;
-                const hi = v[1] ?? WEEKLY_HOURS_MAX;
-                p.setMarketWeeklyHours(serializeWeeklyHoursRange(Math.min(lo, hi), Math.max(lo, hi)));
-              }}
-            />
           </div>
         </div>
 
