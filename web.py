@@ -616,10 +616,10 @@ def _notify_expired_favorites(expired_favorites: List[dict]) -> None:
             push_result = web_push.send_notification({
                 "title": "Favori expiré" if count == 1 else f"{count} favoris expirés",
                 "body": body,
-                "icon": "/favicon.ico",
-                "badge": "/favicon.ico",
+                "icon": "./favicon.svg",
+                "badge": "./favicon.svg",
                 "tag": "radar-expired-favorites",
-                "data": {"url": "/"},
+                "data": {"url": os.getenv("SITE_URL", "./")},
             })
             print(f"Notifications push (favoris expirés) : {push_result['sent']} envoyée(s), {push_result['failed']} échec(s).")
         except Exception as exc:
@@ -1696,10 +1696,10 @@ class Handler(BaseHTTPRequestHandler):
                 result = web_push.send_notification({
                     "title": "Notification push de test",
                     "body": "Les notifications push de Radar fonctionnent.",
-                    "icon": "/favicon.ico",
-                    "badge": "/favicon.ico",
+                    "icon": "./favicon.svg",
+                    "badge": "./favicon.svg",
                     "tag": "radar-push-test",
-                    "data": {"url": "/"},
+                    "data": {"url": os.getenv("SITE_URL", "./")},
                 })
                 if result["sent"] == 0:
                     self._json({
@@ -2351,10 +2351,10 @@ def _run_auto_scrape(force: bool = False, cities_override: Optional[List[str]] =
                             f"{len(matching_new_offers)} nouvelle(s) annonce(s) "
                             "sont disponibles dans Radar."
                         ),
-                        "icon": "/favicon.ico",
-                        "badge": "/favicon.ico",
+                        "icon": "./favicon.svg",
+                        "badge": "./favicon.svg",
                         "tag": "radar-new-offers",
-                        "data": {"url": "/"},
+                        "data": {"url": os.getenv("SITE_URL", "./")},
                     })
                     print(
                         "Notifications push : "
