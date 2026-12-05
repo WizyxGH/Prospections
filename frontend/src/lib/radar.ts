@@ -1846,6 +1846,9 @@ export function filterOffersByAlert(
         if (hrs < minH || (maxH < WEEKLY_HOURS_MAX && hrs > maxH)) return false;
       }
     }
+    if (alert.duration && alert.duration !== "all" && !offerMatchesDuration(o, alert.duration)) {
+      return false;
+    }
 
     return true;
   });
@@ -2242,6 +2245,54 @@ export function getOfferDurationMonths(o: Offer): { minMonths: number; maxMonths
   return null;
 }
 
+export const DURATION_MIN = 0;
+export const DURATION_MAX = 25;
+
+export function parseDurationRange(val?: string): [number, number] {
+  if (!val || val === "all") return [DURATION_MIN, DURATION_MAX];
+  const legacy: Record<string, [number, number]> = {
+    lt1w: [0, 0],
+    "1_4w": [0, 1],
+    "1m": [1, 1],
+    "2m": [2, 2],
+    "3m": [3, 3],
+    "4_5m": [4, 5],
+    "6m": [6, 6],
+    "7_11m": [7, 11],
+    "12m": [12, 12],
+    "18m": [13, 18],
+    "24m": [19, 24],
+    gt24m: [25, 25],
+    lt1: [0, 0],
+    "1_3": [1, 3],
+    "3_6": [3, 6],
+    "6_12": [6, 12],
+    gt12: [12, 25],
+  };
+  if (legacy[val]) return legacy[val];
+  const m = val.match(/^(\d{1,2})-(\d{1,2})$/);
+  if (m) {
+    const a = Math.max(DURATION_MIN, Math.min(DURATION_MAX, parseInt(m[1], 10)));
+    const b = Math.max(DURATION_MIN, Math.min(DURATION_MAX, parseInt(m[2], 10)));
+    return [Math.min(a, b), Math.max(a, b)];
+  }
+  return [DURATION_MIN, DURATION_MAX];
+}
+
+export function serializeDurationRange(minM: number, maxM: number): string {
+  if (minM <= DURATION_MIN && maxM >= DURATION_MAX) return "all";
+  return `${Math.max(DURATION_MIN, minM)}-${Math.min(DURATION_MAX, maxM)}`;
+}
+
+export function formatDurationLabel(minM: number, maxM: number): string {
+  if (minM <= DURATION_MIN && maxM >= DURATION_MAX) return "Toutes";
+  if (minM <= DURATION_MIN && maxM <= DURATION_MIN) return "< 1 mois";
+  if (minM === maxM) return maxM >= DURATION_MAX ? "> 24 mois" : `${minM} mois`;
+  if (minM > DURATION_MIN && maxM >= DURATION_MAX) return `≥ ${minM} mois`;
+  if (minM <= DURATION_MIN) return `≤ ${maxM} mois`;
+  return `${minM} – ${maxM} mois`;
+}
+
 export const DURATION_OPTIONS: { value: string; label: string }[] = [
   { value: "all", label: "Toutes durées" },
   { value: "lt1w", label: "≤ 7 jours (quelques jours)" },
@@ -2260,47 +2311,14 @@ export const DURATION_OPTIONS: { value: string; label: string }[] = [
 
 export function offerMatchesDuration(o: Offer, durationKey: string): boolean {
   if (!durationKey || durationKey === "all") return true;
+  const [minM, maxM] = parseDurationRange(durationKey);
+  if (minM <= DURATION_MIN && maxM >= DURATION_MAX) return true;
   const d = getOfferDurationMonths(o);
   if (!d) return false;
-  const overlaps = (lo: number, hi: number) => d.maxMonths >= lo && d.minMonths <= hi;
-  switch (durationKey) {
-    case "lt1w":
-      return d.minMonths <= 7 / 30 + 0.01;
-    case "1_4w":
-      return d.maxMonths > 7 / 30 && d.minMonths < 1;
-    case "1m":
-      return overlaps(0.85, 1.25);
-    case "2m":
-      return overlaps(1.5, 2.4);
-    case "3m":
-      return overlaps(2.5, 3.4);
-    case "4_5m":
-      return overlaps(3.5, 5.4);
-    case "6m":
-      return overlaps(5.5, 6.4);
-    case "7_11m":
-      return overlaps(6.5, 11.4);
-    case "12m":
-      return overlaps(11.5, 12.5);
-    case "18m":
-      return overlaps(12.6, 18.5);
-    case "24m":
-      return overlaps(18.6, 24.5);
-    case "gt24m":
-      return d.maxMonths > 24.5;
-    case "lt1":
-      return d.minMonths < 1;
-    case "1_3":
-      return overlaps(1, 3);
-    case "3_6":
-      return overlaps(3, 6);
-    case "6_12":
-      return overlaps(6, 12);
-    case "gt12":
-      return d.maxMonths > 12;
-    default:
-      return true;
-  }
+  if (minM > DURATION_MIN && d.maxMonths < minM - 0.15) return false;
+  if (maxM <= DURATION_MIN && d.minMonths >= 0.9) return false;
+  if (maxM > DURATION_MIN && maxM < DURATION_MAX && d.minMonths > maxM + 0.15) return false;
+  return true;
 }
 
 function getMatchedExclusionTerms(o: Offer, normalizedTerms: string[]): string[] {

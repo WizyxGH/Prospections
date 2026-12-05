@@ -5,11 +5,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 import {
   ALL_METIER_KEYS,
+  DURATION_MAX,
+  DURATION_MIN,
   JOB_TAXONOMY,
   WEEKLY_HOURS_MAX,
   WEEKLY_HOURS_MIN,
+  formatDurationLabel,
   formatWeeklyHoursLabel,
+  parseDurationRange,
   parseWeeklyHoursRange,
+  serializeDurationRange,
   serializeWeeklyHoursRange,
 } from "@/lib/radar";
 import { cn } from "@/lib/utils";
@@ -303,6 +308,7 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
   );
 
   const [hoursLo, hoursHi] = parseWeeklyHoursRange(p.marketWeeklyHours);
+  const [durLo, durHi] = parseDurationRange(p.marketDuration);
   const selectedStatuses = parseCsvFilter(p.marketStatus);
   const selectedSources = parseCsvFilter(p.marketSource);
   const sourceOptions: FilterOption[] = p.availableSources.map((src) => ({
@@ -370,19 +376,22 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
           ))}
         </div>
         {p.showDurationFilter && (
-          <div className="space-y-1 border-t pt-2">
-            <div className="font-medium text-foreground">Durée du contrat</div>
-            <select
-              value={p.marketDuration}
-              onChange={(e) => p.setMarketDuration(e.target.value)}
-              className={selectCls}
-            >
-              {p.durationOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+          <div className="space-y-1.5 border-t pt-2">
+            <div className="flex items-center justify-between font-medium">
+              <span>Durée du contrat</span>
+              <span className="tabular-nums text-foreground">{formatDurationLabel(durLo, durHi)}</span>
+            </div>
+            <Slider
+              min={DURATION_MIN}
+              max={DURATION_MAX}
+              step={1}
+              value={[durLo, durHi]}
+              onValueChange={(v) => {
+                const lo = v[0] ?? DURATION_MIN;
+                const hi = v[1] ?? DURATION_MAX;
+                p.setMarketDuration(serializeDurationRange(Math.min(lo, hi), Math.max(lo, hi)));
+              }}
+            />
           </div>
         )}
         <div className="flex flex-wrap gap-x-3 gap-y-1.5 border-t pt-2">

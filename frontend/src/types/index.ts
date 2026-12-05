@@ -211,6 +211,7 @@ export interface SearchAlert {
   work_time?: "all" | "fulltime" | "parttime";
   rqth?: "all" | "exclude" | "only";
   weekly_hours?: string;
+  duration?: string;
   shift_type?: "all" | "day" | "night";
   weekend_work?: "all" | "no_weekend" | "weekend_only";
   start_date_min?: string;
