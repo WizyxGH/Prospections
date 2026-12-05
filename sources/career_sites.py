@@ -5,6 +5,8 @@ import gzip
 import html
 import json
 import re
+import threading
+import time
 from typing import Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlparse
 
@@ -481,13 +483,38 @@ _LOCAL_SITEMAP_RE = re.compile(
 )
 
 
+_CACHE_LOCK = threading.Lock()
+_CACHE_TTL_SECS = 1800.0
+_SITEMAP_XML_CACHE: Dict[str, Tuple[float, str]] = {}
+_JOB_PAGE_CACHE: Dict[Tuple[str, str], Tuple[float, List[dict]]] = {}
+_CAREER_PORTAL_CACHE: Dict[Tuple[str, str, str], Tuple[float, List[dict]]] = {}
+
+
+def _cache_get(cache: dict, key):
+    now = time.monotonic()
+    with _CACHE_LOCK:
+        entry = cache.get(key)
+        if entry and (now - entry[0]) < _CACHE_TTL_SECS:
+            return entry[1]
+    return None
+
+
+def _cache_set(cache: dict, key, value) -> None:
+    with _CACHE_LOCK:
+        cache[key] = (time.monotonic(), value)
+
+
 def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 30) -> List[dict]:
     """Récupère les offres locales depuis un sitemap XML (SuccessFactors / portail carrières) via JSON-LD ou HTML."""
-    resp = _get(sitemap_url)
-    if not resp or not resp.ok:
-        return []
+    xml_text = _cache_get(_SITEMAP_XML_CACHE, sitemap_url)
+    if xml_text is None:
+        resp = _get(sitemap_url)
+        if not resp or not resp.ok:
+            return []
+        xml_text = resp.text
+        _cache_set(_SITEMAP_XML_CACHE, sitemap_url, xml_text)
     urls = []
-    for u in re.findall(r"https?://[^\s<\"']+", resp.text):
+    for u in re.findall(r"https?://[^\s<\"']+", xml_text):
         low_u = u.lower()
         if not any(seg in low_u for seg in ("/job/", "/offre", "/annonce/", "/emploi/")):
             continue
@@ -509,12 +536,16 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
     unique_urls = list(dict.fromkeys(urls))[:max_jobs]
 
     def _fetch_one(job_url: str) -> List[dict]:
+        cached = _cache_get(_JOB_PAGE_CACHE, (job_url, kind))
+        if cached is not None:
+            return [dict(item) for item in cached]
         j_resp = _get(job_url)
         if not j_resp or not j_resp.ok:
             return []
         soup = BeautifulSoup(j_resp.text, "html.parser")
         ld_jobs = _extract_jsonld_jobs(soup, j_resp.url, company, default_loc, kind)
         if ld_jobs:
+            _cache_set(_JOB_PAGE_CACHE, (job_url, kind), [dict(item) for item in ld_jobs])
             return ld_jobs
         title = _text(soup.select_one("h1[itemprop='title'], h1, meta[property='og:title']"))
         if not title:
@@ -1079,6 +1110,16 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
         return []
     if not base.startswith(("http://", "https://")):
         base = f"https://{base}"
+    cache_key = (base, (default_loc or "").strip().lower(), kind)
+    cached_portal = _cache_get(_CAREER_PORTAL_CACHE, cache_key)
+    if cached_portal is not None:
+        return [dict(item) for item in cached_portal]
+    res = _scrape_company_career_uncached(name, base, default_loc, kind)
+    _cache_set(_CAREER_PORTAL_CACHE, cache_key, [dict(item) for item in res])
+    return res
+
+
+def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind: str) -> List[dict]:
 
     parsed_base = urlparse(base)
     host_low = parsed_base.netloc.lower()
