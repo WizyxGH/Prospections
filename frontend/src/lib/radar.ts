@@ -1168,6 +1168,7 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
   }
   if (/senior|s[eé]nior|lead|expert|principal/i.test(text)) return 5;
   if (/confirm[eé]|interm[eé]diaire/i.test(text)) return 2;
+  if (/justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:r[eé]ussie|significative|solide|confirm[eé]e|exig[eé]e|demand[eé]e|requise|similaire)/i.test(text)) return 1;
   return null;
 }
 

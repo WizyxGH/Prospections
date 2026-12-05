@@ -227,6 +227,11 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
     await db.execute(
       "UPDATE prospects SET website = '' WHERE lower(COALESCE(website,'')) LIKE '%thesun.co.uk%'"
     );
+    await db.execute(
+      "DELETE FROM prospects WHERE siren LIKE 'EXT-%' AND EXISTS (" +
+        "SELECT 1 FROM prospects p2 WHERE p2.siren NOT LIKE 'EXT-%' " +
+        "AND lower(trim(p2.name)) = lower(trim(replace(replace(replace(prospects.name, ' - 06', ''), ' - 83', ''), ' - 17', ''))))"
+    );
   } catch {
     _offersCleaned = false;
   }
@@ -820,9 +825,12 @@ export default {
               if (extra.rate && !/\b(?:brut|net)\b/i.test(String(row.rate || "")) && /\b(?:brut|net)\b/i.test(extra.rate)) {
                 row.rate = extra.rate;
               }
+              if (extra.experience_req && !String(row.experience_req || "").trim()) {
+                row.experience_req = extra.experience_req;
+              }
               await db.execute(
-                "UPDATE offers SET last_seen_at = ?, location = ?, rate = ? WHERE url = ?",
-                [nowIso, String(row.location || ""), String(row.rate || ""), row.url]
+                "UPDATE offers SET last_seen_at = ?, location = ?, rate = ?, experience_req = COALESCE(NULLIF(experience_req, ''), ?) WHERE url = ?",
+                [nowIso, String(row.location || ""), String(row.rate || ""), String(row.experience_req || ""), row.url]
               );
             } else if (extra.details_snippet) {
               const currLen = currSnippet.length;

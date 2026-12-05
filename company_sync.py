@@ -168,8 +168,9 @@ def _build_fallback_prospect(name: str, dept_hint: str = "", city_hint: str = ""
 
 
 def _clean_insee_query(name: str) -> str:
-    """Nettoie un nom d'entreprise avant requête INSEE (retire '(06)', '- Nice', mentions légales)."""
+    """Nettoie un nom d'entreprise avant requête INSEE (retire '(06)', '- 06', '- Nice', mentions légales)."""
     cleaned = re.sub(r"\s*\(\s*\d{2,5}\s*\)\s*$", "", (name or "").strip())
+    cleaned = re.sub(r"\s*[-–]\s*(?:\d{2,3}|2[AB])\s*$", "", cleaned, flags=re.I)
     cleaned = re.sub(r"\s+-\s+(?:nice|toulon|cannes|antibes|monaco|sophia[- ]antipolis|france)\s*$", "", cleaned, flags=re.I)
     cleaned = re.sub(r"\b(?:sasu?|sarl|eurl|sa|sci)\b", " ", cleaned, flags=re.I)
     return re.sub(r"\s+", " ", cleaned).strip() or (name or "").strip()
@@ -634,7 +635,16 @@ def refresh_incomplete_prospects(
                 if not rec or str(rec.get("siren") or "").startswith("EXT-"):
                     continue
                 new_siren = rec["siren"]
-                target_siren = old_siren if (old_siren.startswith("EXT-") and new_siren in existing_sirens) else new_siren
+                if old_siren.startswith("EXT-") and new_siren in existing_sirens:
+                    conn.execute("DELETE FROM prospects WHERE siren = ?", (old_siren,))
+                    conn.execute(
+                        "INSERT INTO company_profile_lookups (siren, attempted_at, status) VALUES (?, ?, 'done') "
+                        "ON CONFLICT(siren) DO UPDATE SET attempted_at = excluded.attempted_at, status = 'done'",
+                        (old_siren, now),
+                    )
+                    updated += 1
+                    continue
+                target_siren = new_siren
                 existing_sirens.add(target_siren)
                 updates.append((
                     target_siren, rec["name"], rec["score"], rec["sector"], rec["naf"],
