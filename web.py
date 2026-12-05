@@ -2276,6 +2276,14 @@ def _run_post_collect() -> None:
     except Exception as exc:
         print(f"Erreur de synchronisation des entreprises : {exc}")
     try:
+        from sources.osm_enrichment import enrich_prospects_from_osm
+        osm_res = enrich_prospects_from_osm(PROSPECTS_DB, cooldown_hours=24)
+        if osm_res.get("enriched"):
+            print(f"Enrichissement OSM Overpass (06) : {osm_res['enriched']} prospect(s) complété(s) ({osm_res.get('details')}).")
+            _bump_db_version()
+    except Exception as exc:
+        print(f"Erreur enrichissement OSM : {exc}")
+    try:
         from sources.france_travail_apis import enrich_offers_romeo, sync_bonne_boite_prospects
         romeo_updated = enrich_offers_romeo(PROSPECTS_DB, max_titles=500)
         lbb_added = sync_bonne_boite_prospects(PROSPECTS_DB)
