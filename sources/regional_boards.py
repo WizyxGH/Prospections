@@ -229,6 +229,21 @@ def edrh_sud(kind: str, city: str) -> List[dict]:
 
                 company = (prov.get("name") or "").strip()
                 raw_desc = str(item.get("description") or "")
+                desc_loc_m = re.search(r"\{['\"]libelleLieuTravail['\"][^}]+\}", raw_desc)
+                if desc_loc_m:
+                    comm_m = re.search(r"['\"]libelleCommuneLieuTravail['\"]\s*:\s*['\"]([^'\"]+)['\"]", desc_loc_m.group(0))
+                    lieu_m = re.search(r"['\"]libelleLieuTravail['\"]\s*:\s*['\"]([^'\"]+)['\"]", desc_loc_m.group(0))
+                    cp_m = re.search(r"['\"]codePostal['\"]\s*:\s*['\"](\d{5})['\"]", desc_loc_m.group(0))
+                    if comm_m and comm_m.group(1).strip():
+                        loc_city = comm_m.group(1).strip()
+                    elif lieu_m and lieu_m.group(1).strip():
+                        loc_city = lieu_m.group(1).strip().title()
+                    if cp_m:
+                        zip_code = cp_m.group(1).strip()
+                    elif comm_m or lieu_m:
+                        zip_code = ""
+                    if loc_city or zip_code:
+                        loc_str = f"{loc_city} ({zip_code})" if loc_city and zip_code else (loc_city or zip_code)
                 clean_desc = re.sub(r"\{['\"]libelleLieuTravail['\"][^}]+\}", "", raw_desc).strip()
                 clean_desc = re.sub(r"\n{3,}", "\n\n", clean_desc)
                 c_raw = str(item.get("contract") or "").strip()
