@@ -1449,8 +1449,12 @@ def search_missions(kind: str, city: str = "Nice", limit: int = 10, full_remote_
 # Mots ignorés pour reconnaître une même entreprise derrière ses filiales et agences
 COMPANY_NOISE = {
     "sas", "sasu", "sarl", "sa", "eurl", "group", "groupe", "holding", "france", "europe", "azur", "paris",
-    "nice", "sophia", "lyon", "sud", "est", "ouest", "nord", "cote", "d", "de", "la", "le", "les", "l", "the",
+    "nice", "sophia", "lyon", "sud", "est", "ouest", "nord", "cote", "d", "de", "des", "du", "et", "la", "le", "les", "l", "the",
     "hotel", "hotels", "hotellerie", "restaurant", "magasin", "supermarche", "hypermarche",
+}
+
+_INSTITUTION_PREFIXES = {
+    "centre", "hospitalier", "departement", "mairie", "universite", "institut", "association", "fondation",
 }
 
 
@@ -1468,10 +1472,12 @@ def company_group(company: str) -> str:
     if "campanile" in low or ("louvre" in low and "hotel" in low):
         return "campanile"
     words = [w for w in re.findall(r"[a-z0-9]+", low) if w not in COMPANY_NOISE]
-    if len(words) >= 2 and len(words[0]) == 1:
+    if len(words) >= 2 and len(words[0]) == 1 and len(words[1]) >= 3:
         words = words[1:]
     if not words:
         return ""
+    if len(words) >= 3 and words[0] in _INSTITUTION_PREFIXES:
+        return f"{words[0]}{words[1]}{words[2]}"
     if len(words) >= 2:
         return f"{words[0]}{words[1]}"
     return re.sub(r"^accorhotels?$", "accor", words[0])
@@ -1497,11 +1503,14 @@ def normalize_title_for_dedupe(title: str) -> str:
 
 def offer_dedupe_key(title: str, company: str, location: str = "") -> tuple:
     """Clé canonique (intitulé normalisé, entreprise ou ville) pour dédoublonner entre jobboards."""
-    title_key = normalize_title_for_dedupe(title)
+    loc_words = [w for w in re.findall(r"[a-z]+", normalize_text(location)) if w not in {"france", "cedex"}]
+    cleaned_title = title or ""
+    if loc_words and len(loc_words[0]) >= 4:
+        cleaned_title = re.sub(rf"\b{re.escape(loc_words[0])}\b", " ", normalize_text(cleaned_title))
+    title_key = normalize_title_for_dedupe(cleaned_title)
     comp_key = company_group(company)
     if comp_key:
         return (title_key, comp_key)
-    loc_words = [w for w in re.findall(r"[a-z]+", normalize_text(location)) if w not in {"france", "cedex"}]
     return (title_key, loc_words[0] if loc_words else "")
 
 

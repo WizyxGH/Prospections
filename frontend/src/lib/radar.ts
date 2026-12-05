@@ -1872,8 +1872,12 @@ export function countAlertMatches(
 
 const DEDUPE_COMPANY_NOISE = new Set([
   "sas", "sasu", "sarl", "sa", "eurl", "group", "groupe", "holding", "france", "europe", "azur",
-  "paris", "nice", "sophia", "lyon", "sud", "est", "ouest", "nord", "cote", "d", "de", "la", "le", "les", "l", "the",
+  "paris", "nice", "sophia", "lyon", "sud", "est", "ouest", "nord", "cote", "d", "de", "des", "du", "et", "la", "le", "les", "l", "the",
   "hotel", "hotels", "hotellerie", "restaurant", "magasin", "supermarche", "hypermarche",
+]);
+
+const DEDUPE_INSTITUTION_PREFIXES = new Set([
+  "centre", "hospitalier", "departement", "mairie", "universite", "institut", "association", "fondation",
 ]);
 
 const DEDUPE_JOBBOARD_COMPANIES = new Set([
@@ -1899,7 +1903,15 @@ function isOpaqueDedupeCompany(company?: string): boolean {
 }
 
 function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "city">) {
-  const titleKey = normalizeForDedupe(o.title || "")
+  const locWords = (normalizeForDedupe(o.location || o.city || "").match(/[a-z]+/g) || []).filter(
+    (w) => w !== "france" && w !== "cedex"
+  );
+  const locKey = locWords[0] || "";
+  let rawTitle = normalizeForDedupe(o.title || "");
+  if (locKey && locKey.length >= 4) {
+    rawTitle = rawTitle.replace(new RegExp(`\\b${locKey}\\b`, "g"), " ");
+  }
+  const titleKey = rawTitle
     .replace(/\(\s*(?:h\/f|f\/h|h-f|f-h|m\/f|f\/m|h\/f\/x|f\/h\/x)\s*\)|\b(?:h\/f|f\/h|h-f|f-h|m\/f|f\/m|h\/f\/x|f\/h\/x)\b/g, " ")
     .replace(/\((?:e|es|s|se|te|le|ere|rice|ne|ve)\)|[·.](?:e\.?s?|rice|se|te|ne|ve)\b/g, "")
     .replace(/\b([a-z]{4,})([a-z]*)\s*[\/\-]\s*\1[a-z]*\b/g, "$1$2")
@@ -1908,10 +1920,6 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
     .replace(/\b([a-z]{3,})s\b/g, "$1")
     .replace(/[^a-z0-9]+/g, "")
     .slice(0, 60);
-  const locWords = (normalizeForDedupe(o.location || o.city || "").match(/[a-z]+/g) || []).filter(
-    (w) => w !== "france" && w !== "cedex"
-  );
-  const locKey = locWords[0] || "";
   let compWord = "";
   if (!isOpaqueDedupeCompany(o.company)) {
     const normComp = normalizeForDedupe(o.company || "");
@@ -1923,9 +1931,11 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
       let words = (normComp.match(/[a-z0-9]+/g) || []).filter(
         (w) => !DEDUPE_COMPANY_NOISE.has(w)
       );
-      if (words.length >= 2 && words[0].length === 1) words = words.slice(1);
+      if (words.length >= 2 && words[0].length === 1 && words[1].length >= 3) words = words.slice(1);
       if (normComp.includes("campanile") || (normComp.includes("louvre") && normComp.includes("hotel"))) {
         compWord = "campanile";
+      } else if (words.length >= 3 && DEDUPE_INSTITUTION_PREFIXES.has(words[0])) {
+        compWord = `${words[0]}${words[1]}${words[2]}`;
       } else if (words.length >= 2) {
         compWord = `${words[0]}${words[1]}`;
       } else {
