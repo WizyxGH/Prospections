@@ -187,19 +187,25 @@ def parse_social_post(
     handle = _first_str(item, "ownerUsername", "authorMeta.name", "author.userName", "username")
     company = author or (f"@{handle}" if handle else f"Compte {plat_label}")
 
+    bio = _first_str(item, "authorMeta.signature", "author.description", "biography")
+    bio_link = _first_str(item, "authorMeta.bioLink", "externalUrl")
     loc_raw = _first_str(item, "locationName", "location", "place.full_name", "city", "authorMeta.region")
-    city_match = _CITY_HINT_RE.search(f"{loc_raw} {raw_text}")
+    city_match = _CITY_HINT_RE.search(f"{loc_raw} {bio} {raw_text}")
     city = city_match.group(1).title() if city_match else (loc_raw or default_city)
 
     title = _extract_title(raw_text, company, plat_label)
     contract = detect_contract(title, raw_text, "cdi")
     published = _parse_published(item)
 
-    emails = sorted(set(_EMAIL_RE.findall(raw_text)))
-    phones = sorted(set(_PHONE_RE.findall(raw_text)))
+    emails = sorted(set(_EMAIL_RE.findall(f"{raw_text}\n{bio}")))
+    phones = sorted(set(_PHONE_RE.findall(f"{raw_text}\n{bio}")))
     contact_lines = []
     if handle:
         contact_lines.append(f"Compte : @{handle.lstrip('@')}")
+    if bio:
+        contact_lines.append(f"Bio commerce : {re.sub(r'\\s+', ' ', bio)[:240]}")
+    if bio_link:
+        contact_lines.append(f"Lien : {bio_link}")
     if emails:
         contact_lines.append(f"Email : {', '.join(emails[:2])}")
     if phones:
@@ -220,7 +226,7 @@ def parse_social_post(
     )
     m["city"] = city
     m["summary"] = re.sub(r"\s+", " ", raw_text)[:320]
-    m["details"] = f"{title} {company} {city} {raw_text}".lower()[:4000]
+    m["details"] = f"{title} {company} {city} {bio} {raw_text}".lower()[:4000]
     m["details_snippet"] = snippet[:6000]
     if handle:
         m["social_handle"] = f"@{handle.lstrip('@')}"
