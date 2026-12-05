@@ -937,6 +937,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
       .replace(/\b([a-z]{4,})([a-z]*)\s*[\/\-]\s*\1[a-z]*\b/g, "$1$2")
       .replace(/([a-z])[·.](?:e\.?s?|trice|rice|se|te|ne|ve|ere)\b/gi, "$1")
       .replace(/\b(charg[eé]|employ[eé]|conseiller|assistant|agent|adjoint|directeur|responsable)[-·.](?:e|ere|trice)\b/gi, "$1");
+  const onlyTitleText = cleanInclusive(title);
   const titleText = cleanInclusive(`${title} ${metier}`);
   const descFallback = summary.trim().length >= 40 ? summary : `${summary} ${(o.details_snippet || "").slice(0, 1200)}`;
   const text = cleanInclusive(`${title} ${descFallback} ${metier} ${skills} ${contract} ${o.remote || ""}`);
@@ -946,7 +947,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   if (/(?:armee de l['’]air|armee de terre|marine nationale|cirfa|ministere des armees|legion etrangere|gendarmerie)/i.test(companyLow)) {
     matchedSubs.push({ key: "defense", label: "Armée & Défense", category: "admin_rh" });
   }
-  for (const passText of [titleText, text]) {
+  for (const passText of [onlyTitleText, titleText, text]) {
     if (matchedSubs.length > 0) break;
     for (const cat of JOB_TAXONOMY) {
       for (const sub of cat.subs) {

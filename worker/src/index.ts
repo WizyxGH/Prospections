@@ -419,7 +419,7 @@ function isRedirectedToSearch(offerUrl: string, finalUrl: string): boolean {
 
 async function enrichFranceTravailOnWorker(
   offerUrl: string
-): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; location?: string; rate?: string; expired?: boolean }> {
+): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; location?: string; rate?: string; published?: string; expired?: boolean }> {
   const m = offerUrl.match(/candidat\.francetravail\.fr\/offres\/recherche\/detail\/([A-Za-z0-9]+)/i);
   if (!m) return {};
   const apiUrl = `https://candidat.francetravail.fr/api-descriptifoffre/offre/${m[1]}`;
@@ -499,11 +499,14 @@ async function enrichFranceTravailOnWorker(
     const expObj = data.experience && typeof data.experience === "object" ? (data.experience as Record<string, unknown>) : {};
     const expLabel = String(data.experienceProfil || expObj.syntheseExperience || "").trim().slice(0, 60);
     const rateStr = typeof data.salaire === "string" ? data.salaire.trim() : "";
+    const pubRaw = typeof data.dateCreation === "string" ? data.dateCreation : typeof data.dateDerniereModification === "string" ? data.dateDerniereModification : "";
+    const pubDate = pubRaw ? pubRaw.trim().slice(0, 10) : "";
     return {
       details_snippet: text.slice(0, 6000),
       skills_req: skillsReq,
       experience_req: expLabel,
       rate: rateStr || undefined,
+      published: /^\d{4}-\d{2}-\d{2}$/.test(pubDate) ? pubDate : undefined,
     };
   } catch {
     return {};
@@ -601,7 +604,7 @@ async function enrichWttjOnWorker(
 
 async function enrichOfferOnWorker(
   offerUrl: string
-): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; location?: string; rate?: string; expired?: boolean }> {
+): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; location?: string; rate?: string; published?: string; expired?: boolean }> {
   if (!offerUrl.startsWith("http")) return {};
   if (/candidat\.francetravail\.fr\/offres\/recherche\/detail\//i.test(offerUrl)) {
     const ft = await enrichFranceTravailOnWorker(offerUrl);
@@ -641,6 +644,7 @@ async function enrichOfferOnWorker(
     let experienceReq = "";
     let refinedLoc = "";
     let rateVal = "";
+    let publishedVal = "";
     for (const m of ldScripts) {
       try {
         const parsed = JSON.parse(m[1].trim());
@@ -658,6 +662,10 @@ async function enrichOfferOnWorker(
                 if (!Number.isNaN(vt) && vt < Date.now()) {
                   return { expired: true };
                 }
+              }
+              if (!publishedVal && typeof rec.datePosted === "string" && rec.datePosted.trim()) {
+                const dp = rec.datePosted.trim().slice(0, 10);
+                if (/^\d{4}-\d{2}-\d{2}$/.test(dp)) publishedVal = dp;
               }
               const parts: string[] = [];
               if (typeof rec.description === "string" && rec.description.trim()) {
@@ -738,6 +746,7 @@ async function enrichOfferOnWorker(
         experience_req: experienceReq || undefined,
         location: refinedLoc || undefined,
         rate: rateVal || undefined,
+        published: publishedVal || undefined,
       };
     }
     if (EXPIRED_HTML_RE.test(html.slice(0, 40000))) {
@@ -786,6 +795,7 @@ async function enrichOfferOnWorker(
     if (domText.length >= 120) {
       return {
         details_snippet: domText.slice(0, 12000),
+        published: publishedVal || undefined,
       };
     }
   } catch {
@@ -977,12 +987,13 @@ export default {
               if (parsed.education && !String(row.education || "").trim()) row.education = parsed.education;
               if (parsed.certifications && !String(row.certifications || "").trim()) row.certifications = parsed.certifications;
               if (extra.rate && !String(row.rate || "").trim()) row.rate = extra.rate;
+              if (extra.published && !String(row.published || "").trim()) row.published = extra.published;
               row.details_fetched = 1;
               const nextFlags = computeOfferFlags(row);
               row.offer_flags = nextFlags;
               await db.execute(
-                "UPDATE offers SET details_snippet = ?, details_fetched = 1, offer_flags = ?, skills_req = CASE WHEN COALESCE(skills_req, '') LIKE '%[object Object]%' THEN ? ELSE COALESCE(NULLIF(skills_req, ''), ?) END, experience_req = COALESCE(NULLIF(experience_req, ''), ?), education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), rate = COALESCE(NULLIF(rate, ''), ?), location = ? WHERE url = ?",
-                [String(row.details_snippet || ""), nextFlags, String(row.skills_req || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.education || ""), String(row.certifications || ""), String(row.rate || ""), String(row.location || ""), row.url]
+                "UPDATE offers SET details_snippet = ?, details_fetched = 1, offer_flags = ?, published = COALESCE(NULLIF(published, ''), ?), skills_req = CASE WHEN COALESCE(skills_req, '') LIKE '%[object Object]%' THEN ? ELSE COALESCE(NULLIF(skills_req, ''), ?) END, experience_req = COALESCE(NULLIF(experience_req, ''), ?), education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), rate = COALESCE(NULLIF(rate, ''), ?), location = ? WHERE url = ?",
+                [String(row.details_snippet || ""), nextFlags, String(row.published || ""), String(row.skills_req || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.education || ""), String(row.certifications || ""), String(row.rate || ""), String(row.location || ""), row.url]
               ).catch(() =>
                 db.execute(
                   "UPDATE offers SET details_snippet = ?, details_fetched = 1, skills_req = CASE WHEN COALESCE(skills_req, '') LIKE '%[object Object]%' THEN ? ELSE COALESCE(NULLIF(skills_req, ''), ?) END, experience_req = COALESCE(NULLIF(experience_req, ''), ?), education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), rate = COALESCE(NULLIF(rate, ''), ?), location = ? WHERE url = ?",

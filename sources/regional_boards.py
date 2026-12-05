@@ -2085,9 +2085,21 @@ def aladom_jobs(kind: str, city: str) -> List[dict]:
             loc = city
             rate = ""
             contract_hint = ""
+            published = None
+            from datetime import datetime, timedelta
             for p in parts:
                 pl = p.lower()
-                if p == title or pl in ("voir l'offre", "aujourd'hui", "hier"):
+                if p == title or pl == "voir l'offre":
+                    continue
+                if pl == "aujourd'hui":
+                    published = datetime.now().strftime("%Y-%m-%d")
+                    continue
+                if pl == "hier":
+                    published = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+                    continue
+                m_ago = re.match(r"il y a\s+(\d+)\s+jours?", pl)
+                if m_ago:
+                    published = (datetime.now() - timedelta(days=int(m_ago.group(1)))).strftime("%Y-%m-%d")
                     continue
                 if "€" in p and not rate:
                     rate = " ".join(p.split())[:40]
@@ -2099,7 +2111,7 @@ def aladom_jobs(kind: str, city: str) -> List[dict]:
                     company = p
             snippet = " · ".join(parts[:8])
             contract = detect_contract(title, f"{contract_hint} {snippet}", "cdi")
-            m = _mission(title, full_url, "Aladom", company=company, location=loc, contract=contract, rate=rate)
+            m = _mission(title, full_url, "Aladom", company=company, location=loc, contract=contract, rate=rate, published=published)
             m["details"] = f"{title} {company} {snippet}".lower()[:4000]
             m["details_snippet"] = snippet[:1500]
             results.append(m)
