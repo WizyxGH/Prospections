@@ -74,6 +74,16 @@ class ApifySocialTests(unittest.TestCase):
         self.assertIsNone(parse_social_post(candidate, platform="instagram"))
         self.assertIsNone(parse_social_post(lifestyle, platform="instagram"))
 
+        kooc_bao = {
+            "id": "7712999888777",
+            "text": "Kooc Bao Nice recrute ! Rejoignez notre équipe en salle ou en cuisine",
+            "authorMeta": {"name": "koocbaonice", "nickName": "Kooc Bao Nice"},
+        }
+        kb_offer = parse_social_post(kooc_bao, platform="tiktok")
+        self.assertIsNotNone(kb_offer)
+        assert kb_offer is not None
+        self.assertEqual(kb_offer["city"], "Nice")
+
     def test_search_and_dry_run_scoring(self):
         items = [
             {

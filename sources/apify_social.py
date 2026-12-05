@@ -42,7 +42,7 @@ DEFAULT_LOCAL_HASHTAGS: tuple[str, ...] = (
 
 _RECRUIT_SIGNAL_RE = re.compile(
     r"\b(?:"
-    r"(?:nous|on|l['’]équipe|la\s+team)\s+recrut(?:e|ons)"
+    r"(?<!ne\s)(?<!n['’])recrut(?:e|ons)"
     r"|recrutement(?:\s+en\s+cours)?"
     r"|poste\s+[àa]\s+pourvoir"
     r"|offre\s+d['’]emploi"
@@ -527,7 +527,7 @@ def auto_local_social_jobs(city: str = "Nice", cooldown_hours: int = _COOLDOWN_H
     try:
         tt_raw = run_apify_actor(
             platform="tiktok",
-            queries=[f"on recrute {city_low}", f"recrutement {city_low}"],
+            queries=[f"on recrute {city_low}", f"recrute {city_low}", f"recrutement {city_low}"],
             limit=12,
             memory_mb=512,
             timeout_secs=60,
