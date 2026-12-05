@@ -826,7 +826,7 @@ export default {
               if (isPollutedSnippet || extra.details_snippet.length > currLen) {
                 row.details_snippet = extra.details_snippet;
               }
-              if (extra.skills_req && !String(row.skills_req || "").trim()) {
+              if (extra.skills_req && (!String(row.skills_req || "").trim() || String(row.skills_req || "").includes("[object Object]"))) {
                 row.skills_req = extra.skills_req;
               }
               if (extra.experience_req && !String(row.experience_req || "").trim()) {
@@ -841,8 +841,8 @@ export default {
               if (extra.rate && !String(row.rate || "").trim()) row.rate = extra.rate;
               row.details_fetched = 1;
               await db.execute(
-                "UPDATE offers SET details_snippet = ?, details_fetched = 1, skills_req = COALESCE(NULLIF(skills_req, ''), ?), experience_req = COALESCE(NULLIF(experience_req, ''), ?), education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), rate = COALESCE(NULLIF(rate, ''), ?), location = ? WHERE url = ?",
-                [String(row.details_snippet || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.education || ""), String(row.certifications || ""), String(row.rate || ""), String(row.location || ""), row.url]
+                "UPDATE offers SET details_snippet = ?, details_fetched = 1, skills_req = CASE WHEN COALESCE(skills_req, '') LIKE '%[object Object]%' THEN ? ELSE COALESCE(NULLIF(skills_req, ''), ?) END, experience_req = COALESCE(NULLIF(experience_req, ''), ?), education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), rate = COALESCE(NULLIF(rate, ''), ?), location = ? WHERE url = ?",
+                [String(row.details_snippet || ""), String(row.skills_req || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.education || ""), String(row.certifications || ""), String(row.rate || ""), String(row.location || ""), row.url]
               );
             }
           } else if (row.status !== "expiré" && row.details_fetched && currSnippet && (!String(row.education || "").trim() || !String(row.certifications || "").trim())) {
