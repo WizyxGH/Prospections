@@ -1097,7 +1097,14 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
         return _fetch_bricodepot(base, name, default_loc, kind)
     if "recrutement.grandfrais.com" in host_low:
         return _fetch_grandfrais(base, name, default_loc, kind)
-    if "jobs.canda.com" in host_low or "jobs.sephora.com" in host_low or "jobs.kinepolis.com" in host_low or "recrute.carrefour.fr" in host_low or "jobs.ikea.com" in host_low:
+    if (
+        "jobs.canda.com" in host_low
+        or "jobs.sephora.com" in host_low
+        or "jobs.kinepolis.com" in host_low
+        or "recrute.carrefour.fr" in host_low
+        or "jobs.ikea.com" in host_low
+        or "joinus.decathlon.fr" in host_low
+    ):
         sm_url = base if parsed_base.path.lower().endswith(".xml") else f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml"
         return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind)
     if "talentview.io" in host_low:
@@ -1198,6 +1205,8 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Nike", "https://nike.wd1.myworkdayjobs.com/nke", ""),
     ("Hively Hospitality", "https://hively-hospitality.talentview.io/", ""),
     ("Groupe Éram", "https://recrutement.groupe-eram.com/sitemap.xml", ""),
+    ("Aroma-Zone", "https://aromazone.teamtailor.com/jobs", ""),
+    ("Decathlon", "https://joinus.decathlon.fr/fr/sitemap.xml", ""),
 ]
 
 

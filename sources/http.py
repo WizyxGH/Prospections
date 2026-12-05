@@ -14,8 +14,12 @@ HEADERS = {"User-Agent": USER_AGENT, "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8
 _THREAD_LOCAL = threading.local()
 
 YEARS_RE = re.compile(
-    r"(\d{1,2})\s*(?:[-–à]\s*\d{1,2}\s*)?\+?\s*(?:ans|années|an|years?|yrs)\b"
+    r"(\d{1,2})\s*(?:[-–à]\s*\d{1,2}\s*)?\+?\s*(?:an(?:\(s\)|s)?|ann[eé]es?|years?|yrs)(?=\s|$|[.,;:/-])"
     r"(?=[^.]{0,40}(?:expérience|experience|minimum|en design|in design|as a))",
+    re.I,
+)
+_EXP_BEFORE_YEARS_RE = re.compile(
+    r"exp[eé]rience[^.\n]{0,35}?(\d{1,2})\s*(?:[-–à]\s*\d{1,2}\s*)?\+?\s*(?:an(?:\(s\)|s)?|ann[eé]es?|years?|yrs)(?=\s|$|[.,;:/-])",
     re.I,
 )
 
@@ -102,8 +106,10 @@ def _text(element) -> str:
 
 
 def _required_years(text: str) -> Optional[int]:
-    """Plus petite exigence d'expérience trouvée dans l'annonce ('5+ years', 'au moins 7 ans d'expérience')."""
-    years = [int(y) for y in YEARS_RE.findall(text or "") if 1 <= int(y) <= 20]
+    """Plus petite exigence d'expérience trouvée dans l'annonce ('5+ years', 'Expérience exigée de 5 An(s)')."""
+    src = text or ""
+    matches = YEARS_RE.findall(src) + _EXP_BEFORE_YEARS_RE.findall(src)
+    years = [int(y) for y in matches if 1 <= int(y) <= 20]
     return min(years) if years else None
 
 

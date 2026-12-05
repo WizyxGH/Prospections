@@ -6,14 +6,18 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/animate-ui/components/animate/tabs";
 import { EntityAvatar } from "@/components/EntityAvatar";
-import { cleanCompanyName, formatCity, formatSectorLabel, getContractBadgeInfo } from "@/lib/radar";
+import { OfferCard } from "@/components/OfferCard";
+import { formatCity, formatSectorLabel } from "@/lib/radar";
 import type { Offer, Prospect } from "@/types";
 
 interface FavsViewProps {
   offers: Offer[];
   prospects: Prospect[];
   isStarred: (p: Prospect) => boolean;
-  onToggleOfferFav: (offer: Offer) => void;
+  isOfferViewed: (o: Offer) => boolean;
+  onSelectOffer: (offer: Offer) => void;
+  onDismissOffer: (offer: Offer) => void;
+  onToggleOfferStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
   onToggleProspectStar: (prospect: Prospect) => void;
 }
 
@@ -21,7 +25,10 @@ export function FavsView({
   offers,
   prospects,
   isStarred,
-  onToggleOfferFav,
+  isOfferViewed,
+  onSelectOffer,
+  onDismissOffer,
+  onToggleOfferStatus,
   onToggleProspectStar,
 }: FavsViewProps) {
   const [subfilter, setSubfilter] = useState<"all" | "offers" | "crm">("all");
@@ -86,99 +93,23 @@ export function FavsView({
                 </h3>
               )}
               <AnimatePresence>
-                {favOffers.map((o) => {
-                  const cleanComp = cleanCompanyName(o.company || "");
-                  const displayComp = o.prospect_match?.name || cleanComp || "Entreprise non précisée";
-                  const website = o.prospect_match?.website;
-                  const contractInfo = getContractBadgeInfo(o);
-
-                  return (
-                    <motion.div
-                      key={o.url}
-                      layout
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.96 }}
-                    >
-                      <Card className="gap-3 p-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex min-w-0 items-start gap-3">
-                            <EntityAvatar name={displayComp} company={cleanComp} website={website} />
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                                <span className="font-semibold text-foreground">{displayComp}</span>
-                                {website && (
-                                  <a
-                                    href={website.startsWith("http") ? website : `https://${website}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center hover:text-primary"
-                                    title={`Site web officiel : ${website}`}
-                                  >
-                                    <ExternalLink className="h-3 w-3" />
-                                  </a>
-                                )}
-                                <span>·</span>
-                                <span>{o.location || "Nice"}</span>
-                                <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">
-                                  {o.source || "Annonce"}
-                                </Badge>
-                              </div>
-                              <h4 className="text-sm font-semibold">
-                                <a
-                                  href={o.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="hover:text-primary hover:underline"
-                                >
-                                  {o.title}
-                                </a>
-                              </h4>
-                            </div>
-                          </div>
-
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              className="h-9 w-9 border-amber-300 bg-amber-50 text-amber-600"
-                              title="Retirer des favoris"
-                              onClick={() => onToggleOfferFav(o)}
-                            >
-                              <Star className="h-4 w-4 fill-amber-500 text-amber-500" />
-                            </Button>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {o.prospect_match && (
-                              <Badge variant="outline" className="border-emerald-200 bg-emerald-50 font-semibold text-emerald-700">
-                                CRM : {o.prospect_match.status || "À contacter"}
-                              </Badge>
-                            )}
-                            {o.rate && (
-                              <Badge variant="outline" className="border-emerald-200 bg-emerald-50 font-semibold text-emerald-700">
-                                {o.rate}
-                              </Badge>
-                            )}
-                            <Badge variant="outline" className={contractInfo.className}>
-                              {contractInfo.label}
-                            </Badge>
-                          </div>
-
-                          <Button size="sm" className="h-8 gap-1.5 text-xs" asChild>
-                            <a href={o.url} target="_blank" rel="noopener noreferrer">
-                              Consulter l&apos;offre
-                              <ExternalLink className="h-3.5 w-3.5" />
-                            </a>
-                          </Button>
-                        </div>
-                      </Card>
-                    </motion.div>
-                  );
-                })}
+                {favOffers.map((o) => (
+                  <motion.div
+                    key={o.url}
+                    layout
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                  >
+                    <OfferCard
+                      offer={o}
+                      isViewed={isOfferViewed(o)}
+                      onSelectOffer={onSelectOffer}
+                      onDismiss={onDismissOffer}
+                      onToggleStatus={onToggleOfferStatus}
+                    />
+                  </motion.div>
+                ))}
               </AnimatePresence>
             </div>
           )}

@@ -297,6 +297,11 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
                   </div>
                 </button>
               ))}
+              {selectedCluster.length > 30 && (
+                <p className="pt-1 text-center text-[11px] text-muted-foreground">
+                  Affichage des 30 premières sur {selectedCluster.length} — filtrez pour affiner.
+                </p>
+              )}
             </div>
           </div>
         )}

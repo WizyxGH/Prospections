@@ -135,29 +135,47 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
                 hours_info = f"{duree_lbl} ({duree_conv})"
             else:
                 hours_info = duree_lbl or duree_conv
+            perms = [str(p.get("libelle") or "").split(" - ")[0].strip() for p in (item.get("permis") or []) if isinstance(p, dict) and p.get("libelle")]
+            perm_labels = [f"Permis {p}" if len(p) <= 3 else p for p in perms[:4]]
+            forms = [str(f.get("niveauLibelle") or f.get("domaineLibelle") or "").strip() for f in (item.get("formations") or []) if isinstance(f, dict)]
+            forms = [f for f in forms if f]
+            exp_lib = str(item.get("experienceLibelle") or "").strip()
+            comps = [str(c.get("libelle") or "").strip() for c in (item.get("competences") or []) if isinstance(c, dict) and c.get("libelle")]
+
             extra_lines = []
             if hours_info and hours_info.lower() not in desc.lower():
                 extra_lines.append(f"Horaires : {hours_info}")
             if cond_ex and cond_ex.lower() not in desc.lower():
                 extra_lines.append(f"Conditions : {cond_ex}")
+            if exp_lib and exp_lib.lower() not in desc.lower():
+                extra_lines.append(f"Expérience : {exp_lib}")
+            if forms and ", ".join(forms[:2]).lower() not in desc.lower():
+                extra_lines.append(f"Formation : {', '.join(forms[:3])}")
+            if perm_labels and ", ".join(perm_labels).lower() not in desc.lower():
+                extra_lines.append(f"Permis : {', '.join(perm_labels)}")
+            if comps:
+                extra_lines.append(f"Compétences : {', '.join(comps[:8])}")
+
             snippet = f"{chr(10).join(extra_lines)}\n\n{desc}".strip() if extra_lines else desc
-            m["details"] = f"{title} {tc_lbl} {hours_info} {cond_ex} {item.get('romeLibelle') or ''} {desc}".lower()
+            meta_parts = " ".join(
+                p for p in (
+                    title, tc_lbl, hours_info, cond_ex, item.get("romeLibelle") or "",
+                    exp_lib, " ".join(forms[:3]), " ".join(perm_labels), " ".join(comps[:8]), desc,
+                ) if p
+            )
+            m["details"] = meta_parts.lower()
             m["details_snippet"] = snippet[:6000]
             if item.get("romeLibelle"):
                 m["metier_hint"] = str(item["romeLibelle"])
             if lieu.get("latitude") is not None and lieu.get("longitude") is not None:
                 m["latitude"] = lieu["latitude"]
                 m["longitude"] = lieu["longitude"]
-            perms = [str(p.get("libelle") or "").split(" - ")[0].strip() for p in (item.get("permis") or []) if isinstance(p, dict) and p.get("libelle")]
-            if perms:
-                m["certifications"] = ", ".join(f"Permis {p}" if len(p) <= 3 else p for p in perms[:4])
-            forms = [str(f.get("niveauLibelle") or f.get("domaineLibelle") or "").strip() for f in (item.get("formations") or []) if isinstance(f, dict)]
-            forms = [f for f in forms if f]
+            if perm_labels:
+                m["certifications"] = ", ".join(perm_labels)
             if forms:
                 m["education"] = ", ".join(forms[:2])
-            if item.get("experienceLibelle"):
-                m["experience_req"] = str(item["experienceLibelle"])[:60]
-            comps = [str(c.get("libelle") or "").strip() for c in (item.get("competences") or []) if isinstance(c, dict) and c.get("libelle")]
+            if exp_lib:
+                m["experience_req"] = exp_lib[:60]
             if comps:
                 m["skills_req"] = ", ".join(comps[:8])
             results.append(m)

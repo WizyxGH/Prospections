@@ -681,7 +681,10 @@ export function App() {
               offers={scoredOffers}
               prospects={prospects}
               isStarred={checkStarred}
-              onToggleOfferFav={(o) => handleToggleOfferStatus(o, "sauvegardé")}
+              isOfferViewed={isOfferViewed}
+              onSelectOffer={handleOpenOffer}
+              onDismissOffer={handleDismissOffer}
+              onToggleOfferStatus={handleToggleOfferStatus}
               onToggleProspectStar={handleToggleStar}
             />
           )}
