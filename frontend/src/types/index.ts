@@ -16,6 +16,7 @@ export interface ProspectMatchSummary {
   name: string;
   status?: string;
   website?: string;
+  emails?: string;
   score?: number;
   sector?: string;
   size?: string;

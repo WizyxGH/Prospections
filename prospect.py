@@ -219,8 +219,8 @@ def contact_pages_html(response: requests.Response, soup: BeautifulSoup) -> str:
 
 EMAIL_SKIP = ("dpo", "rgpd", "gdpr", "legal", "juridique", "privacy", "billing", "factur", "compta",
               "noreply", "no-reply", "mediateur", "abuse", "webmaster", "cnil")
-EMAIL_PREFERRED = ("contact", "hello", "bonjour", "info", "commercial", "business", "partenariat",
-                   "rh", "recrutement", "jobs", "carriere", "direction", "accueil")
+EMAIL_PREFERRED = ("recrutement", "rh", "candidature", "candidatures", "carriere", "carrieres", "jobs", "job", "talent", "hr",
+                   "contact", "hello", "bonjour", "info", "commercial", "business", "partenariat", "direction", "accueil")
 
 
 def rank_emails(emails: List[str], site_url: str) -> List[str]:
@@ -276,10 +276,25 @@ def analyze_website(response: requests.Response, html: str) -> dict:
                 careers_url = candidate
                 break
 
+    if careers_url and careers_url != response.url:
+        try:
+            resp_host = (requests.utils.urlparse(response.url).hostname or "").removeprefix("www.")
+            car_host = (requests.utils.urlparse(careers_url).hostname or "").removeprefix("www.")
+            if resp_host and car_host.endswith(".".join(resp_host.split(".")[-2:])):
+                car_html = fetch_page(careers_url)
+                if car_html:
+                    car_emails = set(EMAIL_RE.findall(html_lib.unescape(car_html))) | set(_decode_cf_emails(car_html))
+                    emails = sorted(set(emails) | {
+                        re.sub(r"^(?:%20|u003e|x3e)+", "", e.lower()) for e in car_emails
+                        if not any(bad in e.lower() for bad in EMAIL_BLACKLIST)
+                    })
+        except Exception:
+            pass
+
     return {
         "website": response.url,
         "careers_url": careers_url,
-        "emails": ", ".join(rank_emails(emails, response.url)[:3]),
+        "emails": ", ".join(rank_emails(emails, response.url)[:4]),
         "phones": ", ".join(phones[:2]),
         "linkedin": linkedin,
         "https": response.url.startswith("https://"),

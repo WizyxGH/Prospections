@@ -11,6 +11,7 @@ import {
   EyeOff,
   FileText,
   GraduationCap,
+  Mail,
   MapPin,
   Sparkles,
   Star,
@@ -292,6 +293,35 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
   const website = offer.prospect_match?.website;
   const recruiterUrl = getRecruiterLinkedInUrl(cleanCompany);
 
+  const applyEmail = (() => {
+    const emailRe = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
+    const isValidApplyEmail = (e: string) =>
+      !/^(?:noreply|no-reply|ne-pas-repondre|dpo|rgpd|gdpr|privacy|legal|abuse|webmaster|mailer-daemon)@/i.test(e) &&
+      !/@(?:example\.|sentry\.io|wixpress\.com|w3\.org)/i.test(e);
+    const isRecruitEmail = (e: string) =>
+      /^(?:recrutement|rh|candidature|carriere|jobs?|talent|hr)[._-]?@/i.test(e) ||
+      /^(?:recrutement|rh|candidature|carriere|jobs?|talent)\b/i.test(e);
+    const textEmails = (`${offer.details_snippet || ""} ${offer.summary || ""}`.match(emailRe) || [])
+      .map((e) => e.toLowerCase())
+      .filter(isValidApplyEmail);
+    if (textEmails.length > 0) {
+      return textEmails.find(isRecruitEmail) || textEmails[0];
+    }
+    const matchedProspect = prospects.find(
+      (p) =>
+        (offer.prospect_match?.siren && p.siren === offer.prospect_match.siren) ||
+        (cleanCompany && p.name && p.name.toLowerCase() === cleanCompany.toLowerCase())
+    );
+    const crmEmails = (offer.prospect_match?.emails || matchedProspect?.emails || "")
+      .split(/[,;]+/)
+      .map((e: string) => e.trim().toLowerCase())
+      .filter((e: string) => e.includes("@") && isValidApplyEmail(e));
+    if (crmEmails.length > 0) {
+      return crmEmails.find(isRecruitEmail) || crmEmails[0];
+    }
+    return "";
+  })();
+
   const isFav = offer.status === "sauvegardé";
   const isApplied = offer.status === "postulé";
   const mode = getOfferMode(offer);
@@ -554,6 +584,20 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
                   Catégorie détectée : <span className="font-medium text-foreground">{offer.metier}</span>
                 </div>
               )}
+              {applyEmail && (
+                <div className="flex items-center gap-1.5 pt-1 text-muted-foreground">
+                  <Mail className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">
+                    E-mail candidature :{" "}
+                    <a
+                      href={`mailto:${applyEmail}?subject=${encodeURIComponent(`Candidature – ${offer.title}`)}`}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      {applyEmail}
+                    </a>
+                  </span>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -617,6 +661,17 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
               {isApplied ? "Postulé" : "Marquer comme postulé"}
             </Button>
 
+            {applyEmail && (
+              <Button variant="outline" size="sm" className="h-9 gap-1.5 text-xs" asChild>
+                <a
+                  href={`mailto:${applyEmail}?subject=${encodeURIComponent(`Candidature – ${offer.title}`)}`}
+                  title={`Envoyer un e-mail à ${applyEmail}`}
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  Postuler par e-mail
+                </a>
+              </Button>
+            )}
             {recruiterUrl && (
               <Button variant="outline" size="sm" className="h-9 gap-1.5 text-xs" asChild>
                 <a href={recruiterUrl} target="_blank" rel="noopener noreferrer">
