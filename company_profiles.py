@@ -37,6 +37,8 @@ _NON_COMPANY_HOSTS = {
     "societe.com", "tiktok.com", "tripadvisor.fr", "twitter.com", "verif.com",
     "welcome-to-the-jungle.com", "welcometothejungle.com", "wikipedia.org",
     "x.com", "yelp.fr", "youtube.com",
+    "thesun.co.uk", "dailymail.co.uk", "bbc.co.uk", "bbc.com", "theguardian.com",
+    "forbes.com", "lemonde.fr", "bfmtv.com", "cnews.fr", "20minutes.fr",
 }
 
 
@@ -130,6 +132,8 @@ def _website_score(url: str, text: str, tokens: list[str]) -> int:
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower().removeprefix("www.")
     if not host or any(host == blocked or host.endswith("." + blocked) for blocked in _NON_COMPANY_HOSTS):
+        return -1
+    if host.endswith((".co.uk", ".uk", ".de", ".es", ".it", ".ru", ".cn", ".jp", ".br")):
         return -1
     host_stem = re.sub(r"\.(com|fr|net|org|io|eu|co|tech|ai|app|biz|info)$", "", host)
     host_words = _normalized(host_stem).split()

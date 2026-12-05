@@ -224,6 +224,9 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
       "UPDATE offers SET skills_req = '', details_fetched = 0 " +
         "WHERE COALESCE(skills_req,'') LIKE '%[object Object]%' OR COALESCE(details_snippet,'') LIKE '%[object Object]%'"
     );
+    await db.execute(
+      "UPDATE prospects SET website = '' WHERE lower(COALESCE(website,'')) LIKE '%thesun.co.uk%'"
+    );
   } catch {
     _offersCleaned = false;
   }
