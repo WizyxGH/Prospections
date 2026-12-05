@@ -493,6 +493,7 @@ export function SearchView(props: SearchViewProps) {
     setMarketDiploma(normalizeDiplomaFilter(al.diploma));
     setMarketScreenType(al.screen_type || "all");
     setMarketWorkTime(al.work_time || "all");
+    setMarketRqth(al.rqth || "all");
     setMarketWeeklyHours(al.weekly_hours || "all");
     setMarketShiftType(al.shift_type || "all");
     setMarketMaxTransit(al.max_transit_min && al.max_transit_min > 0 ? String(al.max_transit_min) : "all");
@@ -526,6 +527,7 @@ export function SearchView(props: SearchViewProps) {
       diploma: (marketDiploma.length ? marketDiploma.join(",") : "all") as SearchAlert["diploma"],
       screen_type: marketScreenType as SearchAlert["screen_type"],
       work_time: marketWorkTime as SearchAlert["work_time"],
+      rqth: marketRqth as SearchAlert["rqth"],
       weekly_hours: marketWeeklyHours,
       shift_type: marketShiftType as SearchAlert["shift_type"],
       max_transit_min: marketMaxTransit !== "all" ? Number(marketMaxTransit) : 0,
@@ -707,6 +709,7 @@ export function SearchView(props: SearchViewProps) {
           diploma: (marketDiploma.length ? marketDiploma.join(",") : "all") as SearchAlert["diploma"],
           screen_type: marketScreenType as SearchAlert["screen_type"],
           work_time: marketWorkTime as SearchAlert["work_time"],
+      rqth: marketRqth as SearchAlert["rqth"],
           weekly_hours: marketWeeklyHours,
           shift_type: marketShiftType as SearchAlert["shift_type"],
           max_transit_min: marketMaxTransit !== "all" ? Number(marketMaxTransit) : 0,

@@ -207,6 +207,7 @@ export interface SearchAlert {
   certifications?: "all" | string[];
   screen_type?: "all" | "screen" | "noscreen";
   work_time?: "all" | "fulltime" | "parttime";
+  rqth?: "all" | "exclude" | "only";
   weekly_hours?: string;
   shift_type?: "all" | "day" | "night";
   weekend_work?: "all" | "no_weekend" | "weekend_only";

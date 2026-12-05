@@ -1756,6 +1756,8 @@ export function filterOffersByAlert(
     if (!matchesLicenseFilter(tags, normalizeLicenseFilter(alert.license))) return false;
     if (!matchesCertFilter(tags, Array.isArray(alert.certifications) ? alert.certifications : [], profile ?? undefined)) return false;
     if (alert.work_time && alert.work_time !== "all" && getOfferWorkTime(o) !== alert.work_time) return false;
+    if (alert.rqth === "exclude" && isRqthReserved(o)) return false;
+    if (alert.rqth === "only" && !isRqthReserved(o)) return false;
 
     if (alert.weekly_hours && alert.weekly_hours !== "all") {
       const [minH, maxH] = parseWeeklyHoursRange(alert.weekly_hours);
