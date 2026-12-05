@@ -490,6 +490,11 @@ def auto_local_social_jobs(city: str = "Nice", cooldown_hours: int = _COOLDOWN_H
 
     c_clean = (city or "Nice").strip()
     c_slug = _city_slug(c_clean)
+    allowed_cities = {
+        _city_slug(x) for x in os.getenv("APIFY_AUTO_CITIES", "nice").split(",") if x.strip()
+    }
+    if c_slug not in allowed_cities:
+        return []
     now = datetime.now(timezone.utc)
 
     with _AUTO_LOCK:

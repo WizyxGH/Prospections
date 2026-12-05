@@ -131,14 +131,22 @@ class ApifySocialTests(unittest.TestCase):
         from sources.apify_social import auto_local_social_jobs
 
         prev = os.environ.get("APIFY_AUTO_COLLECT")
+        prev_tok = os.environ.get("APIFY_TOKEN")
         try:
             os.environ["APIFY_AUTO_COLLECT"] = "0"
             self.assertEqual(auto_local_social_jobs("Nice"), [])
+            os.environ["APIFY_AUTO_COLLECT"] = "1"
+            os.environ["APIFY_TOKEN"] = "dummy"
+            self.assertEqual(auto_local_social_jobs("Toulon"), [])
         finally:
             if prev is None:
                 os.environ.pop("APIFY_AUTO_COLLECT", None)
             else:
                 os.environ["APIFY_AUTO_COLLECT"] = prev
+            if prev_tok is None:
+                os.environ.pop("APIFY_TOKEN", None)
+            else:
+                os.environ["APIFY_TOKEN"] = prev_tok
 
 
 if __name__ == "__main__":
