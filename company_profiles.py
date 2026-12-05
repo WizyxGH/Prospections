@@ -158,7 +158,38 @@ def _root_website_url(url: str) -> str:
     return url.rstrip("/")
 
 
-def find_company_profiles(name: str, need_website: bool = True, need_linkedin: bool = True, city: str = "") -> dict:
+def _verify_company_website(url: str, tokens: list[str], city: str = "", siren: str = "") -> bool:
+    """Vérifie que la page d'accueil correspond réellement à l'entreprise (SIREN, ville ou mentions légales)."""
+    try:
+        resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=6, allow_redirects=True)
+        if not resp.ok or len(resp.text or "") < 200:
+            return False
+        raw = resp.text[:200000]
+        digits = re.sub(r"\D+", "", raw)
+        clean_siren = re.sub(r"\D+", "", siren or "")
+        if clean_siren and len(clean_siren) == 9 and clean_siren in digits:
+            return True
+        norm_text = _normalized(BeautifulSoup(raw, "html.parser").get_text(" ", strip=True))
+        token_hits = sum(1 for t in set(tokens) if t in norm_text)
+        if token_hits == 0:
+            return False
+        norm_city = _normalized(city)
+        if norm_city and norm_city in norm_text:
+            return True
+        if not norm_city and token_hits >= len(set(tokens)) and ("siret" in norm_text or "siren" in norm_text or "mentions legales" in norm_text):
+            return True
+        return False
+    except requests.RequestException:
+        return False
+
+
+def find_company_profiles(
+    name: str,
+    need_website: bool = True,
+    need_linkedin: bool = True,
+    city: str = "",
+    siren: str = "",
+) -> dict:
     """Cherche les coordonnées publiques sans retenir les annuaires ou les profils personnels."""
     search_name = _clean_search_name(name)
     tokens = _company_tokens(search_name) or _company_tokens(name)
@@ -190,8 +221,11 @@ def find_company_profiles(name: str, need_website: bool = True, need_linkedin: b
                 if not _is_company_linkedin(url, tokens)
             ]
             candidates = [(score, url) for score, url in candidates if score >= 0]
-            if candidates:
-                profiles["website"] = max(candidates, key=lambda item: item[0])[1]
+            candidates.sort(key=lambda item: item[0], reverse=True)
+            for _, cand_url in candidates[:3]:
+                if _verify_company_website(cand_url, tokens, city=city_hint, siren=siren):
+                    profiles["website"] = cand_url
+                    break
         else:
             for url, _ in results:
                 if _is_company_linkedin(url, tokens):
@@ -263,6 +297,7 @@ def enrich_missing_companies(
                     not bool(row["website"]),
                     not bool(row["linkedin"]),
                     row["city"] or "",
+                    row["siren"] or "",
                 ): row
                 for row in rows
             }
