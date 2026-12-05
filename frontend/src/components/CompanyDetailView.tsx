@@ -18,7 +18,7 @@ interface CompanyDetailViewProps {
   isOfferViewed?: (offerOrUrl: Offer | string) => boolean;
   onSelectOffer: (offer: Offer) => void;
   onDismissOffer: (offer: Offer) => void;
-  onToggleOfferStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
+  onToggleOfferStatus: (offer: Offer, targetStatus: string) => void;
   isStarred: (item: Prospect | CrmItem) => boolean;
   onToggleStar: (item: Prospect | CrmItem) => void;
   onCrmStatusUpdate: (item: CrmItem, status: string) => Promise<void>;

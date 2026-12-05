@@ -17,7 +17,7 @@ interface FavsViewProps {
   isOfferViewed: (o: Offer) => boolean;
   onSelectOffer: (offer: Offer) => void;
   onDismissOffer: (offer: Offer) => void;
-  onToggleOfferStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
+  onToggleOfferStatus: (offer: Offer, targetStatus: string) => void;
   onToggleProspectStar: (prospect: Prospect) => void;
 }
 

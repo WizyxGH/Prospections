@@ -158,7 +158,12 @@ const STATUS_OPTIONS: readonly FilterOption[] = [
   { key: "non_consultee", label: "Non consultées" },
   { key: "consultee", label: "Consultées" },
   { key: "sauvegardé", label: "Favoris" },
+  { key: "à_postuler", label: "À postuler" },
   { key: "postulé", label: "Postulé" },
+  { key: "relancé", label: "Relancé" },
+  { key: "entretien", label: "Entretien" },
+  { key: "offre", label: "Offre reçue" },
+  { key: "refusé", label: "Refusé" },
   { key: "expiré", label: "Expirées" },
 ];
 

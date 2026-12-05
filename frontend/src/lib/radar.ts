@@ -1597,6 +1597,29 @@ const URL_SOURCE_MAP: readonly [RegExp, string][] = [
   [/x\.com|twitter\.com/i, "X (Twitter)"],
 ];
 
+export const APPLICATION_STATUS_OPTIONS: readonly {
+  key: "à_postuler" | "postulé" | "relancé" | "entretien" | "offre" | "refusé";
+  label: string;
+  badgeClass: string;
+}[] = [
+  { key: "à_postuler", label: "À postuler", badgeClass: "border-sky-200 bg-sky-50 text-sky-700" },
+  { key: "postulé", label: "Postulé", badgeClass: "border-emerald-200 bg-emerald-50 text-emerald-700" },
+  { key: "relancé", label: "Relancé", badgeClass: "border-amber-200 bg-amber-50 text-amber-700" },
+  { key: "entretien", label: "Entretien", badgeClass: "border-violet-200 bg-violet-50 text-violet-700" },
+  { key: "offre", label: "Offre reçue", badgeClass: "border-teal-200 bg-teal-50 text-teal-700" },
+  { key: "refusé", label: "Refusé", badgeClass: "border-rose-200 bg-rose-50 text-rose-700" },
+];
+
+export function isApplicationStatus(status?: string): boolean {
+  const s = (status || "").trim().toLowerCase();
+  return APPLICATION_STATUS_OPTIONS.some((opt) => opt.key === s);
+}
+
+export function getApplicationStatusInfo(status?: string) {
+  const s = (status || "").trim().toLowerCase();
+  return APPLICATION_STATUS_OPTIONS.find((opt) => opt.key === s) ?? null;
+}
+
 export function getOfferLogoUrl(o: Offer): string {
   if (o.logo_url && o.logo_url.startsWith("http")) return o.logo_url;
   const flags = parseOfferFlags(o) as { logo?: string };

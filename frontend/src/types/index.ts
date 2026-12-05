@@ -135,12 +135,33 @@ export interface Offer {
   score_penalty?: number;
 }
 
+export type ApplicationStatus =
+  | "à_postuler"
+  | "postulé"
+  | "relancé"
+  | "entretien"
+  | "offre"
+  | "refusé";
+
+export type OfferStatus =
+  | "nouveau"
+  | "sauvegardé"
+  | ApplicationStatus
+  | "archivé"
+  | "expiré"
+  | "rejeté";
+
 export interface OfferCounts {
   nouveau: number;
   sauvegardé: number;
   postulé: number;
   archivé: number;
   expiré: number;
+  à_postuler?: number;
+  relancé?: number;
+  entretien?: number;
+  offre?: number;
+  refusé?: number;
 }
 
 export interface DismissedOffer {

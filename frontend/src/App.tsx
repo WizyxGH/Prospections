@@ -550,9 +550,10 @@ export function App() {
     }
   };
 
-  const handleToggleOfferStatus = async (offer: Offer, targetStatus: "sauvegardé" | "postulé") => {
+  const handleToggleOfferStatus = async (offer: Offer, targetStatus: "sauvegardé" | "postulé" | string) => {
     const prevStatus = offer.status || "nouveau";
-    const nextStatus = prevStatus === targetStatus ? "nouveau" : targetStatus;
+    const isToggle = targetStatus === "sauvegardé" || targetStatus === "postulé";
+    const nextStatus = isToggle && prevStatus === targetStatus ? "nouveau" : targetStatus;
 
     setOffers((prev) =>
       prev.map((o) => (o.url === offer.url ? { ...o, status: nextStatus } : o))
@@ -565,8 +566,10 @@ export function App() {
       }
       if (targetStatus === "sauvegardé") {
         toast.success(nextStatus === "sauvegardé" ? "Offre ajoutée aux favoris ★" : "Retirée des favoris");
+      } else if (nextStatus === "nouveau") {
+        toast.success("Statut réinitialisé");
       } else {
-        toast.success(nextStatus === "postulé" ? "Candidature marquée !" : "Statut réinitialisé");
+        toast.success(`Statut mis à jour : ${nextStatus.replace("_", " ")}`);
       }
     } catch (err) {
       setOffers((prev) =>

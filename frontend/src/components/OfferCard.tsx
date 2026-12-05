@@ -9,6 +9,7 @@ import {
   cleanOfferSummary,
   formatSectorLabel,
   formatTimeAgo,
+  getApplicationStatusInfo,
   getContractBadgeInfo,
   getOfferAddress,
   getOfferDisplaySource,
@@ -25,7 +26,7 @@ interface OfferCardProps {
   isViewed?: boolean;
   onSelectOffer?: (offer: Offer) => void;
   onDismiss: (offer: Offer) => void;
-  onToggleStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
+  onToggleStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé" | string) => void;
 }
 
 export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSelectOffer, onDismiss, onToggleStatus }: OfferCardProps) {
@@ -35,7 +36,8 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
   const website = offer.prospect_match?.website;
 
   const isFav = offer.status === "sauvegardé";
-  const isApplied = offer.status === "postulé";
+  const appStatusInfo = getApplicationStatusInfo(offer.status);
+  const isApplied = Boolean(appStatusInfo);
   const isArchived = offer.status === "archivé" || offer.status === "expiré";
   const isFresh = Boolean(offer.is_new_discovery || offer.status === "nouveau") && !isFav && !isApplied && !isArchived && !isViewed;
   const timeAgo = offer.first_seen_at ? formatTimeAgo(offer.first_seen_at) : formatTimeAgo(offer.published);
@@ -122,6 +124,11 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
                   {getOfferDisplaySource(offer)}
                 </Badge>
                 {timeAgo && <span className="text-xs">· Découverte {timeAgo}</span>}
+                {appStatusInfo && (
+                  <Badge variant="outline" className={cn("h-5 px-2 text-xs font-semibold", appStatusInfo.badgeClass)}>
+                    {appStatusInfo.label}
+                  </Badge>
+                )}
                 {isViewed && !isFav && !isApplied && (
                   <Badge variant="outline" className="h-5 gap-1 border-slate-200 bg-slate-100 px-2 text-xs text-slate-600">
                     <Eye className="h-3 w-3" />

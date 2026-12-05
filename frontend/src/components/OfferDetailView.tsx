@@ -24,6 +24,7 @@ import { RippleButton, RippleButtonRipples } from "@/components/animate-ui/compo
 import { EntityAvatar } from "@/components/EntityAvatar";
 import { ScoreBadge } from "@/components/ScoreBadge";
 import {
+  APPLICATION_STATUS_OPTIONS,
   cleanCompanyName,
   cleanOfferSummary,
   extractOfferBenefits,
@@ -31,6 +32,7 @@ import {
   formatFrenchDate,
   formatSectorLabel,
   formatTimeAgo,
+  getApplicationStatusInfo,
   getContractBadgeInfo,
   getOfferDisplaySource,
   getOfferLogoUrl,
@@ -188,7 +190,7 @@ interface OfferDetailViewProps {
   prospects?: Prospect[];
   onBack: () => void;
   onDismiss: (offer: Offer) => void;
-  onToggleStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé") => void;
+  onToggleStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé" | string) => void;
   onOfferExpired?: (url: string) => void;
   onMarkViewed?: (offer: Offer) => void;
   onSelectCompany?: (companyName: string, siren?: string) => void;
@@ -325,7 +327,8 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
   })();
 
   const isFav = offer.status === "sauvegardé";
-  const isApplied = offer.status === "postulé";
+  const appStatusInfo = getApplicationStatusInfo(offer.status);
+  const isApplied = Boolean(appStatusInfo);
   const mode = getOfferMode(offer);
   const modeLabel = mode === "remote" ? "Full Remote" : mode === "hybrid" ? "Hybride" : "Sur site";
   const contractInfo = getContractBadgeInfo(offer);
@@ -657,13 +660,26 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
               size="sm"
               className={cn(
                 "h-9 gap-1.5 text-xs",
-                isApplied && "border-emerald-200 bg-emerald-50 font-semibold text-emerald-700 hover:bg-emerald-100"
+                appStatusInfo?.badgeClass
               )}
               onClick={() => onToggleStatus(offer, "postulé")}
             >
               <Check className="h-3.5 w-3.5" />
-              {isApplied ? "Postulé" : "Marquer comme postulé"}
+              {appStatusInfo ? appStatusInfo.label : "Marquer comme postulé"}
             </Button>
+            <select
+              value={appStatusInfo ? appStatusInfo.key : "nouveau"}
+              onChange={(e) => onToggleStatus(offer, e.target.value)}
+              aria-label="Étape de candidature"
+              className="h-9 rounded-md border bg-background px-2 text-xs font-medium"
+            >
+              <option value="nouveau">Étape : Aucune (Nouveau)</option>
+              {APPLICATION_STATUS_OPTIONS.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
 
             {applyEmail && (
               <Button variant="outline" size="sm" className="h-9 gap-1.5 text-xs" asChild>
