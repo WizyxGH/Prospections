@@ -6,7 +6,7 @@ from typing import Dict, List
 import requests
 
 RESEND_API_URL = "https://api.resend.com/emails"
-DEFAULT_SITE_URL = "https://wizyxgh.github.io/Prospections/"
+DEFAULT_SITE_URL = "https://work.wizyx.me/"
 
 
 def mailer_configured() -> bool:

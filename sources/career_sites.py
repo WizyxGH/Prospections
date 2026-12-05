@@ -1086,6 +1086,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Weldom", "https://rejoins.weldom.fr/jobs", ""),
     ("H&M", "https://jobs.smartrecruiters.com/HMGroup", ""),
     ("Cultura", "https://cultura.myworkdayjobs.com/fr-FR/Cultura", ""),
+    ("Nike", "https://nike.wd1.myworkdayjobs.com/nke", ""),
 ]
 
 

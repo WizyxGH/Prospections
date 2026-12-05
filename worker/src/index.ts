@@ -89,10 +89,13 @@ const DEFAULT_RECS = {
 function corsHeaders(env: Env, req: Request): Record<string, string> {
   const origin = req.headers.get("Origin") || "";
   const allowed = (env.ALLOWED_ORIGIN || "*").trim();
-  const allowOrigin =
-    allowed === "*" || origin === allowed || origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:")
-      ? origin || "*"
-      : allowed;
+  const allowedList = allowed.split(",").map((s) => s.trim()).filter(Boolean);
+  const isAllowed =
+    allowed === "*" ||
+    allowedList.includes(origin) ||
+    origin.startsWith("http://localhost:") ||
+    origin.startsWith("http://127.0.0.1:");
+  const allowOrigin = isAllowed ? origin || "*" : allowedList[0] || "*";
   return {
     "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",

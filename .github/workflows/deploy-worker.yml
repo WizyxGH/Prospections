@@ -50,11 +50,12 @@ jobs:
         working-directory: worker
         run: |
           url=$(gh api "repos/${{ github.repository }}/pages" --jq .html_url || true)
-          origin="https://wizyxgh.github.io"
+          origin="https://work.wizyx.me"
           if [ -n "$url" ] && [ "$url" != "null" ]; then
             origin=$(printf '%s' "$url" | sed -E 's#^(https://[^/]+).*#\1#')
           fi
-          npx wrangler deploy --var "SITE_URL:${url:-https://wizyxgh.github.io/Prospections/}" --var "ALLOWED_ORIGIN:$origin"
+          origins="$origin,https://wizyxgh.github.io"
+          npx wrangler deploy --var "SITE_URL:${url:-https://work.wizyx.me/}" --var "ALLOWED_ORIGIN:$origins"
         env:
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
