@@ -67,28 +67,30 @@ def jobspy_local(query: str, city: str, results_wanted: int = 80) -> List[dict]:
         from jobspy import scrape_jobs
     except ImportError:
         return []
-    try:
-        df = scrape_jobs(
-            site_name=["indeed", "glassdoor"],
-            search_term=query or "",
-            location=f"{city}, France",
-            distance=25,
-            results_wanted=results_wanted if not query else min(results_wanted, 40),
-            hours_old=168,
-            country_indeed="France",
-            verbose=0,
-        )
-    except Exception:
-        return []
-    if df is None or len(df) == 0:
-        return []
     results: List[dict] = []
     seen = set()
-    for _, row in df.iterrows():
-        m = _row_to_mission(row.to_dict(), "cdi", city)
-        if m and m["url"] not in seen:
-            seen.add(m["url"])
-            results.append(m)
+    for site in ("indeed", "glassdoor"):
+        loc_arg = city if site == "glassdoor" else f"{city}, France"
+        try:
+            df = scrape_jobs(
+                site_name=[site],
+                search_term=query or ("emploi" if site == "glassdoor" else ""),
+                location=loc_arg,
+                distance=25,
+                results_wanted=results_wanted if not query else min(results_wanted, 40),
+                hours_old=168,
+                country_indeed="France",
+                verbose=0,
+            )
+        except Exception:
+            continue
+        if df is None or len(df) == 0:
+            continue
+        for _, row in df.iterrows():
+            m = _row_to_mission(row.to_dict(), "cdi", city)
+            if m and m["url"] not in seen:
+                seen.add(m["url"])
+                results.append(m)
     return results
 
 
@@ -102,26 +104,28 @@ def jobspy_search(kind: str, city: str, queries: Sequence[str], results_wanted: 
     results: List[dict] = []
     seen = set()
     for q in queries[:6]:
-        for loc in ("France", f"{city}, France"):
-            try:
-                df = scrape_jobs(
-                    site_name=["indeed", "glassdoor"],
-                    search_term=q,
-                    location=loc,
-                    distance=25,
-                    results_wanted=results_wanted,
-                    job_type=job_type,
-                    hours_old=336,
-                    country_indeed="France",
-                    verbose=0,
-                )
-            except Exception:
-                continue
-            if df is None or len(df) == 0:
-                continue
-            for _, row in df.iterrows():
-                m = _row_to_mission(row.to_dict(), kind, city)
-                if m and m["url"] not in seen:
-                    seen.add(m["url"])
-                    results.append(m)
+        for site in ("indeed", "glassdoor"):
+            locs = ("France", city) if site == "glassdoor" else ("France", f"{city}, France")
+            for loc in locs:
+                try:
+                    df = scrape_jobs(
+                        site_name=[site],
+                        search_term=q,
+                        location=loc,
+                        distance=25,
+                        results_wanted=results_wanted,
+                        job_type=job_type,
+                        hours_old=336,
+                        country_indeed="France",
+                        verbose=0,
+                    )
+                except Exception:
+                    continue
+                if df is None or len(df) == 0:
+                    continue
+                for _, row in df.iterrows():
+                    m = _row_to_mission(row.to_dict(), kind, city)
+                    if m and m["url"] not in seen:
+                        seen.add(m["url"])
+                        results.append(m)
     return results
