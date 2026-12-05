@@ -916,6 +916,7 @@ def _meteojob_mission(offer: dict, default_contract: str) -> dict:
     for key, prefix in (
         ("description", ""),
         ("profileDescription", "Profil recherché :\n"),
+        ("benefits", "Avantages :\n"),
         ("companyDescription", "À propos de l'entreprise :\n"),
     ):
         raw_val = offer.get(key)
@@ -936,6 +937,11 @@ def _meteojob_mission(offer: dict, default_contract: str) -> dict:
         published=offer.get("publicationDate"),
         contract=detected,
     )
+    locs = offer.get("locations") or []
+    if locs and isinstance(locs[0], dict):
+        if locs[0].get("lat") is not None and locs[0].get("lon") is not None:
+            mission["lat"] = locs[0]["lat"]
+            mission["lon"] = locs[0]["lon"]
     if full_text:
         mission["details"] = full_text.lower()
         mission["details_snippet"] = full_text[:12000]
@@ -1611,32 +1617,38 @@ def _meteojob_salary(salary: dict) -> str:
 def _local_meteojob(query: str, city: str) -> List[dict]:
     results = []
     seen_urls = set()
-    where = f"{city} (06)" if city.lower() == "nice" else city
-    max_pages = 30 if not query else 5
-    for page in range(1, max_pages + 1):
-        response = _get("https://www.meteojob.com/jobs", params={"what": query, "where": where, "page": page})
-        if not response:
-            break
-        tag = BeautifulSoup(response.text, "html.parser").find("script", id="candidate-front-state")
-        try:
-            offers = json.loads(tag.string)["app:search:offers"]["content"]
-        except (AttributeError, KeyError, TypeError, ValueError):
-            break
-        if not offers:
-            break
-        added = 0
-        for offer in offers:
-            rel_url = (offer.get("url") or {}).get("jobOffer") or ""
-            if not rel_url:
-                continue
-            full_url = "https://www.meteojob.com" + rel_url
-            if full_url in seen_urls:
-                continue
-            seen_urls.add(full_url)
-            added += 1
-            results.append(_meteojob_mission(offer, "cdi"))
-        if added == 0:
-            break
+    where = {"nice": "Nice (06)", "toulon": "Toulon (83)", "saintes": "Saintes (17)"}.get((city or "").lower(), city)
+    passes = [("DATE", 25 if not query else 5)]
+    if not query:
+        passes.append(("RELEVANCE", 10))
+    for sorting, max_pages in passes:
+        for page in range(1, max_pages + 1):
+            params = {"what": query, "where": where, "page": page}
+            if sorting == "DATE":
+                params["sorting"] = "DATE"
+            response = _get("https://www.meteojob.com/jobs", params=params)
+            if not response:
+                break
+            tag = BeautifulSoup(response.text, "html.parser").find("script", id="candidate-front-state")
+            try:
+                offers = json.loads(tag.string)["app:search:offers"]["content"]
+            except (AttributeError, KeyError, TypeError, ValueError):
+                break
+            if not offers:
+                break
+            added = 0
+            for offer in offers:
+                rel_url = (offer.get("url") or {}).get("jobOffer") or ""
+                if not rel_url:
+                    continue
+                full_url = "https://www.meteojob.com" + rel_url
+                if full_url in seen_urls:
+                    continue
+                seen_urls.add(full_url)
+                added += 1
+                results.append(_meteojob_mission(offer, "cdi"))
+            if added == 0 and sorting == "DATE":
+                break
     return results
 
 
