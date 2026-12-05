@@ -517,6 +517,8 @@ export interface ParsedOfferFlags {
   exp?: number;
   lic?: string[];
   lang?: string[];
+  cert?: string[];
+  logo?: string;
 }
 
 const _flagsCache = new WeakMap<Offer, ParsedOfferFlags>();
@@ -1086,6 +1088,14 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   ) {
     certKeys.push("other");
   }
+  const offerFlags = parseOfferFlags(o);
+  if (Array.isArray(offerFlags.cert)) {
+    for (const fc of offerFlags.cert) {
+      if (typeof fc === "string" && !certKeys.includes(fc)) {
+        certKeys.push(fc);
+      }
+    }
+  }
   const langText = `${text} ${stripAccents(o.details_snippet || "")}`;
   const langKeys: string[] = [];
   const requiredLangKeys: string[] = [];
@@ -1124,7 +1134,6 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
       }
     }
   }
-  const offerFlags = parseOfferFlags(o);
   if (Array.isArray(offerFlags.lang)) {
     for (const fl of offerFlags.lang) {
       if (typeof fl === "string" && !langKeys.includes(fl)) {
@@ -1137,7 +1146,8 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
 
   let licenseKey = "no";
   const licenseKeys: string[] = [];
-  const licenseText = `${o.certifications || ""} ${text} ${stripAccents(o.details_snippet || "")}`;
+  const licenseText = `${o.certifications || ""} ${text} ${stripAccents(o.details_snippet || "")}`
+    .replace(/\b(?:sans|pas\s+de|aucun)\s+permis\b|\bpermis(?:\s+de\s+conduire)?\s+non\s+(?:exig[eé]|requis|obligatoire)\b/gi, " ");
   const licenseMatches: { key: string; shortKey: string; label: string }[] = [];
   const licenseRules: [RegExp, string, string, string][] = [
     [/\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd/i, "license_ce", "ce", "Permis CE requis"],

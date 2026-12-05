@@ -220,7 +220,11 @@ def _compute_offer_flags_json(o: dict) -> str:
             flags["exp"] = 2
         elif re.search(r"justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:r[eé]ussie|significative|solide|confirm[eé]e|exig[eé]e|demand[eé]e|requise|similaire)", exp_text):
             flags["exp"] = 1
-    lic_source = f"{certs} {norm}"
+    lic_source = re.sub(
+        r"\b(?:sans|pas\s+de|aucun)\s+permis\b|\bpermis(?:\s+de\s+conduire)?\s+non\s+(?:exige|requis|obligatoire)\b",
+        " ",
+        f"{certs} {norm}",
+    )
     lics = []
     for pat, code in (
         (r"\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd", "ce"),
@@ -258,6 +262,21 @@ def _compute_offer_flags_json(o: dict) -> str:
             langs.append(code)
     if langs:
         flags["lang"] = langs
+    cert_raw = re.sub(
+        r"\b(?:sans|aucun|pas\s+de)\s+(?:haccp|caces|bafa|bnssa|ssiap|sst|carte\s+pro\w*|habilitation\s+electrique)\b|\b(?:haccp|caces|bafa|bnssa|ssiap|sst)\s+non\s+(?:exigee?|requise?|obligatoire)\b",
+        " ",
+        f"{certs} {norm}",
+    )
+    cert_codes = []
+    for crule in offer_enrichment._REQ_RULES.get("certifications", []):
+        ckey = crule.get("key")
+        cpat = crule.get("pattern")
+        if not ckey or not cpat or ckey == "caces":
+            continue
+        if re.search(cpat, cert_raw, re.I):
+            cert_codes.append(ckey)
+    if cert_codes:
+        flags["cert"] = cert_codes
     logo_url = str(o.get("logo_url") or "").strip()
     if logo_url.startswith("http"):
         flags["logo"] = logo_url

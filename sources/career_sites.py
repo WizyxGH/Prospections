@@ -1207,6 +1207,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Groupe Éram", "https://recrutement.groupe-eram.com/sitemap.xml", ""),
     ("Aroma-Zone", "https://aromazone.teamtailor.com/jobs", ""),
     ("Decathlon", "https://joinus.decathlon.fr/fr/sitemap.xml", ""),
+    ("SMCP (Sandro / Maje)", "https://jobs.smartrecruiters.com/SMCP", ""),
 ]
 
 
