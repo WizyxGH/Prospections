@@ -280,7 +280,9 @@ function cleanHtmlText(raw: string): string {
   return raw
     .replace(/\\r\\n|\\n/g, "\n")
     .replace(/\\t/g, " ")
-    .replace(/<\/?(?:br|p|li|h[1-6]|div)(?:\s+(?:[^>"']|"[^"]*"|'[^']*')*)?>/gi, "\n")
+    .replace(/<li(?:\s+(?:[^>"']|"[^"]*"|'[^']*')*)?>/gi, "\n- ")
+    .replace(/<\/(?:li|p|h[1-6]|div|ul|ol|section|article|tr)>/gi, "\n")
+    .replace(/<\/?(?:br|p|h[1-6]|div|section|article)(?:\s+(?:[^>"']|"[^"]*"|'[^']*')*)?>/gi, "\n")
     .replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, " ")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
@@ -291,6 +293,7 @@ function cleanHtmlText(raw: string): string {
     .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
     .replace(/[ \t]+/g, " ")
+    .replace(/[ \t]*\n[ \t]*/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .replace(/Abonnez-vous\s+[àa]\s+notre\s+flux\s+RSS[\s\S]*?Pr[eé]f[eé]rences\s+de\s+cookies/gi, "")
     .replace(/Nous\s+utilisons\s+des\s+cookies\s+(?:pour\s+des\s+t[aâ]ches\s+de\s+fond|pour\s+vous\s+apporter|afin\s+d['’]am[eé]liorer|et\s+des\s+technologies)[\s\S]*?(?:Politique\s+(?:relative\s+aux\s+|de\s+)?cookies|Tout\s+accepter|Tout\s+refuser|Pr[eé]f[eé]rences\s+de\s+cookies|En\s+savoir\s+plus\.?)/gi, "")
@@ -315,7 +318,7 @@ function isRedirectedToSearch(offerUrl: string, finalUrl: string): boolean {
 
 async function enrichFranceTravailOnWorker(
   offerUrl: string
-): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; location?: string; expired?: boolean }> {
+): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; location?: string; rate?: string; expired?: boolean }> {
   const m = offerUrl.match(/candidat\.francetravail\.fr\/offres\/recherche\/detail\/([A-Za-z0-9]+)/i);
   if (!m) return {};
   const apiUrl = `https://candidat.francetravail.fr/api-descriptifoffre/offre/${m[1]}`;
@@ -343,9 +346,29 @@ async function enrichFranceTravailOnWorker(
     }
     if (typeof data.conditionTravailPoste === "string" && data.conditionTravailPoste.trim()) {
       parts.push(`Conditions de travail :\n${data.conditionTravailPoste.trim()}`);
+    } else if (data.conditionTravailPoste && typeof data.conditionTravailPoste === "object") {
+      const ctp = data.conditionTravailPoste as Record<string, unknown>;
+      const condItems: string[] = [];
+      if (typeof ctp.libelleConditionTravail === "string" && ctp.libelleConditionTravail.trim()) {
+        condItems.push(ctp.libelleConditionTravail.trim());
+      }
+      if (Array.isArray(ctp.listeLibelleTypeHoraire)) {
+        for (const h of ctp.listeLibelleTypeHoraire) {
+          if (typeof h === "string" && h.trim()) condItems.push(h.trim());
+        }
+      }
+      if (typeof ctp.commentaireConditionTravail === "string" && ctp.commentaireConditionTravail.trim()) {
+        condItems.push(ctp.commentaireConditionTravail.trim());
+      }
+      if (condItems.length) {
+        parts.push(`Conditions & Horaires :\n${condItems.join(" · ")}`);
+      }
     }
     if (typeof data.syntheseHoraire === "string" && data.syntheseHoraire.trim() && !/^non\s+(?:disponible|renseign[eé])/i.test(data.syntheseHoraire.trim())) {
       parts.push(`Horaires : ${data.syntheseHoraire.trim()}`);
+    }
+    if (typeof data.qualification === "string" && data.qualification.trim()) {
+      parts.push(`Qualification : ${data.qualification.trim()}`);
     }
     if (typeof data.syntheseSecteurActivite === "string" && data.syntheseSecteurActivite.trim()) {
       parts.push(`Secteur : ${data.syntheseSecteurActivite.trim()}`);
@@ -374,10 +397,12 @@ async function enrichFranceTravailOnWorker(
     }
     const expObj = data.experience && typeof data.experience === "object" ? (data.experience as Record<string, unknown>) : {};
     const expLabel = String(data.experienceProfil || expObj.syntheseExperience || "").trim().slice(0, 60);
+    const rateStr = typeof data.salaire === "string" ? data.salaire.trim() : "";
     return {
       details_snippet: text.slice(0, 6000),
       skills_req: skillsReq,
       experience_req: expLabel,
+      rate: rateStr || undefined,
     };
   } catch {
     return {};
@@ -651,7 +676,8 @@ async function enrichOfferOnWorker(
         /Cr[eé]ez\s+votre\s+compte\s+Hellowork\s+et\s+activez\s+votre\s+alerte[\s\S]*?(?:Stage\s+de\s+lyc[eé]e(?:\s+Postuler)?|Postuler)\b/gi,
         ""
       )
-      .replace(/\s{2,}/g, " ")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
       .trim();
     if (EXPIRED_HTML_RE.test(domText.slice(0, 4000))) {
       return { expired: true };
