@@ -1880,6 +1880,7 @@ export function filterOffersByAlert(
     if (alert.duration && alert.duration !== "all" && !offerMatchesDuration(o, alert.duration)) {
       return false;
     }
+    if (!offerPassesExcludedJobs(o, alert.excluded_jobs)) return false;
 
     return true;
   });
@@ -2363,6 +2364,16 @@ function getMatchedExclusionTerms(o: Offer, normalizedTerms: string[]): string[]
     `${o.company || ""} ${o.prospect_match?.name || ""} ${o.prospect_match?.sector || ""} ${o.title || ""} ${o.summary || ""} ${o.details_snippet || ""}`
   );
   return normalizedTerms.filter((term) => hay.includes(term));
+}
+
+export function offerPassesExcludedJobs(o: Pick<Offer, "title">, excludedJobs?: string[]): boolean {
+  if (!excludedJobs || excludedJobs.length === 0) return true;
+  const normTitle = normalizeForDedupe(o.title || "");
+  if (!normTitle) return true;
+  return !excludedJobs.some((term) => {
+    const clean = normalizeForDedupe(term).trim();
+    return Boolean(clean && normTitle.includes(clean));
+  });
 }
 
 export function findExcludedOfferMatches(

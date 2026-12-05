@@ -78,6 +78,7 @@ import {
   DURATION_OPTIONS,
   offerMatchesDuration,
   offerMatchesLocation,
+  offerPassesExcludedJobs,
   parseWeeklyHoursRange,
   WEEKLY_HOURS_MAX,
   WEEKLY_HOURS_MIN,
@@ -233,6 +234,13 @@ export function SearchView(props: SearchViewProps) {
       ? expandLegacyMetierKeys(savedFilters.marketMetiers as string[])
       : ALL_METIER_KEYS;
   });
+  const [marketExcludedJobs, setMarketExcludedJobs] = useState<string[]>(() => {
+    const u = urlParams?.get("exclure_metiers");
+    if (u) return u.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+    return Array.isArray(savedFilters.marketExcludedJobs)
+      ? (savedFilters.marketExcludedJobs as string[]).map((s) => String(s).trim().toLowerCase()).filter(Boolean)
+      : [];
+  });
   const [marketMinExpYears, setMarketMinExpYears] = useState<number>(() => {
     const u = urlParams?.get("exp");
     if (u && u.includes("-")) return Number(u.split("-")[0]) || 0;
@@ -350,6 +358,7 @@ export function SearchView(props: SearchViewProps) {
           marketContracts,
           marketModes,
           marketMetiers,
+          marketExcludedJobs,
           marketMinExpYears,
           marketMaxExpYears,
           marketMatchProfileExp,
@@ -411,7 +420,7 @@ export function SearchView(props: SearchViewProps) {
     if (props.isActiveSearchView === false) return;
     const marketFilterKeys = [
       "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "source", "statut_offre", "date", "temps", "heures", "duree",
+      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "source", "statut_offre", "date", "temps", "heures", "duree", "exclure_metiers",
     ];
     syncUrlSearchParams(
       window.location.pathname,
@@ -422,6 +431,7 @@ export function SearchView(props: SearchViewProps) {
               { key: "contrats", value: marketContracts.join(","), isDefault: marketContracts.length === ALL_CONTRACTS.length },
               { key: "modes", value: marketModes.join(","), isDefault: marketModes.length === ALL_MODES.length },
               { key: "metiers", value: marketMetiers.join(","), isDefault: marketMetiers.length === ALL_METIER_KEYS.length },
+              { key: "exclure_metiers", value: marketExcludedJobs.join(","), isDefault: marketExcludedJobs.length === 0 },
               { key: "exp", value: `${marketMinExpYears}-${marketMaxExpYears}`, isDefault: marketMinExpYears === 0 && marketMaxExpYears === 10 },
               { key: "entreprises", value: marketCompanyTypes.join(","), isDefault: marketCompanyTypes.length === ALL_COMPANY_TYPES.length },
               { key: "score", value: String(marketScoreMin), isDefault: marketScoreMin <= 0 },
@@ -481,6 +491,7 @@ export function SearchView(props: SearchViewProps) {
     setMarketContracts(al.contracts?.length ? al.contracts : ALL_CONTRACTS);
     setMarketModes(al.modes?.length ? al.modes : ALL_MODES);
     setMarketMetiers(al.metiers?.length ? expandLegacyMetierKeys(al.metiers) : ALL_METIER_KEYS);
+    setMarketExcludedJobs(Array.isArray(al.excluded_jobs) ? al.excluded_jobs : []);
     setMarketCompanyTypes(al.company_types?.length ? al.company_types : ALL_COMPANY_TYPES);
     setMarketMinExpYears(al.min_exp_years ?? 0);
     setMarketMaxExpYears(al.max_exp_years ?? 10);
@@ -519,6 +530,7 @@ export function SearchView(props: SearchViewProps) {
       contracts: marketContracts,
       modes: marketModes,
       metiers: marketMetiers,
+      excluded_jobs: marketExcludedJobs,
       company_types: marketCompanyTypes,
       min_exp_years: marketMinExpYears,
       max_exp_years: marketMaxExpYears,
@@ -702,6 +714,7 @@ export function SearchView(props: SearchViewProps) {
           contracts: marketContracts,
           modes: marketModes,
           metiers: marketMetiers,
+          excluded_jobs: marketExcludedJobs,
           company_types: marketCompanyTypes,
           min_exp_years: marketMinExpYears,
           max_exp_years: marketMaxExpYears,
@@ -778,6 +791,7 @@ export function SearchView(props: SearchViewProps) {
       if (marketMetiers.length > 0 && marketMetiers.length < ALL_METIER_KEYS.length) {
         if (!tagsInfo.metierTags.some((m) => marketMetiers.includes(m.key))) return false;
       }
+      if (!offerPassesExcludedJobs(o, marketExcludedJobs)) return false;
 
       if (marketMinExpYears > 0 || marketMaxExpYears < 10 || marketMatchProfileExp) {
         const minYrs = getOfferMinExperienceYears(o);
@@ -982,7 +996,7 @@ export function SearchView(props: SearchViewProps) {
     if (props.isActiveSearchView === false) return;
     const marketFilterKeys = [
       "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "source", "statut_offre", "date", "temps", "heures", "duree",
+      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "source", "statut_offre", "date", "temps", "heures", "duree", "exclure_metiers",
     ];
     syncUrlSearchParams(
       window.location.pathname,
@@ -993,6 +1007,7 @@ export function SearchView(props: SearchViewProps) {
               { key: "contrats", value: marketContracts.join(","), isDefault: marketContracts.length === ALL_CONTRACTS.length },
               { key: "modes", value: marketModes.join(","), isDefault: marketModes.length === ALL_MODES.length },
               { key: "metiers", value: marketMetiers.join(","), isDefault: marketMetiers.length === ALL_METIER_KEYS.length },
+              { key: "exclure_metiers", value: marketExcludedJobs.join(","), isDefault: marketExcludedJobs.length === 0 },
               { key: "exp", value: `${marketMinExpYears}-${marketMaxExpYears}`, isDefault: marketMinExpYears === 0 && marketMaxExpYears === 10 },
               { key: "entreprises", value: marketCompanyTypes.join(","), isDefault: marketCompanyTypes.length === ALL_COMPANY_TYPES.length },
               { key: "score", value: String(marketScoreMin), isDefault: marketScoreMin <= 0 },
@@ -1084,11 +1099,13 @@ export function SearchView(props: SearchViewProps) {
     if (marketRqth !== "all") c++;
     if (marketWeeklyHours !== "all") c++;
     if (showDurationFilter && marketDuration !== "all") c++;
+    if (marketExcludedJobs.length > 0) c++;
     return c;
   }, [
     marketContracts,
     marketModes,
     marketMetiers,
+    marketExcludedJobs,
     marketMinExpYears,
     marketMaxExpYears,
     marketCompanyTypes,
@@ -1116,7 +1133,7 @@ export function SearchView(props: SearchViewProps) {
     if (props.isActiveSearchView === false) return;
     const marketFilterKeys = [
       "contrats", "modes", "metiers", "exp", "entreprises", "score", "tjm", "salaire",
-      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "source", "statut_offre", "date", "temps", "heures", "duree",
+      "ecran", "horaires", "diplome", "langues", "permis", "certifs", "source", "statut_offre", "date", "temps", "heures", "duree", "exclure_metiers",
     ];
     syncUrlSearchParams(
       window.location.pathname,
@@ -1127,6 +1144,7 @@ export function SearchView(props: SearchViewProps) {
               { key: "contrats", value: marketContracts.join(","), isDefault: marketContracts.length === ALL_CONTRACTS.length },
               { key: "modes", value: marketModes.join(","), isDefault: marketModes.length === ALL_MODES.length },
               { key: "metiers", value: marketMetiers.join(","), isDefault: marketMetiers.length === ALL_METIER_KEYS.length },
+              { key: "exclure_metiers", value: marketExcludedJobs.join(","), isDefault: marketExcludedJobs.length === 0 },
               { key: "exp", value: `${marketMinExpYears}-${marketMaxExpYears}`, isDefault: marketMinExpYears === 0 && marketMaxExpYears === 10 },
               { key: "entreprises", value: marketCompanyTypes.join(","), isDefault: marketCompanyTypes.length === ALL_COMPANY_TYPES.length },
               { key: "score", value: String(marketScoreMin), isDefault: marketScoreMin <= 0 },
@@ -1195,6 +1213,7 @@ export function SearchView(props: SearchViewProps) {
       setMarketContracts(ALL_CONTRACTS);
       setMarketModes(ALL_MODES);
       setMarketMetiers(ALL_METIER_KEYS);
+      setMarketExcludedJobs([]);
       setMarketMinExpYears(0);
       setMarketMaxExpYears(10);
       setMarketMatchProfileExp(false);
@@ -1257,6 +1276,8 @@ export function SearchView(props: SearchViewProps) {
     setMarketMatchProfileExp,
     marketMetiers,
     setMarketMetiers,
+    marketExcludedJobs,
+    setMarketExcludedJobs,
     marketScoreMin,
     setMarketScoreMin,
     marketSalaryMin,

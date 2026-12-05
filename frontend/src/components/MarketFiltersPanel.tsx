@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Search } from "lucide-react";
+import { ChevronDown, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
@@ -56,6 +56,8 @@ export interface MarketFiltersPanelProps {
   setMarketMatchProfileExp: (v: boolean) => void;
   marketMetiers: string[];
   setMarketMetiers: (v: string[]) => void;
+  marketExcludedJobs: string[];
+  setMarketExcludedJobs: (v: string[]) => void;
   marketScoreMin: number;
   setMarketScoreMin: (v: number) => void;
   marketSalaryMin: number;
@@ -301,6 +303,15 @@ function MultiCheckGroup({
 
 export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
   const [metierQuery, setMetierQuery] = useState("");
+  const [excludeJobInput, setExcludeJobInput] = useState("");
+  const addExcludedJob = (raw: string) => {
+    const clean = raw.trim().toLowerCase();
+    if (!clean) return;
+    if (!p.marketExcludedJobs.includes(clean)) {
+      p.setMarketExcludedJobs([...p.marketExcludedJobs, clean]);
+    }
+    setExcludeJobInput("");
+  };
   const isMobile = p.layout === "mobile";
   const selectCls = cn(
     "w-full min-w-0 rounded-md border bg-background px-2 text-xs",
@@ -535,6 +546,75 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
               </div>
             </div>
           ))}
+        </div>
+        <div className="space-y-1.5 border-t pt-2">
+          <div className="flex items-center justify-between text-[11px] font-medium text-foreground">
+            <span>Exclure des métiers précis</span>
+            {p.marketExcludedJobs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => p.setMarketExcludedJobs([])}
+                className="text-primary hover:underline"
+              >
+                Vider
+              </button>
+            )}
+          </div>
+          <div className="flex gap-1.5">
+            <input
+              type="text"
+              value={excludeJobInput}
+              onChange={(e) => setExcludeJobInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addExcludedJob(excludeJobInput);
+                }
+              }}
+              placeholder="Ex: plonge, caissier, ménage..."
+              className="h-7 min-w-0 flex-1 rounded-md border bg-background px-2 text-xs outline-none focus:ring-1 focus:ring-primary"
+            />
+            <button
+              type="button"
+              onClick={() => addExcludedJob(excludeJobInput)}
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border bg-muted/50 px-2 text-[11px] font-medium hover:bg-muted"
+              title="Ajouter à la liste d'exclusion"
+            >
+              <Plus className="h-3 w-3" />
+              Exclure
+            </button>
+          </div>
+          {p.marketExcludedJobs.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {p.marketExcludedJobs.map((term) => (
+                <Badge key={term} variant="secondary" className="gap-1 px-1.5 py-0.5 text-[11px] font-normal">
+                  <span>− {term}</span>
+                  <button
+                    type="button"
+                    onClick={() => p.setMarketExcludedJobs(p.marketExcludedJobs.filter((x) => x !== term))}
+                    className="rounded-full hover:text-destructive"
+                    aria-label={`Retirer ${term}`}
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </Badge>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-1 pt-0.5">
+            {["plonge", "caissier", "ménage", "téléconseiller"]
+              .filter((s) => !p.marketExcludedJobs.includes(s))
+              .map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => addExcludedJob(s)}
+                  className="rounded border border-dashed px-1.5 py-0.5 text-[10px] text-muted-foreground hover:border-primary hover:text-foreground"
+                >
+                  − {s}
+                </button>
+              ))}
+          </div>
         </div>
       </FilterSection>
 
