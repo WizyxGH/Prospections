@@ -53,6 +53,7 @@ interface AlertFormState {
   certifications: string[];
   screen_type: "all" | "screen" | "noscreen";
   work_time: "all" | "fulltime" | "parttime";
+  rqth: "all" | "exclude" | "only";
   weekly_hours: string;
   shift_type: "all" | "day" | "night";
   weekend_work: "all" | "no_weekend" | "weekend_only";
@@ -81,6 +82,7 @@ const EMPTY_FORM: AlertFormState = {
   certifications: [],
   screen_type: "all",
   work_time: "all",
+  rqth: "all",
   weekly_hours: "all",
   shift_type: "all",
   weekend_work: "all",
@@ -133,6 +135,7 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
       certifications: Array.isArray(al.certifications) ? al.certifications : [],
       screen_type: al.screen_type || "all",
       work_time: al.work_time || "all",
+      rqth: al.rqth || "all",
       weekly_hours: al.weekly_hours || "all",
       shift_type: al.shift_type || "all",
       weekend_work: al.weekend_work || "all",
@@ -448,6 +451,20 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
               </select>
             </div>
             <div className="space-y-1">
+              <label className="text-xs font-medium">RQTH / EA</label>
+              <select
+                value={form.rqth}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, rqth: e.target.value as AlertFormState["rqth"] }))
+                }
+                className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+              >
+                <option value="all">Tous</option>
+                <option value="exclude">Masquer postes réservés RQTH</option>
+                <option value="only">Uniquement postes RQTH / EA</option>
+              </select>
+            </div>
+            <div className="space-y-1">
               <label className="text-xs font-medium">Horaires</label>
               <select
                 value={form.shift_type}
@@ -742,6 +759,9 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
                     )}
                     {al.work_time && al.work_time !== "all" && (
                       <Badge variant="outline">{al.work_time === "parttime" ? "Temps partiel" : "Temps plein"}</Badge>
+                    )}
+                    {al.rqth && al.rqth !== "all" && (
+                      <Badge variant="outline">{al.rqth === "exclude" ? "Hors postes RQTH" : "Postes RQTH / EA"}</Badge>
                     )}
                     {al.weekly_hours && al.weekly_hours !== "all" && (
                       <Badge variant="outline">{al.weekly_hours}h/sem</Badge>
