@@ -193,6 +193,18 @@ export function SearchView(props: SearchViewProps) {
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
+
+  useEffect(() => {
+    if (!isMobile || !drawerOpen) return;
+    const prevHtml = document.documentElement.style.overflow;
+    const prevBody = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.documentElement.style.overflow = prevHtml;
+      document.body.style.overflow = prevBody;
+    };
+  }, [isMobile, drawerOpen]);
   const listTopRef = useRef<HTMLDivElement | null>(null);
   const [viewMode, setViewMode] = useState<"list" | "map">(() => {
     const u = urlParams?.get("vue");
@@ -1485,11 +1497,11 @@ export function SearchView(props: SearchViewProps) {
         {isMobile ? (
           drawerOpen && (
             <div
-              className="fixed inset-0 z-50 flex flex-col justify-end bg-black/45 backdrop-blur-xs"
+              className="fixed inset-0 z-50 flex flex-col justify-end bg-black/45 backdrop-blur-xs overscroll-none touch-none"
               onClick={() => setDrawerOpen(false)}
             >
               <div
-                className="flex max-h-[85vh] flex-col rounded-t-2xl border-t bg-background shadow-2xl"
+                className="flex max-h-[85vh] flex-col rounded-t-2xl border-t bg-background shadow-2xl overscroll-contain"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex flex-col items-center border-b px-4 pb-3 pt-2.5">
@@ -1519,7 +1531,7 @@ export function SearchView(props: SearchViewProps) {
                     </div>
                   </div>
                 </div>
-                <div className="overflow-y-auto px-4 py-3">
+                <div className="overflow-y-auto overscroll-contain touch-pan-y px-4 py-3">
             {props.scope === "crm" ? (
               <div className="grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs">
