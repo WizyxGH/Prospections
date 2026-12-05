@@ -507,7 +507,38 @@ export function getOfferCompensation(o: Offer) {
   return parseCompensation(o.rate) || parseCompensation(`${o.summary || ""} ${(o.details_snippet || "").slice(0, 4000)}`);
 }
 
+export interface ParsedOfferFlags {
+  rqth?: number;
+  wt?: "parttime" | "fulltime";
+  hrs?: number;
+  night?: number;
+  wknd?: number;
+  start?: string;
+  exp?: number;
+  lic?: string[];
+  lang?: string[];
+}
+
+const _flagsCache = new WeakMap<Offer, ParsedOfferFlags>();
+
+export function parseOfferFlags(o: Offer): ParsedOfferFlags {
+  const cached = _flagsCache.get(o);
+  if (cached) return cached;
+  let parsed: ParsedOfferFlags = {};
+  if (o.offer_flags && o.offer_flags.startsWith("{")) {
+    try {
+      const obj = JSON.parse(o.offer_flags);
+      if (obj && typeof obj === "object") parsed = obj as ParsedOfferFlags;
+    } catch {
+      parsed = {};
+    }
+  }
+  _flagsCache.set(o, parsed);
+  return parsed;
+}
+
 export function isNightOrShiftWork(offer: Offer): boolean {
+  if (parseOfferFlags(offer).night) return true;
   const text = `${offer.title || ""} ${offer.summary || ""} ${offer.notes || ""}`.toLowerCase();
   return /travail de nuit|\bnuit\b|nocturne|nocturnes|horaires d[ée]cal[ée]s|soir[ée]e|astreinte|2x8|3x8|garde/i.test(text);
 }
@@ -518,7 +549,10 @@ export function isWeekendOrHolidayWork(offer: Offer): boolean {
     .toLowerCase()
     .replace(/(?:pas\s+de\s+travail|jamais|sans|hors|repos(?:\s+hebdomadaire)?)\s+(?:le\s+|les\s+|en\s+)?(?:week[- ]?ends?|samedi(?:s)?(?:\s+et\s+dimanche(?:s)?)?|dimanche(?:s)?(?:\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?)?|jours?\s+f[eé]ri[eé]s?)/gi, " ")
     .replace(/(?:week[- ]?ends?|samedi\s+et\s+dimanche)\s+(?:de\s+repos|off|libres?)/gi, " ");
-  return /\b(?:week[- ]?ends?(?:\s+et\s+jours?\s+f[eé]ri[eé]s?)?|samedi\s+et\s+dimanche|dimanches?\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?|jours?\s+f[eé]ri[eé]s?|travail(?:ler|lez)?\s+(?:le\s+|les\s+)?(?:week[- ]?end|samedi|dimanche)|7\s*j\s*\/\s*7|6\s*j\s*\/\s*7)\b/i.test(cleaned);
+  if (/\b(?:week[- ]?ends?(?:\s+et\s+jours?\s+f[eé]ri[eé]s?)?|samedi\s+et\s+dimanche|dimanches?\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?|jours?\s+f[eé]ri[eé]s?|travail(?:ler|lez)?\s+(?:le\s+|les\s+)?(?:week[- ]?end|samedi|dimanche)|7\s*j\s*\/\s*7|6\s*j\s*\/\s*7)\b/i.test(cleaned)) {
+    return true;
+  }
+  return !offer.details_snippet && Boolean(parseOfferFlags(offer).wknd);
 }
 
 export function getOfferMode(offer: Offer): "remote" | "hybrid" | "onsite" {
@@ -1066,6 +1100,15 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
       }
     }
   }
+  const offerFlags = parseOfferFlags(o);
+  if (Array.isArray(offerFlags.lang)) {
+    for (const fl of offerFlags.lang) {
+      if (typeof fl === "string" && !langKeys.includes(fl)) {
+        langKeys.push(fl);
+        requiredLangKeys.push(fl);
+      }
+    }
+  }
   const langKey = langKeys.includes("en") ? "en" : (langKeys[0] || "fr");
 
   let licenseKey = "no";
@@ -1098,6 +1141,14 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     licenseKey = "required";
     licenseKeys.push("other");
     reqTags.push({ key: "license_req", label: "Permis requis" });
+  }
+  if (Array.isArray(offerFlags.lic)) {
+    for (const fl of offerFlags.lic) {
+      if (typeof fl === "string" && !licenseKeys.includes(fl)) {
+        licenseKeys.push(fl);
+        licenseKey = "required";
+      }
+    }
   }
   const isNight = isNightOrShiftWork(o);
   if (isNight) reqTags.push({ key: "night", label: "Nuit / Décalé" });
@@ -1169,7 +1220,8 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
   if (/senior|s[eé]nior|lead|expert|principal/i.test(text)) return 5;
   if (/confirm[eé]|interm[eé]diaire/i.test(text)) return 2;
   if (/justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:r[eé]ussie|significative|solide|confirm[eé]e|exig[eé]e|demand[eé]e|requise|similaire)/i.test(text)) return 1;
-  return null;
+  const flagExp = parseOfferFlags(o).exp;
+  return typeof flagExp === "number" ? flagExp : null;
 }
 
 export function getOfferWorkTime(o: Offer): "parttime" | "fulltime" {
@@ -1178,10 +1230,16 @@ export function getOfferWorkTime(o: Offer): "parttime" | "fulltime" {
   if (partTimeRe.test(titleLow)) return "parttime";
   if (/\b(?:temps plein|full-?time|35\s*h|37\s*h|38\s*h|39\s*h)\b/i.test(titleLow)) return "fulltime";
   const text = `${titleLow} ${o.summary || ""} ${(o.details_snippet || "").slice(0, 3000)}`.toLowerCase();
-  return partTimeRe.test(text) ? "parttime" : "fulltime";
+  if (partTimeRe.test(text)) return "parttime";
+  if (!o.details_snippet) {
+    const flagWt = parseOfferFlags(o).wt;
+    if (flagWt === "parttime" || flagWt === "fulltime") return flagWt;
+  }
+  return "fulltime";
 }
 
 export function isRqthReserved(o: Offer): boolean {
+  if (parseOfferFlags(o).rqth) return true;
   const text = `${o.title || ""} ${o.company || ""} ${o.summary || ""} ${(o.details_snippet || "").slice(0, 3500)}`
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -1228,7 +1286,9 @@ const FR_MONTHS: Record<string, string> = {
 
 export function parseStartDateIso(o: Offer): string | null {
   const s = getOfferStartDate(o);
-  if (!s) return null;
+  if (!s) {
+    return !o.details_snippet ? (parseOfferFlags(o).start || null) : null;
+  }
   const low = s.toLowerCase();
   if (/d[eè]s\s+que\s+possible|imm[eé]diat|rapide|d[eè]s\s+[àa]\s+pr[eé]sent|au\s+plus\s+t[oô]t/i.test(low)) {
     return new Date().toISOString().slice(0, 10);
@@ -1300,7 +1360,8 @@ export function getOfferWeeklyHours(o: Offer): number | null {
   }
   if (/temps plein|full[- ]?time/i.test(text)) return 35;
   if (/mi-temps|mi temps/i.test(text)) return 18;
-  return null;
+  const flagHrs = !o.details_snippet ? parseOfferFlags(o).hrs : undefined;
+  return typeof flagHrs === "number" ? flagHrs : null;
 }
 
 const _NAF_CODE_LABELS: Record<string, string> = {

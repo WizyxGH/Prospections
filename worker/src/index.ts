@@ -232,6 +232,23 @@ async function cleanupOffersInTurso(db: TursoClient): Promise<void> {
         "SELECT 1 FROM prospects p2 WHERE p2.siren NOT LIKE 'EXT-%' " +
         "AND lower(trim(p2.name)) = lower(trim(replace(replace(replace(prospects.name, ' - 06', ''), ' - 83', ''), ' - 17', ''))))"
     );
+    try {
+      await db.execute("ALTER TABLE offers ADD COLUMN offer_flags TEXT DEFAULT ''");
+    } catch {
+      // column already exists
+    }
+    const missingFlags = await db.execute(
+      "SELECT id, title, company, summary, details_snippet, rate, experience_req, certifications FROM offers WHERE COALESCE(offer_flags, '') = '' LIMIT 200"
+    );
+    if (missingFlags.length > 0) {
+      for (let i = 0; i < missingFlags.length; i += 20) {
+        await Promise.all(
+          missingFlags.slice(i, i + 20).map((r) =>
+            db.execute("UPDATE offers SET offer_flags = ? WHERE id = ?", [computeOfferFlags(r), Number(r.id)])
+          )
+        );
+      }
+    }
   } catch {
     _offersCleaned = false;
   }
@@ -274,6 +291,90 @@ function normalizeCompanyKey(raw: unknown): string {
     .replace(/\b(sasu?|sarl|sa|eurl|sci|ei|snc|groupe|group|france)\b/g, " ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+}
+
+function computeOfferFlags(row: Record<string, SqlValue>): string {
+  const title = String(row.title || "");
+  const company = String(row.company || "");
+  const summary = String(row.summary || "");
+  const snippet = String(row.details_snippet || "").slice(0, 4000);
+  const rate = String(row.rate || "");
+  const expReq = String(row.experience_req || "");
+  const certs = String(row.certifications || "");
+  const raw = `${title} ${company} ${summary} ${snippet}`;
+  const norm = raw.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const flags: Record<string, unknown> = {};
+  if (
+    /\bentreprises?\s+adaptees?\b|\besat\b|\bafpjr\b/.test(norm) ||
+    /reconnues?\s+travailleurs?\s+handicapes?/.test(norm) ||
+    /(?:poste|offre|emploi)\s+(?:reserve|dedie)[e]?\s+[^.\n]{0,40}(?:rqth|handicap)/.test(norm) ||
+    /\b(?:rqth|boeth)\s*(?:obligatoire|exigee?|requise?|indispensable)\b/.test(norm)
+  ) {
+    flags.rqth = 1;
+  }
+  const titleLow = title.toLowerCase();
+  const partTimeRe = /temps partiel|mi-temps|mi temps|part-?time|\b(?:[1-9]|[12]\d|3[0-2])\s*h(?:eures?)?(?:\s*(?:\/|\s*par\s*)?sem(?:aine)?|\s*hebdo)\b|\b(?:1[5-9]|2\d|3[0-2])\s*h(?:eures?)?(?:\s*[-–|,]|\s*$)/i;
+  if (partTimeRe.test(titleLow) || (!/\b(?:temps plein|full-?time|35\s*h|37\s*h|38\s*h|39\s*h)\b/i.test(titleLow) && partTimeRe.test(`${summary} ${snippet}`.toLowerCase()))) {
+    flags.wt = "parttime";
+  }
+  const hrsText = `${title} ${summary} ${rate} ${snippet}`.toLowerCase();
+  const hrsM =
+    hrsText.match(/\b(\d{1,2})\s*(?:h|heures?)\s*(?:hebdo(?:madaire)?|(?:\/|\s*par\s*)?sem(?:aine)?)\b/i) ||
+    hrsText.match(/\bbase\s*(\d{1,2})\s*(?:h|heures?)\b/i) ||
+    hrsText.match(/\b(\d{1,2})\s*h(?:eures?)?\b/i);
+  if (hrsM) {
+    const h = parseInt(hrsM[1], 10);
+    if (h >= 5 && h <= 60) flags.hrs = h;
+  } else if (/temps plein|full[- ]?time/i.test(hrsText)) {
+    flags.hrs = 35;
+  } else if (/mi-temps|mi temps/i.test(hrsText)) {
+    flags.hrs = 18;
+  }
+  if (/travail de nuit|\bnuit\b|nocturne|nocturnes|horaires d[ée]cal[ée]s|soir[ée]e|astreinte|2x8|3x8|garde/i.test(raw)) {
+    flags.night = 1;
+  }
+  const wkndCleaned = raw
+    .toLowerCase()
+    .replace(/(?:pas\s+de\s+travail|jamais|sans|hors|repos(?:\s+hebdomadaire)?)\s+(?:le\s+|les\s+|en\s+)?(?:week[- ]?ends?|samedi(?:s)?(?:\s+et\s+dimanche(?:s)?)?|dimanche(?:s)?(?:\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?)?|jours?\s+f[eé]ri[eé]s?)/gi, " ")
+    .replace(/(?:week[- ]?ends?|samedi\s+et\s+dimanche)\s+(?:de\s+repos|off|libres?)/gi, " ");
+  if (/\b(?:week[- ]?ends?(?:\s+et\s+jours?\s+f[eé]ri[eé]s?)?|samedi\s+et\s+dimanche|dimanches?\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?|jours?\s+f[eé]ri[eé]s?|travail(?:ler|lez)?\s+(?:le\s+|les\s+)?(?:week[- ]?end|samedi|dimanche)|7\s*j\s*\/\s*7|6\s*j\s*\/\s*7)\b/i.test(wkndCleaned)) {
+    flags.wknd = 1;
+  }
+  const expText = `${expReq} ${title} ${summary} ${snippet}`.toLowerCase();
+  if (/d[eé]butant|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|0\s*[àa–\-]\s*2\s*ans?|\bjunior\b|stage|alternance/i.test(expText)) {
+    flags.exp = 0;
+  } else {
+    const rm = expText.match(/(\d{1,2})\s*(?:à|a|–|-)\s*(\d{1,2})\s*ans?/i) || expText.match(/(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+)(\d{1,2})\s*\+?\s*an/i);
+    if (rm) flags.exp = parseInt(rm[1], 10);
+    else if (/senior|s[eé]nior|lead|expert|principal/i.test(expText)) flags.exp = 5;
+    else if (/confirm[eé]|interm[eé]diaire/i.test(expText)) flags.exp = 2;
+    else if (/justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:r[eé]ussie|significative|solide|confirm[eé]e|exig[eé]e|demand[eé]e|requise|similaire)/i.test(expText)) flags.exp = 1;
+  }
+  const licSource = `${certs} ${norm}`;
+  const lics: string[] = [];
+  const licRules: [RegExp, string][] = [
+    [/\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd/i, "ce"],
+    [/\bpermis\s*c1?\b|\bpermis\s*(?:pl|poids\s*lourds?)\b/i, "c"],
+    [/\bpermis\s*de\b/i, "de"],
+    [/\bpermis\s*d1?\b/i, "d"],
+    [/\bpermis\s*(?:be|eb)\b/i, "be"],
+    [/\bpermis\s*a[12]?\b|\bpermis\s*moto\b/i, "a"],
+    [/\bpermis\s*b\b|permis\s+(?:de\s+conduire|obligatoire|exige|requis|indispensable|valide)|titulaire\s+du\s+permis|vehicule\s+(?:de\s+(?:fonction|service|societe)|fourni)/i, "b"],
+    [/\bcaces\b/i, "caces"],
+    [/\bfimo\b|\bfco\b/i, "fimo"],
+  ];
+  for (const [rx, code] of licRules) if (rx.test(licSource)) lics.push(code);
+  if (lics.length) flags.lic = lics;
+  const langs: string[] = [];
+  const langRules: [RegExp, string][] = [
+    [/\b(?:anglais|english|fluent|bilingue|toeic|toefl)\b/i, "en"],
+    [/\b(?:espagnol|spanish|castillan)\b/i, "es"],
+    [/\b(?:italien|italian)\b/i, "it"],
+    [/\b(?:allemand|german)\b/i, "de"],
+  ];
+  for (const [rx, code] of langRules) if (rx.test(norm)) langs.push(code);
+  if (langs.length) flags.lang = langs;
+  return JSON.stringify(flags);
 }
 
 function cleanHtmlText(raw: string): string {
@@ -755,7 +856,7 @@ export default {
               (limit > 0 ? " LIMIT ?" : "");
             const args = limit > 0 ? [limit] : [];
             const colsWithGeo =
-              "id, url, title, company, location, remote, contract, source, rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes, education, certifications, experience_req, skills_req, details_fetched, latitude, longitude, '' AS details_snippet";
+              "id, url, title, company, location, remote, contract, source, rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes, education, certifications, experience_req, skills_req, details_fetched, offer_flags, latitude, longitude, '' AS details_snippet";
             const colsNoGeo =
               "id, url, title, company, location, remote, contract, source, rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes, education, certifications, experience_req, skills_req, details_fetched, '' AS details_snippet";
 
@@ -763,7 +864,7 @@ export default {
               db.execute("SELECT COALESCE(status, 'nouveau') AS st, COUNT(*) AS cnt FROM offers GROUP BY st"),
               db.execute(`SELECT ${colsWithGeo} ${orderClause}`, args).catch(() => db.execute(`SELECT ${colsNoGeo} ${orderClause}`, args)),
               db
-                .execute("SELECT siren, name, status, website, score, sector, size, decision_makers, address, city, latitude, longitude FROM prospects")
+                .execute("SELECT siren, name, status, website, emails, score, sector, size, decision_makers, address, city, latitude, longitude FROM prospects")
                 .catch(() => db.execute("SELECT siren, name, status, website, score, sector, size, decision_makers FROM prospects"))
                 .catch(() => [] as Record<string, SqlValue>[]),
             ]);
@@ -877,9 +978,16 @@ export default {
               if (parsed.certifications && !String(row.certifications || "").trim()) row.certifications = parsed.certifications;
               if (extra.rate && !String(row.rate || "").trim()) row.rate = extra.rate;
               row.details_fetched = 1;
+              const nextFlags = computeOfferFlags(row);
+              row.offer_flags = nextFlags;
               await db.execute(
-                "UPDATE offers SET details_snippet = ?, details_fetched = 1, skills_req = CASE WHEN COALESCE(skills_req, '') LIKE '%[object Object]%' THEN ? ELSE COALESCE(NULLIF(skills_req, ''), ?) END, experience_req = COALESCE(NULLIF(experience_req, ''), ?), education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), rate = COALESCE(NULLIF(rate, ''), ?), location = ? WHERE url = ?",
-                [String(row.details_snippet || ""), String(row.skills_req || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.education || ""), String(row.certifications || ""), String(row.rate || ""), String(row.location || ""), row.url]
+                "UPDATE offers SET details_snippet = ?, details_fetched = 1, offer_flags = ?, skills_req = CASE WHEN COALESCE(skills_req, '') LIKE '%[object Object]%' THEN ? ELSE COALESCE(NULLIF(skills_req, ''), ?) END, experience_req = COALESCE(NULLIF(experience_req, ''), ?), education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), rate = COALESCE(NULLIF(rate, ''), ?), location = ? WHERE url = ?",
+                [String(row.details_snippet || ""), nextFlags, String(row.skills_req || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.education || ""), String(row.certifications || ""), String(row.rate || ""), String(row.location || ""), row.url]
+              ).catch(() =>
+                db.execute(
+                  "UPDATE offers SET details_snippet = ?, details_fetched = 1, skills_req = CASE WHEN COALESCE(skills_req, '') LIKE '%[object Object]%' THEN ? ELSE COALESCE(NULLIF(skills_req, ''), ?) END, experience_req = COALESCE(NULLIF(experience_req, ''), ?), education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), rate = COALESCE(NULLIF(rate, ''), ?), location = ? WHERE url = ?",
+                  [String(row.details_snippet || ""), String(row.skills_req || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.education || ""), String(row.certifications || ""), String(row.rate || ""), String(row.location || ""), row.url]
+                )
               );
             }
           } else if (row.status !== "expiré" && row.details_fetched && currSnippet && (!String(row.education || "").trim() || !String(row.certifications || "").trim())) {

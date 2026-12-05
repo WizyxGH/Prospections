@@ -142,10 +142,11 @@ def ensure_offers_table(conn: sqlite3.Connection):
             experience_req TEXT DEFAULT '',
             skills_req TEXT DEFAULT '',
             details_snippet TEXT DEFAULT '',
-            details_fetched INTEGER DEFAULT 0
+            details_fetched INTEGER DEFAULT 0,
+            offer_flags TEXT DEFAULT ''
         )
     """)
-    for col in ("education", "certifications", "experience_req", "skills_req", "details_snippet"):
+    for col in ("education", "certifications", "experience_req", "skills_req", "details_snippet", "offer_flags"):
         try:
             conn.execute(f"ALTER TABLE offers ADD COLUMN {col} TEXT DEFAULT ''")
         except Exception:
@@ -158,6 +159,96 @@ def ensure_offers_table(conn: sqlite3.Connection):
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_contract ON offers(contract)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_score ON offers(score DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_status ON offers(status)")
+
+
+def _compute_offer_flags_json(o: dict) -> str:
+    """Calcule un index JSON compact (RQTH, horaires, nuit, week-end, expérience, permis, langues) pour éviter de charger details_snippet en liste."""
+    import unicodedata
+    title = str(o.get("title") or "")
+    company = str(o.get("company") or "")
+    summary = str(o.get("summary") or "")
+    snippet = str(o.get("details_snippet") or "")[:4000]
+    rate = str(o.get("rate") or "")
+    exp_req = str(o.get("experience_req") or "")
+    certs = str(o.get("certifications") or "")
+    raw = f"{title} {company} {summary} {snippet}"
+    norm = unicodedata.normalize("NFKD", raw).encode("ascii", "ignore").decode("ascii").lower()
+    flags: dict = {}
+    if (
+        re.search(r"\bentreprises?\s+adaptees?\b|\besat\b|\bafpjr\b", norm)
+        or re.search(r"reconnues?\s+travailleurs?\s+handicapes?", norm)
+        or re.search(r"(?:poste|offre|emploi)\s+(?:reserve|dedie)e?\s+[^.\n]{0,40}(?:rqth|handicap)", norm)
+        or re.search(r"\b(?:rqth|boeth)\s*(?:obligatoire|exigee?|requise?|indispensable)\b", norm)
+    ):
+        flags["rqth"] = 1
+    title_low = title.lower()
+    pt_re = re.compile(r"temps partiel|mi-temps|mi temps|part-?time|\b(?:[1-9]|[12]\d|3[0-2])\s*h(?:eures?)?(?:\s*(?:/|\s*par\s*)?sem(?:aine)?|\s*hebdo)\b|\b(?:1[5-9]|2\d|3[0-2])\s*h(?:eures?)?(?:\s*[-–|,]|\s*$)", re.I)
+    if pt_re.search(title_low) or (not re.search(r"\b(?:temps plein|full-?time|35\s*h|37\s*h|38\s*h|39\s*h)\b", title_low, re.I) and pt_re.search(f"{summary} {snippet}".lower())):
+        flags["wt"] = "parttime"
+    hrs_text = f"{title} {summary} {rate} {snippet}".lower()
+    hm = (
+        re.search(r"\b(\d{1,2})\s*(?:h|heures?)\s*(?:hebdo(?:madaire)?|(?:/|\s*par\s*)?sem(?:aine)?)\b", hrs_text)
+        or re.search(r"\bbase\s*(\d{1,2})\s*(?:h|heures?)\b", hrs_text)
+        or re.search(r"\b(\d{1,2})\s*h(?:eures?)?\b", hrs_text)
+    )
+    if hm:
+        h = int(hm.group(1))
+        if 5 <= h <= 60:
+            flags["hrs"] = h
+    elif re.search(r"temps plein|full[- ]?time", hrs_text):
+        flags["hrs"] = 35
+    elif re.search(r"mi-temps|mi temps", hrs_text):
+        flags["hrs"] = 18
+    if re.search(r"travail de nuit|\bnuit\b|nocturne|nocturnes|horaires d[eé]cal[eé]s|soir[eé]e|astreinte|2x8|3x8|garde", raw, re.I):
+        flags["night"] = 1
+    wknd_cleaned = re.sub(
+        r"(?:pas\s+de\s+travail|jamais|sans|hors|repos(?:\s+hebdomadaire)?)\s+(?:le\s+|les\s+|en\s+)?(?:week[- ]?ends?|samedi(?:s)?(?:\s+et\s+dimanche(?:s)?)?|dimanche(?:s)?(?:\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?)?|jours?\s+f[eé]ri[eé]s?)",
+        " ", raw.lower()
+    )
+    if re.search(r"\b(?:week[- ]?ends?(?:\s+et\s+jours?\s+f[eé]ri[eé]s?)?|samedi\s+et\s+dimanche|dimanches?\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?|jours?\s+f[eé]ri[eé]s?|travail(?:ler|lez)?\s+(?:le\s+|les\s+)?(?:week[- ]?end|samedi|dimanche)|7\s*j\s*/\s*7|6\s*j\s*/\s*7)\b", wknd_cleaned):
+        flags["wknd"] = 1
+    exp_text = f"{exp_req} {title} {summary} {snippet}".lower()
+    if re.search(r"d[eé]butant|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|0\s*[àa–-]\s*2\s*ans?|\bjunior\b|stage|alternance", exp_text):
+        flags["exp"] = 0
+    else:
+        rm = re.search(r"(\d{1,2})\s*(?:à|a|–|-)\s*(\d{1,2})\s*ans?", exp_text) or re.search(r"(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+)(\d{1,2})\s*\+?\s*an", exp_text)
+        if rm:
+            flags["exp"] = int(rm.group(1))
+        elif re.search(r"senior|s[eé]nior|lead|expert|principal", exp_text):
+            flags["exp"] = 5
+        elif re.search(r"confirm[eé]|interm[eé]diaire", exp_text):
+            flags["exp"] = 2
+        elif re.search(r"justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:r[eé]ussie|significative|solide|confirm[eé]e|exig[eé]e|demand[eé]e|requise|similaire)", exp_text):
+            flags["exp"] = 1
+    lic_source = f"{certs} {norm}"
+    lics = []
+    for pat, code in (
+        (r"\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd", "ce"),
+        (r"\bpermis\s*c1?\b|\bpermis\s*(?:pl|poids\s*lourds?)\b", "c"),
+        (r"\bpermis\s*de\b", "de"),
+        (r"\bpermis\s*d1?\b", "d"),
+        (r"\bpermis\s*(?:be|eb)\b", "be"),
+        (r"\bpermis\s*a[12]?\b|\bpermis\s*moto\b", "a"),
+        (r"\bpermis\s*b\b|permis\s+(?:de\s+conduire|obligatoire|exige|requis|indispensable|valide)|titulaire\s+du\s+permis|vehicule\s+(?:de\s+(?:fonction|service|societe)|fourni)", "b"),
+        (r"\bcaces\b", "caces"),
+        (r"\bfimo\b|\bfco\b", "fimo"),
+    ):
+        if re.search(pat, lic_source):
+            lics.append(code)
+    if lics:
+        flags["lic"] = lics
+    langs = []
+    for pat, code in (
+        (r"\b(?:anglais|english|fluent|bilingue|toeic|toefl)\b", "en"),
+        (r"\b(?:espagnol|spanish|castillan)\b", "es"),
+        (r"\b(?:italien|italian)\b", "it"),
+        (r"\b(?:allemand|german)\b", "de"),
+    ):
+        if re.search(pat, norm):
+            langs.append(code)
+    if langs:
+        flags["lang"] = langs
+    return json.dumps(flags, ensure_ascii=False)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_company ON offers(company)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_first_seen ON offers(first_seen_at DESC, score DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_last_seen ON offers(last_seen_at DESC)")
@@ -340,14 +431,15 @@ def store_offers(offers: list) -> int:
                 o.get("experience_req") or "",
                 o.get("skills_req") or "",
                 o.get("details_snippet") or "",
+                _compute_offer_flags_json(o),
             ))
         if rows:
             conn.executemany("""
                 INSERT INTO offers (
                     url, title, company, location, remote, contract, source,
                     rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes,
-                    education, certifications, experience_req, skills_req, details_snippet
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nouveau', '', ?, ?, ?, ?, ?)
+                    education, certifications, experience_req, skills_req, details_snippet, offer_flags
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nouveau', '', ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(url) DO UPDATE SET
                     title = excluded.title,
                     company = CASE
@@ -372,7 +464,8 @@ def store_offers(offers: list) -> int:
                     certifications = CASE WHEN excluded.certifications != '' THEN excluded.certifications ELSE offers.certifications END,
                     experience_req = CASE WHEN excluded.experience_req != '' THEN excluded.experience_req ELSE offers.experience_req END,
                     skills_req = CASE WHEN excluded.skills_req != '' THEN excluded.skills_req ELSE offers.skills_req END,
-                    details_snippet = CASE WHEN length(excluded.details_snippet) > length(COALESCE(offers.details_snippet, '')) THEN excluded.details_snippet ELSE offers.details_snippet END
+                    details_snippet = CASE WHEN length(excluded.details_snippet) > length(COALESCE(offers.details_snippet, '')) THEN excluded.details_snippet ELSE offers.details_snippet END,
+                    offer_flags = CASE WHEN length(excluded.details_snippet) >= length(COALESCE(offers.details_snippet, '')) OR COALESCE(offers.offer_flags, '') = '' THEN excluded.offer_flags ELSE offers.offer_flags END
             """, rows)
             conn.commit()
             _bump_db_version()

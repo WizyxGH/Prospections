@@ -127,6 +127,7 @@ export interface Offer {
   skills_req?: string;
   details_snippet?: string;
   details_fetched?: number | boolean;
+  offer_flags?: string;
   is_new_discovery?: boolean;
   prospect_match?: ProspectMatchSummary | null;
   base_score?: number;
