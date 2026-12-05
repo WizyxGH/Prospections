@@ -1181,6 +1181,19 @@ export function getOfferWorkTime(o: Offer): "parttime" | "fulltime" {
   return partTimeRe.test(text) ? "parttime" : "fulltime";
 }
 
+export function isRqthReserved(o: Offer): boolean {
+  const text = `${o.title || ""} ${o.company || ""} ${o.summary || ""} ${(o.details_snippet || "").slice(0, 3500)}`
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  return (
+    /\bentreprises?\s+adaptees?\b|\besat\b|\bafpjr\b/.test(text) ||
+    /reconnues?\s+travailleurs?\s+handicapes?/.test(text) ||
+    /(?:poste|offre|emploi)\s+(?:reserve|dedie)[e]?\s+[^.\n]{0,40}(?:rqth|handicap)/.test(text) ||
+    /\b(?:rqth|boeth)\s*(?:obligatoire|exigee?|requise?|indispensable)\b/.test(text)
+  );
+}
+
 export function getOfferStartDate(o: Offer): string | null {
   const raw = `${o.summary || ""}\n${(o.details_snippet || "").slice(0, 5000)}`;
   const rx =

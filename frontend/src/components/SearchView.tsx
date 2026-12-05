@@ -63,6 +63,7 @@ import {
   offerMatchesTransit,
   parseStartDateIso,
   getOfferWeeklyHours,
+  isRqthReserved,
   LANG_OPTIONS,
   LICENSE_OPTIONS,
   matchesCertFilter,
@@ -324,6 +325,9 @@ export function SearchView(props: SearchViewProps) {
   const [marketWorkTime, setMarketWorkTime] = useState<string>(
     () => urlParams?.get("temps") ?? (typeof savedFilters.marketWorkTime === "string" ? savedFilters.marketWorkTime : "all")
   );
+  const [marketRqth, setMarketRqth] = useState<string>(
+    () => urlParams?.get("rqth") ?? (typeof savedFilters.marketRqth === "string" ? savedFilters.marketRqth : "all")
+  );
   const [marketWeeklyHours, setMarketWeeklyHours] = useState<string>(
     () => urlParams?.get("heures") ?? (typeof savedFilters.marketWeeklyHours === "string" ? savedFilters.marketWeeklyHours : "all")
   );
@@ -399,6 +403,7 @@ export function SearchView(props: SearchViewProps) {
     marketStatus,
     marketDatePosted,
     marketWorkTime,
+    marketRqth,
     marketWeeklyHours,
     marketDuration,
   ]);
@@ -465,6 +470,7 @@ export function SearchView(props: SearchViewProps) {
     marketStatus,
     marketDatePosted,
     marketWorkTime,
+    marketRqth,
     marketWeeklyHours,
     marketDuration,
     showDurationFilter,
@@ -803,6 +809,8 @@ export function SearchView(props: SearchViewProps) {
         if (ageDays === null || ageDays > maxDays) return false;
       }
       if (marketWorkTime !== "all" && getOfferWorkTime(o) !== marketWorkTime) return false;
+      if (marketRqth === "exclude" && isRqthReserved(o)) return false;
+      if (marketRqth === "only" && !isRqthReserved(o)) return false;
       if (marketWeeklyHours !== "all") {
         const [minH, maxH] = parseWeeklyHoursRange(marketWeeklyHours);
         if (minH > WEEKLY_HOURS_MIN || maxH < WEEKLY_HOURS_MAX) {
@@ -896,6 +904,7 @@ export function SearchView(props: SearchViewProps) {
     marketSource,
     marketDatePosted,
     marketWorkTime,
+    marketRqth,
     marketWeeklyHours,
     marketDuration,
   ]);
@@ -1017,6 +1026,7 @@ export function SearchView(props: SearchViewProps) {
     marketStatus,
     marketDatePosted,
     marketWorkTime,
+    marketRqth,
     marketWeeklyHours,
     marketDuration,
     showDurationFilter,
@@ -1057,6 +1067,7 @@ export function SearchView(props: SearchViewProps) {
     if (marketStatus !== "all") c++;
     if (marketDatePosted !== "all") c++;
     if (marketWorkTime !== "all") c++;
+    if (marketRqth !== "all") c++;
     if (marketWeeklyHours !== "all") c++;
     if (showDurationFilter && marketDuration !== "all") c++;
     return c;
@@ -1082,6 +1093,7 @@ export function SearchView(props: SearchViewProps) {
     marketStatus,
     marketDatePosted,
     marketWorkTime,
+    marketRqth,
     marketWeeklyHours,
     marketDuration,
   ]);
@@ -1148,6 +1160,7 @@ export function SearchView(props: SearchViewProps) {
     marketStatus,
     marketDatePosted,
     marketWorkTime,
+    marketRqth,
     marketWeeklyHours,
     marketDuration,
     showDurationFilter,
@@ -1188,6 +1201,7 @@ export function SearchView(props: SearchViewProps) {
       setMarketStatus("all");
       setMarketDatePosted("all");
       setMarketWorkTime("all");
+      setMarketRqth("all");
       setMarketWeeklyHours("all");
       setMarketDuration("all");
       props.onMarketSortByChange("score");
@@ -1650,6 +1664,11 @@ export function SearchView(props: SearchViewProps) {
                       <option value="fulltime">Temps plein</option>
                       <option value="parttime">Temps partiel</option>
                     </select>
+                    <select value={marketRqth} onChange={(e) => setMarketRqth(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                      <option value="all">RQTH / EA : Tous</option>
+                      <option value="exclude">Masquer postes réservés RQTH</option>
+                      <option value="only">Uniquement postes RQTH / EA</option>
+                    </select>
                     <select value={marketShiftType} onChange={(e) => setMarketShiftType(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
                       <option value="all">Horaires : Tous</option>
                       <option value="day">Journée</option>
@@ -2036,6 +2055,11 @@ export function SearchView(props: SearchViewProps) {
                         <option value="all">Temps : Tous</option>
                         <option value="fulltime">Temps plein</option>
                         <option value="parttime">Temps partiel</option>
+                      </select>
+                      <select value={marketRqth} onChange={(e) => setMarketRqth(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
+                        <option value="all">RQTH / EA : Tous</option>
+                        <option value="exclude">Masquer postes réservés RQTH</option>
+                        <option value="only">Uniquement postes RQTH / EA</option>
                       </select>
                       <select value={marketShiftType} onChange={(e) => setMarketShiftType(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-xs">
                         <option value="all">Horaires : Tous</option>
