@@ -1397,8 +1397,8 @@ export function SearchView(props: SearchViewProps) {
 
   return (
     <div ref={listTopRef} className="space-y-3 sm:space-y-5">
-      {/* Unified Hero Search Card */}
-      <Card className="gap-3 p-3 sm:gap-4 sm:p-5">
+      {/* Unified Hero Search Area (no outer white container) */}
+      <div className="space-y-3">
         <div className={cn("grid gap-2.5 md:grid-cols-[1.5fr_1.15fr_auto]", !mobileSearchOpen && "hidden md:grid")}>
           <SearchAutocompleteInput
             value={inputQ}
@@ -1762,12 +1762,14 @@ export function SearchView(props: SearchViewProps) {
                   </div>
                 </div>
               ) : (
-                <MarketFiltersPanel {...marketFilterProps} layout="desktop" />
+                <div className="rounded-xl border bg-card p-4">
+                  <MarketFiltersPanel {...marketFilterProps} layout="desktop" />
+                </div>
               )}
             </CollapsibleContent>
           </Collapsible>
         )}
-      </Card>
+      </div>
 
       {/* Full-Container 50/50 Tabs (Entreprises & Annonces) */}
       <Tabs value={props.scope} onValueChange={(v) => props.onScopeChange(v as SearchScope)}>
