@@ -1421,10 +1421,12 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
 }
 
 export function getOfferExperience(o: Offer): "senior" | "junior" | "mid" | "all" {
-  const text = `${o.title || ""} ${o.summary || ""}`.toLowerCase();
-  if (/senior|lead|head of|directeur|directrice|expert|manager|principal|5\s*ans?\s*(?:d'exp|minimum)|\b5\+?\s*ans\b|\b[6-9]\s*ans\b|10\s*ans/i.test(text)) return "senior";
-  if (/junior|d[ée]butant|premi[eè]re exp[ée]rience|0[\s–\-]+2\s*ans|1\s*an\s*d'exp|sans exp[ée]rience|stage|alternance|apprentissage|sortie d'[ée]cole/i.test(text)) return "junior";
-  if (/confirm[ée]|interm[ée]diaire|2[\s–\-]+5\s*ans|[234]\s*ans\s*d'exp/i.test(text)) return "mid";
+  const text = `${o.experience_req || ""} ${o.title || ""} ${o.summary || ""}`
+    .toLowerCase()
+    .replace(/(?:depuis(?:\s+plus\s+de)?|fond[eé]e?\s+(?:il\s+y\s+a|depuis)|il\s+y\s+a)\s+\d{1,3}\s*ans?\b|\b\d{1,3}\s*ans?\s+d['’](?:existence|histoire|savoir[- ]faire)\b/gi, " ");
+  if (/\b(?:senior|s[eé]nior|lead|head of|directeur|directrice|expert|principal)\b|5\s*ans?\s*(?:d'exp|minimum)|\b5\+?\s*ans\b|\b[6-9]\s*ans\b|\b10\s*ans\b/i.test(text)) return "senior";
+  if (/\b(?:junior|d[eé]butant|apprentissage|sortie\s+d'[eé]cole)\b|premi[eè]re\s+exp[eé]rience|0[\s–\-]+2\s*ans|1\+?\s*an\s*d'exp|sans\s+exp[eé]rience/i.test(text)) return "junior";
+  if (/\b(?:confirm[eé]e?|interm[eé]diaire|exp[eé]riment[eé]e?)\b|2[\s–\-]+5\s*ans|[234]\+?\s*ans\s*d'exp/i.test(text)) return "mid";
   return "all";
 }
 
@@ -1439,10 +1441,9 @@ export function formatExpRangeLabel(minExp: number, maxExp: number): string {
 
 export function getOfferMinExperienceYears(o: Offer): number | null {
   const req = (o.experience_req || "").toLowerCase();
-  const text = `${req} ${o.title || ""} ${o.summary || ""} ${o.details_snippet || ""}`.toLowerCase();
-  if (/d[eé]butant|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|0\s*[àa–\-]\s*2\s*ans?|\bjunior\b|stage|alternance/i.test(text)) {
-    return 0;
-  }
+  const text = `${req} ${o.title || ""} ${o.summary || ""} ${o.details_snippet || ""}`
+    .toLowerCase()
+    .replace(/(?:depuis(?:\s+plus\s+de)?|fond[eé]e?\s+(?:il\s+y\s+a|depuis)|il\s+y\s+a)\s+\d{1,3}\s*ans?\b|\b\d{1,3}\s*ans?\s+d['’](?:existence|histoire|savoir[- ]faire)\b/gi, " ");
   const reqDirectM = req.match(
     /(?:^|\b)(>|plus\s+de|sup[eé]rieur(?:e)?\s+[àa]|>=|≥|au\s+moins|minimum|exp[eé]rience\s+(?:exig[eé]e|demand[eé]e|requise)\s+de)?\s*(\d{1,2})\s*\+?\s*an(?:\(s\)|s)?(?=\s|$|[.,;:/-])/i
   );
@@ -1450,7 +1451,7 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
     const val = parseInt(reqDirectM[2], 10);
     return reqDirectM[1] && /^(?:>|plus\s+de|sup[eé]rieur)/i.test(reqDirectM[1]) ? val + 1 : val;
   }
-  const rangeM = text.match(/(\d{1,2})\s*(?:à|a|–|-)\s*(\d{1,2})\s*an(?:\(s\)|s)?(?=\s|$|[.,;:/-])/i);
+  const rangeM = text.match(/(\d{1,2})\s*(?:à|a|–|-|\/)\s*(\d{1,2})\s*an(?:\(s\)|s)?(?=\s|$|[.,;:/-])/i);
   if (rangeM) {
     return parseInt(rangeM[1], 10);
   }
@@ -1462,8 +1463,12 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
   if (singleM) {
     return parseInt(singleM[1] || singleM[2], 10);
   }
-  if (/senior|s[eé]nior|lead|expert|principal/i.test(text)) return 5;
-  if (/confirm[eé]|interm[eé]diaire/i.test(text)) return 2;
+  if (/(?:d[eé]butant\s+accept[eé]|ouvert\s+aux\s+d[eé]butants|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|0\s*[àa–\-]\s*2\s*ans?|\bjunior\b|\b(?:stage|alternance)\b)(?!\s+non\s+accept[eé])/i.test(text)) {
+    return 0;
+  }
+  if (/\b(?:senior|s[eé]nior|lead|expert|principal)\b/i.test(text)) return 5;
+  if (/\bexp[eé]riment[eé](?:e|s)?\b/i.test(text)) return 3;
+  if (/\b(?:confirm[eé]e?|interm[eé]diaire)\b/i.test(text)) return 2;
   if (/justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:r[eé]ussie|significative|solide|confirm[eé]e|exig[eé]e|demand[eé]e|requise|similaire)/i.test(text)) return 1;
   const flagExp = parseOfferFlags(o).exp;
   return typeof flagExp === "number" ? flagExp : null;

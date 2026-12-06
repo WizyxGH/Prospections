@@ -105,9 +105,15 @@ def extract_requirements(mission: dict) -> dict:
     details = mission.get("details") or ""
     text = f"{title} {details}".lower()
 
+    edu_text = re.sub(
+        r"\b(?:sans|aucun|pas\s+de)\s+dipl[oô]me\b|\bdipl[oô]me\s+non\s+(?:exig[eé]|requis|obligatoire)\b",
+        " ",
+        text,
+        flags=re.I,
+    )
     education = []
     for pat, label in _EDU_PATTERNS:
-        if re.search(pat, text, re.I) and label not in education:
+        if re.search(pat, edu_text, re.I) and label not in education:
             education.append(label)
 
     certifications = []
@@ -125,27 +131,34 @@ def extract_requirements(mission: dict) -> dict:
         if re.search(pat, text, re.I) and label not in certifications:
             certifications.append(label)
 
+    exp_clean = re.sub(
+        r"(?:depuis(?:\s+plus\s+de)?|fond[eé]e?\s+(?:il\s+y\s+a|depuis)|il\s+y\s+a)\s+\d{1,3}\s*ans?\b|\b\d{1,3}\s*ans?\s+d['’](?:existence|histoire|savoir[- ]faire)\b",
+        " ",
+        text,
+        flags=re.I,
+    )
     experience_req = ""
     req_years = mission.get("required_years")
     if req_years:
         experience_req = f"{req_years}+ ans d'exp."
-    elif re.search(r"d[eé]butant\s+accept[eé]|ouvert\s+aux\s+d[eé]butants|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|premi[eè]re\s+exp[eé]rience|0\s*[àa\-]\s*2\s*ans?", text, re.I):
-        experience_req = "Junior / Débutant accepté"
     else:
         range_m = re.search(
-            r"(?:exp[eé]rience[^.\n]{0,40}?)(\d{1,2})\s*(?:à|a|-|–)\s*(\d{1,2})\s*ans?|\b(\d{1,2})\s*(?:à|a|-|–)\s*(\d{1,2})\s*ans?\s*(?:d'exp|minimum|requis|exig[eé]|souhait[eé])",
-            text,
+            r"(?:exp[eé]rience[^.\n]{0,40}?)(\d{1,2})\s*(?:à|a|-|/|–)\s*(\d{1,2})\s*ans?|\b(\d{1,2})\s*(?:à|a|-|/|–)\s*(\d{1,2})\s*ans?\s*(?:d['’]exp|minimum|requis|exig[eé]|souhait[eé])",
+            exp_clean,
             re.I,
         )
         single_m = re.search(
-            r"(?:exp[eé]rience(?:\s+(?:exig[eé]e?|souhait[eé]e?|requise?|minimum))?\s*[:\-]?\s*(?:de\s+|d')?(?:au\s+moins\s+|minimum\s+)?)(\d{1,2})\s*\+?\s*an(?:s|\(s\))?|(\d{1,2})\s*\+?\s*an(?:s|\(s\))?\s*(?:d'exp[eé]rience|minimum|d'exp)",
-            text,
+            r"(?:exp[eé]rience(?:\s+(?:exig[eé]e?|souhait[eé]e?|requise?|minimum|d['’]au\s+moins))?\s*[:\-]?\s*(?:de\s+|d['’])?(?:au\s+moins\s+|minimum\s+|plus\s+de\s+)?)(\d{1,2})\s*\+?\s*an(?:s|\(s\))?|(\d{1,2})\s*\+?\s*an(?:s|\(s\))?\s*(?:d['’]exp[eé]rience|minimum|d['’]exp)",
+            exp_clean,
             re.I,
         )
         if range_m:
-            y1 = range_m.group(1) or range_m.group(3)
-            y2 = range_m.group(2) or range_m.group(4)
-            experience_req = f"{y1}–{y2} ans d'exp."
+            y1 = int(range_m.group(1) or range_m.group(3))
+            y2 = int(range_m.group(2) or range_m.group(4))
+            if y1 == 0 and y2 <= 2:
+                experience_req = "Junior / Débutant accepté"
+            else:
+                experience_req = f"{y1}–{y2} ans d'exp."
         elif single_m:
             yrs = int(single_m.group(1) or single_m.group(2))
             if yrs == 0:
@@ -154,14 +167,16 @@ def extract_requirements(mission: dict) -> dict:
                 experience_req = "1+ an d'exp."
             else:
                 experience_req = f"{yrs}+ ans d'exp."
-        elif re.search(r"\b(?:senior|s[eé]nior|expert|lead)\b", text, re.I):
+        elif re.search(r"(?:d[eé]butant\s+accept[eé]|ouvert\s+aux\s+d[eé]butants|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|premi[eè]re\s+exp[eé]rience|1[eè]re\s+exp[eé]rience|\bjunior\b)(?!\s+non\s+accept[eé])", exp_clean, re.I):
+            experience_req = "Junior / Débutant accepté"
+        elif re.search(r"\b(?:senior|s[eé]nior|expert|lead)\b", exp_clean, re.I):
             experience_req = "Senior (5+ ans)"
-        elif re.search(r"\bexp[eé]riment[eé](?:e|s)?\b", text, re.I):
+        elif re.search(r"\bexp[eé]riment[eé](?:e|s)?\b", exp_clean, re.I):
             experience_req = "Expérimenté (3+ ans)"
-        elif re.search(r"\b(?:confirm[eé]e?|interm[eé]diaire)\b", text, re.I):
+        elif re.search(r"\b(?:confirm[eé]e?|interm[eé]diaire)\b", exp_clean, re.I):
             experience_req = "Confirmé (2-5 ans)"
-        elif re.search(r"\bjunior\b", text, re.I):
-            experience_req = "Junior"
+        elif re.search(r"justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:exig[eé]e|requise|indispensable|obligatoire|similaire\s+(?:exig[eé]e|requise))", exp_clean, re.I):
+            experience_req = "Expérience requise"
 
     skills_text = re.sub(r"https?://\S+|www\.\S+", " ", text)
     skills = [

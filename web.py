@@ -2322,14 +2322,16 @@ def _run_post_collect() -> None:
         try:
             rows = conn.execute(
                 """
-                SELECT id, title, company, summary, details_snippet, rate, experience_req, certifications, offer_flags
+                SELECT id, title, company, summary, details_snippet, rate, education, experience_req, certifications, offer_flags
                 FROM offers
                 WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
                 """
             ).fetchall()
-            batch_rate, batch_comp, batch_flags = [], [], []
-            for oid, title, company, summary, snip, rate, exp_req, certs, old_flags in rows:
-                title, company, summary, snip, rate = title or "", company or "", summary or "", snip or "", rate or ""
+            batch_rate, batch_comp, batch_edu, batch_exp, batch_flags = [], [], [], [], []
+            for oid, title, company, summary, snip, rate, edu, exp_req, certs, old_flags in rows:
+                title, company, summary, snip, rate, edu, exp_req = (
+                    title or "", company or "", summary or "", snip or "", rate or "", edu or "", exp_req or ""
+                )
                 new_rate = normalize_rate(rate, f"{summary} {snip[:1500]}") if rate.strip() else ""
                 if not new_rate and snip:
                     new_rate = extract_rate_from_text(f"{title} {summary} {snip[:4500]}")
@@ -2341,6 +2343,14 @@ def _run_post_collect() -> None:
                     if new_comp and new_comp.lower() != company.lower():
                         batch_comp.append((new_comp, oid))
                         company = new_comp
+                if snip or title:
+                    reqs = offer_enrichment.extract_requirements({"title": title, "details": snip or summary})
+                    if reqs.get("education") and not edu:
+                        batch_edu.append((reqs["education"], oid))
+                        edu = reqs["education"]
+                    if reqs.get("experience_req") and not exp_req:
+                        batch_exp.append((reqs["experience_req"], oid))
+                        exp_req = reqs["experience_req"]
                 new_flags = _compute_offer_flags_json(
                     {
                         "title": title,
@@ -2358,14 +2368,18 @@ def _run_post_collect() -> None:
                 conn.executemany("UPDATE offers SET rate = ? WHERE id = ?", batch_rate[i : i + 500])
             for i in range(0, len(batch_comp), 500):
                 conn.executemany("UPDATE offers SET company = ? WHERE id = ?", batch_comp[i : i + 500])
+            for i in range(0, len(batch_edu), 500):
+                conn.executemany("UPDATE offers SET education = ? WHERE id = ?", batch_edu[i : i + 500])
+            for i in range(0, len(batch_exp), 500):
+                conn.executemany("UPDATE offers SET experience_req = ? WHERE id = ?", batch_exp[i : i + 500])
             for i in range(0, len(batch_flags), 500):
                 conn.executemany("UPDATE offers SET offer_flags = ? WHERE id = ?", batch_flags[i : i + 500])
-            if batch_rate or batch_comp or batch_flags:
+            if batch_rate or batch_comp or batch_edu or batch_exp or batch_flags:
                 conn.commit()
                 _bump_db_version()
                 print(
-                    f"Normalisation offres : {len(batch_rate)} salaire(s), "
-                    f"{len(batch_comp)} entreprise(s), {len(batch_flags)} drapeau(x) mis à jour."
+                    f"Normalisation offres : {len(batch_rate)} salaire(s), {len(batch_comp)} entreprise(s), "
+                    f"{len(batch_edu)} formation(s), {len(batch_exp)} expérience(s), {len(batch_flags)} drapeau(x) mis à jour."
                 )
         finally:
             conn.close()

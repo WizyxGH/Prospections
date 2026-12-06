@@ -3,27 +3,27 @@
     {
       "level": 5,
       "label": "Bac+5 / Master",
-      "pattern": "\\b(?:bac\\s*\\+\\s*5|master(?:\\s*[12])?|niveau\\s+m2|mba|dscg|dec\\b.*comptab|(?:dipl[oô]me|formation|[eé]cole)\\s+d['’]ing[eé]nieur|[eé]cole\\s+de\\s+(?:commerce|design|web))\\b|dipl[oô]m[eé]\\s+(?:du\\s+)?dec\\b"
+      "pattern": "\\b(?:bac\\s*\\+\\s*[5-8]|master(?:\\s*[12])?|mast[eè]re|\\bm2\\b|niveau\\s+m2|mba|dscg|doctorat|phd|capes|agr[eé]gation|grande\\s+[eé]cole|dec\\b.*comptab|(?:dipl[oô]me|formation|[eé]cole)\\s+d['’]ing[eé]nieur|[eé]cole\\s+de\\s+(?:commerce|design|web)|dipl[oô]me\\s+d['’][eé]tat\\s+de\\s+docteur)\\b|dipl[oô]m[eé]\\s+(?:du\\s+)?dec\\b"
     },
     {
       "level": 4,
       "label": "Bac+3 / Licence",
-      "pattern": "\\b(?:bac\\s*\\+\\s*[34]|licence|bachelor|niveau\\s+m1|dcg|but\\s+(?:mmi|tc|geii|gea|rt|gmp|qlio|info|gb)|dees|deeje|deass|decesf|cesf|cnc\\s*mjpm|mjpm|mandataire\\s+judiciaire)\\b|dipl[oô]me\\s+d['’](?:[eé]tat\\s+d['’])?[eé]ducat(?:eur|rice)(?:\\(trice\\))?\\s+sp[eé]cialis[eé]"
+      "pattern": "\\b(?:bac\\s*\\+\\s*[34]|licence(?:\\s+pro(?:fessionnelle)?)?|bachelor|b\\.?u\\.?t\\.?|\\bl3\\b|\\bm1\\b|niveau\\s+m1|dn\\s*made|dei\\b|ifsi|desjeps|dcg|but\\s+(?:mmi|tc|geii|gea|rt|gmp|qlio|info|gb)|dees|deeje|deass|decesf|cesf|cnc\\s*mjpm|mjpm|mandataire\\s+judiciaire)\\b|dipl[oô]me\\s+d['’](?:[eé]tat\\s+d['’])?[eé]ducat(?:eur|rice)(?:\\(trice\\))?\\s+sp[eé]cialis[eé]"
     },
     {
       "level": 3,
       "label": "Bac+2 / BTS-DUT",
-      "pattern": "\\b(?:bac\\s*\\+\\s*2|bts|dut|deust)\\b"
+      "pattern": "\\b(?:bac\\s*\\+\\s*2|b\\.?t\\.?s\\.?|d\\.?u\\.?t\\.?|deust|deug|dma|dejeps|\\bl2\\b|niveau\\s+iii)\\b"
     },
     {
       "level": 2,
       "label": "Bac",
-      "pattern": "\\b(?:baccalaur[eé]at|bac\\s+pro(?:fessionnel)?|niveau\\s+bac|bac|assp)\\b"
+      "pattern": "\\b(?:baccalaur[eé]at|bac\\s+(?:pro(?:fessionnel)?|stmg|sti2d|st2s|stl|g[eé]n[eé]ral|techno(?:logique)?|es|s|l)|niveau\\s+bac|bac|daeu|brevet\\s+professionnel|bpjeps|assp|niveau\\s+iv)\\b"
     },
     {
       "level": 1,
       "label": "CAP / BEP",
-      "pattern": "\\b(?:cap(?:\\s+aepe)?|aepe|bep(?:\\s+css)?|bp\\s+coiffure|titre\\s+professionnel|dipl[oô]me\\s+d['’][eé]tat|deavs|deaes|deas|deap|deamp|advf|cafad|bpjeps|dejeps)\\b"
+      "pattern": "\\b(?:cap(?:\\s+aepe)?|aepe|bep(?:\\s+css)?|bma|bp\\s+coiffure|mc\\s+(?:cuisinier|p[aâ]tissier|barman|accueil)|titre\\s+pro(?:fessionnel)?|dipl[oô]me\\s+d['’][eé]tat|deavs|deaes|deas|deap|deamp|advf|cafad|niveau\\s+v)\\b"
     }
   ],
   "certifications": [
