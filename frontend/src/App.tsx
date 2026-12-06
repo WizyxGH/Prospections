@@ -416,10 +416,10 @@ export function App() {
     expiredLoadedRef.current = true;
     try {
       const results = await Promise.all([
-        fetchOffers(0, "expiré").catch(() => null),
-        fetchOffers(0, "rejeté").catch(() => null),
-        fetchOffers(0, "archivé").catch(() => null),
-        fetchOffers(0, "refusé").catch(() => null),
+        fetchOffers(500, "expiré").catch(() => null),
+        fetchOffers(500, "rejeté").catch(() => null),
+        fetchOffers(500, "archivé").catch(() => null),
+        fetchOffers(500, "refusé").catch(() => null),
       ]);
       const allExtra = results.flatMap((res) => res?.offers || []);
       if (allExtra.length) {

@@ -894,8 +894,8 @@ export default {
         }
 
         if (path === "/api/offers") {
-          ctx.waitUntil(cleanupOffersInTurso(db));
           const limitParam = url.searchParams.get("limit");
+          const statusParam = (url.searchParams.get("status") || "").trim();
           const limit = limitParam && Number(limitParam) > 0 ? Math.max(Number(limitParam), 1) : 0;
           let offers: Record<string, SqlValue>[] = [];
           const counts: Record<string, number> = {
@@ -906,10 +906,15 @@ export default {
             expiré: 0,
           };
           try {
+            const whereClause = statusParam
+              ? "WHERE COALESCE(status, 'nouveau') = ?"
+              : "WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté', 'archivé', 'refusé')";
             const orderClause =
-              "FROM offers WHERE COALESCE(status, 'nouveau') != 'rejeté' ORDER BY CASE WHEN COALESCE(status, 'nouveau') = 'expiré' THEN 1 ELSE 0 END ASC, first_seen_at DESC, score DESC" +
+              `FROM offers ${whereClause} ORDER BY first_seen_at DESC, score DESC` +
               (limit > 0 ? " LIMIT ?" : "");
-            const args = limit > 0 ? [limit] : [];
+            const args: SqlValue[] = [];
+            if (statusParam) args.push(statusParam);
+            if (limit > 0) args.push(limit);
             const colsWithGeo =
               "id, url, title, company, location, remote, contract, source, rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes, education, certifications, experience_req, skills_req, details_fetched, offer_flags, latitude, longitude, '' AS details_snippet";
             const colsNoGeo =
@@ -918,10 +923,11 @@ export default {
             const [cntRows, offerRows, pRows] = await Promise.all([
               db.execute("SELECT COALESCE(status, 'nouveau') AS st, COUNT(*) AS cnt FROM offers GROUP BY st"),
               db.execute(`SELECT ${colsWithGeo} ${orderClause}`, args).catch(() => db.execute(`SELECT ${colsNoGeo} ${orderClause}`, args)),
-              db
-                .execute("SELECT siren, name, status, website, emails, score, sector, size, decision_makers, address, city, latitude, longitude FROM prospects")
-                .catch(() => db.execute("SELECT siren, name, status, website, score, sector, size, decision_makers FROM prospects"))
-                .catch(() => [] as Record<string, SqlValue>[]),
+              statusParam
+                ? Promise.resolve([] as Record<string, SqlValue>[])
+                : db
+                    .execute("SELECT siren, name, status, website, score, decision_makers FROM prospects")
+                    .catch(() => [] as Record<string, SqlValue>[]),
             ]);
 
             for (const r of cntRows) {
@@ -931,8 +937,10 @@ export default {
             offers = offerRows;
 
             if (pRows.length > 0) {
-              const byNorm = new Map<string, Record<string, SqlValue>>();
+              const byExact = new Map<string, Record<string, SqlValue>>();
               for (const p of pRows) {
+                const exact = String(p.name || "").trim().toLowerCase();
+                if (!exact || byExact.has(exact)) continue;
                 const compact: Record<string, SqlValue> = {
                   siren: p.siren,
                   name: p.name,
@@ -940,22 +948,13 @@ export default {
                   website: p.website,
                   score: p.score,
                 };
-                if (p.sector) compact.sector = p.sector;
-                if (p.size) compact.size = p.size;
                 if (p.decision_makers) compact.decision_makers = p.decision_makers;
-                if (p.address) compact.address = p.address;
-                if (p.city) compact.city = p.city;
-                if (p.latitude != null) compact.latitude = p.latitude;
-                if (p.longitude != null) compact.longitude = p.longitude;
-                const exact = String(p.name || "").trim().toLowerCase();
-                if (exact && !byNorm.has(exact)) byNorm.set(exact, compact);
-                const norm = normalizeCompanyKey(p.name);
-                if (norm && !byNorm.has(norm)) byNorm.set(norm, compact);
+                byExact.set(exact, compact);
               }
               for (const o of offers) {
                 const exact = String(o.company || "").trim().toLowerCase();
-                const norm = normalizeCompanyKey(o.company);
-                const matched = (exact ? byNorm.get(exact) : undefined) || (norm ? byNorm.get(norm) : undefined);
+                if (!exact) continue;
+                const matched = byExact.get(exact);
                 if (matched) {
                   (o as Record<string, unknown>).prospect_match = matched;
                 }

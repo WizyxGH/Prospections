@@ -331,9 +331,10 @@ export function SearchView(props: SearchViewProps) {
   const [marketSource, setMarketSource] = useState<string>(
     () => urlParams?.get("source") ?? (typeof savedFilters.marketSource === "string" ? savedFilters.marketSource : "all")
   );
-  const [marketStatus, setMarketStatus] = useState<string>(
-    () => urlParams?.get("offer_status") ?? (typeof savedFilters.marketStatus === "string" ? savedFilters.marketStatus : "all")
-  );
+  const [marketStatus, setMarketStatus] = useState<string>(() => {
+    const raw = urlParams?.get("offer_status") ?? (typeof savedFilters.marketStatus === "string" ? savedFilters.marketStatus : "all");
+    return raw === "archivé,rejeté,refusé" ? "all" : raw;
+  });
   useEffect(() => {
     const statuses = marketStatus && marketStatus !== "all" ? marketStatus.split(",") : [];
     if (statuses.some((s) => s === "expiré" || s === "rejeté" || s === "archivé" || s === "refusé")) {
