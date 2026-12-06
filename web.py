@@ -164,6 +164,7 @@ def ensure_offers_table(conn: sqlite3.Connection):
 def _compute_offer_flags_json(o: dict) -> str:
     """Calcule un index JSON compact (RQTH, horaires, nuit, week-end, expérience, permis, langues) pour éviter de charger details_snippet en liste."""
     import unicodedata
+    import offer_enrichment
     title = str(o.get("title") or "")
     company = str(o.get("company") or "")
     summary = str(o.get("summary") or "")
@@ -300,7 +301,7 @@ def _compute_offer_flags_json(o: dict) -> str:
         f"{certs} {norm}",
     )
     cert_codes = []
-    for crule in offer_enrichment._REQ_RULES.get("certifications", []):
+    for crule in getattr(offer_enrichment, "_RULES_DATA", {}).get("certifications", []):
         ckey = crule.get("key")
         cpat = crule.get("pattern")
         if not ckey or not cpat or ckey == "caces":
@@ -2315,6 +2316,62 @@ def _run_post_collect() -> None:
             _bump_db_version()
     except Exception as exc:
         print(f"Erreur enrichissement OSM : {exc}")
+    try:
+        from sources.http import extract_rate_from_text, normalize_rate
+        conn = storage.connect(PROSPECTS_DB)
+        try:
+            rows = conn.execute(
+                """
+                SELECT id, title, company, summary, details_snippet, rate, experience_req, certifications, offer_flags
+                FROM offers
+                WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
+                """
+            ).fetchall()
+            batch_rate, batch_comp, batch_flags = [], [], []
+            for oid, title, company, summary, snip, rate, exp_req, certs, old_flags in rows:
+                title, company, summary, snip, rate = title or "", company or "", summary or "", snip or "", rate or ""
+                new_rate = normalize_rate(rate, f"{summary} {snip[:1500]}") if rate.strip() else ""
+                if not new_rate and snip:
+                    new_rate = extract_rate_from_text(f"{title} {summary} {snip[:4500]}")
+                if new_rate != rate and (new_rate or rate == "0 k€/an"):
+                    batch_rate.append((new_rate, oid))
+                    rate = new_rate
+                if not company.strip() or re.search(r"confidentiel|non\s*communiqu[eé]|anonyme", company, re.I):
+                    new_comp = offer_enrichment._extract_client_company_from_text(f"{snip} {summary}")
+                    if new_comp and new_comp.lower() != company.lower():
+                        batch_comp.append((new_comp, oid))
+                        company = new_comp
+                new_flags = _compute_offer_flags_json(
+                    {
+                        "title": title,
+                        "company": company,
+                        "summary": summary,
+                        "details_snippet": snip,
+                        "rate": rate,
+                        "experience_req": exp_req,
+                        "certifications": certs,
+                    }
+                )
+                if new_flags != (old_flags or ""):
+                    batch_flags.append((new_flags, oid))
+            for i in range(0, len(batch_rate), 500):
+                conn.executemany("UPDATE offers SET rate = ? WHERE id = ?", batch_rate[i : i + 500])
+            for i in range(0, len(batch_comp), 500):
+                conn.executemany("UPDATE offers SET company = ? WHERE id = ?", batch_comp[i : i + 500])
+            for i in range(0, len(batch_flags), 500):
+                conn.executemany("UPDATE offers SET offer_flags = ? WHERE id = ?", batch_flags[i : i + 500])
+            if batch_rate or batch_comp or batch_flags:
+                conn.commit()
+                _bump_db_version()
+                print(
+                    f"Normalisation offres : {len(batch_rate)} salaire(s), "
+                    f"{len(batch_comp)} entreprise(s), {len(batch_flags)} drapeau(x) mis à jour."
+                )
+        finally:
+            conn.close()
+    except Exception as exc:
+        print(f"Erreur normalisation offres : {exc}")
+
     try:
         from sources.france_travail_apis import enrich_offers_romeo, sync_bonne_boite_prospects
         romeo_updated = enrich_offers_romeo(PROSPECTS_DB, max_titles=2000)
