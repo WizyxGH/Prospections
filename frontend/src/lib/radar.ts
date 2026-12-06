@@ -2621,13 +2621,39 @@ function getMatchedExclusionTerms(o: Offer, normalizedTerms: string[]): string[]
   return normalizedTerms.filter((term) => hay.includes(term));
 }
 
-export function offerPassesExcludedJobs(o: Pick<Offer, "title">, excludedJobs?: string[]): boolean {
+export function extractExcludedJobSuggestions(offers: Pick<Offer, "title" | "metier">[]): string[] {
+  const romeCounts = new Map<string, { label: string; count: number }>();
+  const titleCounts = new Map<string, { label: string; count: number }>();
+  for (const o of offers) {
+    const metier = (o.metier || "").trim();
+    if (/\([A-Z]\d{4}\)$/.test(metier)) {
+      const prev = romeCounts.get(metier);
+      if (prev) prev.count += 1;
+      else romeCounts.set(metier, { label: metier, count: 1 });
+    }
+    const cleaned = (o.title || "")
+      .replace(/\(\s*(?:h\/f\/x|f\/h\/x|h\/f|f\/h|h-f|f-h|m\/f|f\/m)\s*\)|\b(?:h\/f\/x|f\/h\/x|h\/f|f\/h|h-f|f-h|m\/f|f\/m)\b/gi, " ")
+      .replace(/\s*[-–|]\s*(?:nice|toulon|cannes|antibes|saintes|cdi|cdd|int[eé]rim|temps\s+plein|temps\s+partiel).*$/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (cleaned.length < 4 || cleaned.length > 42) continue;
+    const key = cleaned.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const prev = titleCounts.get(key);
+    if (prev) prev.count += 1;
+    else titleCounts.set(key, { label: cleaned.toLowerCase(), count: 1 });
+  }
+  const topRome = Array.from(romeCounts.values()).sort((a, b) => b.count - a.count).slice(0, 80).map((x) => x.label);
+  const topTitles = Array.from(titleCounts.values()).sort((a, b) => b.count - a.count).slice(0, 80).map((x) => x.label);
+  return Array.from(new Set([...topRome, ...topTitles]));
+}
+
+export function offerPassesExcludedJobs(o: Pick<Offer, "title" | "metier">, excludedJobs?: string[]): boolean {
   if (!excludedJobs || excludedJobs.length === 0) return true;
-  const normTitle = normalizeForDedupe(o.title || "");
-  if (!normTitle) return true;
+  const hay = normalizeForDedupe(`${o.title || ""} ${o.metier || ""}`);
+  if (!hay) return true;
   return !excludedJobs.some((term) => {
     const clean = normalizeForDedupe(term).trim();
-    return Boolean(clean && normTitle.includes(clean));
+    return Boolean(clean && hay.includes(clean));
   });
 }
 

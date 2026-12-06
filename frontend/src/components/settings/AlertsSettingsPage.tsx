@@ -20,6 +20,7 @@ import {
   countAlertMatches,
   DIPLOMA_OPTIONS,
   expandLegacyMetierKeys,
+  extractExcludedJobSuggestions,
   formatExpRangeLabel,
   formatSalaryMinLabel,
   formatWeeklyHoursLabel,
@@ -45,6 +46,7 @@ interface AlertFormState {
   contracts: string[];
   modes: string[];
   metiers: string[];
+  excluded_jobs: string[];
   company_types: string[];
   min_exp_years: number;
   max_exp_years: number;
@@ -74,6 +76,7 @@ const EMPTY_FORM: AlertFormState = {
   contracts: ["freelance", "cdi"],
   modes: ["remote", "hybrid", "onsite"],
   metiers: ALL_METIER_KEYS,
+  excluded_jobs: [],
   company_types: ["startup", "agence", "grand_groupe", "pme"],
   min_exp_years: 0,
   max_exp_years: 10,
@@ -127,6 +130,7 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
       contracts: al.contracts || ["freelance", "cdi"],
       modes: al.modes || ["remote", "hybrid", "onsite"],
       metiers: al.metiers?.length ? expandLegacyMetierKeys(al.metiers) : ALL_METIER_KEYS,
+      excluded_jobs: Array.isArray(al.excluded_jobs) ? al.excluded_jobs : [],
       company_types: al.company_types?.length ? al.company_types : ["startup", "agence", "grand_groupe", "pme"],
       min_exp_years: al.min_exp_years ?? 0,
       max_exp_years: al.max_exp_years ?? 10,
@@ -637,6 +641,62 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
                 ))}
               </div>
             </div>
+            <div className="space-y-2 rounded-lg border bg-muted/20 p-2.5 text-xs">
+              <div className="flex items-center justify-between font-medium">
+                <span>Métiers exclus (intitulés ou codes ROME)</span>
+                {form.excluded_jobs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, excluded_jobs: [] }))}
+                    className="text-[11px] text-primary hover:underline"
+                  >
+                    Tout effacer
+                  </button>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <Input
+                  list="alert-excluded-jobs-suggestions"
+                  placeholder="Ex: Plongeur / Plongeuse en restauration (G1605), hôte de caisse…"
+                  className="h-8 text-xs"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      const val = e.currentTarget.value.trim();
+                      if (val && !form.excluded_jobs.includes(val)) {
+                        setForm((f) => ({ ...f, excluded_jobs: [...f.excluded_jobs, val] }));
+                      }
+                      e.currentTarget.value = "";
+                    }
+                  }}
+                />
+                <datalist id="alert-excluded-jobs-suggestions">
+                  {extractExcludedJobSuggestions(offers).map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
+              </div>
+              {form.excluded_jobs.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {form.excluded_jobs.map((job) => (
+                    <Badge key={job} variant="secondary" className="gap-1 text-[11px]">
+                      {job}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((f) => ({ ...f, excluded_jobs: f.excluded_jobs.filter((x) => x !== job) }))
+                        }
+                        className="ml-0.5 text-muted-foreground hover:text-foreground"
+                        title="Retirer"
+                      >
+                        ×
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="space-y-1.5 rounded-lg border bg-muted/20 p-2.5 text-xs">
               <div className="flex items-center justify-between font-medium">
                 <span>Métiers &amp; Catégories ({form.metiers.length}/{ALL_METIER_KEYS.length})</span>
@@ -777,6 +837,12 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
                     {al.start_date_min && (
                       <Badge variant="outline">Début ≥ {al.start_date_min}</Badge>
                     )}
+                    {al.excluded_jobs?.length ? (
+                      <Badge variant="outline" className="border-rose-200 bg-rose-50 text-rose-700">
+                        Exclus : {al.excluded_jobs.slice(0, 2).join(", ")}
+                        {al.excluded_jobs.length > 2 ? ` +${al.excluded_jobs.length - 2}` : ""}
+                      </Badge>
+                    ) : null}
                     {al.min_salary ? <Badge variant="outline">≥ {al.min_salary / 1000}k€</Badge> : null}
                     <Badge variant="outline">Pertinence {al.min_score}+</Badge>
                     <Badge variant="secondary">

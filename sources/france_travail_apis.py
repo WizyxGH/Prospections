@@ -96,8 +96,8 @@ def predict_rome_batch(titles: Sequence[str], min_score: float = 0.45) -> Dict[s
     return mapping
 
 
-def enrich_offers_romeo(db_path: Path, max_titles: int = 500) -> int:
-    """Renseigne `offers.metier` via ROMEO v2 pour les offres actives sans métier précis."""
+def enrich_offers_romeo(db_path: Path, max_titles: int = 2000) -> int:
+    """Renseigne `offers.metier` via ROMEO v2 pour les offres actives sans intitulé ROME officiel."""
     if not storage.db_exists(db_path):
         return 0
     conn = storage.connect(db_path)
@@ -107,7 +107,7 @@ def enrich_offers_romeo(db_path: Path, max_titles: int = 500) -> int:
             SELECT id, title
             FROM offers
             WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
-              AND COALESCE(TRIM(metier), '') IN ('', 'Emploi Local')
+              AND COALESCE(TRIM(metier), '') NOT GLOB '*([A-Z][0-9][0-9][0-9][0-9])*'
               AND TRIM(COALESCE(title, '')) != ''
             ORDER BY
               CASE WHEN LOWER(COALESCE(city, '')) = 'nice' THEN 0 ELSE 1 END ASC,

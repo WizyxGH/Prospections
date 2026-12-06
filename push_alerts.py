@@ -61,6 +61,7 @@ def filter_offers_python(offers: list, active_alerts: list) -> list:
         min_exp = alert.get("min_exp_years")
         max_exp = alert.get("max_exp_years")
         license_pref = alert.get("license") or "all"
+        excluded_jobs = [str(t or "").strip().lower() for t in (alert.get("excluded_jobs") or []) if str(t or "").strip()]
 
         for o in offers:
             url = o.get("url")
@@ -109,6 +110,11 @@ def filter_offers_python(offers: list, active_alerts: list) -> list:
 
             if license_pref == "no" and _LICENSE_RE.search(hay):
                 continue
+
+            if excluded_jobs:
+                tm_hay = f"{o.get('title') or ''} {o.get('metier') or ''}".lower()
+                if any(ex in tm_hay for ex in excluded_jobs):
+                    continue
 
             matched_urls.add(url)
     return [offer for offer in offers if offer.get("url") in matched_urls]

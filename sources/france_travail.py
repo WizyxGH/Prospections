@@ -183,8 +183,11 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
             )
             m["details"] = meta_parts.lower()
             m["details_snippet"] = snippet[:6000]
-            if item.get("romeLibelle"):
-                m["metier_hint"] = str(item["romeLibelle"])
+            ft_lbl = str(item.get("appellationlibelle") or item.get("romeLibelle") or "").strip()
+            ft_code = str(item.get("romeCode") or "").strip()
+            if ft_lbl:
+                m["metier_hint"] = ft_lbl
+                m["metier"] = f"{ft_lbl} ({ft_code})" if ft_code else ft_lbl
             if lieu.get("latitude") is not None and lieu.get("longitude") is not None:
                 m["latitude"] = lieu["latitude"]
                 m["longitude"] = lieu["longitude"]

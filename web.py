@@ -2317,7 +2317,7 @@ def _run_post_collect() -> None:
         print(f"Erreur enrichissement OSM : {exc}")
     try:
         from sources.france_travail_apis import enrich_offers_romeo, sync_bonne_boite_prospects
-        romeo_updated = enrich_offers_romeo(PROSPECTS_DB, max_titles=500)
+        romeo_updated = enrich_offers_romeo(PROSPECTS_DB, max_titles=2000)
         lbb_added = sync_bonne_boite_prospects(PROSPECTS_DB)
         if romeo_updated or lbb_added:
             print(f"France Travail APIs : {romeo_updated} intitulé(s) classés via ROMEO, {lbb_added} entreprise(s) La Bonne Boite.")
