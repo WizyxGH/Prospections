@@ -415,9 +415,15 @@ export function App() {
     if (expiredLoadedRef.current) return;
     expiredLoadedRef.current = true;
     try {
-      const res = await fetchOffers(0, "expiré");
-      if (res?.offers?.length) {
-        const mapped = res.offers.map((o) => ({
+      const results = await Promise.all([
+        fetchOffers(0, "expiré").catch(() => null),
+        fetchOffers(0, "rejeté").catch(() => null),
+        fetchOffers(0, "archivé").catch(() => null),
+        fetchOffers(0, "refusé").catch(() => null),
+      ]);
+      const allExtra = results.flatMap((res) => res?.offers || []);
+      if (allExtra.length) {
+        const mapped = allExtra.map((o) => ({
           ...o,
           offer_type: o.contract || o.offer_type || "cdi",
         }));
@@ -547,7 +553,7 @@ export function App() {
     const offer = pendingDismissOffer;
     if (!offer) return;
     setPendingDismissOffer(null);
-    setOffers((prev) => prev.filter((o) => o.url !== offer.url));
+    setOffers((prev) => prev.map((o) => (o.url === offer.url ? { ...o, status: "rejeté" } : o)));
 
     toast.success("Annonce écartée.");
 

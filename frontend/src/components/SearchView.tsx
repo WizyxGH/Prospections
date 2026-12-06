@@ -336,7 +336,7 @@ export function SearchView(props: SearchViewProps) {
   );
   useEffect(() => {
     const statuses = marketStatus && marketStatus !== "all" ? marketStatus.split(",") : [];
-    if (statuses.includes("expiré")) {
+    if (statuses.some((s) => s === "expiré" || s === "rejeté" || s === "archivé" || s === "refusé")) {
       props.onLoadExpiredOffers?.();
     }
   }, [marketStatus, props.onLoadExpiredOffers]);
