@@ -92,7 +92,8 @@ class TaxonomyTest(unittest.TestCase):
         self.assertNotIn("nocode", tags[1])
         self.assertNotIn("nocode", tags[2])
 
-        self.assertIn("esthetique", tags[3])
+        self.assertIn("agri", tags[3])
+        self.assertNotIn("esthetique", tags[3])
         self.assertNotIn("dev", tags[3])
 
         # Titre prioritaire : Graphiste ne doit pas être pollué par la description

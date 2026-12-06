@@ -86,6 +86,38 @@ export function toggleStarProspectInStorage(item: Partial<Prospect & NetworkCont
   return next;
 }
 
+export function inferCompanyFromOffer(offer: Pick<Offer, "title" | "company" | "summary" | "details_snippet">): string {
+  const existing = cleanCompanyName(offer.company || "");
+  if (existing && existing !== "Entreprise non précisée") return existing;
+
+  const text = `${offer.details_snippet || ""} ${offer.summary || ""}`.trim();
+  if (!text) return "";
+
+  const noiseRe = /^(?:notre\s+[eé]quipe|nos\s+[eé]quipes|nous|vous|l['’][eé]quipe|une?\s+entreprise|cette\s+entreprise|un\s+client|une?\s+soci[eé]t[eé]|un\s+groupe|ce\s+poste|notre\s+client|france\s+travail|p[oô]le\s+emploi)$/i;
+  const patterns = [
+    /(?:[Nn]otre\s+client|[Ee]ntreprise\s+utilisatrice|[Pp]our\s+le\s+compte\s+de|[Rr]ecrutons\s+pour)\s*[,:]?\s*(?:[Ll]a\s+soci[eé]t[eé]|[Ll]e\s+groupe|[Ll]['’]entreprise|[Ll]a\s+maison)?\s*([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,45}?)(?=[,.;!\n]|(?:\s+(?:recrute|recherche|bas[eé]|situ[eé]|un\s+|une\s+|dans\s+le\s+cadre))|$)/,
+    /(?:[Rr]ejoignez|[Rr]ejoindre|[Bb]ienvenue\s+chez|[Cc]hez)\s+(?:la\s+maison\s+|le\s+groupe\s+|l['’]enseigne\s+)?([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,40}?)(?=[,.;!\n]|(?:\s+(?:est|nous|vous|en\s+tant|c['’]est|acteur|marque))|$)/,
+    /(?:[Ll]a\s+maison|[Ll]a\s+soci[eé]t[eé]|[Ll]e\s+groupe|[Ll]['’]entreprise|[Ll]['’]h[oô]tel|[Ll]e\s+restaurant|[Ll]a\s+brasserie|[Ll]e\s+magasin|[Ll]a\s+boutique|[Ll]['’]enseigne|[Ll]a\s+clinique|[Ll]e\s+cabinet)\s+([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,40}?)(?=[,.;!\n]|(?:\s+(?:recrute|recherche|bas[eé]|situ[eé]|est\s+un|valorise|compte))|$)/,
+  ];
+  for (const rx of patterns) {
+    const m = text.slice(0, 3000).match(rx);
+    if (m) {
+      const cand = m[1].trim().replace(/[,\-–|:.\s]+$/, "");
+      if (cand.length >= 2 && !noiseRe.test(cand)) {
+        return formatCompanyName(cand);
+      }
+    }
+  }
+  const emailM = text.match(/[a-z0-9._%+-]+@([a-z0-9-]+)\.[a-z]{2,}/i);
+  if (emailM) {
+    const dom = emailM[1].toLowerCase();
+    if (!/^(?:gmail|yahoo|outlook|hotmail|orange|free|sfr|wanadoo|laposte|icloud|proton|protonmail|live|msn|francetravail|pole-emploi|indeed|hellowork|linkedin|meteojob)$/.test(dom)) {
+      return formatCompanyName(dom.replace(/-/g, " "));
+    }
+  }
+  return "";
+}
+
 export function formatCompanyName(raw?: string): string {
   if (!raw || /^(?:entreprise|entreprise\s+anonyme|confidentiel|non\s+communiqu[eé]|n\/a)$/i.test(raw.trim())) {
     return "Entreprise non précisée";
@@ -936,6 +968,7 @@ export const LANG_OPTIONS = [
 
 export const LICENSE_OPTIONS = [
   { key: "none", label: "Sans permis" },
+  { key: "am", label: "Permis AM (BSR)" },
   { key: "b", label: "Permis B" },
   { key: "a", label: "Permis A" },
   { key: "be", label: "Permis BE" },
@@ -1314,6 +1347,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     [/\bpermis\s*de\b/i, "license_de", "de", "Permis DE requis"],
     [/\bpermis\s*d1?\b/i, "license_d", "d", "Permis D requis"],
     [/\bpermis\s*(?:be|eb)\b/i, "license_be", "be", "Permis BE requis"],
+    [/\bpermis\s*am\b|\bbsr\b|\bbrevet\s+de\s+s[eé]curit[eé]\s+routi[eè]re\b/i, "license_am", "am", "Permis AM (BSR) requis"],
     [/\bpermis\s*a[12]?\b|\bpermis\s*moto\b/i, "license_a", "a", "Permis A requis"],
     [/\bpermis\s*b\b|permis\s+(?:de\s+conduire|obligatoire|exig[eé]|requis|indispensable|valide)|titulaire\s+du\s+permis|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|avantages\s*:[^\n]*\bv[eé]hicule\b/i, "license_b", "b", "Permis B requis"],
     [/\bcaces\b/i, "license_caces", "caces", "CACES requis"],

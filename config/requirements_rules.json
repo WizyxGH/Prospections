@@ -57,6 +57,7 @@
     { "short": "de", "label": "Permis DE", "pattern": "\\bpermis\\s*de\\b" },
     { "short": "d", "label": "Permis D", "pattern": "\\bpermis\\s*d1?\\b" },
     { "short": "be", "label": "Permis BE", "pattern": "\\bpermis\\s*(?:be|eb)\\b" },
+    { "short": "am", "label": "Permis AM", "pattern": "\\bpermis\\s*am\\b|\\bbsr\\b|\\bbrevet\\s+de\\s+s[eé]curit[eé]\\s+routi[eè]re\\b" },
     { "short": "a", "label": "Permis A", "pattern": "\\bpermis\\s*a[12]?\\b|\\bpermis\\s*moto\\b" },
     { "short": "b", "label": "Permis B", "pattern": "\\bpermis\\s*b\\b|permis\\s+(?:de\\s+conduire|obligatoire|exig[eé]|requis|indispensable|valide)|titulaire\\s+du\\s+permis|v[eé]hicul[eé]|v[eé]hicule\\s+(?:de\\s+(?:fonction|service|soci[eé]t[eé])|fourni)|avantages\\s*:[^\\n]*\\bv[eé]hicule\\b" },
     { "short": "fimo", "label": "FIMO / FCO", "pattern": "\\bfimo\\b|\\bfco\\b" }

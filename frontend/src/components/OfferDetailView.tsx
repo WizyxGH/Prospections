@@ -41,6 +41,7 @@ import {
   getOfferStartDate,
   getOfferTags,
   getRecruiterLinkedInUrl,
+  inferCompanyFromOffer,
   refineOfferAddress,
 } from "@/lib/radar";
 import { cn } from "@/lib/utils";
@@ -294,7 +295,8 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
   const expReq = rawExpReq && rawExpReq !== "[object Object]" ? rawExpReq : "";
   const tagsInfo = getOfferTags(offer);
   const cleanCompany = cleanCompanyName(offer.company || "");
-  const displayCompany = offer.prospect_match?.name || cleanCompany || "Entreprise non précisée";
+  const inferredCompany = !cleanCompany || cleanCompany === "Entreprise non précisée" ? inferCompanyFromOffer(offer) : "";
+  const displayCompany = offer.prospect_match?.name || (cleanCompany && cleanCompany !== "Entreprise non précisée" ? cleanCompany : "") || inferredCompany || "Entreprise non précisée";
   const website = offer.prospect_match?.website;
   const recruiterUrl = getRecruiterLinkedInUrl(cleanCompany);
 

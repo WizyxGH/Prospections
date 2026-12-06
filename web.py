@@ -263,8 +263,9 @@ def _compute_offer_flags_json(o: dict) -> str:
         (r"\bpermis\s*de\b", "de"),
         (r"\bpermis\s*d1?\b", "d"),
         (r"\bpermis\s*(?:be|eb)\b", "be"),
+        (r"\bpermis\s*am\b|\bbsr\b|\bbrevet\s+de\s+securite\s+routiere\b", "am"),
         (r"\bpermis\s*a[12]?\b|\bpermis\s*moto\b", "a"),
-        (r"\bpermis\s*b\b|permis\s+(?:de\s+conduire|obligatoire|exige|requis|indispensable|valide)|titulaire\s+du\s+permis|vehicule\s+(?:de\s+(?:fonction|service|societe)|fourni)", "b"),
+        (r"\bpermis\s*b\b|(?:permis\s+(?:de\s+conduire|obligatoire|exige|requis|indispensable|valide)|titulaire\s+du\s+permis)(?!\s*(?:am|a[12]?|c[e1]?|d[e1]?)\b)|vehicule\s+(?:de\s+(?:fonction|service|societe)|fourni)", "b"),
         (r"\bcaces\b", "caces"),
         (r"\bfimo\b|\bfco\b", "fimo"),
     ):

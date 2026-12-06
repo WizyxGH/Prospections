@@ -18,6 +18,7 @@ import {
   getOfferMode,
   getOfferStartDate,
   getOfferTags,
+  inferCompanyFromOffer,
 } from "@/lib/radar";
 import { cn } from "@/lib/utils";
 import type { Offer } from "@/types";
@@ -33,7 +34,9 @@ interface OfferCardProps {
 export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSelectOffer, onDismiss, onToggleStatus }: OfferCardProps) {
   const tagsInfo = getOfferTags(offer);
   const cleanCompany = cleanCompanyName(offer.company || "");
-  const displayCompany = offer.prospect_match?.name || cleanCompany || "Entreprise non précisée";
+  const inferredCompany = !cleanCompany || cleanCompany === "Entreprise non précisée" ? inferCompanyFromOffer(offer) : "";
+  const resolvedCompany = offer.prospect_match?.name || (cleanCompany && cleanCompany !== "Entreprise non précisée" ? cleanCompany : "") || inferredCompany;
+  const displayCompany = resolvedCompany || "Entreprise non précisée";
   const website = offer.prospect_match?.website;
 
   const isFav = offer.status === "sauvegardé";
@@ -195,17 +198,6 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
           <Badge variant="outline" className={cn("font-medium", modeClass)}>
             {modeLabel}
           </Badge>
-
-          {offer.prospect_match && (
-            <Badge
-              variant="outline"
-              className="gap-1 border-emerald-200 bg-emerald-50 font-semibold text-emerald-700"
-              title={`Entreprise répertoriée dans votre CRM : ${offer.prospect_match.name} · Statut : ${offer.prospect_match.status || "à contacter"}`}
-            >
-              <Users className="h-3 w-3" />
-              CRM : {offer.prospect_match.status || "À contacter"}
-            </Badge>
-          )}
 
           {offer.prospect_match?.decision_makers &&
             offer.prospect_match.decision_makers !== "—" && (() => {

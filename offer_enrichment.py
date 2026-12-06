@@ -72,19 +72,31 @@ def _clean_real_company(raw: str) -> str:
     return name
 
 
+_COMPANY_NOISE_RE = re.compile(
+    r"^(?:notre\s+[eé]quipe|nos\s+[eé]quipes|nous|vous|l['’][eé]quipe|une?\s+entreprise|cette\s+entreprise|"
+    r"un\s+client|une?\s+soci[eé]t[eé]|un\s+groupe|ce\s+poste|notre\s+client|france\s+travail|p[oô]le\s+emploi)$",
+    re.I,
+)
+
+
 def _extract_client_company_from_text(text: str) -> str:
-    """Tente d'extraire le nom de l'entreprise cliente mentionnée dans une annonce d'intermédiaire."""
+    """Tente d'extraire le nom de l'entreprise cliente ou de l'enseigne mentionnée dans une annonce."""
     if not text:
         return ""
-    m = re.search(
-        r"(?:notre\s+client|entreprise\s+utilisatrice|pour\s+le\s+compte\s+de|recrutons\s+pour)\s*[,:]?\s*"
-        r"(?:la\s+soci[eé]t[eé]|le\s+groupe|l['’]entreprise)?\s*"
-        r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,45}?)(?=[,.;\n]|(?:\s+(?:recrute|recherche|bas[eé]|situ[eé]|un\s+poste|dans\s+le\s+cadre))|$)",
-        text[:2500],
+    patterns = (
+        r"(?:[Nn]otre\s+client|[Ee]ntreprise\s+utilisatrice|[Pp]our\s+le\s+compte\s+de|[Rr]ecrutons\s+pour)\s*[,:]?\s*"
+        r"(?:[Ll]a\s+soci[eé]t[eé]|[Ll]e\s+groupe|[Ll]['’]entreprise|[Ll]a\s+maison)?\s*"
+        r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,45}?)(?=[,.;!\n]|(?:\s+(?:recrute|recherche|bas[eé]|situ[eé]|un\s+|une\s+|dans\s+le\s+cadre))|$)",
+        r"(?:[Rr]ejoignez|[Rr]ejoindre|[Bb]ienvenue\s+chez|[Cc]hez)\s+(?:la\s+maison\s+|le\s+groupe\s+|l['’]enseigne\s+)?([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,40}?)(?=[,.;!\n]|(?:\s+(?:est|nous|vous|en\s+tant|c['’]est|acteur|marque))|$)",
+        r"(?:[Ll]a\s+maison|[Ll]a\s+soci[eé]t[eé]|[Ll]e\s+groupe|[Ll]['’]entreprise|[Ll]['’]h[oô]tel|[Ll]e\s+restaurant|[Ll]a\s+brasserie|[Ll]e\s+magasin|[Ll]a\s+boutique|[Ll]['’]enseigne|[Ll]a\s+clinique|[Ll]e\s+cabinet)\s+([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,40}?)(?=[,.;!\n]|(?:\s+(?:recrute|recherche|bas[eé]|situ[eé]|est\s+un|valorise|compte))|$)",
     )
-    if not m:
-        return ""
-    return _clean_real_company(m.group(1))
+    for pat in patterns:
+        m = re.search(pat, text[:3000])
+        if m:
+            cand = _clean_real_company(m.group(1))
+            if cand and not _COMPANY_NOISE_RE.match(cand):
+                return cand
+    return ""
 
 
 def extract_requirements(mission: dict) -> dict:
