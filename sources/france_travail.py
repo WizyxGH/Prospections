@@ -9,7 +9,7 @@ from typing import List, Optional
 
 from bs4 import BeautifulSoup
 
-from sources.http import _get, _http_session, _mission, _text, detect_contract
+from sources.http import _get, _http_session, _mission, _text, detect_contract, extract_rate_from_text, normalize_rate
 
 _FT_CITY_CODES = {
     "nice": "06088",
@@ -121,7 +121,8 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
             default_c = contract_map.get(tc, "cdi" if kind == "local" else kind)
             detected_c = detect_contract(title, f"{tc} {tc_lbl} {desc[:2000]}", default_c)
             sal = item.get("salaire") or {}
-            rate = str(sal.get("libelle") or sal.get("complement1") or "").strip()
+            raw_rate = str(sal.get("libelle") or sal.get("complement1") or "").strip()
+            rate = normalize_rate(raw_rate, desc) or extract_rate_from_text(desc)
             pub = str(item.get("dateCreation") or "")[:10]
             url = str((item.get("origineOffre") or {}).get("urlOrigine") or f"https://candidat.francetravail.fr/offres/recherche/detail/{oid}")
             if "francetravail.fr" not in url:

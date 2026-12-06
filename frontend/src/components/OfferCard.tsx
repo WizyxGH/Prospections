@@ -7,6 +7,7 @@ import { EntityAvatar } from "@/components/EntityAvatar";
 import {
   cleanCompanyName,
   cleanOfferSummary,
+  formatOfferRate,
   formatSectorLabel,
   formatTimeAgo,
   getApplicationStatusInfo,
@@ -53,6 +54,7 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
 
   const contractInfo = getContractBadgeInfo(offer);
   const startDate = getOfferStartDate(offer);
+  const displayRate = formatOfferRate(offer.rate);
   const address = getOfferAddress(offer);
   const cleanedSummary = cleanOfferSummary(offer.summary || "", {
     company: displayCompany,
@@ -230,9 +232,9 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
             </Badge>
           )}
 
-          {offer.rate && (
+          {displayRate && (
             <Badge variant="outline" className="border-emerald-200 bg-emerald-50 font-semibold text-emerald-700">
-              {offer.rate}
+              {displayRate}
             </Badge>
           )}
 

@@ -457,6 +457,78 @@ export function cleanOfferSummary(
   return kept.join(" · ");
 }
 
+export function formatOfferRate(raw?: string): string {
+  const s0 = (raw || "").replace(/\u202f|\u00a0/g, " ").replace(/\s+/g, " ").trim();
+  if (!s0) return "";
+  if (/^(?:0(?:\s*k)?\s*(?:€|eur|euros?)|non\s+communiqu[eé]|selon\s+profil)$/i.test(s0)) return "";
+
+  let s = s0
+    .replace(/\b(?:euros?|eur)\b/gi, "€")
+    .replace(/€uros?/gi, "€")
+    .replace(/\s*€\s*/g, " € ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // Detect brut / net
+  let bn = "";
+  const bnM = s.match(/\b(brut|net)\b/i);
+  if (bnM) {
+    bn = bnM[1].toLowerCase();
+    s = s.replace(/\b(?:brut|net)\b/gi, " ").replace(/\s+/g, " ").trim();
+  }
+
+  // Detect periodicity -> /an, /mois, /h, /jour
+  let period = "";
+  if (/(?:\/\s*an\b|\bpar\s+an\b|\bannuel(?:le)?\b|\bk\s*€\s*\/\s*an\b)/i.test(s)) {
+    period = "/an";
+  } else if (/(?:\/\s*mois\b|\bpar\s+mois\b|\bmensuel(?:le)?\b|\bsur\s+1[23]\s+mois\b)/i.test(s)) {
+    period = "/mois";
+  } else if (/(?:\/\s*h(?:eure)?\b|\bpar\s+heure\b|\bde\s+l['’]?heure\b|\bhoraire\b)/i.test(s)) {
+    period = "/h";
+  } else if (/(?:\/\s*j(?:our)?\b|\bpar\s+jour\b|\bjournalier\b|\btjm\b)/i.test(s)) {
+    period = "/jour";
+  }
+
+  const hasTjm = /\btjm\b/i.test(s);
+  const cleanNum = (txt: string): string => {
+    const n = parseFloat(txt.replace(/\s/g, "").replace(",", "."));
+    if (!Number.isFinite(n) || n <= 0) return "";
+    if (Math.abs(n - Math.round(n)) < 0.005) {
+      return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    }
+    const [intPart, decPart] = n.toFixed(2).split(".");
+    return `${intPart.replace(/\B(?=(\d{3})+(?!\d))/g, " ")},${decPart}`;
+  };
+
+  // Range with optional k: "de 2200.00 € à 2500.00 €" or "12,51 € à 12,51 €" or "35–42 k€"
+  const rangeM = s.match(
+    /(\d[\d\s.,]{0,10})\s*(k)?\s*(?:€)?\s*(?:[–\-]|à|a|et)\s*(\d[\d\s.,]{0,10})\s*(k)?\s*€/i
+  );
+  if (rangeM) {
+    const isK = Boolean(rangeM[2] || rangeM[4]);
+    const a = cleanNum(rangeM[1]);
+    const b = cleanNum(rangeM[3]);
+    if (!a && !b) return "";
+    if (a && (!b || a === b)) {
+      const unit = isK ? "k€" : "€";
+      return `${hasTjm ? "TJM " : ""}${a} ${unit}${bn ? ` ${bn}` : ""}${period || ""}`.trim();
+    }
+    const unit = isK ? "k€" : "€";
+    return `${hasTjm ? "TJM " : ""}${a}–${b} ${unit}${bn ? ` ${bn}` : ""}${period || ""}`.trim();
+  }
+
+  const singleM = s.match(/(\d[\d\s.,]{0,10})\s*(k)?\s*€/i);
+  if (singleM) {
+    const isK = Boolean(singleM[2]);
+    const a = cleanNum(singleM[1]);
+    if (!a) return "";
+    const unit = isK ? "k€" : "€";
+    return `${hasTjm ? "TJM " : ""}${a} ${unit}${bn ? ` ${bn}` : ""}${period || ""}`.trim();
+  }
+
+  return s0;
+}
+
 export function parseCompensation(rateStr?: string) {
   if (!rateStr) return null;
   const s = rateStr.toLowerCase().replace(/\s+/g, " ").replace(/\u202f|\u00a0/g, "");
@@ -511,6 +583,8 @@ export interface ParsedOfferFlags {
   rqth?: number;
   wt?: "parttime" | "fulltime";
   hrs?: number;
+  slot?: string;
+  shift?: "jour" | "soir" | "nuit" | "decale" | "coupure" | "continu";
   night?: number;
   wknd?: number;
   start?: string;
@@ -537,6 +611,80 @@ export function parseOfferFlags(o: Offer): ParsedOfferFlags {
   }
   _flagsCache.set(o, parsed);
   return parsed;
+}
+
+export function getOfferScheduleInfo(offer: Offer): {
+  workTime?: "fulltime" | "parttime";
+  hours?: number;
+  slot?: string;
+  shift?: "jour" | "soir" | "nuit" | "decale" | "coupure" | "continu";
+  summaryLabel: string;
+} {
+  const flags = parseOfferFlags(offer);
+  const text = `${offer.title || ""} ${offer.summary || ""} ${(offer.details_snippet || "").slice(0, 3500)}`;
+  const low = text.toLowerCase();
+
+  let hours = typeof flags.hrs === "number" && flags.hrs >= 5 && flags.hrs <= 60 ? flags.hrs : undefined;
+  if (!hours) {
+    const hm =
+      low.match(/\b(\d{1,2})\s*(?:h|heures?)\s*(?:hebdo(?:madaire)?|(?:\/|\s*par\s*)?sem(?:aine)?)\b/) ||
+      low.match(/\bbase\s*(\d{1,2})\s*(?:h|heures?)\b/) ||
+      low.match(/(?:horaires?|dur[eé]e(?:\s+du\s+travail)?|temps\s+de\s+travail)\s*[:\-]?\s*(\d{1,2})\s*h\b/);
+    if (hm) {
+      const h = parseInt(hm[1], 10);
+      if (h >= 5 && h <= 60) hours = h;
+    }
+  }
+
+  let workTime: "fulltime" | "parttime" | undefined = flags.wt;
+  if (!workTime) {
+    if (/\b(?:temps\s+partiel|mi[- ]temps|part[- ]?time)\b/i.test(low) || (hours && hours < 33)) {
+      workTime = "parttime";
+    } else if (/\b(?:temps\s+plein|temps\s+complet|full[- ]?time)\b/i.test(low) || (hours && hours >= 34)) {
+      workTime = "fulltime";
+    }
+  }
+
+  let slot = flags.slot || "";
+  if (!slot) {
+    const sm = low.match(
+      /(?:\bde\s+)?\b([01]?\d|2[0-3])\s*h\s*([0-5]\d)?\s*(?:à|a|-|–|au|jusqu['’]?[àa])\s*([01]?\d|2[0-3])\s*h\s*([0-5]\d)?\b/
+    );
+    if (sm) {
+      const h1 = parseInt(sm[1], 10);
+      const m1 = sm[2] ? sm[2] : "";
+      const h2 = parseInt(sm[3], 10);
+      const m2 = sm[4] ? sm[4] : "";
+      if (h1 !== h2 && Math.abs(h2 - h1) >= 2) {
+        slot = `${h1}h${m1}–${h2}h${m2}`;
+      }
+    }
+  }
+
+  let shift = flags.shift;
+  if (!shift) {
+    if (/\b(?:travail\s+de\s+nuit|poste\s+de\s+nuit|horaires?\s+de\s+nuit|nocturne|veilleur\s+de\s+nuit)\b/i.test(low)) {
+      shift = "nuit";
+    } else if (/\b(?:sans\s+coupure|journ[eé]e\s+continue|en\s+continu)\b/i.test(low)) {
+      shift = "continu";
+    } else if (/\b(?:avec\s+coupure|horaires?\s+(?:de|en)\s+coupure|service\s+midi\s+et\s+soir)\b/i.test(low)) {
+      shift = "coupure";
+    } else if (/\b(?:2x8|3x8|horaires?\s+d[eé]cal[eé]s|astreinte)\b/i.test(low)) {
+      shift = "decale";
+    } else if (/\b(?:en\s+soir[eé]e|travail\s+le\s+soir|horaires?\s+de\s+soir[eé]e)\b/i.test(low)) {
+      shift = "soir";
+    } else if (/\b(?:travail\s+de\s+jour|horaires?\s+de\s+journ[eé]e|en\s+journ[eé]e)\b/i.test(low)) {
+      shift = "jour";
+    }
+  }
+
+  const parts: string[] = [];
+  if (workTime === "parttime") parts.push(hours ? `Temps partiel · ${hours}h` : "Temps partiel");
+  else if (workTime === "fulltime") parts.push(hours ? `Temps plein · ${hours}h` : "Temps plein");
+  else if (hours) parts.push(`${hours}h / sem.`);
+  if (slot) parts.push(slot);
+
+  return { workTime, hours, slot: slot || undefined, shift, summaryLabel: parts.join(" · ") };
 }
 
 export function isNightOrShiftWork(offer: Offer): boolean {
@@ -611,8 +759,19 @@ export function getOfferAddress(offer: Offer): string {
     const formattedTown = formatCity(cityName);
     return district ? `${cp} ${formattedTown} (${district})` : `${cp} ${formattedTown}`;
   }
+  const cleanLoc = loc.replace(/\s+/g, " ").replace(/\s*,\s*france$/i, "").trim();
+  const niceQuarterMatch = cleanLoc.match(
+    /^Nice\s*[-–]\s*(Nice\s+(?:Ouest|Est|Nord|Centre)|Vieux[- ]Nice|Ar[eé]nas|M[eé]ridia|Riquier|Lib[eé]ration|Port\s+de\s+Nice|Promenade\s+des\s+Anglais|Cimiez|Pasteur|Saint[- ]Roch|Carras|Garibaldi|Lingosti[eè]re|Plaine\s+du\s+Var)$/i
+  );
+  if (niceQuarterMatch) {
+    return `Quartier ${formatCity(niceQuarterMatch[1])}, Nice`;
+  }
+  const cityDeptMatch = cleanLoc.match(/^([A-Za-zÀ-ÿ'’\-\s]{2,}?)\s*[-–]\s*(\d{2}|2[AB])$/);
+  if (cityDeptMatch) {
+    return `${formatCity(cityDeptMatch[1].trim())} (${cityDeptMatch[2].toUpperCase()})`;
+  }
   if (loc && !["france", "télétravail", "remote"].includes(loc.toLowerCase())) {
-    return formatCity(loc.replace(/\s+/g, " ").replace(/\s*,\s*france$/i, "").trim());
+    return formatCity(cleanLoc);
   }
   return city ? (city.toLowerCase() === "nice" ? "06000 Nice" : formatCity(city)) : "06000 Nice";
 }
@@ -1184,8 +1343,24 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
       }
     }
   }
+  const sched = getOfferScheduleInfo(o);
+  if (sched.summaryLabel) {
+    reqTags.push({ key: "schedule", label: sched.summaryLabel });
+  }
+  const shiftLabels: Record<string, string> = {
+    nuit: "Nuit",
+    soir: "Soirée",
+    decale: "2×8 / Décalé",
+    coupure: "Avec coupure",
+    continu: "Sans coupure",
+    jour: "Journée",
+  };
   const isNight = isNightOrShiftWork(o);
-  if (isNight) reqTags.push({ key: "night", label: "Nuit / Décalé" });
+  if (sched.shift && shiftLabels[sched.shift]) {
+    reqTags.push({ key: `shift_${sched.shift}`, label: shiftLabels[sched.shift] });
+  } else if (isNight) {
+    reqTags.push({ key: "night", label: "Nuit / Décalé" });
+  }
   const isWeekendOrHoliday = isWeekendOrHolidayWork(o);
   if (isWeekendOrHoliday) reqTags.push({ key: "weekend", label: "Week-end / Fériés" });
 
@@ -1982,7 +2157,7 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
     rawTitle = rawTitle.replace(new RegExp(`\\b${locKey}\\b`, "g"), " ");
   }
   const titleKey = rawTitle
-    .replace(/\(\s*(?:h\/f|f\/h|h-f|f-h|m\/f|f\/m|h\/f\/x|f\/h\/x)\s*\)|\b(?:h\/f|f\/h|h-f|f-h|m\/f|f\/m|h\/f\/x|f\/h\/x)\b/g, " ")
+    .replace(/\(\s*(?:h\/f\/x|f\/h\/x|h-f-x|f-h-x|m\/f\/x|f\/m\/x|h\/f|f\/h|h-f|f-h|m\/f|f\/m)\s*\)|\b(?:h\/f\/x|f\/h\/x|h-f-x|f-h-x|m\/f\/x|f\/m\/x|h\/f|f\/h|h-f|f-h|m\/f|f\/m)\b/g, " ")
     .replace(/\((?:e|es|s|se|te|le|ere|rice|ne|ve)\)|[·.](?:e\.?s?|rice|se|te|ne|ve)\b/g, "")
     .replace(/\b([a-z]{4,})([a-z]*)\s*[\/\-]\s*\1[a-z]*\b/g, "$1$2")
     .replace(/\b(?:cdi|cdd|interim|freelance|stage|alternance|urgent|nouveau)\b/g, " ")

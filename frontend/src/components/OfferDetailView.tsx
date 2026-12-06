@@ -30,6 +30,7 @@ import {
   extractOfferBenefits,
   BENEFIT_LABELS,
   formatFrenchDate,
+  formatOfferRate,
   formatSectorLabel,
   formatTimeAgo,
   getApplicationStatusInfo,
@@ -333,6 +334,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
   const modeLabel = mode === "remote" ? "Full Remote" : mode === "hybrid" ? "Hybride" : "Sur site";
   const contractInfo = getContractBadgeInfo(offer);
   const startDate = getOfferStartDate(offer);
+  const displayRate = formatOfferRate(offer.rate);
   const { address, isSirene: isSireneAddress } = refineOfferAddress(offer, prospects);
   const timeAgo = offer.first_seen_at ? formatTimeAgo(offer.first_seen_at) : formatTimeAgo(offer.published);
 
@@ -381,9 +383,9 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
               <Badge variant="secondary" className="text-xs font-medium">
                 {offer.source || "Annonce"}
               </Badge>
-              {offer.rate && (
+              {displayRate && (
                 <Badge variant="outline" className="border-emerald-200 bg-emerald-50 font-semibold text-emerald-700">
-                  {offer.rate}
+                  {displayRate}
                 </Badge>
               )}
             </div>

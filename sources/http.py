@@ -203,9 +203,126 @@ def contract_stability_delta(contract: str, text: str = "") -> int:
     return 0
 
 
+_ZERO_RATE_RE = re.compile(
+    r"^(?:0(?:\s*k)?\s*(?:€|eur|euros?)|non\s+communiqu[eé]|selon\s+profil|à\s+n[eé]gocier)$",
+    re.I,
+)
+_RATE_CONTEXT_SKIP_RE = re.compile(
+    r"\b(?:capital|chiffre\s+d['’]?affaires|\bca\b|ticket\s+restaurant|panier\s+repas|ch[eè]que\s+cadeau|indemnit[eé]\s+kilom[eé]trique|apport\s+personnel|caution|amende)\b",
+    re.I,
+)
+
+
+def _fmt_fr_amount(raw_num: str) -> str:
+    cleaned = re.sub(r"[\s\u202f\u00a0]", "", raw_num or "").replace(",", ".")
+    try:
+        val = float(cleaned)
+    except ValueError:
+        return ""
+    if val <= 0:
+        return ""
+    if abs(val - round(val)) < 0.005:
+        n_str = str(int(round(val)))
+        return re.sub(r"(?<=\d)(?=(\d{3})+$)", " ", n_str)
+    s = f"{val:.2f}"
+    int_p, dec_p = s.split(".")
+    int_p = re.sub(r"(?<=\d)(?=(\d{3})+$)", " ", int_p)
+    return f"{int_p},{dec_p}"
+
+
+def normalize_rate(raw: str, context_text: str = "") -> str:
+    """Normalise une rémunération en français (€, /mois, /an, /h, /jour, brut/net, fourchette)."""
+    s0 = re.sub(r"[\u202f\u00a0\s]+", " ", str(raw or "")).strip()
+    if not s0 or _ZERO_RATE_RE.match(s0):
+        return ""
+
+    s = re.sub(r"\b(?:euros?|eur)\b|€uros?", "€", s0, flags=re.I)
+    s = re.sub(r"\s*€\s*", " € ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+
+    bn_m = re.search(r"\b(brut|net)\b", s, re.I)
+    if not bn_m and context_text:
+        bn_m = re.search(
+            r"(?:salaire|r[eé]mun[eé]ration|€)[^.\n]{0,40}\b(brut|net)\b|\b(brut|net)\b[^.\n]{0,25}(?:par\s+(?:an|mois|heure|jour)|/\s*(?:an|mois|h|j))",
+            context_text,
+            re.I,
+        )
+    bn = (bn_m.group(1) or bn_m.group(bn_m.lastindex or 1)).lower() if bn_m else ""
+    s_clean = re.sub(r"\b(?:brut|net)\b", " ", s, flags=re.I)
+    s_clean = re.sub(r"\s+", " ", s_clean).strip()
+
+    period_src = f"{s_clean} {context_text[:200]}" if context_text and not re.search(r"(?:/|\bpar\b|\bannuel|\bmensuel|\bhoraire|\btjm\b)", s_clean, re.I) else s_clean
+    period = ""
+    if re.search(r"(?:/\s*an\b|\bpar\s+an\b|\bannuel(?:le)?\b|\bk\s*€\s*/\s*an\b)", period_src, re.I):
+        period = "/an"
+    elif re.search(r"(?:/\s*mois\b|\bpar\s+mois\b|\bmensuel(?:le)?\b|\bsur\s+1[23]\s+mois\b)", period_src, re.I):
+        period = "/mois"
+    elif re.search(r"(?:/\s*h(?:eure)?\b|\bpar\s+heure\b|\bde\s+l['’]?heure\b|\bhoraire\b)", period_src, re.I):
+        period = "/h"
+    elif re.search(r"(?:/\s*j(?:our)?\b|\bpar\s+jour\b|\bjournalier\b|\btjm\b)", period_src, re.I):
+        period = "/jour"
+
+    has_tjm = bool(re.search(r"\btjm\b", s_clean, re.I))
+    prefix = "TJM " if has_tjm else ""
+
+    range_m = re.search(
+        r"(\d[\d\s.,]{0,10})\s*(k)?\s*(?:€)?\s*(?:[–\-]|à|a|et)\s*(\d[\d\s.,]{0,10})\s*(k)?\s*€",
+        s_clean,
+        re.I,
+    )
+    if range_m:
+        is_k = bool(range_m.group(2) or range_m.group(4))
+        a = _fmt_fr_amount(range_m.group(1))
+        b = _fmt_fr_amount(range_m.group(3))
+        if not a and not b:
+            return ""
+        unit = "k€" if is_k else "€"
+        amt = a if (a and (not b or a == b)) else f"{a}–{b}"
+        tail = f" {bn}" if bn else ""
+        return f"{prefix}{amt} {unit}{tail}{period}".strip()
+
+    single_m = re.search(r"(\d[\d\s.,]{0,10})\s*(k)?\s*€", s_clean, re.I)
+    if single_m:
+        is_k = bool(single_m.group(2))
+        a = _fmt_fr_amount(single_m.group(1))
+        if not a:
+            return ""
+        unit = "k€" if is_k else "€"
+        tail = f" {bn}" if bn else ""
+        return f"{prefix}{a} {unit}{tail}{period}".strip()
+
+    return "" if _ZERO_RATE_RE.match(s) else s
+
+
+def extract_rate_from_text(text: str) -> str:
+    """Extrait la meilleure mention de rémunération depuis un texte d'annonce."""
+    flat = re.sub(r"[\u202f\u00a0\s]+", " ", str(text or "")).strip()
+    if not flat:
+        return ""
+    patterns = (
+        r"(?:entre\s+|de\s+)?\d[\d\s.,]{0,10}\s*(?:k\s*)?(?:€|euros?|eur)?\s*(?:[–\-]|à|a|et)\s*\d[\d\s.,]{0,10}\s*(?:k\s*)?(?:€|euros?|eur)(?:\s*(?:brut|net))?(?:\s*(?:/|\s*par\s*|\s*de\s*l['’]?|\s*sur\s*1[23]\s*)\s*(?:an|mois|jour|j|heure|h))?",
+        r"(?:tjm\s*(?:de\s*)?)?\d[\d\s.,]{0,10}\s*(?:k\s*)?(?:€|euros?|eur)(?:\s*(?:brut|net))?(?:\s*(?:/|\s*par\s*|\s*de\s*l['’]?|\s*sur\s*1[23]\s*)\s*(?:an|mois|jour|j|heure|h))",
+    )
+    for pat in patterns:
+        for m in re.finditer(pat, flat[:6000], re.I):
+            start = max(0, m.start() - 45)
+            pre = flat[start : m.start()]
+            last_sep = max(pre.rfind("."), pre.rfind(";"), pre.rfind("\n"))
+            if last_sep != -1:
+                pre = pre[last_sep + 1 :]
+            ctx = pre + flat[m.start() : min(len(flat), m.end() + 45)]
+            if _RATE_CONTEXT_SKIP_RE.search(ctx):
+                continue
+            cand = normalize_rate(m.group(0), ctx)
+            if cand:
+                return cand
+    return ""
+
+
 def _mission(title, url, source, company="", location="", remote="", rate="", published=None, contract="") -> dict:
     t = re.sub(r"\s+", " ", html.unescape(title or "")).strip()
     detected_contract = detect_contract(t, "", contract)
+    clean_rate = normalize_rate(rate) if rate else ""
     return {
         "title": t,
         "url": url,
@@ -213,7 +330,7 @@ def _mission(title, url, source, company="", location="", remote="", rate="", pu
         "company": re.sub(r"\s+", " ", company or "").strip(),
         "location": re.sub(r"\s+", " ", location or "").strip(),
         "remote": remote,
-        "rate": rate,
+        "rate": clean_rate,
         "published": published,
         "contract": detected_contract,
         "applicants": None,

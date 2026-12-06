@@ -94,7 +94,7 @@ def _enrich_linkedin_detail(mission: dict, job_id: str, default_contract: str = 
         mission["details_snippet"] = raw_desc[:6000]
         mission["required_years"] = _required_years(description)
         reqs = extract_requirements({"title": mission["title"], "details": raw_desc[:6000]})
-        for field in ("education", "certifications", "experience_req", "skills_req"):
+        for field in ("education", "certifications", "experience_req", "skills_req", "rate"):
             if reqs.get(field) and not mission.get(field):
                 mission[field] = reqs[field]
     mission["contract"] = detect_contract(

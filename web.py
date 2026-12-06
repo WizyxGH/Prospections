@@ -185,21 +185,50 @@ def _compute_offer_flags_json(o: dict) -> str:
     pt_re = re.compile(r"temps partiel|mi-temps|mi temps|part-?time|\b(?:[1-9]|[12]\d|3[0-2])\s*h(?:eures?)?(?:\s*(?:/|\s*par\s*)?sem(?:aine)?|\s*hebdo)\b|\b(?:1[5-9]|2\d|3[0-2])\s*h(?:eures?)?(?:\s*[-–|,]|\s*$)", re.I)
     if pt_re.search(title_low) or (not re.search(r"\b(?:temps plein|full-?time|35\s*h|37\s*h|38\s*h|39\s*h)\b", title_low, re.I) and pt_re.search(f"{summary} {snippet}".lower())):
         flags["wt"] = "parttime"
+    elif re.search(r"\b(?:temps\s+plein|temps\s+complet|full[- ]?time)\b", f"{title_low} {summary} {snippet}".lower(), re.I):
+        flags["wt"] = "fulltime"
     hrs_text = f"{title} {summary} {rate} {snippet}".lower()
     hm = (
         re.search(r"\b(\d{1,2})\s*(?:h|heures?)\s*(?:hebdo(?:madaire)?|(?:/|\s*par\s*)?sem(?:aine)?)\b", hrs_text)
         or re.search(r"\bbase\s*(\d{1,2})\s*(?:h|heures?)\b", hrs_text)
-        or re.search(r"\b(\d{1,2})\s*h(?:eures?)?\b", hrs_text)
+        or re.search(r"(?:horaires?|dur[eé]e(?:\s+du\s+travail)?|temps\s+de\s+travail)\s*[:\-]?\s*(\d{1,2})\s*h\b", hrs_text)
     )
     if hm:
         h = int(hm.group(1))
         if 5 <= h <= 60:
             flags["hrs"] = h
+            if "wt" not in flags:
+                flags["wt"] = "parttime" if h < 33 else "fulltime"
     elif re.search(r"temps plein|full[- ]?time", hrs_text):
         flags["hrs"] = 35
     elif re.search(r"mi-temps|mi temps", hrs_text):
         flags["hrs"] = 18
-    if re.search(r"travail de nuit|\bnuit\b|nocturne|nocturnes|horaires d[eé]cal[eé]s|soir[eé]e|astreinte|2x8|3x8|garde", raw, re.I):
+
+    slot_m = re.search(
+        r"(?:\bde\s+)?\b([01]?\d|2[0-3])\s*h\s*([0-5]\d)?\s*(?:à|a|-|–|au|jusqu['’]?[àa])\s*([01]?\d|2[0-3])\s*h\s*([0-5]\d)?\b",
+        hrs_text,
+    )
+    if slot_m:
+        h1, m1, h2, m2 = int(slot_m.group(1)), slot_m.group(2) or "", int(slot_m.group(3)), slot_m.group(4) or ""
+        if h1 != h2 and abs(h2 - h1) >= 2:
+            flags["slot"] = f"{h1}h{m1}–{h2}h{m2}"
+
+    if re.search(r"\b(?:travail\s+de\s+nuit|poste\s+de\s+nuit|horaires?\s+de\s+nuit|nocturne|nocturnes|veilleur\s+de\s+nuit)\b", raw, re.I):
+        flags["shift"] = "nuit"
+        flags["night"] = 1
+    elif re.search(r"\b(?:sans\s+coupure|journ[eé]e\s+continue|en\s+continu)\b", raw, re.I):
+        flags["shift"] = "continu"
+    elif re.search(r"\b(?:avec\s+coupure|horaires?\s+(?:de|en)\s+coupure|service\s+midi\s+et\s+soir)\b", raw, re.I):
+        flags["shift"] = "coupure"
+    elif re.search(r"\b(?:2x8|3x8|horaires?\s+d[eé]cal[eé]s|astreinte)\b", raw, re.I):
+        flags["shift"] = "decale"
+        flags["night"] = 1
+    elif re.search(r"\b(?:en\s+soir[eé]e|travail\s+le\s+soir|horaires?\s+de\s+soir[eé]e)\b", raw, re.I):
+        flags["shift"] = "soir"
+        flags["night"] = 1
+    elif re.search(r"\b(?:travail\s+de\s+jour|horaires?\s+de\s+journ[eé]e|en\s+journ[eé]e)\b", raw, re.I):
+        flags["shift"] = "jour"
+    elif re.search(r"travail de nuit|\bnuit\b|nocturne|nocturnes|horaires d[eé]cal[eé]s|soir[eé]e|astreinte|2x8|3x8|garde", raw, re.I):
         flags["night"] = 1
     wknd_cleaned = re.sub(
         r"(?:pas\s+de\s+travail|jamais|sans|hors|repos(?:\s+hebdomadaire)?)\s+(?:le\s+|les\s+|en\s+)?(?:week[- ]?ends?|samedi(?:s)?(?:\s+et\s+dimanche(?:s)?)?|dimanche(?:s)?(?:\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?)?|jours?\s+f[eé]ri[eé]s?)",
@@ -214,9 +243,11 @@ def _compute_offer_flags_json(o: dict) -> str:
         rm = re.search(r"(\d{1,2})\s*(?:à|a|–|-)\s*(\d{1,2})\s*ans?", exp_text) or re.search(r"(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+)(\d{1,2})\s*\+?\s*an", exp_text)
         if rm:
             flags["exp"] = int(rm.group(1))
-        elif re.search(r"senior|s[eé]nior|lead|expert|principal", exp_text):
+        elif re.search(r"\b(?:senior|s[eé]nior|lead|expert|principal)\b", exp_text):
             flags["exp"] = 5
-        elif re.search(r"confirm[eé]|interm[eé]diaire", exp_text):
+        elif re.search(r"\bexp[eé]riment[eé](?:e|s)?\b", exp_text):
+            flags["exp"] = 3
+        elif re.search(r"\b(?:confirm[eé]e?|interm[eé]diaire)\b", exp_text):
             flags["exp"] = 2
         elif re.search(r"justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:r[eé]ussie|significative|solide|confirm[eé]e|exig[eé]e|demand[eé]e|requise|similaire)", exp_text):
             flags["exp"] = 1

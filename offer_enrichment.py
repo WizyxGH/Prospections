@@ -144,6 +144,8 @@ def extract_requirements(mission: dict) -> dict:
                 experience_req = f"{yrs}+ ans d'exp."
         elif re.search(r"\b(?:senior|s[eé]nior|expert|lead)\b", text, re.I):
             experience_req = "Senior (5+ ans)"
+        elif re.search(r"\bexp[eé]riment[eé](?:e|s)?\b", text, re.I):
+            experience_req = "Expérimenté (3+ ans)"
         elif re.search(r"\b(?:confirm[eé]e?|interm[eé]diaire)\b", text, re.I):
             experience_req = "Confirmé (2-5 ans)"
         elif re.search(r"\bjunior\b", text, re.I):
@@ -654,24 +656,14 @@ def fetch_offer_details(
         if found_edu:
             reqs["education"] = ", ".join(found_edu[:2])
 
+    from sources.http import extract_rate_from_text, normalize_rate
+
+    if reqs.get("rate"):
+        reqs["rate"] = normalize_rate(reqs["rate"], f"{header_hint} {flat_check[:2500]}") or reqs["rate"]
     if not reqs.get("rate"):
-        rate_match = re.search(
-            r"(\d[\d\s.,]{1,8}\s*(?:k\s*)?€(?:\s*[-–à]\s*\d[\d\s.,]{1,8}\s*(?:k\s*)?€)?(?:\s*(?:brut|net))?(?:\s*(?:/|\s*par\s*|\s*de\s*l['’]?)\s*(?:an|mois|jour|heure))?)",
-            flat_check[:4000],
-            re.I,
-        )
-        if rate_match:
-            reqs["rate"] = re.sub(r"\s+", " ", rate_match.group(1)).strip()
-    if reqs.get("rate") and not re.search(r"\b(?:brut|net)\b", reqs["rate"], re.I):
-        bn_m = re.search(
-            r"(?:salaire|r[eé]mun[eé]ration|€)[^.\n]{0,35}\b(brut|net)\b|\b(brut|net)\b[^.\n]{0,20}(?:par\s+(?:an|mois|heure)|/\s*(?:an|mois|h))",
-            f"{header_hint} {flat_check[:2500]}",
-            re.I,
-        )
-        if bn_m:
-            bn = (bn_m.group(1) or bn_m.group(2) or "").lower()
-            if bn:
-                reqs["rate"] = re.sub(r"\s*€", f" € {bn}", reqs["rate"], count=1) if "€" in reqs["rate"] else f"{reqs['rate']} {bn}"
+        extracted_rate = extract_rate_from_text(f"{header_hint}\n{flat_check[:4500]}")
+        if extracted_rate:
+            reqs["rate"] = extracted_rate
 
     emp_type = str(job_ld.get("employmentType") or "").upper()
     if emp_type == "CONTRACTOR":

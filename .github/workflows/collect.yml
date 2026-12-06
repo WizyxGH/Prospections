@@ -30,7 +30,7 @@ jobs:
   collect:
     name: Collecte (${{ matrix.city }})
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 75
     if: ${{ vars.CLOUD_COLLECT_ENABLED == 'true' && inputs.finalize_only != true }}
     strategy:
       fail-fast: false
