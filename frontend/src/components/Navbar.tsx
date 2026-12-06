@@ -121,7 +121,7 @@ export function Navbar({ activeView, onSelectView, totalFavs }: NavbarProps) {
       {/* Mobile Floating Bottom Navbar (Style Beeper : [Filtres] [Inbox | Archive | Favoris] [Recherche]) */}
       <div
         aria-label="Navigation mobile"
-        className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 md:hidden"
+        className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 md:hidden"
       >
         <button
           type="button"
