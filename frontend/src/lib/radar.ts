@@ -1467,7 +1467,7 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
   if (gtM) {
     return parseInt(gtM[1], 10) + 1;
   }
-  const singleM = text.match(/(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+|>=|≥\s*)(\d{1,2})\s*\+?\s*an(?:\(s\)|s)?|\b(\d{1,2})\s*\+?\s*an(?:\(s\)|s)?\s*(?:et\s+plus|minimum|mini|d['’]exp)/i);
+  const singleM = text.match(/(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+|>=|≥\s*)(\d{1,2})\s*\+?\s*an(?:\(s\)|s)?|\b(\d{1,2})\s*\+?\s*an(?:\(s\)|s)?\s*(?:et\s+plus|minimum|mini|d['’]exp|\(?\s*(?:requis[e]?|exig[eé]e?|souhait[eé]e?|obligatoire|indispensable|appr[eé]ci[eé]e?)\s*\)?)/i);
   if (singleM) {
     return parseInt(singleM[1] || singleM[2], 10);
   }
@@ -1481,7 +1481,7 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
     " "
   );
   const monthM = expMonthsText.match(
-    /(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+|>=|≥\s*)(\d{1,2})\s*mois\b|\b(\d{1,2})\s*mois\s*(?:d['’]exp[eé]rience|minimum|mini|d['’]exp)/i
+    /(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+|>=|≥\s*)(\d{1,2})\s*mois\b|\b(\d{1,2})\s*mois\s*(?:d['’]exp[eé]rience|minimum|mini|d['’]exp|\(?\s*(?:requis[e]?|exig[eé]e?|souhait[eé]e?|obligatoire|indispensable|appr[eé]ci[eé]e?)\s*\)?)/i
   );
   if (monthM) {
     const mos = parseInt(monthM[1] || monthM[2], 10);

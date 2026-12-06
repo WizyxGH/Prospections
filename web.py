@@ -249,7 +249,7 @@ def _compute_offer_flags_json(o: dict) -> str:
     elif re.search(r"\bjunior\b|premi[eè]re\s+exp[eé]rience|1[eè]re\s+exp[eé]rience|0\s*[àa–-]\s*2\s*ans?", exp_text):
         flags["exp"] = 1
     else:
-        rm = re.search(r"(\d{1,2})\s*(?:à|a|–|-)\s*(\d{1,2})\s*ans?", exp_text) or re.search(r"(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+)(\d{1,2})\s*\+?\s*an", exp_text)
+        rm = re.search(r"(\d{1,2})\s*(?:à|a|–|-)\s*(\d{1,2})\s*ans?", exp_text) or re.search(r"(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+)(\d{1,2})\s*\+?\s*an|\b(\d{1,2})\s*\+?\s*an(?:s|\(s\))?\s*(?:d['’]exp|minimum|\(?\s*(?:requis[e]?|exig[eé]e?|souhait[eé]e?|obligatoire|indispensable)\s*\)?)", exp_text)
         mm = None
         if not rm:
             exp_months_src = re.sub(
@@ -258,11 +258,11 @@ def _compute_offer_flags_json(o: dict) -> str:
                 exp_text,
             )
             mm = re.search(
-                r"(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+)(\d{1,2})\s*mois\b|\b(\d{1,2})\s*mois\s*(?:d['’]exp|minimum)",
+                r"(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+)(\d{1,2})\s*mois\b|\b(\d{1,2})\s*mois\s*(?:d['’]exp|minimum|\(?\s*(?:requis[e]?|exig[eé]e?|souhait[eé]e?|obligatoire|indispensable)\s*\)?)",
                 exp_months_src,
             )
         if rm:
-            flags["exp"] = int(rm.group(1))
+            flags["exp"] = int(rm.group(1) or rm.group(2))
         elif mm:
             mos = int(mm.group(1) or mm.group(2))
             if 1 <= mos <= 36:

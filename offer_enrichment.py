@@ -154,12 +154,12 @@ def extract_requirements(mission: dict) -> dict:
             re.I,
         )
         single_m = re.search(
-            r"(?:exp[eé]rience(?:\s+(?:exig[eé]e?|souhait[eé]e?|requise?|minimum|d['’]au\s+moins))?\s*[:\-]?\s*(?:de\s+|d['’])?(?:au\s+moins\s+|minimum\s+|plus\s+de\s+)?)(\d{1,2})\s*\+?\s*an(?:s|\(s\))?|(\d{1,2})\s*\+?\s*an(?:s|\(s\))?\s*(?:d['’]exp[eé]rience|minimum|d['’]exp)",
+            r"(?:exp[eé]rience(?:\s+(?:exig[eé]e?|souhait[eé]e?|requise?|minimum|d['’]au\s+moins))?\s*[:\-]?\s*(?:de\s+|d['’])?(?:au\s+moins\s+|minimum\s+|plus\s+de\s+)?)(\d{1,2})\s*\+?\s*an(?:s|\(s\))?|(\d{1,2})\s*\+?\s*an(?:s|\(s\))?\s*(?:d['’]exp[eé]rience|minimum|d['’]exp|\(?\s*(?:requis[e]?|exig[eé]e?|souhait[eé]e?|obligatoire|indispensable|appr[eé]ci[eé]e?)\s*\)?)",
             exp_clean,
             re.I,
         )
         months_m = re.search(
-            r"(?:exp[eé]rience(?:\s+(?:exig[eé]e?|souhait[eé]e?|requise?|minimum|d['’]au\s+moins))?\s*[:\-]?\s*(?:de\s+|d['’])?(?:au\s+moins\s+|minimum\s+|plus\s+de\s+)?)(\d{1,2})\s*mois\b|\b(\d{1,2})\s*mois\s*(?:d['’]exp[eé]rience|minimum|d['’]exp)\b",
+            r"(?:exp[eé]rience(?:\s+(?:exig[eé]e?|souhait[eé]e?|requise?|minimum|d['’]au\s+moins))?\s*[:\-]?\s*(?:de\s+|d['’])?(?:au\s+moins\s+|minimum\s+|plus\s+de\s+)?)(\d{1,2})\s*mois\b|\b(\d{1,2})\s*mois\s*(?:d['’]exp[eé]rience|minimum|d['’]exp|\(?\s*(?:requis[e]?|exig[eé]e?|souhait[eé]e?|obligatoire|indispensable|appr[eé]ci[eé]e?)\s*\)?)",
             exp_clean_months,
             re.I,
         )
