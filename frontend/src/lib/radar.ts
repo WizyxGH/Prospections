@@ -1463,6 +1463,22 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
   if (singleM) {
     return parseInt(singleM[1] || singleM[2], 10);
   }
+  const reqMonthM = req.match(/\b(\d{1,2})\s*mois\b/i);
+  if (reqMonthM) {
+    const mos = parseInt(reqMonthM[1], 10);
+    if (mos >= 1) return mos < 12 ? Math.round((mos / 12) * 10) / 10 : Math.round(mos / 12);
+  }
+  const expMonthsText = text.replace(
+    /\b(?:cdd|contrat|mission|stage|alternance|int[eé]rim|dur[eé]e|pendant|renouvelable|sur)\s*(?:de\s+|d['’]|:\s*)?\d{1,2}\s*mois\b/gi,
+    " "
+  );
+  const monthM = expMonthsText.match(
+    /(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+|>=|≥\s*)(\d{1,2})\s*mois\b|\b(\d{1,2})\s*mois\s*(?:d['’]exp[eé]rience|minimum|mini|d['’]exp)/i
+  );
+  if (monthM) {
+    const mos = parseInt(monthM[1] || monthM[2], 10);
+    if (mos >= 1 && mos <= 36) return mos < 12 ? Math.round((mos / 12) * 10) / 10 : Math.round(mos / 12);
+  }
   if (/(?:d[eé]butant\s+accept[eé]|ouvert\s+aux\s+d[eé]butants|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|\b(?:stage|alternance)\b)(?!\s+non\s+accept[eé])/i.test(text)) {
     return 0;
   }

@@ -137,6 +137,12 @@ def extract_requirements(mission: dict) -> dict:
         text,
         flags=re.I,
     )
+    exp_clean_months = re.sub(
+        r"\b(?:cdd|contrat|mission|stage|alternance|int[eé]rim|dur[eé]e|pendant|renouvelable|sur)\s*(?:de\s+|d['’]|:\s*)?\d{1,2}\s*mois\b",
+        " ",
+        exp_clean,
+        flags=re.I,
+    )
     experience_req = ""
     req_years = mission.get("required_years")
     if req_years:
@@ -150,6 +156,11 @@ def extract_requirements(mission: dict) -> dict:
         single_m = re.search(
             r"(?:exp[eé]rience(?:\s+(?:exig[eé]e?|souhait[eé]e?|requise?|minimum|d['’]au\s+moins))?\s*[:\-]?\s*(?:de\s+|d['’])?(?:au\s+moins\s+|minimum\s+|plus\s+de\s+)?)(\d{1,2})\s*\+?\s*an(?:s|\(s\))?|(\d{1,2})\s*\+?\s*an(?:s|\(s\))?\s*(?:d['’]exp[eé]rience|minimum|d['’]exp)",
             exp_clean,
+            re.I,
+        )
+        months_m = re.search(
+            r"(?:exp[eé]rience(?:\s+(?:exig[eé]e?|souhait[eé]e?|requise?|minimum|d['’]au\s+moins))?\s*[:\-]?\s*(?:de\s+|d['’])?(?:au\s+moins\s+|minimum\s+|plus\s+de\s+)?)(\d{1,2})\s*mois\b|\b(\d{1,2})\s*mois\s*(?:d['’]exp[eé]rience|minimum|d['’]exp)\b",
+            exp_clean_months,
             re.I,
         )
         if range_m:
@@ -169,6 +180,14 @@ def extract_requirements(mission: dict) -> dict:
                 experience_req = "1+ an d'exp."
             else:
                 experience_req = f"{yrs}+ ans d'exp."
+        elif months_m:
+            mos = int(months_m.group(1) or months_m.group(2))
+            if 1 <= mos < 12:
+                experience_req = f"{mos} mois d'exp."
+            elif 12 <= mos < 18:
+                experience_req = "1+ an d'exp."
+            elif mos >= 18:
+                experience_req = f"{round(mos / 12)}+ ans d'exp."
         elif re.search(r"(?:d[eé]butant\s+accept[eé]|ouvert\s+aux\s+d[eé]butants|sans\s+exp[eé]rience|aucune\s+exp[eé]rience)(?!\s+non\s+accept[eé])", exp_clean, re.I):
             experience_req = "Débutant accepté"
         elif re.search(r"(?:premi[eè]re\s+exp[eé]rience|1[eè]re\s+exp[eé]rience|\bjunior\b)(?!\s+non\s+accept[eé])", exp_clean, re.I):
@@ -651,6 +670,8 @@ def fetch_offer_details(
         if isinstance(months, (int, float)):
             if months <= 0:
                 reqs["experience_req"] = "Débutant accepté"
+            elif months < 12:
+                reqs["experience_req"] = f"{round(months)} mois d'exp."
             elif months < 18:
                 reqs["experience_req"] = "1+ an d'exp."
             else:

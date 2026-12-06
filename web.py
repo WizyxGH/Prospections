@@ -244,8 +244,23 @@ def _compute_offer_flags_json(o: dict) -> str:
         flags["exp"] = 1
     else:
         rm = re.search(r"(\d{1,2})\s*(?:à|a|–|-)\s*(\d{1,2})\s*ans?", exp_text) or re.search(r"(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+)(\d{1,2})\s*\+?\s*an", exp_text)
+        mm = None
+        if not rm:
+            exp_months_src = re.sub(
+                r"\b(?:cdd|contrat|mission|stage|alternance|int[eé]rim|dur[eé]e|pendant|renouvelable|sur)\s*(?:de\s+|d['’]|:\s*)?\d{1,2}\s*mois\b",
+                " ",
+                exp_text,
+            )
+            mm = re.search(
+                r"(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+)(\d{1,2})\s*mois\b|\b(\d{1,2})\s*mois\s*(?:d['’]exp|minimum)",
+                exp_months_src,
+            )
         if rm:
             flags["exp"] = int(rm.group(1))
+        elif mm:
+            mos = int(mm.group(1) or mm.group(2))
+            if 1 <= mos <= 36:
+                flags["exp"] = round(mos / 12, 1)
         elif re.search(r"\b(?:senior|s[eé]nior|lead|expert|principal)\b", exp_text):
             flags["exp"] = 5
         elif re.search(r"\bexp[eé]riment[eé](?:e|s)?\b", exp_text):
