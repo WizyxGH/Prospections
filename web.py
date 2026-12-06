@@ -238,8 +238,10 @@ def _compute_offer_flags_json(o: dict) -> str:
     if re.search(r"\b(?:week[- ]?ends?(?:\s+et\s+jours?\s+f[eé]ri[eé]s?)?|samedi\s+et\s+dimanche|dimanches?\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?|jours?\s+f[eé]ri[eé]s?|travail(?:ler|lez)?\s+(?:le\s+|les\s+)?(?:week[- ]?end|samedi|dimanche)|7\s*j\s*/\s*7|6\s*j\s*/\s*7)\b", wknd_cleaned):
         flags["wknd"] = 1
     exp_text = f"{exp_req} {title} {summary} {snippet}".lower()
-    if re.search(r"d[eé]butant|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|0\s*[àa–-]\s*2\s*ans?|\bjunior\b|stage|alternance", exp_text):
+    if re.search(r"d[eé]butant|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|stage|alternance", exp_text):
         flags["exp"] = 0
+    elif re.search(r"\bjunior\b|premi[eè]re\s+exp[eé]rience|1[eè]re\s+exp[eé]rience|0\s*[àa–-]\s*2\s*ans?", exp_text):
+        flags["exp"] = 1
     else:
         rm = re.search(r"(\d{1,2})\s*(?:à|a|–|-)\s*(\d{1,2})\s*ans?", exp_text) or re.search(r"(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+)(\d{1,2})\s*\+?\s*an", exp_text)
         if rm:
@@ -2349,7 +2351,7 @@ def _run_post_collect() -> None:
                     if reqs.get("education") and not edu:
                         batch_edu.append((reqs["education"], oid))
                         edu = reqs["education"]
-                    if reqs.get("experience_req") and not exp_req:
+                    if reqs.get("experience_req") and (not exp_req or exp_req == "Junior / Débutant accepté"):
                         batch_exp.append((reqs["experience_req"], oid))
                         exp_req = reqs["experience_req"]
                 new_flags = _compute_offer_flags_json(

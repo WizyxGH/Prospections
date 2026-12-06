@@ -1463,8 +1463,11 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
   if (singleM) {
     return parseInt(singleM[1] || singleM[2], 10);
   }
-  if (/(?:d[eé]butant\s+accept[eé]|ouvert\s+aux\s+d[eé]butants|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|0\s*[àa–\-]\s*2\s*ans?|\bjunior\b|\b(?:stage|alternance)\b)(?!\s+non\s+accept[eé])/i.test(text)) {
+  if (/(?:d[eé]butant\s+accept[eé]|ouvert\s+aux\s+d[eé]butants|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|\b(?:stage|alternance)\b)(?!\s+non\s+accept[eé])/i.test(text)) {
     return 0;
+  }
+  if (/(?:\bjunior\b|premi[eè]re\s+exp[eé]rience|1[eè]re\s+exp[eé]rience|0\s*[àa–\-]\s*2\s*ans?)(?!\s+non\s+accept[eé])/i.test(text)) {
+    return 1;
   }
   if (/\b(?:senior|s[eé]nior|lead|expert|principal)\b/i.test(text)) return 5;
   if (/\bexp[eé]riment[eé](?:e|s)?\b/i.test(text)) return 3;

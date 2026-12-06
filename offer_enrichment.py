@@ -155,20 +155,24 @@ def extract_requirements(mission: dict) -> dict:
         if range_m:
             y1 = int(range_m.group(1) or range_m.group(3))
             y2 = int(range_m.group(2) or range_m.group(4))
-            if y1 == 0 and y2 <= 2:
-                experience_req = "Junior / Débutant accepté"
+            if y1 == 0 and y2 <= 1:
+                experience_req = "Débutant accepté"
+            elif y1 == 0 and y2 <= 2:
+                experience_req = "Junior (0-2 ans)"
             else:
                 experience_req = f"{y1}–{y2} ans d'exp."
         elif single_m:
             yrs = int(single_m.group(1) or single_m.group(2))
             if yrs == 0:
-                experience_req = "Junior / Débutant accepté"
+                experience_req = "Débutant accepté"
             elif yrs == 1:
                 experience_req = "1+ an d'exp."
             else:
                 experience_req = f"{yrs}+ ans d'exp."
-        elif re.search(r"(?:d[eé]butant\s+accept[eé]|ouvert\s+aux\s+d[eé]butants|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|premi[eè]re\s+exp[eé]rience|1[eè]re\s+exp[eé]rience|\bjunior\b)(?!\s+non\s+accept[eé])", exp_clean, re.I):
-            experience_req = "Junior / Débutant accepté"
+        elif re.search(r"(?:d[eé]butant\s+accept[eé]|ouvert\s+aux\s+d[eé]butants|sans\s+exp[eé]rience|aucune\s+exp[eé]rience)(?!\s+non\s+accept[eé])", exp_clean, re.I):
+            experience_req = "Débutant accepté"
+        elif re.search(r"(?:premi[eè]re\s+exp[eé]rience|1[eè]re\s+exp[eé]rience|\bjunior\b)(?!\s+non\s+accept[eé])", exp_clean, re.I):
+            experience_req = "Junior (0-2 ans)"
         elif re.search(r"\b(?:senior|s[eé]nior|expert|lead)\b", exp_clean, re.I):
             experience_req = "Senior (5+ ans)"
         elif re.search(r"\bexp[eé]riment[eé](?:e|s)?\b", exp_clean, re.I):
@@ -646,7 +650,7 @@ def fetch_offer_details(
         months = ld_exp.get("monthsOfExperience")
         if isinstance(months, (int, float)):
             if months <= 0:
-                reqs["experience_req"] = "Junior / Débutant accepté"
+                reqs["experience_req"] = "Débutant accepté"
             elif months < 18:
                 reqs["experience_req"] = "1+ an d'exp."
             else:
