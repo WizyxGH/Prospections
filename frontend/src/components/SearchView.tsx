@@ -218,6 +218,7 @@ export function SearchView(props: SearchViewProps) {
   const [pageSize, setPageSize] = useState<number>(() =>
     savedFilters.pageSize === 100 ? 100 : 50
   );
+  const [mobileSearchOpen, setMobileSearchOpen] = useState<boolean>(() => Boolean(props.searchQ));
 
   // CRM local filters
   const [crmSelectedContracts, setCrmSelectedContracts] = useState<string[]>(() =>
@@ -706,10 +707,12 @@ export function SearchView(props: SearchViewProps) {
 
   useEffect(() => {
     const onOpenFilters = () => {
-      setDrawerOpen(true);
+      setDrawerOpen((o) => !o);
+      setMobileSearchOpen(false);
       window.scrollTo({ top: 0, behavior: "smooth" });
     };
     const onFocusSearch = () => {
+      setMobileSearchOpen((o) => !o);
       setDrawerOpen(false);
       window.scrollTo({ top: 0, behavior: "smooth" });
     };
@@ -1358,8 +1361,8 @@ export function SearchView(props: SearchViewProps) {
   return (
     <div ref={listTopRef} className="space-y-5">
       {/* Unified Hero Search Card */}
-      <Card className="gap-4 p-4 sm:p-5">
-        <div className="grid gap-2.5 md:grid-cols-[1.5fr_1.15fr_auto]">
+      <Card className="gap-3 p-3 sm:gap-4 sm:p-5">
+        <div className={cn("grid gap-2.5 md:grid-cols-[1.5fr_1.15fr_auto]", !mobileSearchOpen && "hidden md:grid")}>
           <SearchAutocompleteInput
             value={inputQ}
             onChange={setInputQ}
@@ -1424,13 +1427,13 @@ export function SearchView(props: SearchViewProps) {
         </div>
 
         {/* Harmonized Scope Toolbar (Filters + Reset + Sort) */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+        <div className={cn("flex flex-wrap items-center justify-between gap-2", mobileSearchOpen ? "border-t pt-3" : "md:border-t md:pt-3")}>
           <div className="flex items-center gap-2">
             <Button
               type="button"
               variant={drawerOpen ? "secondary" : "outline"}
               size="sm"
-              className="h-8 gap-2 text-xs"
+              className="hidden h-8 gap-2 text-xs md:inline-flex"
               onClick={() => setDrawerOpen((o) => !o)}
             >
               <Filter className="h-3.5 w-3.5" />
