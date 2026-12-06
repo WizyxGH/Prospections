@@ -712,15 +712,38 @@ export function SearchView(props: SearchViewProps) {
       window.scrollTo({ top: 0, behavior: "smooth" });
     };
     const onFocusSearch = () => {
-      setMobileSearchOpen((o) => !o);
+      setMobileSearchOpen((o) => {
+        const next = !o;
+        if (next) {
+          setTimeout(() => {
+            listTopRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+          }, 60);
+        }
+        return next;
+      });
       setDrawerOpen(false);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    const onSetMobileView = (e: Event) => {
+      const mode = (e as CustomEvent<{ mode?: string }>).detail?.mode;
+      props.onScopeChange("market");
+      setDrawerOpen(false);
+      setMarketPage(1);
+      if (mode === "archive") {
+        setMarketStatus("archivé,rejeté,refusé");
+        props.onLoadExpiredOffers?.();
+      } else {
+        setMarketStatus("all");
+      }
       window.scrollTo({ top: 0, behavior: "smooth" });
     };
     window.addEventListener("open-mobile-filters", onOpenFilters);
     window.addEventListener("focus-mobile-search", onFocusSearch);
+    window.addEventListener("set-mobile-view", onSetMobileView);
     return () => {
       window.removeEventListener("open-mobile-filters", onOpenFilters);
       window.removeEventListener("focus-mobile-search", onFocusSearch);
+      window.removeEventListener("set-mobile-view", onSetMobileView);
     };
   }, []);
 
@@ -781,6 +804,7 @@ export function SearchView(props: SearchViewProps) {
       if (statusList.length === 0) return !isOfferHiddenFromActive(o);
       return statusList.some((st) => {
         if (st === "expiré") return isOfferExpired(o);
+        if (st === "archivé" || st === "rejeté" || st === "refusé") return status === st;
         if (isOfferHiddenFromActive(o)) return false;
         if (st === "consultee") return Boolean(props.isOfferViewed?.(o));
         if (st === "non_consultee") return !props.isOfferViewed?.(o);
@@ -1358,8 +1382,21 @@ export function SearchView(props: SearchViewProps) {
     formatSalaryMinLabel,
   };
 
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("mobile-filter-state", {
+        detail: {
+          count: activeFilterCount,
+          open: drawerOpen,
+          searchOpen: mobileSearchOpen,
+          archive: marketStatus === "archivé,rejeté,refusé",
+        },
+      })
+    );
+  }, [activeFilterCount, drawerOpen, mobileSearchOpen, marketStatus]);
+
   return (
-    <div ref={listTopRef} className="space-y-5">
+    <div ref={listTopRef} className="space-y-3 sm:space-y-5">
       {/* Unified Hero Search Card */}
       <Card className="gap-3 p-3 sm:gap-4 sm:p-5">
         <div className={cn("grid gap-2.5 md:grid-cols-[1.5fr_1.15fr_auto]", !mobileSearchOpen && "hidden md:grid")}>
@@ -1423,6 +1460,19 @@ export function SearchView(props: SearchViewProps) {
             >
               <BellPlus className="h-4 w-4" />
             </Button>
+            {mobileSearchOpen && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setMobileSearchOpen(false)}
+                title="Fermer la recherche"
+                aria-label="Fermer la recherche"
+                className="h-10 w-10 shrink-0 md:hidden"
+              >
+                <span className="text-base leading-none">×</span>
+              </Button>
+            )}
           </div>
         </div>
 

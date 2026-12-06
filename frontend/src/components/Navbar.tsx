@@ -1,5 +1,6 @@
+import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { Compass, Filter, Search, Settings, Star } from "lucide-react";
+import { Archive, Compass, Filter, Inbox, Search, Settings, Star } from "lucide-react";
 import { SlidingNumber } from "@/components/animate-ui/primitives/texts/sliding-number";
 import { cn } from "@/lib/utils";
 import type { MainView } from "@/types";
@@ -11,6 +12,22 @@ interface NavbarProps {
 }
 
 export function Navbar({ activeView, onSelectView, totalFavs }: NavbarProps) {
+  const [mobileMeta, setMobileMeta] = useState({ count: 0, open: false, searchOpen: false, archive: false });
+  useEffect(() => {
+    const onMeta = (e: Event) => {
+      const det = (e as CustomEvent<{ count?: number; open?: boolean; searchOpen?: boolean; archive?: boolean }>).detail;
+      if (det) {
+        setMobileMeta({
+          count: det.count || 0,
+          open: Boolean(det.open),
+          searchOpen: Boolean(det.searchOpen),
+          archive: Boolean(det.archive),
+        });
+      }
+    };
+    window.addEventListener("mobile-filter-state", onMeta);
+    return () => window.removeEventListener("mobile-filter-state", onMeta);
+  }, []);
   const isSettingsActive =
     activeView === "settings" ||
     activeView === "profile" ||
@@ -84,13 +101,27 @@ export function Navbar({ activeView, onSelectView, totalFavs }: NavbarProps) {
               <Settings className="relative z-10 h-4 w-4" />
             </button>
           </nav>
+
+          <button
+            type="button"
+            id="mnav-settings"
+            title="Paramètres"
+            aria-label="Paramètres"
+            onClick={() => onSelectView("settings")}
+            className={cn(
+              "flex h-9 w-9 items-center justify-center rounded-full transition-colors md:hidden",
+              isSettingsActive ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Settings className="h-4 w-4" />
+          </button>
         </div>
       </header>
 
-      {/* Mobile Floating Bottom Navbar (Style Beeper) */}
-      <nav
+      {/* Mobile Floating Bottom Navbar (Style Beeper : [Filtres] [Inbox | Archive | Favoris] [Recherche]) */}
+      <div
         aria-label="Navigation mobile"
-        className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border/80 bg-background/85 p-1.5 shadow-lg backdrop-blur-xl md:hidden"
+        className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 md:hidden"
       >
         <button
           type="button"
@@ -101,63 +132,103 @@ export function Navbar({ activeView, onSelectView, totalFavs }: NavbarProps) {
             onSelectView("search");
             window.dispatchEvent(new CustomEvent("open-mobile-filters"));
           }}
-          className="relative flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
+          className={cn(
+            "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background/90 shadow-lg backdrop-blur-xl transition-colors",
+            activeView === "search" && mobileMeta.open
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground"
+          )}
         >
           <Filter className="h-4 w-4" />
+          {mobileMeta.count > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-bold text-primary-foreground tabular-nums shadow-xs">
+              {mobileMeta.count}
+            </span>
+          )}
         </button>
 
-        <button
-          type="button"
-          id="mnav-favs"
-          onClick={() => onSelectView("favs")}
-          className={cn(
-            "relative flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium transition-colors",
-            activeView === "favs" ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          {activeView === "favs" && (
-            <motion.span
-              layoutId="mobile-nav-pill"
-              transition={{ type: "spring", stiffness: 420, damping: 32 }}
-              className="absolute inset-0 rounded-full bg-primary shadow-sm"
-            />
-          )}
-          <span className="relative z-10 flex items-center gap-1.5">
-            <Star className="h-4 w-4" />
-            <span>Favoris</span>
-            {totalFavs > 0 && (
-              <span
-                className={cn(
-                  "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
-                  activeView === "favs" ? "bg-white/20 text-white" : "bg-muted text-foreground"
-                )}
-              >
-                {totalFavs}
-              </span>
+        <nav className="flex items-center gap-1 rounded-full border border-border/80 bg-background/90 p-1 shadow-lg backdrop-blur-xl">
+          <button
+            type="button"
+            id="mnav-inbox"
+            title="Boîte de réception (Annonces)"
+            aria-label="Boîte de réception"
+            onClick={() => {
+              onSelectView("search");
+              window.dispatchEvent(new CustomEvent("set-mobile-view", { detail: { mode: "inbox" } }));
+            }}
+            className={cn(
+              "relative flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors",
+              activeView === "search" && !mobileMeta.archive ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
             )}
-          </span>
-        </button>
+          >
+            {activeView === "search" && !mobileMeta.archive && (
+              <motion.span
+                layoutId="mobile-nav-pill"
+                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                className="absolute inset-0 rounded-full bg-primary shadow-sm"
+              />
+            )}
+            <Inbox className="relative z-10 h-4 w-4" />
+          </button>
 
-        <button
-          type="button"
-          id="mnav-settings"
-          title="Paramètres"
-          aria-label="Paramètres"
-          onClick={() => onSelectView("settings")}
-          className={cn(
-            "relative flex h-9 w-9 items-center justify-center rounded-full transition-colors",
-            isSettingsActive ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          {isSettingsActive && (
-            <motion.span
-              layoutId="mobile-nav-pill"
-              transition={{ type: "spring", stiffness: 420, damping: 32 }}
-              className="absolute inset-0 rounded-full bg-primary shadow-sm"
-            />
-          )}
-          <Settings className="relative z-10 h-4 w-4" />
-        </button>
+          <button
+            type="button"
+            id="mnav-archive"
+            title="Annonces écartées / archivées"
+            aria-label="Archives"
+            onClick={() => {
+              onSelectView("search");
+              window.dispatchEvent(new CustomEvent("set-mobile-view", { detail: { mode: "archive" } }));
+            }}
+            className={cn(
+              "relative flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors",
+              activeView === "search" && mobileMeta.archive ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {activeView === "search" && mobileMeta.archive && (
+              <motion.span
+                layoutId="mobile-nav-pill"
+                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                className="absolute inset-0 rounded-full bg-primary shadow-sm"
+              />
+            )}
+            <Archive className="relative z-10 h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            id="mnav-favs"
+            title="Favoris"
+            aria-label="Favoris"
+            onClick={() => onSelectView("favs")}
+            className={cn(
+              "relative flex h-9 items-center gap-1 rounded-full px-3.5 text-xs font-medium transition-colors",
+              activeView === "favs" ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {activeView === "favs" && (
+              <motion.span
+                layoutId="mobile-nav-pill"
+                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                className="absolute inset-0 rounded-full bg-primary shadow-sm"
+              />
+            )}
+            <span className="relative z-10 flex items-center gap-1">
+              <Star className="h-4 w-4" />
+              {totalFavs > 0 && (
+                <span
+                  className={cn(
+                    "rounded-full px-1 py-0.5 text-[10px] font-semibold tabular-nums",
+                    activeView === "favs" ? "bg-white/20 text-white" : "bg-muted text-foreground"
+                  )}
+                >
+                  {totalFavs}
+                </span>
+              )}
+            </span>
+          </button>
+        </nav>
 
         <button
           type="button"
@@ -169,20 +240,15 @@ export function Navbar({ activeView, onSelectView, totalFavs }: NavbarProps) {
             window.dispatchEvent(new CustomEvent("focus-mobile-search"));
           }}
           className={cn(
-            "relative flex h-9 w-9 items-center justify-center rounded-full transition-colors",
-            activeView === "search" ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+            "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background/90 shadow-lg backdrop-blur-xl transition-colors",
+            activeView === "search" && mobileMeta.searchOpen
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground"
           )}
         >
-          {activeView === "search" && (
-            <motion.span
-              layoutId="mobile-nav-pill"
-              transition={{ type: "spring", stiffness: 420, damping: 32 }}
-              className="absolute inset-0 rounded-full bg-primary shadow-sm"
-            />
-          )}
-          <Search className="relative z-10 h-4 w-4" />
+          <Search className="h-4 w-4" />
         </button>
-      </nav>
+      </div>
     </>
   );
 }
