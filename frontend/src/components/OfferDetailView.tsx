@@ -592,7 +592,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
               {offer.metier && (
                 <div className="flex items-center gap-1.5 pt-1 text-muted-foreground">
                   <Briefcase className="h-3.5 w-3.5" />
-                  Catégorie détectée : <span className="font-medium text-foreground">{offer.metier}</span>
+                  Métier détecté : <span className="font-medium text-foreground">{offer.metier}</span>
                 </div>
               )}
               {applyEmail && (

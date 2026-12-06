@@ -617,6 +617,7 @@ export interface ParsedOfferFlags {
   hrs?: number;
   slot?: string;
   shift?: "jour" | "soir" | "nuit" | "decale" | "coupure" | "continu";
+  days?: "lun_sam" | "lun_ven";
   night?: number;
   wknd?: number;
   start?: string;
@@ -710,11 +711,18 @@ export function getOfferScheduleInfo(offer: Offer): {
     }
   }
 
+  let days = flags.days;
+  if (!days) {
+    if (/\b(?:du\s+lundi\s+au\s+samedi|lundi\s+(?:au|[-–])\s*samedi)\b/i.test(low)) days = "lun_sam";
+    else if (/\b(?:du\s+lundi\s+au\s+vendredi|lundi\s+(?:au|[-–])\s*vendredi)\b/i.test(low)) days = "lun_ven";
+  }
+
   const parts: string[] = [];
   if (workTime === "parttime") parts.push(hours ? `Temps partiel · ${hours}h` : "Temps partiel");
   else if (workTime === "fulltime") parts.push(hours ? `Temps plein · ${hours}h` : "Temps plein");
   else if (hours) parts.push(`${hours}h / sem.`);
   if (slot) parts.push(slot);
+  if (days === "lun_sam") parts.push("Lun–Sam");
 
   return { workTime, hours, slot: slot || undefined, shift, summaryLabel: parts.join(" · ") };
 }
@@ -731,7 +739,7 @@ export function isWeekendOrHolidayWork(offer: Offer): boolean {
     .toLowerCase()
     .replace(/(?:pas\s+de\s+travail|jamais|sans|hors|repos(?:\s+hebdomadaire)?)\s+(?:le\s+|les\s+|en\s+)?(?:week[- ]?ends?|samedi(?:s)?(?:\s+et\s+dimanche(?:s)?)?|dimanche(?:s)?(?:\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?)?|jours?\s+f[eé]ri[eé]s?)/gi, " ")
     .replace(/(?:week[- ]?ends?|samedi\s+et\s+dimanche)\s+(?:de\s+repos|off|libres?)/gi, " ");
-  if (/\b(?:week[- ]?ends?(?:\s+et\s+jours?\s+f[eé]ri[eé]s?)?|samedi\s+et\s+dimanche|dimanches?\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?|jours?\s+f[eé]ri[eé]s?|travail(?:ler|lez)?\s+(?:le\s+|les\s+)?(?:week[- ]?end|samedi|dimanche)|7\s*j\s*\/\s*7|6\s*j\s*\/\s*7)\b/i.test(cleaned)) {
+  if (/\b(?:week[- ]?ends?(?:\s+et\s+jours?\s+f[eé]ri[eé]s?)?|samedi\s+et\s+dimanche|du\s+lundi\s+au\s+samedi|lundi\s+(?:au|[-–])\s*samedi|dimanches?\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?|jours?\s+f[eé]ri[eé]s?|travail(?:ler|lez)?\s+(?:le\s+|les\s+)?(?:week[- ]?end|samedi|dimanche)|(?:\+\s*)?\d*\s*dimanches?\s*(?:par\s+mois|\/\s*mois)?|7\s*j\s*\/\s*7|6\s*j\s*\/\s*7)\b/i.test(cleaned)) {
     return true;
   }
   return !offer.details_snippet && Boolean(parseOfferFlags(offer).wknd);
@@ -1756,7 +1764,19 @@ export function matchesSmartSearch(haystack: string, query: string): boolean {
   if (!orBranches.length) return true;
 
   return orBranches.some((branch) => {
-    const tokens = branch.split(/\s+/).filter(Boolean);
+    const normBranch = normalizeSearchStr(branch);
+    if (normBranch && hayNorm.includes(normBranch)) return true;
+
+    const romeMatch = branch.match(/^(.*?)\s*\(([A-Z]\d{4})\)\s*$/);
+    if (romeMatch) {
+      const romeCode = normalizeSearchStr(romeMatch[2]);
+      if (romeCode && hayNorm.includes(romeCode)) return true;
+    }
+    const cleanedBranch = (romeMatch ? romeMatch[1] : branch)
+      .replace(/([A-Za-zÀ-ÿ]+)\s*\/\s*([A-Za-zÀ-ÿ]+)/g, "$1")
+      .trim();
+
+    const tokens = cleanedBranch.split(/\s+/).filter(Boolean);
     const positives: string[] = [];
     const negatives: string[] = [];
     for (const tok of tokens) {
@@ -1769,12 +1789,17 @@ export function matchesSmartSearch(haystack: string, query: string): boolean {
     if (negatives.some((neg) => tokenMatchesHay(hayNorm, hayCompact, neg))) {
       return false;
     }
-    if (!positives.length) return true;
-    if (positives.every((pos) => tokenMatchesHay(hayNorm, hayCompact, pos))) {
+    const meaningfulPositives =
+      positives.length > 2
+        ? positives.filter((p) => !/^(?:en|de|du|des|la|le|les|d|l|au|aux|a)$/i.test(p))
+        : positives;
+    const checkPositives = meaningfulPositives.length ? meaningfulPositives : positives;
+    if (!checkPositives.length) return true;
+    if (checkPositives.every((pos) => tokenMatchesHay(hayNorm, hayCompact, pos))) {
       return true;
     }
-    if (positives.length > 1) {
-      const joinedCompact = compactSearchStr(positives.join(""));
+    if (checkPositives.length > 1) {
+      const joinedCompact = compactSearchStr(checkPositives.join(""));
       if (joinedCompact && hayCompact.includes(joinedCompact)) return true;
     }
     return false;

@@ -274,6 +274,20 @@ def _fetch_france_travail_details(
     contract_detector: Optional[Callable[[str, str, str], str]],
 ) -> dict:
     """Récupère la fiche complète France Travail via son API JSON interne sans bruit DOM."""
+    # Vérifier d'abord la disponibilité réelle de la page publique (api-descriptifoffre renvoie 200 même si clôturée)
+    try:
+        pub_resp = http.get(url, headers=headers, timeout=10, allow_redirects=True, stream=True)
+        pub_status = getattr(pub_resp, "status_code", 200)
+        pub_final = (getattr(pub_resp, "url", "") or "").lower()
+        try:
+            pub_resp.close()
+        except Exception:
+            pass
+        if pub_status in (404, 410) or ("/offres/recherche" in pub_final and "/detail/" not in pub_final):
+            return {"expired": True}
+    except requests.RequestException:
+        pass
+
     api_url = f"https://candidat.francetravail.fr/api-descriptifoffre/offre/{offer_id}"
     req_headers = {**(headers or {}), "Accept": "application/json", "Referer": url}
     try:

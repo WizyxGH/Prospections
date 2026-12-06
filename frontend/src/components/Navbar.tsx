@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { Compass, Settings, Star } from "lucide-react";
+import { Compass, Filter, Search, Settings, Star } from "lucide-react";
 import { SlidingNumber } from "@/components/animate-ui/primitives/texts/sliding-number";
 import { cn } from "@/lib/utils";
 import type { MainView } from "@/types";
@@ -94,6 +94,20 @@ export function Navbar({ activeView, onSelectView, totalFavs }: NavbarProps) {
       >
         <button
           type="button"
+          id="mnav-filters"
+          title="Filtres"
+          aria-label="Filtres"
+          onClick={() => {
+            onSelectView("search");
+            window.dispatchEvent(new CustomEvent("open-mobile-filters"));
+          }}
+          className="relative flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <Filter className="h-4 w-4" />
+        </button>
+
+        <button
+          type="button"
           id="mnav-favs"
           onClick={() => onSelectView("favs")}
           className={cn(
@@ -143,6 +157,30 @@ export function Navbar({ activeView, onSelectView, totalFavs }: NavbarProps) {
             />
           )}
           <Settings className="relative z-10 h-4 w-4" />
+        </button>
+
+        <button
+          type="button"
+          id="mnav-search"
+          title="Rechercher"
+          aria-label="Rechercher"
+          onClick={() => {
+            onSelectView("search");
+            window.dispatchEvent(new CustomEvent("focus-mobile-search"));
+          }}
+          className={cn(
+            "relative flex h-9 w-9 items-center justify-center rounded-full transition-colors",
+            activeView === "search" ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          {activeView === "search" && (
+            <motion.span
+              layoutId="mobile-nav-pill"
+              transition={{ type: "spring", stiffness: 420, damping: 32 }}
+              className="absolute inset-0 rounded-full bg-primary shadow-sm"
+            />
+          )}
+          <Search className="relative z-10 h-4 w-4" />
         </button>
       </nav>
     </>

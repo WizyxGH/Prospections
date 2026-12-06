@@ -231,11 +231,17 @@ def _compute_offer_flags_json(o: dict) -> str:
         flags["shift"] = "jour"
     elif re.search(r"travail de nuit|\bnuit\b|nocturne|nocturnes|horaires d[eé]cal[eé]s|soir[eé]e|astreinte|2x8|3x8|garde", raw, re.I):
         flags["night"] = 1
+    if re.search(r"\b(?:du\s+lundi\s+au\s+samedi|lundi\s+(?:au|[-–])\s*samedi)\b", raw, re.I):
+        flags["days"] = "lun_sam"
+        flags["wknd"] = 1
+    elif re.search(r"\b(?:du\s+lundi\s+au\s+vendredi|lundi\s+(?:au|[-–])\s*vendredi)\b", raw, re.I):
+        flags["days"] = "lun_ven"
+
     wknd_cleaned = re.sub(
         r"(?:pas\s+de\s+travail|jamais|sans|hors|repos(?:\s+hebdomadaire)?)\s+(?:le\s+|les\s+|en\s+)?(?:week[- ]?ends?|samedi(?:s)?(?:\s+et\s+dimanche(?:s)?)?|dimanche(?:s)?(?:\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?)?|jours?\s+f[eé]ri[eé]s?)",
         " ", raw.lower()
     )
-    if re.search(r"\b(?:week[- ]?ends?(?:\s+et\s+jours?\s+f[eé]ri[eé]s?)?|samedi\s+et\s+dimanche|dimanches?\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?|jours?\s+f[eé]ri[eé]s?|travail(?:ler|lez)?\s+(?:le\s+|les\s+)?(?:week[- ]?end|samedi|dimanche)|7\s*j\s*/\s*7|6\s*j\s*/\s*7)\b", wknd_cleaned):
+    if re.search(r"\b(?:week[- ]?ends?(?:\s+et\s+jours?\s+f[eé]ri[eé]s?)?|samedi\s+et\s+dimanche|dimanches?\s+et\s+(?:jours?\s+)?f[eé]ri[eé]s?|jours?\s+f[eé]ri[eé]s?|travail(?:ler|lez)?\s+(?:le\s+|les\s+)?(?:week[- ]?end|samedi|dimanche)|(?:\+\s*)?\d*\s*dimanches?\s*(?:par\s+mois|\/\s*mois)?|7\s*j\s*/\s*7|6\s*j\s*/\s*7)\b", wknd_cleaned):
         flags["wknd"] = 1
     exp_text = f"{exp_req} {title} {summary} {snippet}".lower()
     if re.search(r"d[eé]butant|sans\s+exp[eé]rience|aucune\s+exp[eé]rience|stage|alternance", exp_text):

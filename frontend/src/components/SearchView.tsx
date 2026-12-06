@@ -216,7 +216,7 @@ export function SearchView(props: SearchViewProps) {
   const [crmPage, setCrmPage] = useState(1);
   const [marketPage, setMarketPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(() =>
-    typeof savedFilters.pageSize === "number" && savedFilters.pageSize !== 40 ? savedFilters.pageSize : 50
+    savedFilters.pageSize === 100 ? 100 : 50
   );
 
   // CRM local filters
@@ -703,6 +703,23 @@ export function SearchView(props: SearchViewProps) {
     () => extractSearchSuggestions(props.offers, props.prospects),
     [props.offers, props.prospects]
   );
+
+  useEffect(() => {
+    const onOpenFilters = () => {
+      setDrawerOpen(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    const onFocusSearch = () => {
+      setDrawerOpen(false);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    window.addEventListener("open-mobile-filters", onOpenFilters);
+    window.addEventListener("focus-mobile-search", onFocusSearch);
+    return () => {
+      window.removeEventListener("open-mobile-filters", onOpenFilters);
+      window.removeEventListener("focus-mobile-search", onFocusSearch);
+    };
+  }, []);
 
   // Market Filtering & Sorting
   const filteredOffers = useMemo(() => {
@@ -1454,7 +1471,10 @@ export function SearchView(props: SearchViewProps) {
                 </Button>
                 <select
                   value={props.crmSortBy}
-                  onChange={(e) => props.onCrmSortByChange(e.target.value as CrmSortBy)}
+                  onChange={(e) => {
+                    props.onCrmSortByChange(e.target.value as CrmSortBy);
+                    setCrmPage(1);
+                  }}
                   className="h-8 rounded-md border bg-background px-2.5 text-xs font-medium outline-none focus:ring-2 focus:ring-ring"
                 >
                   <option value="score">Pertinence</option>
@@ -1466,7 +1486,10 @@ export function SearchView(props: SearchViewProps) {
             ) : (
               <select
                 value={props.marketSortBy}
-                onChange={(e) => props.onMarketSortByChange(e.target.value as MarketSortBy)}
+                onChange={(e) => {
+                  props.onMarketSortByChange(e.target.value as MarketSortBy);
+                  setMarketPage(1);
+                }}
                 className="h-8 rounded-md border bg-background px-2.5 text-xs font-medium outline-none focus:ring-2 focus:ring-ring"
               >
                 <option value="score">Pertinence</option>

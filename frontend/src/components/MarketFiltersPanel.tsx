@@ -412,7 +412,7 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
 
   return (
     <div className={cn("grid gap-3", !isMobile && "border-t pt-4 md:grid-cols-2 xl:grid-cols-3")}>
-      <FilterSection title="Contrats, Présence & Expérience" badge={contractCount} isMobile={isMobile}>
+      <FilterSection title="Contrats, Présence & Expérience" badge={contractCount} isMobile={isMobile} defaultOpen={!isMobile}>
         <div className="flex flex-wrap gap-x-3 gap-y-1.5">
           {p.allContracts.map((ct) => (
             <label key={ct} className="flex cursor-pointer items-center gap-1.5">
@@ -745,6 +745,7 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
         title="Rémunération, Score & Conditions"
         badge={condCount}
         isMobile={isMobile}
+        defaultOpen={!isMobile}
         className={!isMobile ? "md:col-span-2 xl:col-span-3" : undefined}
       >
         <div className="grid gap-3 md:grid-cols-3">
