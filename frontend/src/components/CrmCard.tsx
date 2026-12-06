@@ -1,4 +1,5 @@
 import { memo, useState } from "react";
+import { motion } from "motion/react";
 import {
   Check,
   ChevronDown,
@@ -185,7 +186,12 @@ export const CrmCard = memo(function CrmCard({
       ];
 
   return (
-    <div>
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.06 }}
+      transition={{ duration: 0.22, ease: "easeOut" }}
+    >
       <Card
         className={cn(
           "gap-0 overflow-hidden p-0 transition-shadow hover:shadow-md",
@@ -626,6 +632,6 @@ export const CrmCard = memo(function CrmCard({
           </CollapsibleContent>
         </Collapsible>
       </Card>
-    </div>
+    </motion.div>
   );
 });

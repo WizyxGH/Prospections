@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { motion } from "motion/react";
 import { ExternalLink, Eye, EyeOff, MapPin, Star, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -69,7 +70,12 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
   const descriptionText = offer.details_snippet || cleanedSummary;
 
   return (
-    <div>
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.06 }}
+      transition={{ duration: 0.22, ease: "easeOut" }}
+    >
       <Card
         onClick={() => onSelectOffer?.(offer)}
         className={cn(
@@ -268,6 +274,6 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
           </p>
         )}
       </Card>
-    </div>
+    </motion.div>
   );
 });

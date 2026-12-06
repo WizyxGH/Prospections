@@ -1736,7 +1736,12 @@ function tokenMatchesHay(hayNorm: string, hayCompact: string, token: string): bo
   const tNorm = normalizeSearchStr(token).replace(/[^a-z0-9]+/g, " ").trim();
   const tCompact = tNorm.replace(/\s+/g, "");
   if (!tCompact) return true;
-  if (hayCompact.includes(tCompact) || hayNorm.includes(tNorm)) return true;
+  if (tCompact.length <= 3) {
+    const wordRe = new RegExp(`(?:^|[^a-z0-9])${tNorm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^a-z0-9])`);
+    if (wordRe.test(hayNorm)) return true;
+  } else {
+    if (hayCompact.includes(tCompact) || hayNorm.includes(tNorm)) return true;
+  }
   if (tCompact.length >= 4 && tCompact.endsWith("s")) {
     const singular = tCompact.slice(0, -1);
     if (hayCompact.includes(singular)) return true;
@@ -1773,7 +1778,9 @@ export function matchesSmartSearch(haystack: string, query: string): boolean {
       if (romeCode && hayNorm.includes(romeCode)) return true;
     }
     const cleanedBranch = (romeMatch ? romeMatch[1] : branch)
-      .replace(/([A-Za-zÀ-ÿ]+)\s*\/\s*([A-Za-zÀ-ÿ]+)/g, "$1")
+      .replace(/\b([A-Za-zÀ-ÿ]{4,})\s+\/\s+([A-Za-zÀ-ÿ]{4,})\b/g, (_, a: string, b: string) =>
+        normalizeSearchStr(b).startsWith(normalizeSearchStr(a).slice(0, 3)) ? a : `${a} ${b}`
+      )
       .trim();
 
     const tokens = cleanedBranch.split(/\s+/).filter(Boolean);
