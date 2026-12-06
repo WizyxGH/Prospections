@@ -2,6 +2,7 @@
 from datetime import datetime
 import os
 from pathlib import Path
+import re
 import threading
 import time
 from typing import Dict, Iterable, List, Optional, Sequence
@@ -104,10 +105,9 @@ def enrich_offers_romeo(db_path: Path, max_titles: int = 2000) -> int:
     try:
         rows = conn.execute(
             """
-            SELECT id, title
+            SELECT id, title, metier
             FROM offers
             WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
-              AND COALESCE(TRIM(metier), '') NOT GLOB '*([A-Z][0-9][0-9][0-9][0-9])*'
               AND TRIM(COALESCE(title, '')) != ''
             ORDER BY
               CASE WHEN LOWER(COALESCE(city, '')) = 'nice' THEN 0 ELSE 1 END ASC,
@@ -115,13 +115,15 @@ def enrich_offers_romeo(db_path: Path, max_titles: int = 2000) -> int:
               first_seen_at DESC
             LIMIT ?
             """,
-            (max_titles * 3,),
+            (max_titles * 6,),
         ).fetchall()
         if not rows:
             return 0
         title_ids: Dict[str, List[int]] = {}
-        for oid, title in rows:
+        for oid, title, metier in rows:
             if not title:
+                continue
+            if re.search(r"\([A-Z]\d{4}\)\s*$", str(metier or "")):
                 continue
             if title not in title_ids and len(title_ids) >= max_titles:
                 continue

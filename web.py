@@ -2223,6 +2223,7 @@ def _deduplicate_offers_in_db(conn) -> int:
 
 def _run_post_collect() -> None:
     """Exécute l'expiration, le nettoyage, la synchro et l'enrichissement entreprises après collecte."""
+    import offer_enrichment
     try:
         expired_favorites: List[dict] = []
         expired_count = expire_stale_offers(max_batch=0, max_seconds=120, expired_favorites_out=expired_favorites)
