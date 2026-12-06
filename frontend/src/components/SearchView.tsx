@@ -1501,7 +1501,7 @@ export function SearchView(props: SearchViewProps) {
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                className="hidden h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground md:inline-flex"
                 onClick={resetActiveFilters}
               >
                 <RotateCcw className="h-3 w-3" />
@@ -1674,8 +1674,14 @@ export function SearchView(props: SearchViewProps) {
               <MarketFiltersPanel {...marketFilterProps} layout="mobile" />
             )}
                 </div>
-                <div className="border-t bg-background p-3">
-                  <Button type="button" className="w-full" onClick={() => setDrawerOpen(false)}>
+                <div className="flex gap-2 border-t bg-background p-3">
+                  {activeFilterCount > 0 && (
+                    <Button type="button" variant="outline" className="shrink-0 gap-1.5" onClick={resetActiveFilters}>
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Effacer
+                    </Button>
+                  )}
+                  <Button type="button" className="flex-1" onClick={() => setDrawerOpen(false)}>
                     Voir les {props.scope === "crm" ? crmResults.list.length : filteredOffers.length} résultats
                   </Button>
                 </div>
