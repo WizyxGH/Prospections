@@ -809,16 +809,50 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
             <option value="7">7 derniers jours</option>
             <option value="30">30 derniers jours</option>
           </select>
-          <select value={p.marketScreenType} onChange={(e) => p.setMarketScreenType(e.target.value)} className={selectCls}>
-            <option value="all">Écran : Tous</option>
-            <option value="screen">Avec écran</option>
-            <option value="noscreen">Sans écran</option>
-          </select>
-          <select value={p.marketRqth} onChange={(e) => p.setMarketRqth(e.target.value)} className={selectCls}>
-            <option value="all">RQTH / EA : Tous</option>
-            <option value="exclude">Masquer postes réservés RQTH</option>
-            <option value="only">Uniquement postes RQTH / EA</option>
-          </select>
+          <div className="inline-flex h-8 w-full items-center rounded-md border bg-background p-0.5 text-xs">
+            {(
+              [
+                { value: "all", label: "Écran : Tous" },
+                { value: "screen", label: "Avec écran" },
+                { value: "noscreen", label: "Sans écran" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => p.setMarketScreenType(p.marketScreenType === opt.value && opt.value !== "all" ? "all" : opt.value)}
+                className={`flex-1 rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                  p.marketScreenType === opt.value
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <div className="inline-flex h-8 w-full items-center rounded-md border bg-background p-0.5 text-xs">
+            {(
+              [
+                { value: "all", label: "RQTH : Tous" },
+                { value: "exclude", label: "Hors RQTH" },
+                { value: "only", label: "RQTH seul" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => p.setMarketRqth(p.marketRqth === opt.value && opt.value !== "all" ? "all" : opt.value)}
+                className={`flex-1 rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                  p.marketRqth === opt.value
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <select
             value={p.marketMaxTransit}
             onChange={(e) => p.setMarketMaxTransit(e.target.value)}

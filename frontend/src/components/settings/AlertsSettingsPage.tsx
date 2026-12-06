@@ -428,17 +428,33 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1">
               <label className="text-xs font-medium">Écran</label>
-              <select
-                value={form.screen_type}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, screen_type: e.target.value as AlertFormState["screen_type"] }))
-                }
-                className="h-8 w-full rounded-md border bg-background px-2 text-xs"
-              >
-                <option value="all">Tous</option>
-                <option value="screen">Avec écran</option>
-                <option value="noscreen">Sans écran</option>
-              </select>
+              <div className="inline-flex h-8 w-full items-center rounded-md border bg-background p-0.5 text-xs">
+                {(
+                  [
+                    { value: "all", label: "Tous" },
+                    { value: "screen", label: "Avec" },
+                    { value: "noscreen", label: "Sans" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        screen_type: f.screen_type === opt.value && opt.value !== "all" ? "all" : opt.value,
+                      }))
+                    }
+                    className={`flex-1 rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                      form.screen_type === opt.value
+                        ? "bg-primary text-primary-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="space-y-1">
               <label className="text-xs font-medium">Temps</label>
@@ -456,17 +472,33 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
             </div>
             <div className="space-y-1">
               <label className="text-xs font-medium">RQTH / EA</label>
-              <select
-                value={form.rqth}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, rqth: e.target.value as AlertFormState["rqth"] }))
-                }
-                className="h-8 w-full rounded-md border bg-background px-2 text-xs"
-              >
-                <option value="all">Tous</option>
-                <option value="exclude">Masquer postes réservés RQTH</option>
-                <option value="only">Uniquement postes RQTH / EA</option>
-              </select>
+              <div className="inline-flex h-8 w-full items-center rounded-md border bg-background p-0.5 text-xs">
+                {(
+                  [
+                    { value: "all", label: "Tous" },
+                    { value: "exclude", label: "Hors RQTH" },
+                    { value: "only", label: "RQTH seul" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        rqth: f.rqth === opt.value && opt.value !== "all" ? "all" : opt.value,
+                      }))
+                    }
+                    className={`flex-1 rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                      form.rqth === opt.value
+                        ? "bg-primary text-primary-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="space-y-1">
               <label className="text-xs font-medium">Horaires</label>
