@@ -23,7 +23,7 @@
     {
       "level": 1,
       "label": "CAP / BEP",
-      "pattern": "\\b(?:cap(?:\\s+aepe)?|aepe|bep(?:\\s+css)?|bma|bp\\s+coiffure|mc\\s+(?:cuisinier|p[aâ]tissier|barman|accueil)|titre\\s+pro(?:fessionnel)?|dipl[oô]me\\s+d['’][eé]tat|deavs|deaes|deas|deap|deamp|advf|cafad|niveau\\s+v)\\b"
+      "pattern": "\\b(?:cap\\s+aepe|cap(?!\\s*(?:3000|sud|nord|est|ouest|d['’]|ferrat|martin|vert|esterel|croisette|emploi|antibes))|aepe|bep(?:\\s+css)?|bma|bp\\s+coiffure|mc\\s+(?:cuisinier|p[aâ]tissier|barman|accueil)|titre\\s+pro(?:fessionnel)?|dipl[oô]me\\s+d['’][eé]tat|deavs|deaes|deas|deap|deamp|advf|cafad|niveau\\s+v)\\b"
     }
   ],
   "certifications": [

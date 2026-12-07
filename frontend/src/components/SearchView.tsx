@@ -53,6 +53,7 @@ import {
   getContractFit,
   formatExpRangeLabel,
   formatSalaryMinLabel,
+  getOfferAddress,
   getOfferAgeDays,
   getOfferCompanyType,
   getOfferFingerprint,
@@ -1048,7 +1049,7 @@ export function SearchView(props: SearchViewProps) {
       items.push({
         id: offer.url,
         title: offer.title,
-        subtitle: [cleanCompanyName(offer.company || "") || offer.company, offer.location || offer.city, offer.rate].filter(Boolean).join(" · "),
+        subtitle: [cleanCompanyName(offer.company || "") || offer.company, getOfferAddress(offer) || offer.location || offer.city, offer.rate].filter(Boolean).join(" · "),
         score: offer.score || 0,
         latitude: coords[0],
         longitude: coords[1],

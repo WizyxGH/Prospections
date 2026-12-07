@@ -253,12 +253,12 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             {offer.education && !offer.education.includes("[object Object]") && (
               <Badge variant="outline" className="border-indigo-200/80 bg-indigo-50/60 text-indigo-700">
-                {offer.education}
+                Diplôme : {offer.education}
               </Badge>
             )}
             {offer.experience_req && !offer.experience_req.includes("[object Object]") && (
               <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-700">
-                {offer.experience_req}
+                Exp. : {offer.experience_req}
               </Badge>
             )}
             {certItems.map((cert) => (

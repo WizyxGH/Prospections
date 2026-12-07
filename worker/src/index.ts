@@ -442,6 +442,9 @@ function cleanHtmlText(raw: string): string {
     .replace(/Abonnez-vous\s+[àa]\s+notre\s+flux\s+RSS[\s\S]*?Pr[eé]f[eé]rences\s+de\s+cookies/gi, "")
     .replace(/Nous\s+utilisons\s+des\s+cookies\s+(?:pour\s+des\s+t[aâ]ches\s+de\s+fond|pour\s+vous\s+apporter|afin\s+d['’]am[eé]liorer|et\s+des\s+technologies)[\s\S]*?(?:Politique\s+(?:relative\s+aux\s+|de\s+)?cookies|Tout\s+accepter|Tout\s+refuser|Pr[eé]f[eé]rences\s+de\s+cookies|En\s+savoir\s+plus\.?)/gi, "")
     .replace(/Pr[eé]f[eé]rences\s+de\s+cookies/gi, "")
+    .replace(/^Emploi\s+eDRH[\s\S]*?DESCRIPTIF\s+DU\s+POSTE\s*/i, "")
+    .replace(/\s*La\s+plateforme\s+Accueil\s+Actualit[eé]s[\s\S]*$/i, "")
+    .replace(/\{'libelleLieuTravail':[^}]+\}/g, "")
     .trim();
 }
 
@@ -1018,7 +1021,7 @@ export default {
             /^suivi de candidature\b/i.test(currSnippet) ||
             currSnippet.includes("side-panel#") ||
             currSnippet.includes("pagehide@window") ||
-            /nous utilisons des cookies|pr[eé]f[eé]rences de cookies|abonnez-vous [àa] notre flux rss|\[object Object\]|&(?:eacute|egrave|agrave|ccedil|rsquo|ndash|mdash|oelig|euro);/i.test(currSnippet) ||
+            /nous utilisons des cookies|pr[eé]f[eé]rences de cookies|abonnez-vous [àa] notre flux rss|\[object Object\]|&(?:eacute|egrave|agrave|ccedil|rsquo|ndash|mdash|oelig|euro);|^Emploi\s+eDRH\b|\{'libelleLieuTravail':/i.test(currSnippet) ||
             String(row.skills_req || "").includes("[object Object]") ||
             String(row.experience_req || "").includes("[object Object]") ||
             (/hellowork\.com/i.test(String(row.url || "")) && /\bvoir\s+plus\s*$/i.test(currSnippet));
