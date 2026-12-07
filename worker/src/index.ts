@@ -460,6 +460,9 @@ function isRedirectedToSearch(offerUrl: string, finalUrl: string): boolean {
   return rules.some(([applies, redirected]) => applies && redirected);
 }
 
+const EXPIRED_HTML_RE =
+  /n['’]est\s+plus\s+(?:disponible|en\s+ligne|ouverte|publi[eé]e)|offre\s+expir[ée]e|annonce\s+expir[ée]e|offre\s+(?:est\s+)?pourvue|poste\s+(?:est\s+)?pourvu|offre\s+a\s+[ée]t[ée]\s+pourvue|offre\s+cl[oô]tur[eé]e|recrutement\s+(?:cl[oô]tur[eé]|termin[eé])|cette\s+offre\s+n['’]existe\s+plus|no longer available|no longer accepting applications|job has expired|position has been filled/i;
+
 async function enrichFranceTravailOnWorker(
   offerUrl: string
 ): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; location?: string; rate?: string; published?: string; expired?: boolean }> {
@@ -467,20 +470,48 @@ async function enrichFranceTravailOnWorker(
   if (!m) return {};
   const apiUrl = `https://candidat.francetravail.fr/api-descriptifoffre/offre/${m[1]}`;
   try {
-    const resp = await fetch(apiUrl, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        Accept: "application/json",
-        Referer: offerUrl,
-      },
-      redirect: "follow",
-    });
+    const [pubResp, resp] = await Promise.all([
+      fetch(offerUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          "Accept-Language": "fr-FR,fr;q=0.9",
+        },
+        redirect: "follow",
+      }).catch(() => null),
+      fetch(apiUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          Accept: "application/json",
+          Referer: offerUrl,
+        },
+        redirect: "follow",
+      }),
+    ]);
+    if (pubResp) {
+      const pubFinal = (pubResp.url || "").toLowerCase();
+      if (pubResp.status === 404 || pubResp.status === 410 || (pubFinal.includes("/offres/recherche") && !pubFinal.includes("/detail/"))) {
+        return { expired: true };
+      }
+      if (pubResp.ok) {
+        const pubHtml = await pubResp.text().catch(() => "");
+        if (pubHtml && EXPIRED_HTML_RE.test(pubHtml.slice(0, 40000))) {
+          return { expired: true };
+        }
+      }
+    }
     if (resp.status === 404 || resp.status === 410 || (resp.url || "").includes("/offres/recherche")) {
       return { expired: true };
     }
     if (!resp.ok) return {};
     const data = (await resp.json()) as Record<string, unknown>;
     if (!data || typeof data !== "object") return {};
+    if (
+      data.estPourvue === true ||
+      data.offrePourvue === true ||
+      /^(?:pourvue?|cl[oô]tur[eé]e?|expir[eé]e?|supprim[eé]e?|annul[eé]e?|archiv[eé]e?)$/i.test(String(data.statut || data.etat || "").trim())
+    ) {
+      return { expired: true };
+    }
     const parts: string[] = [];
     if (typeof data.descriptif === "string" && data.descriptif.trim()) {
       parts.push(data.descriptif.trim());
@@ -683,8 +714,6 @@ async function enrichOfferOnWorker(
     if (isRedirectedToSearch(offerUrl, resp.url || offerUrl)) {
       return { expired: true };
     }
-    const EXPIRED_HTML_RE =
-      /n['’]est plus disponible|n['’]est plus en ligne|n['’]est plus ouverte|offre expir[ée]e|annonce expir[ée]e|offre pourvue|poste pourvu|offre a [ée]t[ée] pourvue|cette offre n['’]existe plus|no longer available|no longer accepting applications|job has expired|position has been filled/i;
     if (EXPIRED_HTML_RE.test(html.slice(0, 40000))) {
       return { expired: true };
     }

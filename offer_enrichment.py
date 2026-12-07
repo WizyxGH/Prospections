@@ -45,9 +45,9 @@ _SKILL_PATTERNS = [
 ]
 
 EXPIRED_OFFER_RE = re.compile(
-    r"n['’]est plus disponible|n['’]est plus en ligne|n['’]est plus ouverte|"
-    r"(?:offre|annonce|poste)\s+(?:expir[ée]e?|a\s+expir[ée]|est\s+pourvue?|pourvue?|cl[oô]tur[ée]e?)|"
-    r"emploi expir[ée]|cette offre n['’]existe plus|ce poste est pourvu|recrutement cl[oô]tur[ée]|"
+    r"n['’]est\s+plus\s+(?:disponible|en\s+ligne|ouverte|publi[eé]e)|"
+    r"(?:offre|annonce|poste)(?:\s+d['’]emploi)?\s+(?:a\s+[eé]t[eé]\s+pourvue?|expir[ée]e?|a\s+expir[ée]|est\s+pourvue?|pourvue?|cl[oô]tur[eé]e?|supprim[eé]e?)|"
+    r"emploi expir[ée]|cette offre n['’]existe plus|ce poste est pourvu|recrutement (?:cl[oô]tur[eé]|termin[eé])|"
     r"(?:ne\s+sont\s+plus|n['’]accepte\s+plus)\s+(?:les\s+)?candidatures|candidatures?\s+(?:cl[oô]tur[ée]es?|ferm[ée]es?)|"
     r"no longer accepting applications|no longer available|(?:this\s+)?job has expired|position has been filled|"
     r"page introuvable|offre supprim[ée]e",
@@ -284,14 +284,13 @@ def _fetch_france_travail_details(
     """Récupère la fiche complète France Travail via son API JSON interne sans bruit DOM."""
     # Vérifier d'abord la disponibilité réelle de la page publique (api-descriptifoffre renvoie 200 même si clôturée)
     try:
-        pub_resp = http.get(url, headers=headers, timeout=10, allow_redirects=True, stream=True)
+        pub_resp = http.get(url, headers=headers, timeout=10, allow_redirects=True)
         pub_status = getattr(pub_resp, "status_code", 200)
         pub_final = (getattr(pub_resp, "url", "") or "").lower()
-        try:
-            pub_resp.close()
-        except Exception:
-            pass
+        pub_text = getattr(pub_resp, "text", "") or ""
         if pub_status in (404, 410) or ("/offres/recherche" in pub_final and "/detail/" not in pub_final):
+            return {"expired": True}
+        if pub_text and EXPIRED_OFFER_RE.search(re.sub(r"\s+", " ", pub_text[:40000])):
             return {"expired": True}
     except requests.RequestException:
         pass
@@ -314,6 +313,12 @@ def _fetch_france_travail_details(
         return {}
     if not isinstance(data, dict) or not (data.get("descriptif") or data.get("intituleOffre")):
         return {}
+    if data.get("estPourvue") is True or data.get("offrePourvue") is True or re.match(
+        r"^(?:pourvue?|cl[oô]tur[eé]e?|expir[eé]e?|supprim[eé]e?|annul[eé]e?|archiv[eé]e?)$",
+        str(data.get("statut") or data.get("etat") or "").strip(),
+        re.I,
+    ):
+        return {"expired": True}
 
     parts = []
     if data.get("descriptif"):
