@@ -422,6 +422,18 @@ function computeOfferFlags(row: Record<string, SqlValue>): string {
   return JSON.stringify(flags);
 }
 
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'",
+  eacute: "é", Eacute: "É", egrave: "è", Egrave: "È", ecirc: "ê", Ecirc: "Ê", euml: "ë", Euml: "Ë",
+  agrave: "à", Agrave: "À", acirc: "â", Acirc: "Â", auml: "ä", Auml: "Ä",
+  icirc: "î", Icirc: "Î", iuml: "ï", Iuml: "Ï",
+  ocirc: "ô", Ocirc: "Ô", ouml: "ö", Ouml: "Ö", oelig: "œ", OElig: "Œ",
+  ugrave: "ù", Ugrave: "Ù", ucirc: "û", Ucirc: "Û", uuml: "ü", Uuml: "Ü",
+  ccedil: "ç", Ccedil: "Ç", rsquo: "’", lsquo: "‘", ldquo: "«", rdquo: "»",
+  laquo: "«", raquo: "»", ndash: "–", mdash: "—", hellip: "…", bull: "•",
+  euro: "€", deg: "°", times: "×", middot: "·", copy: "©", reg: "®",
+};
+
 function cleanHtmlText(raw: string): string {
   return raw
     .replace(/\\r\\n|\\n/g, "\n")
@@ -430,12 +442,8 @@ function cleanHtmlText(raw: string): string {
     .replace(/<\/(?:li|p|h[1-6]|div|ul|ol|section|article|tr)>/gi, "\n")
     .replace(/<\/?(?:br|p|h[1-6]|div|section|article)(?:\s+(?:[^>"']|"[^"]*"|'[^']*')*)?>/gi, "\n")
     .replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, " ")
-    .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&([a-zA-Z]{2,10});/g, (m, name) => NAMED_HTML_ENTITIES[name] ?? NAMED_HTML_ENTITIES[name.toLowerCase()] ?? m)
     .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
     .replace(/[ \t]+/g, " ")
@@ -991,7 +999,7 @@ export default {
             /^suivi de candidature\b/i.test(currSnippet) ||
             currSnippet.includes("side-panel#") ||
             currSnippet.includes("pagehide@window") ||
-            /nous utilisons des cookies|pr[eé]f[eé]rences de cookies|abonnez-vous [àa] notre flux rss|\[object Object\]/i.test(currSnippet) ||
+            /nous utilisons des cookies|pr[eé]f[eé]rences de cookies|abonnez-vous [àa] notre flux rss|\[object Object\]|&(?:eacute|egrave|agrave|ccedil|rsquo|ndash|mdash|oelig|euro);/i.test(currSnippet) ||
             String(row.skills_req || "").includes("[object Object]") ||
             String(row.experience_req || "").includes("[object Object]") ||
             (/hellowork\.com/i.test(String(row.url || "")) && /\bvoir\s+plus\s*$/i.test(currSnippet));
