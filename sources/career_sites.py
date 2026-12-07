@@ -1120,15 +1120,15 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
     return res
 
 
-def _fetch_wp_posts(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 40) -> List[dict]:
-    """Récupère les offres d'un portail WordPress (ex: Intersport) via /wp-json/wp/v2/posts."""
+def _fetch_wp_posts(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 40, post_type: str = "posts") -> List[dict]:
+    """Récupère les offres d'un portail WordPress (ex: Intersport, Pokawa) via /wp-json/wp/v2/<post_type>."""
     parsed = urlparse(base_url)
     root = f"{parsed.scheme}://{parsed.netloc}"
     loc_hint = (default_loc or "").strip()
     out: List[dict] = []
     seen: set = set()
     for query_param in ([f"&search={loc_hint}"] if loc_hint else []) + [""]:
-        api_url = f"{root}/wp-json/wp/v2/posts?per_page={min(max_jobs, 50)}{query_param}"
+        api_url = f"{root}/wp-json/wp/v2/{post_type}?per_page={min(max_jobs, 50)}{query_param}"
         resp = _get(api_url)
         if not resp or not resp.ok:
             continue
@@ -1206,6 +1206,8 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind)
     if "recrutement.intersport.fr" in host_low:
         return _fetch_wp_posts(base, name, default_loc, kind)
+    if "recrutement.pokawa.com" in host_low:
+        return _fetch_wp_posts(base, name, default_loc, kind, post_type="offre-demploi")
     if "talentview.io" in host_low:
         return _fetch_talentview(base, name, default_loc, kind)
     if "recrutement.metro.fr" in host_low:
@@ -1340,6 +1342,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Intersport (Teamtailor)", "https://intersport.teamtailor.com", ""),
     ("VF Corp (Vans / North Face / Timberland)", "https://vfc.wd5.myworkdayjobs.com/vfc_careers", ""),
     ("Oniverse (Calzedonia / Intimissimi)", "https://careers.oniverse.it/sitemap.xml", ""),
+    ("Pokawa", "https://recrutement.pokawa.com/", ""),
 ]
 
 
