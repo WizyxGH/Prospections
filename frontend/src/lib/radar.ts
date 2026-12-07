@@ -1130,6 +1130,10 @@ export function expandLegacyMetierKeys(keys: string[]): string[] {
   if (out.has("services") && !out.has("proprete")) {
     out.add("proprete");
   }
+  if (out.has("cuisine")) {
+    out.delete("cuisine");
+    out.add("boulangerie");
+  }
   if (out.has("social_edu")) {
     out.delete("social_edu");
     out.add("travail_social");

@@ -485,11 +485,11 @@ class TaxonomyTest(unittest.TestCase):
         ]
         tags = self._classify(cases)
         self.assertEqual(tags[0], ["restauration"])
-        self.assertEqual(tags[1], ["cuisine"])
+        self.assertEqual(tags[1], ["boulangerie"])
         self.assertEqual(tags[2], ["hotellerie"])
         self.assertEqual(tags[3], ["hotellerie"])
         self.assertNotIn("restauration", tags[4])
-        self.assertNotIn("cuisine", tags[4])
+        self.assertNotIn("boulangerie", tags[4])
 
     def test_dedupe_merges_gendered_and_plural_variants(self):
         script = (
