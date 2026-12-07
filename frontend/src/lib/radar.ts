@@ -1229,9 +1229,13 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const cleanInclusive = (s: string) =>
     stripAccents(s)
+      .replace(/[\u2018\u2019\u201B\u02BC]/g, "'")
+      .replace(/_/g, " ")
       .replace(/([a-z]{3,})\(-?(?:e\.?s?|s|fe|se|te|ne|ve|ere|trice|rice)\)(?:s)?/gi, "$1")
       .replace(/\b([a-z]{3,})\s*\/\s*(?:e\.?s?|se|euse|ere|trice|rice)\b/gi, "$1")
-      .replace(/\b([a-z]{4,})([a-z]*)\s*[\/\-]\s*\1[a-z]*\b/g, "$1$2")
+      .replace(/\b([a-z]{4,})([a-z]*)\s*[\/\-]\s*\1([a-z]*)\b/g, (_, p1: string, p2: string, p3: string) =>
+        p2.length <= p3.length ? `${p1}${p2}` : `${p1}${p3}`
+      )
       .replace(/([a-z])[·.\u2022](?:e\.?s?|fe|trice|rice|se|te|ne|ve|ere)\b/gi, "$1")
       .replace(/\b(charg[eé]|employ[eé]|conseiller|assistant|agent|adjoint|directeur|responsable)[-·.\u2022](?:e|ere|trice)\b/gi, "$1");
   const onlyTitleText = cleanInclusive(title);
