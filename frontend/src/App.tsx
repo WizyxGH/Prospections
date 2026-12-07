@@ -411,12 +411,16 @@ export function App() {
             const pageSize = 3500;
             const extraRaw: Offer[] = [];
             while (offset < 35000) {
-              const more = await fetchOffers(pageSize, "", offset);
-              const batch = more?.offers || [];
-              if (!batch.length) break;
-              extraRaw.push(...batch);
-              if (batch.length < pageSize) break;
-              offset += pageSize;
+              const batchPair = await Promise.all([
+                fetchOffers(pageSize, "", offset),
+                fetchOffers(pageSize, "", offset + pageSize).catch(() => null),
+              ]);
+              const b1 = batchPair[0]?.offers || [];
+              const b2 = batchPair[1]?.offers || [];
+              if (b1.length) extraRaw.push(...b1);
+              if (b2.length) extraRaw.push(...b2);
+              if (b1.length < pageSize || b2.length < pageSize) break;
+              offset += pageSize * 2;
             }
             if (extraRaw.length) {
               const mappedExtra = extraRaw.map((o) => ({
