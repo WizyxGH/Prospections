@@ -1155,11 +1155,11 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const cleanInclusive = (s: string) =>
     stripAccents(s)
-      .replace(/([a-z]{3,})\((?:e\.?s?|s|se|te|ne|ve|ere|trice|rice)\)/gi, "$1")
+      .replace(/([a-z]{3,})\(-?(?:e\.?s?|s|fe|se|te|ne|ve|ere|trice|rice)\)/gi, "$1")
       .replace(/\b([a-z]{3,})\s*\/\s*(?:e\.?s?|se|euse|ere|trice|rice)\b/gi, "$1")
       .replace(/\b([a-z]{4,})([a-z]*)\s*[\/\-]\s*\1[a-z]*\b/g, "$1$2")
-      .replace(/([a-z])[·.](?:e\.?s?|trice|rice|se|te|ne|ve|ere)\b/gi, "$1")
-      .replace(/\b(charg[eé]|employ[eé]|conseiller|assistant|agent|adjoint|directeur|responsable)[-·.](?:e|ere|trice)\b/gi, "$1");
+      .replace(/([a-z])[·.\u2022](?:e\.?s?|fe|trice|rice|se|te|ne|ve|ere)\b/gi, "$1")
+      .replace(/\b(charg[eé]|employ[eé]|conseiller|assistant|agent|adjoint|directeur|responsable)[-·.\u2022](?:e|ere|trice)\b/gi, "$1");
   const onlyTitleText = cleanInclusive(title);
   const titleText = cleanInclusive(`${title} ${metier}`);
   const descFallback = summary.trim().length >= 40 ? summary : `${summary} ${(o.details_snippet || "").slice(0, 1200)}`;
@@ -2261,7 +2261,9 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
   const titleKey = rawTitle
     .replace(/\(\s*(?:h\/f\/x|f\/h\/x|h-f-x|f-h-x|m\/f\/x|f\/m\/x|h\/f|f\/h|h-f|f-h|m\/f|f\/m)\s*\)|\b(?:h\/f\/x|f\/h\/x|h-f-x|f-h-x|m\/f\/x|f\/m\/x|h\/f|f\/h|h-f|f-h|m\/f|f\/m)\b/g, " ")
     .replace(/\((?:e|es|s|se|te|le|ere|rice|ne|ve)\)|[·.](?:e\.?s?|rice|se|te|ne|ve)\b/g, "")
-    .replace(/\b([a-z]{4,})[a-z]*\s*[\/,\-]\s*\1[a-z]*\b/g, "$1")
+    .replace(/\b([a-z]{4,})([a-z]*)\s*[\/,\-]\s*\1([a-z]*)\b/g, (_, p1: string, p2: string, p3: string) =>
+      p2.length <= p3.length ? `${p1}${p2}` : `${p1}${p3}`
+    )
     .replace(/\b(?:cdi|cdd|interim|freelance|stage|alternance|urgent|nouveau)\b/g, " ")
     .replace(/\b(?:en|de|du|des|la|le|les|l|d|au|aux)\b/g, " ")
     .replace(/\b([a-z]{3,})s\b/g, "$1")
