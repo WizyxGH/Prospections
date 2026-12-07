@@ -662,7 +662,8 @@ export function getOfferScheduleInfo(offer: Offer): {
     const hm =
       low.match(/\b(\d{1,2})\s*(?:h|heures?)\s*(?:hebdo(?:madaire)?|(?:\/|\s*par\s*)?sem(?:aine)?)\b/) ||
       low.match(/\bbase\s*(\d{1,2})\s*(?:h|heures?)\b/) ||
-      low.match(/(?:horaires?|dur[eé]e(?:\s+du\s+travail)?|temps\s+de\s+travail)\s*[:\-]?\s*(\d{1,2})\s*h\b/);
+      low.match(/(?:horaires?|dur[eé]e(?:\s+du\s+travail)?|temps\s+de\s+travail)\s*[:\-]?\s*(\d{1,2})\s*h\b/) ||
+      low.match(/(?:^|[^\dàa\-–])\b(2\d|3[0-9]|4[0-2])\s*h(?:eures?)?\b(?!\s*\d|\s*(?:à|a|-|–|au)\s*\d)/);
     if (hm) {
       const h = parseInt(hm[1], 10);
       if (h >= 5 && h <= 60) hours = h;
@@ -1533,6 +1534,15 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
   if (/justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:r[eé]ussie|significative|solide|confirm[eé]e|exig[eé]e|demand[eé]e|requise|similaire)/i.test(text)) return 1;
   const flagExp = parseOfferFlags(o).exp;
   return typeof flagExp === "number" ? flagExp : null;
+}
+
+export function formatOfferExperience(o: Offer): string {
+  const raw = typeof o.experience_req === "string" ? o.experience_req.trim() : "";
+  if (raw && raw !== "[object Object]") return raw;
+  const exp = getOfferMinExperienceYears(o);
+  if (exp === null) return "";
+  if (exp === 0) return "Débutant accepté";
+  return exp === 1 ? "1 an ou +" : `${exp} ans ou +`;
 }
 
 export function getOfferWorkTime(o: Offer): "parttime" | "fulltime" {

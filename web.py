@@ -194,6 +194,7 @@ def _compute_offer_flags_json(o: dict) -> str:
         re.search(r"\b(\d{1,2})\s*(?:h|heures?)\s*(?:hebdo(?:madaire)?|(?:/|\s*par\s*)?sem(?:aine)?)\b", hrs_text)
         or re.search(r"\bbase\s*(\d{1,2})\s*(?:h|heures?)\b", hrs_text)
         or re.search(r"(?:horaires?|dur[eé]e(?:\s+du\s+travail)?|temps\s+de\s+travail)\s*[:\-]?\s*(\d{1,2})\s*h\b", hrs_text)
+        or re.search(r"(?:^|[^0-9àa\-–])\b(2\d|3[0-9]|4[0-2])\s*h(?:eures?)?\b(?!\s*\d|\s*(?:à|a|-|–|au)\s*\d)", hrs_text)
     )
     if hm:
         h = int(hm.group(1))

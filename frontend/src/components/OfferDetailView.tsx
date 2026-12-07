@@ -30,6 +30,7 @@ import {
   extractOfferBenefits,
   BENEFIT_LABELS,
   formatFrenchDate,
+  formatOfferExperience,
   formatOfferRate,
   formatSectorLabel,
   formatTimeAgo,
@@ -310,8 +311,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
   const displayTitle = (offer.title || "")
     .replace(/\b(H\s*\/\s*F)\s*\(\s*H\s*\/\s*F\s*\)/gi, "$1")
     .replace(/(\(\s*H\s*\/\s*F\s*\))\s*\(\s*H\s*\/\s*F\s*\)/gi, "$1");
-  const rawExpReq = typeof offer.experience_req === "string" ? offer.experience_req.trim() : "";
-  const expReq = rawExpReq && rawExpReq !== "[object Object]" ? rawExpReq : "";
+  const expReq = formatOfferExperience(offer);
   const tagsInfo = getOfferTags(offer);
   const cleanCompany = cleanCompanyName(offer.company || "");
   const inferredCompany = !cleanCompany || cleanCompany === "Entreprise non précisée" ? inferCompanyFromOffer(offer) : "";

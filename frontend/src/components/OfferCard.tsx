@@ -7,6 +7,7 @@ import { EntityAvatar } from "@/components/EntityAvatar";
 import {
   cleanCompanyName,
   cleanOfferSummary,
+  formatOfferExperience,
   formatOfferRate,
   formatSectorLabel,
   formatTimeAgo,
@@ -43,6 +44,7 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
   const appStatusInfo = getApplicationStatusInfo(offer.status);
   const isApplied = Boolean(appStatusInfo);
   const isArchived = offer.status === "archivé" || offer.status === "expiré";
+  const expReq = formatOfferExperience(offer);
   const isFresh = Boolean(offer.is_new_discovery || offer.status === "nouveau") && !isFav && !isApplied && !isArchived && !isViewed;
   const timeAgo = offer.first_seen_at ? formatTimeAgo(offer.first_seen_at) : formatTimeAgo(offer.published);
 
@@ -247,7 +249,7 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
 
         {/* Secondary Requirements Line */}
         {((offer.education && !offer.education.includes("[object Object]")) ||
-          (offer.experience_req && !offer.experience_req.includes("[object Object]")) ||
+          Boolean(expReq) ||
           certItems.length > 0 ||
           visibleReqTags.length > 0) && (
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -256,9 +258,9 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
                 Diplôme : {offer.education}
               </Badge>
             )}
-            {offer.experience_req && !offer.experience_req.includes("[object Object]") && (
+            {expReq && (
               <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-700">
-                Exp. : {offer.experience_req}
+                Exp. : {expReq}
               </Badge>
             )}
             {certItems.map((cert) => (
