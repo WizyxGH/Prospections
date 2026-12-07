@@ -407,29 +407,32 @@ export function App() {
 
         setTimeout(async () => {
           try {
-            let offset = 1200;
             const pageSize = 3500;
-            while (offset < 35000) {
-              const more = await fetchOffers(pageSize, "", offset);
-              const batch = more?.offers || [];
-              if (!batch.length) break;
-              const mappedBatch = batch.map((o) => ({
+            const totalKnown = Math.max(totalActive || 0, 1200);
+            const offsets: number[] = [];
+            for (let off = 1200; off < Math.max(totalKnown + pageSize, 15000); off += pageSize) {
+              offsets.push(off);
+            }
+            const pages = await Promise.all(
+              offsets.map((off) => fetchOffers(pageSize, "", off).catch(() => null))
+            );
+            const extraRaw = pages.flatMap((p) => p?.offers || []);
+            if (extraRaw.length) {
+              const mappedExtra = extraRaw.map((o) => ({
                 ...o,
                 offer_type: o.contract || o.offer_type || "cdi",
               }));
               setOffers((prev) => {
                 const seen = new Set(prev.map((o) => o.url));
-                const next = mappedBatch.filter((o) => o.url && !seen.has(o.url));
+                const next = mappedExtra.filter((o) => o.url && !seen.has(o.url));
                 if (!next.length) return prev;
                 return deduplicateOffers([...prev, ...next]);
               });
-              if (batch.length < pageSize) break;
-              offset += pageSize;
             }
           } catch {
             // Keep fast initial batch if background fetch fails
           }
-        }, 250);
+        }, 200);
       }
     } catch (e) {
       console.warn("Impossible de charger les offres:", e);

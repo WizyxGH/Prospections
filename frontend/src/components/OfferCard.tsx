@@ -1,5 +1,4 @@
 import { memo } from "react";
-import { motion } from "motion/react";
 import { ExternalLink, Eye, EyeOff, MapPin, Star, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -69,22 +68,23 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
   });
   const descriptionText = offer.details_snippet || cleanedSummary;
 
+  const isExpired = offer.status === "expiré";
+  const certText = (offer.certifications || "").trim();
+  const visibleReqTags = tagsInfo.reqTags
+    .filter((r) => !(certText && r.key === "license" && certText.toLowerCase().includes(r.label.toLowerCase())))
+    .slice(0, 4);
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.06 }}
-      transition={{ duration: 0.22, ease: "easeOut" }}
+    <Card
+      onClick={() => onSelectOffer?.(offer)}
+      className={cn(
+        "min-w-0 max-w-full gap-2.5 overflow-hidden p-4 [overflow-wrap:anywhere] transition-shadow hover:shadow-md",
+        onSelectOffer && "cursor-pointer",
+        isFav && "border-amber-300 bg-amber-50/30",
+        isExpired && "border-red-200/80 bg-red-50/20 opacity-85",
+        isViewed && !isFav && !isApplied && !isExpired && "bg-muted/25 opacity-90"
+      )}
     >
-      <Card
-        onClick={() => onSelectOffer?.(offer)}
-        className={cn(
-          "min-w-0 max-w-full gap-3 overflow-hidden p-4 [overflow-wrap:anywhere] transition-shadow hover:shadow-md",
-          onSelectOffer && "cursor-pointer",
-          isFav && "border-amber-300 bg-amber-50/30",
-          isViewed && !isFav && !isApplied && "bg-muted/25 opacity-90"
-        )}
-      >
         {/* Top Row */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1.5">
@@ -146,6 +146,11 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
                     Consultée
                   </Badge>
                 )}
+                {isExpired && (
+                  <Badge variant="outline" className="h-5 border-red-200 bg-red-50 px-2 text-xs font-medium text-red-700">
+                    Expirée
+                  </Badge>
+                )}
                 {isFresh && (
                   <Badge className="h-5 border-emerald-200 bg-emerald-50 px-2 text-xs text-emerald-700 hover:bg-emerald-50">
                     Nouveau
@@ -191,81 +196,82 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
           </div>
         </div>
 
-        {/* Tags Row */}
+        {/* Primary Meta Row */}
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="outline" className={cn("font-medium", contractInfo.className)}>
             {contractInfo.label}
           </Badge>
-          {startDate && (
-            <Badge variant="secondary" className="font-normal">
-              Début : {startDate}
-            </Badge>
-          )}
           <Badge variant="outline" className={cn("font-medium", modeClass)}>
             {modeLabel}
           </Badge>
-
-          {offer.prospect_match?.decision_makers &&
-            offer.prospect_match.decision_makers !== "—" && (() => {
-              const makers = offer.prospect_match.decision_makers
-                .split(";")
-                .map((s) => s.trim())
-                .filter(Boolean);
-              const label = makers.length > 1 ? `${makers[0]} (+${makers.length - 1})` : makers[0];
-              return (
-                <Badge
-                  variant="outline"
-                  className="max-w-full gap-1 border-blue-200 bg-blue-50 text-blue-700"
-                  title={`Décideurs CRM : ${offer.prospect_match.decision_makers}`}
-                >
-                  <Users className="h-3 w-3 shrink-0" />
-                  <span className="truncate">{label}</span>
-                </Badge>
-              );
-            })()}
-
-          {tagsInfo.primaryMetierTag && (
-            <Badge variant="secondary" className="font-normal">
-              {tagsInfo.primaryMetierTag.label}
-            </Badge>
-          )}
-
           {displayRate && (
             <Badge variant="outline" className="border-emerald-200 bg-emerald-50 font-semibold text-emerald-700">
               {displayRate}
             </Badge>
           )}
-
+          {tagsInfo.primaryMetierTag && (
+            <Badge variant="secondary" className="font-normal">
+              {tagsInfo.primaryMetierTag.label}
+            </Badge>
+          )}
           {tagsInfo.screenKey === "noscreen" && (
             <Badge variant="outline" className="border-orange-200 bg-orange-50 text-orange-700">
               Sans écran
             </Badge>
           )}
-
-          {offer.education && !offer.education.includes("[object Object]") && (
-            <Badge variant="outline" className="border-indigo-200 bg-indigo-50 text-indigo-700">
-              {offer.education}
+          {startDate && (
+            <Badge variant="secondary" className="font-normal">
+              Début : {startDate}
             </Badge>
           )}
-
-          {offer.experience_req && !offer.experience_req.includes("[object Object]") && (
-            <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-700">
-              {offer.experience_req}
-            </Badge>
-          )}
-
-          {offer.certifications && !offer.certifications.includes("[object Object]") && (
-            <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">
-              {offer.certifications}
-            </Badge>
-          )}
-
-          {tagsInfo.reqTags.map((r) => (
-            <Badge key={r.key} variant="outline" className="text-muted-foreground">
-              {r.label}
-            </Badge>
-          ))}
         </div>
+
+        {/* Secondary Requirements & CRM Line */}
+        {((offer.education && !offer.education.includes("[object Object]")) ||
+          (offer.experience_req && !offer.experience_req.includes("[object Object]")) ||
+          (certText && !certText.includes("[object Object]")) ||
+          visibleReqTags.length > 0 ||
+          (offer.prospect_match?.decision_makers && offer.prospect_match.decision_makers !== "—")) && (
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {offer.education && !offer.education.includes("[object Object]") && (
+              <Badge variant="outline" className="border-indigo-200/80 bg-indigo-50/60 text-indigo-700">
+                {offer.education}
+              </Badge>
+            )}
+            {offer.experience_req && !offer.experience_req.includes("[object Object]") && (
+              <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-700">
+                {offer.experience_req}
+              </Badge>
+            )}
+            {certText && !certText.includes("[object Object]") && (
+              <Badge variant="outline" className="border-amber-200/80 bg-amber-50/70 text-amber-800">
+                {certText}
+              </Badge>
+            )}
+            {visibleReqTags.map((r) => (
+              <Badge key={r.key} variant="outline" className="text-muted-foreground">
+                {r.label}
+              </Badge>
+            ))}
+            {offer.prospect_match?.decision_makers &&
+              offer.prospect_match.decision_makers !== "—" && (() => {
+                const makers = offer.prospect_match.decision_makers
+                  .split(";")
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                const label = makers.length > 1 ? `${makers[0]} (+${makers.length - 1})` : makers[0];
+                return (
+                  <span
+                    className="inline-flex max-w-full items-center gap-1 text-xs font-medium text-blue-700"
+                    title={`Décideurs CRM : ${offer.prospect_match.decision_makers}`}
+                  >
+                    <Users className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </span>
+                );
+              })()}
+          </div>
+        )}
 
         {/* Summary */}
         {descriptionText && (
@@ -274,6 +280,5 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
           </p>
         )}
       </Card>
-    </motion.div>
   );
 });

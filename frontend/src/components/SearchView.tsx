@@ -826,6 +826,10 @@ export function SearchView(props: SearchViewProps) {
           }
           if (statusList.length > 0 && !matchesStatusSelection(o, status)) return false;
           if (showDurationFilter && marketDuration !== "all" && !offerMatchesDuration(o, marketDuration)) return false;
+          if (q) {
+            const hay = `${o.title || ""} ${o.company || ""} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""} ${o.details_snippet || ""} ${o.skills_req || ""} ${o.education || ""} ${o.experience_req || ""} ${o.certifications || ""} ${o.notes || ""}`;
+            if (!matchesSmartSearch(hay, q)) return false;
+          }
           return true;
         })
       : unique.filter((o) => {
@@ -874,7 +878,7 @@ export function SearchView(props: SearchViewProps) {
 
       const comp = getOfferCompensation(o);
       if (marketTjmMin > 0) {
-        if (!comp || (comp.tjm && comp.tjm < marketTjmMin)) return false;
+        if (!comp || !comp.tjm || comp.tjm < marketTjmMin) return false;
       }
       if (marketSalaryMin > 0) {
         if (!comp || !comp.annual || comp.annual < marketSalaryMin) return false;

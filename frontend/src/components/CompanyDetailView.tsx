@@ -1,8 +1,9 @@
-import { useMemo } from "react";
-import { ArrowLeft, Briefcase, Building2, ExternalLink } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ArrowLeft, Briefcase, Building2, ExternalLink, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { CrmCard, type CrmItem } from "@/components/CrmCard";
 import { EntityAvatar } from "@/components/EntityAvatar";
 import { OfferCard } from "@/components/OfferCard";
@@ -69,6 +70,7 @@ export function CompanyDetailView({
   onCrmSaveNotes,
   onCrmMarkSent,
 }: CompanyDetailViewProps) {
+  const [companyQuery, setCompanyQuery] = useState("");
   const cleanedCompany = useMemo(() => cleanCompanyName(companyName), [companyName]);
   const targetKey = useMemo(() => normalizeName(cleanedCompany), [cleanedCompany]);
 
@@ -107,6 +109,15 @@ export function CompanyDetailView({
     }
     return list.sort((a, b) => (b.score || 0) - (a.score || 0));
   }, [offers, siren, targetKey]);
+
+  const filteredCompanyOffers = useMemo(() => {
+    const q = companyQuery.trim().toLowerCase();
+    if (!q) return companyOffers;
+    return companyOffers.filter((o) => {
+      const hay = `${o.title || ""} ${o.location || ""} ${o.city || ""} ${o.contract || ""} ${o.summary || ""} ${o.details_snippet || ""} ${o.skills_req || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [companyOffers, companyQuery]);
 
   const crmItem: CrmItem | null = matchedProspect ? { ...matchedProspect, _kind: "client" } : null;
   const linkedInSearchUrl = `https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(displayCompany)}`;
@@ -163,23 +174,46 @@ export function CompanyDetailView({
       )}
 
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <Briefcase className="h-4 w-4 text-primary" />
             Annonces de {displayCompany}
             <Badge variant="secondary" className="tabular-nums">
-              {companyOffers.length}
+              {filteredCompanyOffers.length}{companyQuery.trim() ? ` / ${companyOffers.length}` : ""}
             </Badge>
           </h2>
+          {companyOffers.length > 0 && (
+            <div className="relative w-full sm:w-72">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={companyQuery}
+                onChange={(e) => setCompanyQuery(e.target.value)}
+                placeholder="Rechercher dans cette entreprise…"
+                className="h-8 pl-8 pr-7 text-xs"
+              />
+              {companyQuery && (
+                <button
+                  type="button"
+                  onClick={() => setCompanyQuery("")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  aria-label="Effacer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
-        {companyOffers.length === 0 ? (
+        {filteredCompanyOffers.length === 0 ? (
           <Card className="p-6 text-center text-xs text-muted-foreground">
-            Aucune autre annonce active trouvée pour cette entreprise.
+            {companyQuery.trim()
+              ? "Aucune annonce de cette entreprise ne correspond à votre recherche."
+              : "Aucune autre annonce active trouvée pour cette entreprise."}
           </Card>
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
-            {companyOffers.map((offer) => (
+            {filteredCompanyOffers.map((offer) => (
               <OfferCard
                 key={offer.url}
                 offer={offer}

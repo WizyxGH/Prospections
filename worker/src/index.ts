@@ -542,7 +542,14 @@ async function enrichFranceTravailOnWorker(
         .join(", ");
     }
     const expObj = data.experience && typeof data.experience === "object" ? (data.experience as Record<string, unknown>) : {};
-    const expLabel = String(data.experienceProfil || expObj.syntheseExperience || "").trim().slice(0, 60);
+    const rawExpProfil = data.experienceProfil;
+    const rawExpStr =
+      rawExpProfil && typeof rawExpProfil === "object"
+        ? String((rawExpProfil as Record<string, unknown>).experience || (rawExpProfil as Record<string, unknown>).libelle || (rawExpProfil as Record<string, unknown>).syntheseExperience || "")
+        : typeof rawExpProfil === "string"
+          ? rawExpProfil
+          : "";
+    const expLabel = String(rawExpStr || expObj.syntheseExperience || "").trim().slice(0, 60);
     const rateStr = typeof data.salaire === "string" ? data.salaire.trim() : "";
     const pubRaw = typeof data.dateCreation === "string" ? data.dateCreation : typeof data.dateDerniereModification === "string" ? data.dateDerniereModification : "";
     const pubDate = pubRaw ? pubRaw.trim().slice(0, 10) : "";
@@ -986,6 +993,7 @@ export default {
             currSnippet.includes("pagehide@window") ||
             /nous utilisons des cookies|pr[eé]f[eé]rences de cookies|abonnez-vous [àa] notre flux rss|\[object Object\]/i.test(currSnippet) ||
             String(row.skills_req || "").includes("[object Object]") ||
+            String(row.experience_req || "").includes("[object Object]") ||
             (/hellowork\.com/i.test(String(row.url || "")) && /\bvoir\s+plus\s*$/i.test(currSnippet));
           const needsEnrich = !row.details_fetched || currSnippet.length < 250 || isPollutedSnippet;
           const lastSeenMs = Date.parse(String(row.last_seen_at || ""));
@@ -1009,12 +1017,14 @@ export default {
               if (extra.rate && !/\b(?:brut|net)\b/i.test(String(row.rate || "")) && /\b(?:brut|net)\b/i.test(extra.rate)) {
                 row.rate = extra.rate;
               }
-              if (extra.experience_req && !String(row.experience_req || "").trim()) {
+              if (extra.experience_req && (!String(row.experience_req || "").trim() || String(row.experience_req || "").includes("[object Object]"))) {
                 row.experience_req = extra.experience_req;
+              } else if (String(row.experience_req || "").includes("[object Object]")) {
+                row.experience_req = "";
               }
               await db.execute(
-                "UPDATE offers SET last_seen_at = ?, location = ?, rate = ?, experience_req = COALESCE(NULLIF(experience_req, ''), ?) WHERE url = ?",
-                [nowIso, String(row.location || ""), String(row.rate || ""), String(row.experience_req || ""), row.url]
+                "UPDATE offers SET last_seen_at = ?, location = ?, rate = ?, experience_req = CASE WHEN COALESCE(experience_req, '') LIKE '%[object Object]%' THEN ? ELSE COALESCE(NULLIF(experience_req, ''), ?) END WHERE url = ?",
+                [nowIso, String(row.location || ""), String(row.rate || ""), String(row.experience_req || ""), String(row.experience_req || ""), row.url]
               );
             } else if (extra.details_snippet) {
               const currLen = currSnippet.length;
@@ -1024,8 +1034,10 @@ export default {
               if (extra.skills_req && (!String(row.skills_req || "").trim() || String(row.skills_req || "").includes("[object Object]"))) {
                 row.skills_req = extra.skills_req;
               }
-              if (extra.experience_req && !String(row.experience_req || "").trim()) {
+              if (extra.experience_req && (!String(row.experience_req || "").trim() || String(row.experience_req || "").includes("[object Object]"))) {
                 row.experience_req = extra.experience_req;
+              } else if (String(row.experience_req || "").includes("[object Object]")) {
+                row.experience_req = "";
               }
               if (extra.location && !/\b\d{5}\b/.test(String(row.location || ""))) {
                 row.location = extra.location;
@@ -1039,12 +1051,12 @@ export default {
               const nextFlags = computeOfferFlags(row);
               row.offer_flags = nextFlags;
               await db.execute(
-                "UPDATE offers SET details_snippet = ?, details_fetched = 1, offer_flags = ?, published = COALESCE(NULLIF(published, ''), ?), skills_req = CASE WHEN COALESCE(skills_req, '') LIKE '%[object Object]%' THEN ? ELSE COALESCE(NULLIF(skills_req, ''), ?) END, experience_req = COALESCE(NULLIF(experience_req, ''), ?), education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), rate = COALESCE(NULLIF(rate, ''), ?), location = ? WHERE url = ?",
-                [String(row.details_snippet || ""), nextFlags, String(row.published || ""), String(row.skills_req || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.education || ""), String(row.certifications || ""), String(row.rate || ""), String(row.location || ""), row.url]
+                "UPDATE offers SET details_snippet = ?, details_fetched = 1, offer_flags = ?, published = COALESCE(NULLIF(published, ''), ?), skills_req = CASE WHEN COALESCE(skills_req, '') LIKE '%[object Object]%' THEN ? ELSE COALESCE(NULLIF(skills_req, ''), ?) END, experience_req = CASE WHEN COALESCE(experience_req, '') LIKE '%[object Object]%' THEN ? ELSE COALESCE(NULLIF(experience_req, ''), ?) END, education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), rate = COALESCE(NULLIF(rate, ''), ?), location = ? WHERE url = ?",
+                [String(row.details_snippet || ""), nextFlags, String(row.published || ""), String(row.skills_req || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.experience_req || ""), String(row.education || ""), String(row.certifications || ""), String(row.rate || ""), String(row.location || ""), row.url]
               ).catch(() =>
                 db.execute(
-                  "UPDATE offers SET details_snippet = ?, details_fetched = 1, skills_req = CASE WHEN COALESCE(skills_req, '') LIKE '%[object Object]%' THEN ? ELSE COALESCE(NULLIF(skills_req, ''), ?) END, experience_req = COALESCE(NULLIF(experience_req, ''), ?), education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), rate = COALESCE(NULLIF(rate, ''), ?), location = ? WHERE url = ?",
-                  [String(row.details_snippet || ""), String(row.skills_req || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.education || ""), String(row.certifications || ""), String(row.rate || ""), String(row.location || ""), row.url]
+                  "UPDATE offers SET details_snippet = ?, details_fetched = 1, skills_req = CASE WHEN COALESCE(skills_req, '') LIKE '%[object Object]%' THEN ? ELSE COALESCE(NULLIF(skills_req, ''), ?) END, experience_req = CASE WHEN COALESCE(experience_req, '') LIKE '%[object Object]%' THEN ? ELSE COALESCE(NULLIF(experience_req, ''), ?) END, education = COALESCE(NULLIF(education, ''), ?), certifications = COALESCE(NULLIF(certifications, ''), ?), rate = COALESCE(NULLIF(rate, ''), ?), location = ? WHERE url = ?",
+                  [String(row.details_snippet || ""), String(row.skills_req || ""), String(row.skills_req || ""), String(row.experience_req || ""), String(row.experience_req || ""), String(row.education || ""), String(row.certifications || ""), String(row.rate || ""), String(row.location || ""), row.url]
                 )
               );
             }

@@ -770,6 +770,9 @@ export function getOfferAddress(offer: Offer): string {
   if (/sophia[\s\-]?antipolis/i.test(full)) {
     return "Sophia Antipolis (06560 Valbonne)";
   }
+  if (/\bcap\s*3000\b/i.test(`${loc} ${offer.title || ""}`) && !/\b06[0-3]00\b/.test(loc)) {
+    return "Saint-Laurent-du-Var (CAP 3000)";
+  }
   const districtMatch = full.match(/\b(Ar[eé]nas|M[eé]ridia|Plaine du Var|Lingosti[eè]re|Riquier|Lib[eé]ration|Port de Nice|Promenade des Anglais|Cimiez|Pasteur|Saint-Roch|Carras|Nice Est|Nice Ouest|Nice Nord|Nice Centre|Vieux Nice|Garibaldi)\b/i);
   const district = districtMatch ? districtMatch[1] : null;
   const ADDRESS_NOISE_WORDS = new Set([
@@ -1155,7 +1158,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const cleanInclusive = (s: string) =>
     stripAccents(s)
-      .replace(/([a-z]{3,})\(-?(?:e\.?s?|s|fe|se|te|ne|ve|ere|trice|rice)\)/gi, "$1")
+      .replace(/([a-z]{3,})\(-?(?:e\.?s?|s|fe|se|te|ne|ve|ere|trice|rice)\)(?:s)?/gi, "$1")
       .replace(/\b([a-z]{3,})\s*\/\s*(?:e\.?s?|se|euse|ere|trice|rice)\b/gi, "$1")
       .replace(/\b([a-z]{4,})([a-z]*)\s*[\/\-]\s*\1[a-z]*\b/g, "$1$2")
       .replace(/([a-z])[·.\u2022](?:e\.?s?|fe|trice|rice|se|te|ne|ve|ere)\b/gi, "$1")
@@ -2047,7 +2050,10 @@ export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: 
       if (otherCitiesRe.test(rawLoc) && !/^\s*nice\b|06[0-3]00/i.test(rawLoc)) {
         return false;
       }
-      if (!rawAddr && /\bnice\s*-\s*06\b/i.test(rawLoc) && otherCitiesRe.test(o.title || "")) {
+      if (/^\s*nice(?:\s*-\s*06)?\s*$/i.test(rawLoc) && (otherCitiesRe.test(o.title || "") || /\bcap\s*3000\b/i.test(o.title || ""))) {
+        return false;
+      }
+      if (/\bcap\s*3000\b/i.test(`${rawLoc} ${o.title || ""}`) && !/\b06[0-3]00\b/.test(rawLoc)) {
         return false;
       }
     }
@@ -2259,7 +2265,7 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
     }
   }
   const titleKey = rawTitle
-    .replace(/\(\s*(?:h\/f\/x|f\/h\/x|h-f-x|f-h-x|m\/f\/x|f\/m\/x|h\/f|f\/h|h-f|f-h|m\/f|f\/m)\s*\)|\b(?:h\/f\/x|f\/h\/x|h-f-x|f-h-x|m\/f\/x|f\/m\/x|h\/f|f\/h|h-f|f-h|m\/f|f\/m)\b/g, " ")
+    .replace(/\(\s*(?:h\/f\/nb|f\/h\/nb|h\/f\/x|f\/h\/x|h-f-x|f-h-x|m\/f\/x|f\/m\/x|h\/f|f\/h|h-f|f-h|m\/f|f\/m)\s*\)|\b(?:h\/f\/nb|f\/h\/nb|h\/f\/x|f\/h\/x|h-f-x|f-h-x|m\/f\/x|f\/m\/x|h\/f|f\/h|h-f|f-h|m\/f|f\/m)\b/g, " ")
     .replace(/\((?:e|es|s|se|te|le|ere|rice|ne|ve)\)|[·.](?:e\.?s?|rice|se|te|ne|ve)\b/g, "")
     .replace(/\b([a-z]{4,})([a-z]*)\s*[\/,\-]\s*\1([a-z]*)\b/g, (_, p1: string, p2: string, p3: string) =>
       p2.length <= p3.length ? `${p1}${p2}` : `${p1}${p3}`

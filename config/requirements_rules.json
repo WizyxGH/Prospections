@@ -31,7 +31,7 @@
     { "key": "acaced", "label": "ACACED", "pattern": "\\bacaced\\b" },
     { "key": "cqp_asa", "label": "CQP ASA", "pattern": "\\bcqp\\s*asa\\b" },
     { "key": "ssiap", "label": "SSIAP", "pattern": "\\bssiap\\s*[123]?\\b" },
-    { "key": "sst", "label": "SST", "pattern": "sauveteur\\s+secouriste|\\bps[ce][12]\\b|\\bafgsu\\b|(?:certificat|attestation|formation|brevet|recyclage|habilit[eé])\\s+[^\\n]{0,20}\\bsst\\b|\\bsst\\b\\s*(?:[àa]\\s+jour|valide|obligatoire|exig[eé]|requis)" },
+    { "key": "sst", "label": "SST", "pattern": "sauveteur\\s+secouriste|\\bps[ce][12]\\b|\\bafgsu\\b|(?:certificat|attestation|formation|brevet|recyclage|habilit[eé])\\s+[^\\n]{0,20}\\bsst\\b|\\bsst\\b\\s*(?:[àa]\\s+jour|valide|en\\s+cours\\s+de\\s+validit[eé]|obligatoire|exig[eé]|requis)|(?:et|,)\\s*\\bsst\\b\\s*(?:[àa]\\s+jour|valide|en\\s+cours)" },
     { "key": "habil_elec", "label": "Habilitation électrique", "pattern": "\\bhabilitation\\s+[eé]lectrique\\b|\\bh0b0\\b|\\bh0v\\b|\\bb[012][vr]\\b" },
     { "key": "bafa", "label": "BAFA", "pattern": "\\bbafa\\b|\\bbnssa\\b|\\bbpjeps\\b|\\bdejeps\\b" },
     { "key": "carte_pro", "label": "Carte pro", "pattern": "\\bcarte\\s+pro(?:fessionnelle)?\\b|\\bcnaps\\b" },

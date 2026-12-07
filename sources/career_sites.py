@@ -516,7 +516,7 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
     urls = []
     for u in re.findall(r"https?://[^\s<\"']+", xml_text):
         low_u = u.lower()
-        if not any(seg in low_u for seg in ("/job/", "/offre", "/annonce/", "/emploi/")):
+        if not any(seg in low_u for seg in ("/job/", "/jobs/", "/offre", "/nos-offres/", "/annonce/", "/emploi/")):
             continue
         if "jobs.ikea.com" in low_u and "/fr/emploi/" not in low_u:
             continue
@@ -526,7 +526,8 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
             slug = segs[2] if len(segs) >= 3 else ""
         else:
             slug = re.sub(r"/\d+(?:/\d+)?/?$", "", parsed_u.path)
-        if _LOCAL_SITEMAP_RE.search(slug):
+        is_numeric_job = bool(re.search(r"/(?:nos-offres|jobs)/\d+/?$", parsed_u.path))
+        if is_numeric_job or _LOCAL_SITEMAP_RE.search(slug):
             urls.append(u)
     if not urls:
         return []
@@ -1119,6 +1120,53 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
     return res
 
 
+def _fetch_wp_posts(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 40) -> List[dict]:
+    """Récupère les offres d'un portail WordPress (ex: Intersport) via /wp-json/wp/v2/posts."""
+    parsed = urlparse(base_url)
+    root = f"{parsed.scheme}://{parsed.netloc}"
+    loc_hint = (default_loc or "").strip()
+    out: List[dict] = []
+    seen: set = set()
+    for query_param in ([f"&search={loc_hint}"] if loc_hint else []) + [""]:
+        api_url = f"{root}/wp-json/wp/v2/posts?per_page={min(max_jobs, 50)}{query_param}"
+        resp = _get(api_url)
+        if not resp or not resp.ok:
+            continue
+        try:
+            posts = resp.json()
+        except ValueError:
+            continue
+        if not isinstance(posts, list):
+            continue
+        for post in posts:
+            if not isinstance(post, dict):
+                continue
+            link = (post.get("link") or "").strip()
+            if not link or link in seen:
+                continue
+            seen.add(link)
+            title = html.unescape(_strip_html((post.get("title") or {}).get("rendered") or ""))
+            desc = _strip_html((post.get("content") or {}).get("rendered") or "")
+            if not title:
+                continue
+            low = f"{title} {desc}".lower()
+            if loc_hint and loc_hint.lower() not in low and not _LOCAL_SITEMAP_RE.search(low):
+                continue
+            detected = detect_contract(title, low, "cdi")
+            if kind in ("cdi", "cdd", "freelance") and detected != kind:
+                continue
+            loc = loc_hint if (loc_hint and loc_hint.lower() in low) else default_loc
+            m = _mission(title, link, "Site Carrière", company=company, location=loc, contract=detected)
+            m["details"] = low[:2000]
+            m["details_snippet"] = desc[:6000]
+            if post.get("date"):
+                m["published"] = str(post["date"])[:10]
+            out.append(m)
+            if len(out) >= max_jobs:
+                return out
+    return out
+
+
 def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind: str) -> List[dict]:
 
     parsed_base = urlparse(base)
@@ -1145,9 +1193,16 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         or "recrute.carrefour.fr" in host_low
         or "jobs.ikea.com" in host_low
         or "joinus.decathlon.fr" in host_low
+        or "nousrejoindre.naturalia.fr" in host_low
+        or "careers.pandoragroup.com" in host_low
+        or "emploi.sncf.com" in host_low
+        or "recrute.leroymerlin.fr" in host_low
+        or "b-hive.group" in host_low
     ):
         sm_url = base if parsed_base.path.lower().endswith(".xml") else f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml"
         return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind)
+    if "recrutement.intersport.fr" in host_low:
+        return _fetch_wp_posts(base, name, default_loc, kind)
     if "talentview.io" in host_low:
         return _fetch_talentview(base, name, default_loc, kind)
     if "recrutement.metro.fr" in host_low:
@@ -1248,7 +1303,14 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Groupe Éram", "https://recrutement.groupe-eram.com/sitemap.xml", ""),
     ("Aroma-Zone", "https://aromazone.teamtailor.com/jobs", ""),
     ("Decathlon", "https://joinus.decathlon.fr/fr/sitemap.xml", ""),
-    ("SMCP (Sandro / Maje)", "https://jobs.smartrecruiters.com/SMCP", ""),
+    ("SMCP (Sandro / Maje / Fursac)", "https://jobs.smartrecruiters.com/SMCP", ""),
+    ("Lapeyre", "https://jobs.smartrecruiters.com/Lapeyre", ""),
+    ("Naturalia", "https://nousrejoindre.naturalia.fr/sitemap.xml", ""),
+    ("Pandora", "https://careers.pandoragroup.com/sitemap-d59320e0-fr-fr.xml", ""),
+    ("Intersport", "https://recrutement.intersport.fr/", ""),
+    ("SNCF", "https://emploi.sncf.com/sitemap-jobs.xml", ""),
+    ("Leroy Merlin", "https://recrute.leroymerlin.fr/sitemap-jobs.xml", ""),
+    ("B-HIVE Group", "https://b-hive.group/__sitemap__/fr-FR.xml", ""),
 ]
 
 
