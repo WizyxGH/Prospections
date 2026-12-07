@@ -1198,6 +1198,7 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         or "emploi.sncf.com" in host_low
         or "recrute.leroymerlin.fr" in host_low
         or "b-hive.group" in host_low
+        or "careers.lacoste.com" in host_low
     ):
         sm_url = base if parsed_base.path.lower().endswith(".xml") else f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml"
         return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind)
@@ -1314,6 +1315,13 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Leroy Merlin", "https://recrute.leroymerlin.fr/sitemap-jobs.xml", ""),
     ("B-HIVE Group", "https://b-hive.group/__sitemap__/fr-FR.xml", ""),
     ("JOTT", "https://carrieres.jott.com", ""),
+    ("Jules", "https://jules.talentview.io/", ""),
+    ("Lacoste", "https://careers.lacoste.com/fr/sitemap.xml", ""),
+    ("Galeries Lafayette", "https://jobs.smartrecruiters.com/GaleriesLafayette", ""),
+    ("Kiabi", "https://jobs.smartrecruiters.com/Kiabi", ""),
+    ("Boulanger", "https://jobs.smartrecruiters.com/Boulanger", ""),
+    ("Sodexo", "https://jobs.smartrecruiters.com/Sodexo", ""),
+    ("Accor", "https://jobs.smartrecruiters.com/Accor", ""),
 ]
 
 
