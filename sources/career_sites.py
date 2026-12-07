@@ -1200,6 +1200,7 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         or "b-hive.group" in host_low
         or "careers.lacoste.com" in host_low
         or "fr.action.jobs" in host_low
+        or "careers.oniverse.it" in host_low
     ):
         sm_url = base if parsed_base.path.lower().endswith(".xml") else f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml"
         return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind)
@@ -1337,6 +1338,8 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Zadig & Voltaire", "https://jobs.smartrecruiters.com/ZadigEtVoltaire", ""),
     ("Faguo", "https://faguo.teamtailor.com", ""),
     ("Intersport (Teamtailor)", "https://intersport.teamtailor.com", ""),
+    ("VF Corp (Vans / North Face / Timberland)", "https://vfc.wd5.myworkdayjobs.com/vfc_careers", ""),
+    ("Oniverse (Calzedonia / Intimissimi)", "https://careers.oniverse.it/sitemap.xml", ""),
 ]
 
 
