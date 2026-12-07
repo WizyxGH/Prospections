@@ -198,7 +198,11 @@ def extract_requirements(mission: dict) -> dict:
             experience_req = "Expérimenté (3+ ans)"
         elif re.search(r"\b(?:confirm[eé]e?|interm[eé]diaire)\b", exp_clean, re.I):
             experience_req = "Confirmé (2-5 ans)"
-        elif re.search(r"justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:exig[eé]e|requise|indispensable|obligatoire|similaire\s+(?:exig[eé]e|requise))", exp_clean, re.I):
+        elif re.search(
+            r"justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:exig[eé]e|requise|indispensable|obligatoire|r[eé]ussie|significative|av[eé]r[eé]e|solide|probante|similaire(?:\s+(?:exig[eé]e|requise))?|(?:sur|dans|[àa])\s+un\s+poste\s+(?:[eé]quivalent|similaire))",
+            exp_clean,
+            re.I,
+        ):
             experience_req = "Expérience requise"
 
     skills_text = re.sub(r"https?://\S+|www\.\S+", " ", text)
