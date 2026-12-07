@@ -44,6 +44,7 @@ def _row_to_mission(row, default_contract: str, default_city: str) -> Optional[d
     if desc.lower() == "nan":
         desc = ""
     desc = re.sub(r"(?:Nous utilisons des cookies|Préférences de cookies)[\s\S]*$", "", desc, flags=re.IGNORECASE).strip()
+    desc = re.sub(r"(?:^|\n)\s*Questions?\s+(?:de\s+candidature|de\s+l['’]employeur|pos[eé]es?\s+par\s+l['’]employeur)\s*:?[\s\S]*$", "", desc, flags=re.IGNORECASE).strip()
     job_type = str(row.get("job_type") or "").strip()
     if job_type.lower() == "nan":
         job_type = ""

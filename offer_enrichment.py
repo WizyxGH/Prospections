@@ -577,8 +577,10 @@ def fetch_offer_details(
     if EXPIRED_OFFER_RE.search(raw_visible_check):
         return {"expired": True}
 
-    for tag in soup(["script", "style", "noscript", "svg", "nav", "header", "footer"]):
+    for tag in soup(["script", "style", "noscript", "svg", "nav", "header", "footer", "figure", "img"]):
         tag.decompose()
+    for gal in soup.select("[data-gallery-target]"):
+        gal.decompose()
 
     ld_parts = []
     if job_ld.get("description"):

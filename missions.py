@@ -444,7 +444,15 @@ def _glassdoor_jobs(query: str, location_term: str, remote: bool = False, max_pa
     for page in range(1, max_pages + 1):
         url = f"{base_url}.htm" if page == 1 else f"{base_url}_IP{page}.htm"
         response = _get(url, params={"remoteWorkType": 1} if remote else None)
-        if not response:
+        if not response or "security | glassdoor" in (response.text or "")[:3000].lower():
+            try:
+                from curl_cffi import requests as cffi_req
+                cresp = cffi_req.get(url, params={"remoteWorkType": 1} if remote else None, impersonate="chrome", timeout=15)
+                if cresp and cresp.ok and "security | glassdoor" not in (cresp.text or "")[:3000].lower():
+                    response = cresp
+            except Exception:
+                pass
+        if not response or "security | glassdoor" in (response.text or "")[:3000].lower():
             break
         meta_by_id = _extract_glassdoor_meta(response.text)
         added = 0
@@ -1507,7 +1515,7 @@ def normalize_text(text: str) -> str:
     return unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower()
 
 
-_DEDUPE_GENDER_TAG_RE = re.compile(r"\(\s*(?:h/f|f/h|h-f|f-h|m/f|f/m|h/f/x|f/h/x)\s*\)|\b(?:h/f|f/h|h-f|f-h|m/f|f/m|h/f/x|f/h/x)\b")
+_DEDUPE_GENDER_TAG_RE = re.compile(r"\(\s*(?:h/f/x|f/h/x|h-f-x|f-h-x|h/f|f/h|h-f|f-h|m/f|f/m)\s*\)|\b(?:h/f/x|f/h/x|h-f-x|f-h-x|h/f|f/h|h-f|f-h|m/f|f/m)\b")
 _DEDUPE_INCLUSIVE_RE = re.compile(r"\((?:e|es|s|se|te|le|ere|rice|ne|ve)\)|[·.](?:e\.?s?|rice|se|te|ne|ve)\b")
 _DEDUPE_CONTRACT_TAG_RE = re.compile(r"\b(?:cdi|cdd|interim|freelance|stage|alternance|urgent|nouveau)\b")
 

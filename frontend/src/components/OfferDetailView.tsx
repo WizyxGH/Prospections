@@ -74,13 +74,14 @@ function decodeAndStripHtml(raw: string): string {
       .replace(/<\s*li\b[^>]*>/gi, "• ")
       .replace(/<[^>]+>/g, " ");
   }
-  return s;
+  return s.replace(/<[a-z!/][^>]*$/i, "").trim();
 }
 
 function stripOfferBoilerplate(raw: string): string {
   return decodeAndStripHtml(raw || "")
     .replace(/\\r\\n|\\n/g, "\n")
     .replace(/\\t/g, " ")
+    .replace(/(?:^|\n)[^\n]{1,60}\s+en\s+images\s*[\s\S]*$/i, "")
     .replace(HELLOWORK_ALERT_BLOCK_RE, "")
     .replace(/^\s*(?:Cr[eé]ez\s+votre\s+compte\s+Hellowork\s+et\s+activez\s+votre\s+alerte|Cr[eé]ez\s+une\s+alerte)\s*$/gim, "")
     .replace(/[ \t]+\n/g, "\n")

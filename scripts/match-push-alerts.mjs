@@ -1,14 +1,19 @@
-import { filterOffersByAlert } from "../frontend/src/lib/radar.ts";
+import { deduplicateOffers, filterOffersByAlert } from "../frontend/src/lib/radar.ts";
 
 let input = "";
 for await (const chunk of process.stdin) input += chunk;
 
 const { offers, alerts } = JSON.parse(input);
-const matchedUrls = new Set();
+const matched = [];
+const seenUrls = new Set();
 for (const alert of alerts) {
   for (const offer of filterOffersByAlert(offers, alert)) {
-    matchedUrls.add(offer.url);
+    if (!seenUrls.has(offer.url)) {
+      seenUrls.add(offer.url);
+      matched.push(offer);
+    }
   }
 }
 
-process.stdout.write(JSON.stringify([...matchedUrls]));
+const deduped = deduplicateOffers(matched);
+process.stdout.write(JSON.stringify(deduped.map((o) => o.url)));
