@@ -69,14 +69,28 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
   const descriptionText = offer.details_snippet || cleanedSummary;
 
   const isExpired = offer.status === "expiré";
+  const eduText = (offer.education || "").trim();
+  const hasEdu = Boolean(eduText && !eduText.includes("[object Object]"));
   const certItems = (offer.certifications || "")
     .split(",")
     .map((s) => s.trim())
     .filter((s) => Boolean(s) && !s.includes("[object Object]"))
+    .filter((s, i, arr) => arr.findIndex((x) => x.toLowerCase() === s.toLowerCase()) === i)
     .filter((s, _, arr) => !(s.toUpperCase() === "CACES" && arr.some((x) => x.toUpperCase() !== "CACES" && x.toUpperCase().startsWith("CACES"))));
-  const certText = certItems.join(", ");
+  const certLow = certItems.join(", ").toLowerCase();
   const visibleReqTags = tagsInfo.reqTags
-    .filter((r) => !(certText && r.key === "license" && certText.toLowerCase().includes(r.label.toLowerCase())))
+    .filter((r) => {
+      if (r.key === "diploma_req" && hasEdu) return false;
+      if (r.key === "diploma_book" && (certLow.includes("book") || certLow.includes("portfolio"))) return false;
+      if (r.key === "license_caces" && certLow.includes("caces")) return false;
+      if (r.key === "license_fimo" && (certLow.includes("fimo") || certLow.includes("fco"))) return false;
+      if (r.key === "license_req" && certLow.includes("permis")) return false;
+      if (r.key.startsWith("license_")) {
+        const cleanLic = r.label.replace(/\s+requis$/i, "").toLowerCase();
+        if (certLow.includes(cleanLic)) return false;
+      }
+      return true;
+    })
     .slice(0, 4);
 
   return (
