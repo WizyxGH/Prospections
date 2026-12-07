@@ -1355,13 +1355,13 @@ def career_sites_jobs(kind: str, city: str, max_sites: int = 35) -> List[dict]:
 
     results: List[dict] = []
     seen_urls = set()
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    with ThreadPoolExecutor(max_workers=12) as pool:
         futs = [
             pool.submit(
                 _scrape_company_career,
                 name,
                 web,
-                pcity or (city if any(h in web.lower() for h in ("myworkdayjobs.com", "smartrecruiters.com", "recrutement.leclerc", "o2recrute.fr", "recrute.bricodepot.fr", "recrutement.grandfrais.com")) else ""),
+                pcity or (city if any(h in web.lower() for h in ("myworkdayjobs.com", "smartrecruiters.com", "recrutement.leclerc", "o2recrute.fr", "recrute.bricodepot.fr", "recrutement.grandfrais.com", "recrutement.intersport.fr", "careers.pandoragroup.com", "careers.lacoste.com")) else ""),
                 kind,
             )
             for name, web, pcity in targets

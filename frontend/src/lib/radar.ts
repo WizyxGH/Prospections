@@ -1148,6 +1148,73 @@ export function formatSalaryMinLabel(minSalary: number): string {
 
 const _offerTagsCache = new WeakMap<Offer, OfferTagsInfo>();
 
+const COMPILED_EDU_RULES = [...reqRules.education_levels]
+  .sort((a, b) => a.level - b.level)
+  .map((rule) => ({ level: rule.level, re: new RegExp(rule.pattern, "i") }));
+
+const COMPILED_CERT_RULES = reqRules.certifications
+  .filter((rule) => rule.key !== "caces")
+  .map((rule) => ({ key: rule.key, re: new RegExp(rule.pattern, "i") }));
+
+const SCREEN_METIER_KEYS = new Set([
+  "uiux", "da", "video", "social", "comm", "copy",
+  "dev", "nocode", "data", "it_support", "pm", "ecom",
+  "admin", "compta", "banque", "juridique", "rh", "btp_etudes",
+]);
+
+const REQUIRED_DIPLOMA_PATTERNS: [RegExp, string][] = [
+  [/\bbts\s+sio\b/i, "bts sio"],
+  [/\bbut\s+mmi\b/i, "but mmi"],
+  [/\bbts\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
+  [/\bcap\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
+  [/\bbep\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
+  [/\bbaccalaur[eé]at\s+professionnel\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
+  [/\bdipl[oô]me\s+d['’][eé]tat\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
+  [/\b(?:bpjeps|dejeps|deavs|deaes|deas|deap|deamp|advf|cafad|aepe|assp|dees|deeje|deass|decesf|cesf|deme|caferuis|cafdes|cnc\s*mjpm|mjpm|dscg|dcg)\b/i, ""],
+  [/\bdipl[oô]m[eé]\s+(?:du\s+)?dec\b/i, "dec (expertise comptable)"],
+  [/\bdipl[oô]me\s+(?:d['’][eé]tat\s+)?(?:d['’]|de\s+|en\s+|dans\s+le\s+domaine\s+de\s+)(?:[a-zàâäéèêëïîôöùûüç()/-]+\s*){1,5}/i, ""],
+  [/\b(?:titre\s+professionnel|brevet\s+(?:professionnel|d['’][eé]tat)|certificat\s+de\s+qualification\s+professionnelle)\s+(?:[a-zàâäéèêëïîôöùûüç0-9()/-]+\s*){1,5}/i, ""],
+  [/\bdipl[oô]me\s+d['’](?:educat(?:eur|rice)(?:\(trice\))?\s+specialis[eé](?:\(e\))?|assistant(?:e)?\s+(?:de\s+service\s+)?social(?:e)?|moniteur[- ]educat(?:eur|rice)|puericult(?:rice|eur)|eje)\b/i, "diplome d'etat social / educatif"],
+  [/\b(?:auxiliaire\s+de\s+puericulture|puericult(?:rice|eur))\b/i, "diplome d'etat auxiliaire de puericulture (deap)"],
+  [/\b(?:accompagnant\s+educatif\s+et\s+social|assistant(?:e)?\s+de\s+vie\s+aux\s+familles|aide\s+medico[- ]psychologique)\b/i, "diplome aide a la personne"],
+  [/\beducat(?:eur|rice)(?:\(trice\)|\/trice)?\s+(?:specialis[eé](?:\(e\)|\/e)?|de\s+jeunes\s+enfants)\b/i, "diplome d'etat educateur"],
+  [/\b(?:infirmi(?:er|ere)|aides?[- ]soignante?s?)\b/i, "diplome d'etat infirmier / soignant"],
+  [/\b(?:medecin|chirurgien|dentiste|pharmacien(?:ne)?|sage[- ]femme|kinesitherapeute|orthophoniste|osteopathe|psychologue|veterinaire)\b/i, "diplome d'etat sante"],
+  [/\b(?:avocat|notaire|huissier|commissaire de justice|mandataire judiciaire(?:\s+a\s+la\s+protection\s+des\s+majeurs)?)\b/i, "diplome juridique reglemente"],
+];
+
+const LICENSE_RULES: [RegExp, string, string, string][] = [
+  [/\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd/i, "license_ce", "ce", "Permis CE requis"],
+  [/\bpermis\s*c1?\b|\bpermis\s*(?:pl|poids\s*lourds?)\b/i, "license_c", "c", "Permis C requis"],
+  [/\bpermis\s*de\b/i, "license_de", "de", "Permis DE requis"],
+  [/\bpermis\s*d1?\b/i, "license_d", "d", "Permis D requis"],
+  [/\bpermis\s*(?:be|eb)\b/i, "license_be", "be", "Permis BE requis"],
+  [/\bpermis\s*am\b|\bbsr\b|\bbrevet\s+de\s+s[eé]curit[eé]\s+routi[eè]re\b/i, "license_am", "am", "Permis AM (BSR) requis"],
+  [/\bpermis\s*a[12]?\b|\bpermis\s*moto\b/i, "license_a", "a", "Permis A requis"],
+  [/\bpermis\s*b\b|permis\s+(?:de\s+conduire|obligatoire|exig[eé]|requis|indispensable|valide)|titulaire\s+du\s+permis|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|avantages\s*:[^\n]*\bv[eé]hicule\b/i, "license_b", "b", "Permis B requis"],
+  [/\bcaces\b/i, "license_caces", "caces", "CACES requis"],
+  [/\bfimo\b|\bfco\b/i, "license_fimo", "fimo", "FIMO / FCO"],
+];
+
+const SHIFT_LABELS: Record<string, string> = {
+  nuit: "Nuit",
+  soir: "Soirée",
+  decale: "2×8 / Décalé",
+  coupure: "Avec coupure",
+  continu: "Sans coupure",
+  jour: "Journée",
+};
+
+const _wordBoundaryCache = new Map<string, RegExp>();
+function getWordBoundaryRe(word: string): RegExp {
+  let re = _wordBoundaryCache.get(word);
+  if (!re) {
+    re = new RegExp(`\\b${word}\\b`, "g");
+    _wordBoundaryCache.set(word, re);
+  }
+  return re;
+}
+
 export function getOfferTags(o: Offer): OfferTagsInfo {
   const cached = _offerTagsCache.get(o);
   if (cached) return cached;
@@ -1170,6 +1237,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   const titleText = cleanInclusive(`${title} ${metier}`);
   const descFallback = summary.trim().length >= 40 ? summary : `${summary} ${(o.details_snippet || "").slice(0, 1200)}`;
   const text = cleanInclusive(`${title} ${descFallback} ${metier} ${skills} ${contract} ${o.remote || ""}`);
+  const snippetLow = stripAccents(o.details_snippet || "");
 
   const matchedSubs: { key: string; label: string; category: string }[] = [];
   const companyLow = stripAccents(o.company || "");
@@ -1205,11 +1273,6 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   }
 
   const primaryKey = matchedSubs[0]?.key || "autre";
-  const SCREEN_METIER_KEYS = new Set([
-    "uiux", "da", "video", "social", "comm", "copy",
-    "dev", "nocode", "data", "it_support", "pm", "ecom",
-    "admin", "compta", "banque", "juridique", "rh", "btp_etudes",
-  ]);
   const isFullRemoteWork =
     o.remote === "full" ||
     /\b(?:100\s*%?\s*(?:t[eé]l[eé]travail|remote)|full\s*remote|t[eé]l[eé]travail\s*(?:total|complet)|(?:travail|poste|emploi|cours|enseignement|professeur|formation)\s+[àa]\s+distance|cours\s+en\s+ligne|e-?learning)\b/i.test(text);
@@ -1235,36 +1298,17 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   }
 
   const reqTags: { key: string; label: string }[] = [];
-  const eduTextRaw = `${o.education || ""} ${text} ${stripAccents(o.details_snippet || "")}`;
+  const eduTextRaw = `${o.education || ""} ${text} ${snippetLow}`;
   const eduText = eduTextRaw.replace(/\b(?:sans|aucun|pas\s+de|avec\s+ou\s+sans|plus\s+que\s+(?:le|votre|un)|au[- ]del[àa]\s+du|quel\s+que\s+soit\s+(?:le|votre))\s+dipl[oô]mes?\b|\bdipl[oô]mes?\s+(?:non\s+(?:exig[eé]|requis|obligatoire)|facultatif|souhait[eé])\b/gi, " ");
   let educationLevel = 0;
-  for (const rule of [...reqRules.education_levels].sort((a, b) => a.level - b.level)) {
-    if (new RegExp(rule.pattern, "i").test(eduText)) {
+  for (const rule of COMPILED_EDU_RULES) {
+    if (rule.re.test(eduText)) {
       educationLevel = rule.level;
       break;
     }
   }
   const requiredDiplomas: string[] = [];
-  for (const [dRe, dName] of [
-    [/\bbts\s+sio\b/i, "bts sio"],
-    [/\bbut\s+mmi\b/i, "but mmi"],
-    [/\bbts\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
-    [/\bcap\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
-    [/\bbep\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
-    [/\bbaccalaur[eé]at\s+professionnel\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
-    [/\bdipl[oô]me\s+d['’][eé]tat\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
-    [/\b(?:bpjeps|dejeps|deavs|deaes|deas|deap|deamp|advf|cafad|aepe|assp|dees|deeje|deass|decesf|cesf|deme|caferuis|cafdes|cnc\s*mjpm|mjpm|dscg|dcg)\b/i, ""],
-    [/\bdipl[oô]m[eé]\s+(?:du\s+)?dec\b/i, "dec (expertise comptable)"],
-    [/\bdipl[oô]me\s+(?:d['’][eé]tat\s+)?(?:d['’]|de\s+|en\s+|dans\s+le\s+domaine\s+de\s+)(?:[a-zàâäéèêëïîôöùûüç()/-]+\s*){1,5}/i, ""],
-    [/\b(?:titre\s+professionnel|brevet\s+(?:professionnel|d['’][eé]tat)|certificat\s+de\s+qualification\s+professionnelle)\s+(?:[a-zàâäéèêëïîôöùûüç0-9()/-]+\s*){1,5}/i, ""],
-    [/\bdipl[oô]me\s+d['’](?:educat(?:eur|rice)(?:\(trice\))?\s+specialis[eé](?:\(e\))?|assistant(?:e)?\s+(?:de\s+service\s+)?social(?:e)?|moniteur[- ]educat(?:eur|rice)|puericult(?:rice|eur)|eje)\b/i, "diplome d'etat social / educatif"],
-    [/\b(?:auxiliaire\s+de\s+puericulture|puericult(?:rice|eur))\b/i, "diplome d'etat auxiliaire de puericulture (deap)"],
-    [/\b(?:accompagnant\s+educatif\s+et\s+social|assistant(?:e)?\s+de\s+vie\s+aux\s+familles|aide\s+medico[- ]psychologique)\b/i, "diplome aide a la personne"],
-    [/\beducat(?:eur|rice)(?:\(trice\)|\/trice)?\s+(?:specialis[eé](?:\(e\)|\/e)?|de\s+jeunes\s+enfants)\b/i, "diplome d'etat educateur"],
-    [/\b(?:infirmi(?:er|ere)|aides?[- ]soignante?s?)\b/i, "diplome d'etat infirmier / soignant"],
-    [/\b(?:medecin|chirurgien|dentiste|pharmacien(?:ne)?|sage[- ]femme|kinesitherapeute|orthophoniste|osteopathe|psychologue|veterinaire)\b/i, "diplome d'etat sante"],
-    [/\b(?:avocat|notaire|huissier|commissaire de justice|mandataire judiciaire(?:\s+a\s+la\s+protection\s+des\s+majeurs)?)\b/i, "diplome juridique reglemente"],
-  ] as [RegExp, string][]) {
+  for (const [dRe, dName] of REQUIRED_DIPLOMA_PATTERNS) {
     const dm = eduText.match(dRe);
     if (dm) requiredDiplomas.push((dName || dm[0]).toLowerCase());
   }
@@ -1279,14 +1323,13 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   }
 
   const cleanStoredCerts = (o.certifications || "").replace(/\b(?:haccp|sst)\b/gi, " ");
-  const certRawText = `${cleanStoredCerts} ${text} ${stripAccents(o.details_snippet || "")}`;
+  const certRawText = `${cleanStoredCerts} ${text} ${snippetLow}`;
   const certText = certRawText
     .replace(/\b(?:sans|aucun|pas\s+de)\s+(?:haccp|caces|bafa|bnssa|ssiap|sst|carte\s+pro\w*|habilitation\s+[eé]lectrique)\b/gi, " ")
     .replace(/\b(?:haccp|caces|bafa|bnssa|ssiap|sst)\s+non\s+(?:exig[eé]e?|requise?|obligatoire)\b/gi, " ");
   const certKeys: string[] = [];
-  for (const rule of reqRules.certifications) {
-    if (rule.key === "caces") continue;
-    if (new RegExp(rule.pattern, "i").test(certText)) certKeys.push(rule.key);
+  for (const rule of COMPILED_CERT_RULES) {
+    if (rule.re.test(certText)) certKeys.push(rule.key);
   }
   if (
     !certKeys.includes("other") &&
@@ -1302,7 +1345,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
       }
     }
   }
-  const langText = `${text} ${stripAccents(o.details_snippet || "")}`;
+  const langText = `${text} ${snippetLow}`;
   const langKeys: string[] = [];
   const requiredLangKeys: string[] = [];
   const optionalLangKeys: string[] = [];
@@ -1352,22 +1395,10 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
 
   let licenseKey = "no";
   const licenseKeys: string[] = [];
-  const licenseText = `${o.certifications || ""} ${text} ${stripAccents(o.details_snippet || "")}`
+  const licenseText = `${o.certifications || ""} ${text} ${snippetLow}`
     .replace(/\b(?:sans|pas\s+de|aucun)\s+permis\b|\bpermis(?:\s+de\s+conduire)?\s+non\s+(?:exig[eé]|requis|obligatoire)\b/gi, " ");
   const licenseMatches: { key: string; shortKey: string; label: string }[] = [];
-  const licenseRules: [RegExp, string, string, string][] = [
-    [/\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd/i, "license_ce", "ce", "Permis CE requis"],
-    [/\bpermis\s*c1?\b|\bpermis\s*(?:pl|poids\s*lourds?)\b/i, "license_c", "c", "Permis C requis"],
-    [/\bpermis\s*de\b/i, "license_de", "de", "Permis DE requis"],
-    [/\bpermis\s*d1?\b/i, "license_d", "d", "Permis D requis"],
-    [/\bpermis\s*(?:be|eb)\b/i, "license_be", "be", "Permis BE requis"],
-    [/\bpermis\s*am\b|\bbsr\b|\bbrevet\s+de\s+s[eé]curit[eé]\s+routi[eè]re\b/i, "license_am", "am", "Permis AM (BSR) requis"],
-    [/\bpermis\s*a[12]?\b|\bpermis\s*moto\b/i, "license_a", "a", "Permis A requis"],
-    [/\bpermis\s*b\b|permis\s+(?:de\s+conduire|obligatoire|exig[eé]|requis|indispensable|valide)|titulaire\s+du\s+permis|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|avantages\s*:[^\n]*\bv[eé]hicule\b/i, "license_b", "b", "Permis B requis"],
-    [/\bcaces\b/i, "license_caces", "caces", "CACES requis"],
-    [/\bfimo\b|\bfco\b/i, "license_fimo", "fimo", "FIMO / FCO"],
-  ];
-  for (const [reRule, key, shortKey, label] of licenseRules) {
+  for (const [reRule, key, shortKey, label] of LICENSE_RULES) {
     if (reRule.test(licenseText)) {
       licenseMatches.push({ key, shortKey, label });
       licenseKeys.push(shortKey);
@@ -1395,17 +1426,9 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   if (sched.summaryLabel) {
     reqTags.push({ key: "schedule", label: sched.summaryLabel });
   }
-  const shiftLabels: Record<string, string> = {
-    nuit: "Nuit",
-    soir: "Soirée",
-    decale: "2×8 / Décalé",
-    coupure: "Avec coupure",
-    continu: "Sans coupure",
-    jour: "Journée",
-  };
   const isNight = isNightOrShiftWork(o);
-  if (sched.shift && shiftLabels[sched.shift]) {
-    reqTags.push({ key: `shift_${sched.shift}`, label: shiftLabels[sched.shift] });
+  if (sched.shift && SHIFT_LABELS[sched.shift]) {
+    reqTags.push({ key: `shift_${sched.shift}`, label: SHIFT_LABELS[sched.shift] });
   } else if (isNight) {
     reqTags.push({ key: "night", label: "Nuit / Décalé" });
   }
@@ -2254,17 +2277,17 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
   const cityKey = normalizeForDedupe(o.city || "").match(/[a-z]{4,}/)?.[0] || (locWords.length > 1 ? locWords[locWords.length - 1] : "");
   let rawTitle = normalizeForDedupe(o.title || "");
   if (locKey && locKey.length >= 4) {
-    rawTitle = rawTitle.replace(new RegExp(`\\b${locKey}\\b`, "g"), " ");
+    rawTitle = rawTitle.replace(getWordBoundaryRe(locKey), " ");
   }
   if (cityKey && cityKey.length >= 4 && cityKey !== locKey) {
-    rawTitle = rawTitle.replace(new RegExp(`\\b${cityKey}\\b`, "g"), " ");
+    rawTitle = rawTitle.replace(getWordBoundaryRe(cityKey), " ");
   }
   if (!isOpaqueDedupeCompany(o.company)) {
     const compTokens = (normalizeForDedupe(o.company || "").match(/[a-z0-9]{4,}/g) || []).filter(
       (w) => !DEDUPE_COMPANY_NOISE.has(w)
     );
     for (const ct of compTokens) {
-      rawTitle = rawTitle.replace(new RegExp(`\\b${ct}\\b`, "g"), " ");
+      rawTitle = rawTitle.replace(getWordBoundaryRe(ct), " ");
     }
   }
   const titleKey = rawTitle

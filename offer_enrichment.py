@@ -12,32 +12,38 @@ from bs4 import BeautifulSoup
 _RULES_PATH = Path(__file__).resolve().parent / "config" / "requirements_rules.json"
 _RULES_DATA = json.loads(_RULES_PATH.read_text(encoding="utf-8"))
 
-_EDU_PATTERNS = [(r["pattern"], r["label"]) for r in _RULES_DATA["education_levels"]]
+_EDU_PATTERNS = [(re.compile(r["pattern"], re.I), r["label"]) for r in _RULES_DATA["education_levels"]]
 
-_LICENSE_PATTERNS = [(r["pattern"], r["label"]) for r in _RULES_DATA["licenses"]]
+_LICENSE_PATTERNS = [(re.compile(r["pattern"], re.I), r["label"]) for r in _RULES_DATA["licenses"]]
 
 _CERT_PATTERNS = [
-    (r["pattern"], r["label"])
+    (re.compile(r["pattern"], re.I), r["label"])
     for r in _RULES_DATA["certifications"]
     if r["key"] != "caces"
 ] + [
-    (r"\btoeic\b", "TOEIC"),
-    (r"\btoefl\b", "TOEFL"),
-    (r"\bcaces\b", "CACES"),
-    (r"\bps[ce]1\b", "PSC1"),
-    (r"\bbnssa\b", "BNSSA"),
-    (r"\beng1\b", "ENG1"),
-    (r"\bportfolio\b|\bbook\b", "Portfolio / Book"),
+    (re.compile(p, re.I), lbl)
+    for p, lbl in [
+        (r"\btoeic\b", "TOEIC"),
+        (r"\btoefl\b", "TOEFL"),
+        (r"\bcaces\b", "CACES"),
+        (r"\bps[ce]1\b", "PSC1"),
+        (r"\bbnssa\b", "BNSSA"),
+        (r"\beng1\b", "ENG1"),
+        (r"\bportfolio\b|\bbook\b", "Portfolio / Book"),
+    ]
 ]
 
-_BENEFITS_PATTERNS = [(r["pattern"], r["label"]) for r in _RULES_DATA.get("benefits", [])]
+_BENEFITS_PATTERNS = [(re.compile(r["pattern"], re.I), r["label"]) for r in _RULES_DATA.get("benefits", [])]
 
 _SKILL_PATTERNS = [
-    "Figma", "Design System", "Adobe XD", "Sketch", "Photoshop", "Illustrator",
-    "InDesign", "After Effects", "Premiere Pro", "Canva", "Webflow", "Framer",
-    "Shopify", "WordPress", "React", "TypeScript", "JavaScript", "Python",
-    "HTML", "CSS", "SEO", "SEA", "Google Ads", "Meta Ads", "Notion", "Excel",
-    "Pack Office", "HubSpot", "Salesforce", "Anglais", "Copywriting", "UX Research",
+    (sk, re.compile(rf"(?<![.\w/]){re.escape(sk.lower())}(?!\w)"))
+    for sk in [
+        "Figma", "Design System", "Adobe XD", "Sketch", "Photoshop", "Illustrator",
+        "InDesign", "After Effects", "Premiere Pro", "Canva", "Webflow", "Framer",
+        "Shopify", "WordPress", "React", "TypeScript", "JavaScript", "Python",
+        "HTML", "CSS", "SEO", "SEA", "Google Ads", "Meta Ads", "Notion", "Excel",
+        "Pack Office", "HubSpot", "Salesforce", "Anglais", "Copywriting", "UX Research",
+    ]
 ]
 
 EXPIRED_OFFER_RE = re.compile(
@@ -113,7 +119,7 @@ def extract_requirements(mission: dict) -> dict:
     )
     education = []
     for pat, label in _EDU_PATTERNS:
-        if re.search(pat, edu_text, re.I) and label not in education:
+        if pat.search(edu_text) and label not in education:
             education.append(label)
 
     certifications = []
@@ -121,14 +127,14 @@ def extract_requirements(mission: dict) -> dict:
     for pat, label in _LICENSE_PATTERNS:
         if label == "Permis B" and has_specific_license:
             continue
-        if re.search(pat, text, re.I) and label not in certifications:
+        if pat.search(text) and label not in certifications:
             certifications.append(label)
             if label.startswith("Permis ") and label != "Permis B":
                 has_specific_license = True
     if not has_specific_license and re.search(r"permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)|v[eé]hicul[eé]|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|\bitin[eé]rant(?:e|s)?\b", text, re.I):
         certifications.append("Permis B")
     for pat, label in _CERT_PATTERNS:
-        if re.search(pat, text, re.I) and label not in certifications:
+        if pat.search(text) and label not in certifications:
             certifications.append(label)
 
     exp_clean = re.sub(
@@ -207,8 +213,8 @@ def extract_requirements(mission: dict) -> dict:
 
     skills_text = re.sub(r"https?://\S+|www\.\S+", " ", text)
     skills = [
-        sk for sk in _SKILL_PATTERNS
-        if re.search(rf"(?<![.\w/]){re.escape(sk.lower())}(?!\w)", skills_text)
+        sk for sk, pat in _SKILL_PATTERNS
+        if pat.search(skills_text)
     ]
     for cm in re.finditer(r"\bcaces\s*(?:r\s*\d{3}|[1-9](?:\s*[,/&]\s*[1-9])*)", text, re.I):
         caces_lbl = re.sub(r"\s+", " ", cm.group(0).upper()).strip()
