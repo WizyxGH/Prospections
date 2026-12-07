@@ -543,6 +543,8 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
         j_resp = _get(job_url)
         if not j_resp or not j_resp.ok:
             return []
+        if "notify_job_ad_close" in (j_resp.url or "").lower():
+            return []
         soup = BeautifulSoup(j_resp.text, "html.parser")
         ld_jobs = _extract_jsonld_jobs(soup, j_resp.url, company, default_loc, kind)
         if ld_jobs:
@@ -1203,7 +1205,8 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         or "careers.oniverse.it" in host_low
     ):
         sm_url = base if parsed_base.path.lower().endswith(".xml") else f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml"
-        return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind)
+        max_jobs = 60 if "joinus.decathlon.fr" in host_low else 30
+        return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind, max_jobs=max_jobs)
     if "recrutement.intersport.fr" in host_low:
         return _fetch_wp_posts(base, name, default_loc, kind)
     if "recrutement.pokawa.com" in host_low:
