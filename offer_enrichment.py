@@ -637,8 +637,9 @@ def fetch_offer_details(
         raw_logo = hiring_org.get("logo")
         if isinstance(raw_logo, dict):
             raw_logo = raw_logo.get("url") or raw_logo.get("contentUrl")
-        if isinstance(raw_logo, str) and raw_logo.strip().startswith("http"):
-            ld_logo = raw_logo.strip()
+        if isinstance(raw_logo, str) and raw_logo.strip():
+            from urllib.parse import urljoin
+            ld_logo = urljoin(url, raw_logo.strip())
     elif isinstance(hiring_org, str):
         ld_comp = _clean_real_company(hiring_org)
     real_comp = ld_comp or _extract_client_company_from_text(flat_check)

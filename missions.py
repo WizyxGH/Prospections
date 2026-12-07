@@ -894,7 +894,21 @@ def apec(kind: str, city: str) -> List[dict]:
     return results
 
 
-def _meteojob_mission(offer: dict, default_contract: str) -> dict:
+def _extract_meteojob_logos(soup: BeautifulSoup) -> dict:
+    """Associe chaque companyId Meteojob à l'URL absolue de son logo depuis le HTML."""
+    logos = {}
+    for img in soup.find_all("img"):
+        src = (img.get("src") or img.get("data-src") or "").strip()
+        if not src:
+            continue
+        m = re.search(r"/(\d+)_IMAGE_(?:SMALL|MEDIUM|LARGE)\.[a-z0-9]+", src, re.I)
+        if m:
+            abs_url = src if src.startswith("http") else ("https://www.meteojob.com" + (src if src.startswith("/") else "/" + src))
+            logos.setdefault(m.group(1), abs_url)
+    return logos
+
+
+def _meteojob_mission(offer: dict, default_contract: str, logo_map: Optional[dict] = None) -> dict:
     full_url = "https://www.meteojob.com" + ((offer.get("url") or {}).get("jobOffer") or "")
     salary = offer.get("salary") or {}
     ctypes_list = [str(c).upper() for c in (offer.get("contractTypes") or [])]
@@ -927,16 +941,20 @@ def _meteojob_mission(offer: dict, default_contract: str) -> dict:
                 desc_parts.append(prefix + txt)
     full_text = "\n\n".join(desc_parts).strip()
     detected = detect_contract(offer.get("title") or "", f"{ctypes} {full_text[:1500]}", structured_contract or default_contract)
+    comp_obj = offer.get("company") or {}
+    comp_id = str(comp_obj.get("id") or "").strip()
     mission = _mission(
         offer.get("title"),
         full_url,
         "Meteojob",
-        company=(offer.get("company") or {}).get("name", ""),
+        company=comp_obj.get("name", ""),
         location=", ".join(l.get("name", "") for l in offer.get("locations") or []),
         rate=_meteojob_salary(salary) or salary.get("displaySalary") or "",
         published=offer.get("publicationDate"),
         contract=detected,
     )
+    if logo_map and comp_id and logo_map.get(comp_id):
+        mission["logo_url"] = logo_map[comp_id]
     locs = offer.get("locations") or []
     if locs and isinstance(locs[0], dict):
         if locs[0].get("lat") is not None and locs[0].get("lon") is not None:
@@ -967,7 +985,9 @@ def meteojob(kind: str, city: str) -> List[dict]:
         response = _get("https://www.meteojob.com/jobs", params={"what": query})
         if not response:
             continue
-        tag = BeautifulSoup(response.text, "html.parser").find("script", id="candidate-front-state")
+        soup = BeautifulSoup(response.text, "html.parser")
+        tag = soup.find("script", id="candidate-front-state")
+        logo_map = _extract_meteojob_logos(soup)
         try:
             offers = json.loads(tag.string)["app:search:offers"]["content"]
         except (AttributeError, KeyError, TypeError, ValueError):
@@ -977,7 +997,7 @@ def meteojob(kind: str, city: str) -> List[dict]:
             is_freelance = any(c.startswith("INDEP") for c in contracts)
             if (kind == "freelance") != is_freelance:
                 continue
-            results.append(_meteojob_mission(offer, kind))
+            results.append(_meteojob_mission(offer, kind, logo_map))
     return results
 
 
@@ -1618,6 +1638,11 @@ def _local_hellowork(query: str, city: str) -> List[dict]:
                 contract=detect_contract(parts[0] or "", low, "cdi"),
             )
             m["details"] = low[:1500]
+            logo_el = card.select_one("img[src*='/img/entreprises/'], img[data-src*='/img/entreprises/']") if card else None
+            if logo_el:
+                l_src = (logo_el.get("src") or logo_el.get("data-src") or "").strip()
+                if l_src.startswith("http"):
+                    m["logo_url"] = l_src
             results.append(m)
         if len(links) < 15:
             break
@@ -1652,7 +1677,9 @@ def _local_meteojob(query: str, city: str) -> List[dict]:
             response = _get("https://www.meteojob.com/jobs", params=params)
             if not response:
                 break
-            tag = BeautifulSoup(response.text, "html.parser").find("script", id="candidate-front-state")
+            soup = BeautifulSoup(response.text, "html.parser")
+            tag = soup.find("script", id="candidate-front-state")
+            logo_map = _extract_meteojob_logos(soup)
             try:
                 offers = json.loads(tag.string)["app:search:offers"]["content"]
             except (AttributeError, KeyError, TypeError, ValueError):
@@ -1669,7 +1696,7 @@ def _local_meteojob(query: str, city: str) -> List[dict]:
                     continue
                 seen_urls.add(full_url)
                 added += 1
-                results.append(_meteojob_mission(offer, "cdi"))
+                results.append(_meteojob_mission(offer, "cdi", logo_map))
             if added == 0 and sorting == "DATE":
                 break
     return results
