@@ -1328,6 +1328,8 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Sisley", "https://jobs.smartrecruiters.com/Sisley", ""),
     ("Fitness Park", "https://fitnesspark.teamtailor.com", ""),
     ("Horace", "https://horace.teamtailor.com", ""),
+    ("Bleu Libellule", "https://bleulibellule.teamtailor.com", ""),
+    ("EssilorLuxottica (Sunglass Hut)", "https://jobs.smartrecruiters.com/EssilorLuxottica", ""),
 ]
 
 
