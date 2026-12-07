@@ -69,7 +69,12 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
   const descriptionText = offer.details_snippet || cleanedSummary;
 
   const isExpired = offer.status === "expiré";
-  const certText = (offer.certifications || "").trim();
+  const certItems = (offer.certifications || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => Boolean(s) && !s.includes("[object Object]"))
+    .filter((s, _, arr) => !(s.toUpperCase() === "CACES" && arr.some((x) => x.toUpperCase() !== "CACES" && x.toUpperCase().startsWith("CACES"))));
+  const certText = certItems.join(", ");
   const visibleReqTags = tagsInfo.reqTags
     .filter((r) => !(certText && r.key === "license" && certText.toLowerCase().includes(r.label.toLowerCase())))
     .slice(0, 4);
@@ -229,7 +234,7 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
         {/* Secondary Requirements & CRM Line */}
         {((offer.education && !offer.education.includes("[object Object]")) ||
           (offer.experience_req && !offer.experience_req.includes("[object Object]")) ||
-          (certText && !certText.includes("[object Object]")) ||
+          certItems.length > 0 ||
           visibleReqTags.length > 0 ||
           (offer.prospect_match?.decision_makers && offer.prospect_match.decision_makers !== "—")) && (
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -243,11 +248,11 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
                 {offer.experience_req}
               </Badge>
             )}
-            {certText && !certText.includes("[object Object]") && (
-              <Badge variant="outline" className="border-amber-200/80 bg-amber-50/70 text-amber-800">
-                {certText}
+            {certItems.map((cert) => (
+              <Badge key={cert} variant="outline" className="border-amber-200/80 bg-amber-50/70 text-amber-800">
+                {cert}
               </Badge>
-            )}
+            ))}
             {visibleReqTags.map((r) => (
               <Badge key={r.key} variant="outline" className="text-muted-foreground">
                 {r.label}
