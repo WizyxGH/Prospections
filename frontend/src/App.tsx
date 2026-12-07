@@ -407,16 +407,17 @@ export function App() {
 
         setTimeout(async () => {
           try {
+            let offset = 1200;
             const pageSize = 3500;
-            const totalKnown = Math.max(totalActive || 0, 1200);
-            const offsets: number[] = [];
-            for (let off = 1200; off < Math.max(totalKnown + pageSize, 15000); off += pageSize) {
-              offsets.push(off);
+            const extraRaw: Offer[] = [];
+            while (offset < 35000) {
+              const more = await fetchOffers(pageSize, "", offset);
+              const batch = more?.offers || [];
+              if (!batch.length) break;
+              extraRaw.push(...batch);
+              if (batch.length < pageSize) break;
+              offset += pageSize;
             }
-            const pages = await Promise.all(
-              offsets.map((off) => fetchOffers(pageSize, "", off).catch(() => null))
-            );
-            const extraRaw = pages.flatMap((p) => p?.offers || []);
             if (extraRaw.length) {
               const mappedExtra = extraRaw.map((o) => ({
                 ...o,

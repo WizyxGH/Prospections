@@ -72,8 +72,9 @@ def get_db(path: Path):
                     conn.execute("PRAGMA journal_mode = WAL")
                     _WAL_ENABLED_DBS.add(key)
         conn.execute("PRAGMA synchronous = NORMAL")
-        conn.execute("PRAGMA cache_size = -32000")
-        conn.execute("PRAGMA temp_store = MEMORY")
+        conn.execute("PRAGMA cache_size = -4000")
+        conn.execute("PRAGMA temp_store = FILE")
+        conn.execute("PRAGMA mmap_size = 0")
     return conn
 
 
@@ -718,7 +719,8 @@ def get_stored_offers(
     status: str = "",
     metier: str = "",
     min_score: int = 0,
-    limit: int = 10000,
+    limit: int = 3500,
+    offset: int = 0,
 ) -> list:
     """Récupère les offres stockées en base avec filtres instantanés."""
     if not storage.db_exists(PROSPECTS_DB):
@@ -772,9 +774,10 @@ def get_stored_offers(
         ]
         sql = (
             f"SELECT {', '.join(select_exprs)} FROM offers {where_sql} "
-            "ORDER BY CASE WHEN status IN ('sauvegardé', 'postulé') THEN 0 ELSE 1 END, score DESC, last_seen_at DESC LIMIT ?"
+            "ORDER BY CASE WHEN status IN ('sauvegardé', 'postulé') THEN 0 ELSE 1 END, score DESC, last_seen_at DESC LIMIT ? OFFSET ?"
         )
-        params.append(limit)
+        params.append(limit if limit > 0 else 3500)
+        params.append(max(0, offset))
         rows = conn.execute(sql, params).fetchall()
 
         # Réconciliation O(1) avec les entreprises du CRM
@@ -985,8 +988,15 @@ def run_search(
     if include_new_offers:
         result["new_offers"] = new_offers
     with _cache_lock:
+        now_ts = time.time()
+        expired_keys = [k for k, v in _cache.items() if now_ts - v["at"] >= CACHE_SECONDS]
+        for ek in expired_keys:
+            _cache.pop(ek, None)
+        while len(_cache) >= 12:
+            oldest_k = next(iter(_cache))
+            _cache.pop(oldest_k, None)
         _cache[key] = {
-            "at": time.time(),
+            "at": now_ts,
             "result": {key: value for key, value in result.items() if key != "new_offers"},
         }
     return result
@@ -1564,11 +1574,15 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 min_score = 0
             try:
-                limit = int(params.get("limit", "10000"))
+                limit = int(params.get("limit", "3500"))
             except ValueError:
-                limit = 10000
+                limit = 3500
+            try:
+                offset = max(0, int(params.get("offset", "0")))
+            except ValueError:
+                offset = 0
             def _build_offers():
-                stored = get_stored_offers(q=q, contract=contract, remote=remote, status=status, metier=metier, min_score=min_score, limit=limit)
+                stored = get_stored_offers(q=q, contract=contract, remote=remote, status=status, metier=metier, min_score=min_score, limit=limit, offset=offset)
                 counts = {"nouveau": 0, "sauvegardé": 0, "postulé": 0, "archivé": 0, "expiré": 0}
                 if storage.db_exists(PROSPECTS_DB):
                     try:
