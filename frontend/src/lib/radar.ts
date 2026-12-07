@@ -2062,7 +2062,7 @@ export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: 
       if (addrZips && addrZips.length > 0 && !addrZips.some((z) => /^06[0-3]00$/.test(z))) {
         return false;
       }
-      const otherCitiesRe = /\b(cannes|antibes|valbonne|sophia[- ]antipolis|cagnes(?:-sur-mer)?|saint[- ]laurent(?:-du-var)?|monaco|monte[- ]carlo|menton|grasse|carros|villefranche(?:-sur-mer)?|beaulieu(?:-sur-mer)?|eze|la trinit[eé]|vence|vallauris|golfe[- ]juan|biot|mougins|mandelieu|villeneuve[- ]loubet|sainte[- ]maxime|fr[eé]jus|saint[- ]rapha[eë]l|hy[eè]res|draguignan|toulon|marseille|paris|lyon)\b/i;
+      const otherCitiesRe = /\b(cannes|antibes|valbonne|sophia[- ]antipolis|cagnes(?:-sur-mer)?|saint[- ]laurent(?:-du-var)?|monaco|monte[- ]carlo|menton|grasse|carros|villefranche(?:-sur-mer)?|beaulieu(?:-sur-mer)?|eze|la trinit[eé]|vence|vallauris|golfe[- ]juan|biot|mougins|mandelieu|villeneuve[- ]loubet|sainte[- ]maxime|fr[eé]jus|saint[- ]rapha[eë]l|hy[eè]res|draguignan|toulon|cassis|aix[- ]en[- ]provence|marseille|paris|lyon)\b/i;
       if (/\b(?:06[4-9]\d{2}|(?:0[1-57-9]|[1-9]\d)\d{3})\b/.test(rawLoc)) {
         return false;
       }
