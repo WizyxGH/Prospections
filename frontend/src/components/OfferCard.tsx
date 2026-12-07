@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { ExternalLink, Eye, EyeOff, MapPin, Star, Users } from "lucide-react";
+import { ExternalLink, Eye, EyeOff, MapPin, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -231,12 +231,11 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
           )}
         </div>
 
-        {/* Secondary Requirements & CRM Line */}
+        {/* Secondary Requirements Line */}
         {((offer.education && !offer.education.includes("[object Object]")) ||
           (offer.experience_req && !offer.experience_req.includes("[object Object]")) ||
           certItems.length > 0 ||
-          visibleReqTags.length > 0 ||
-          (offer.prospect_match?.decision_makers && offer.prospect_match.decision_makers !== "—")) && (
+          visibleReqTags.length > 0) && (
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             {offer.education && !offer.education.includes("[object Object]") && (
               <Badge variant="outline" className="border-indigo-200/80 bg-indigo-50/60 text-indigo-700">
@@ -258,23 +257,6 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
                 {r.label}
               </Badge>
             ))}
-            {offer.prospect_match?.decision_makers &&
-              offer.prospect_match.decision_makers !== "—" && (() => {
-                const makers = offer.prospect_match.decision_makers
-                  .split(";")
-                  .map((s) => s.trim())
-                  .filter(Boolean);
-                const label = makers.length > 1 ? `${makers[0]} (+${makers.length - 1})` : makers[0];
-                return (
-                  <span
-                    className="inline-flex max-w-full items-center gap-1 text-xs font-medium text-blue-700"
-                    title={`Décideurs CRM : ${offer.prospect_match.decision_makers}`}
-                  >
-                    <Users className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{label}</span>
-                  </span>
-                );
-              })()}
           </div>
         )}
 
