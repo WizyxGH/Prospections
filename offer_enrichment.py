@@ -141,6 +141,13 @@ def extract_requirements(mission: dict) -> dict:
         text,
         flags=re.I,
     )
+    _WORD_NUMS = {"un": "1 ", "une": "1 ", "deux": "2 ", "trois": "3 ", "quatre": "4 ", "cinq": "5 ", "six": "6 ", "sept": "7 ", "huit": "8 ", "neuf": "9 ", "dix": "10 "}
+    exp_clean = re.sub(
+        r"\b(?:d['’]\s*)?(un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+(?=ans?\b|ann[eé]es?\b)",
+        lambda m: _WORD_NUMS[m.group(1).lower()],
+        exp_clean,
+        flags=re.I,
+    )
     exp_clean_months = re.sub(
         r"\b(?:cdd|contrat|mission|stage|alternance|int[eé]rim|dur[eé]e|pendant|renouvelable|sur)\s*(?:de\s+|d['’]|:\s*)?\d{1,2}\s*mois\b",
         " ",
