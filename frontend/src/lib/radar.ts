@@ -2242,14 +2242,26 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
     (w) => w !== "france" && w !== "cedex"
   );
   const locKey = locWords[0] || "";
+  const cityKey = normalizeForDedupe(o.city || "").match(/[a-z]{4,}/)?.[0] || (locWords.length > 1 ? locWords[locWords.length - 1] : "");
   let rawTitle = normalizeForDedupe(o.title || "");
   if (locKey && locKey.length >= 4) {
     rawTitle = rawTitle.replace(new RegExp(`\\b${locKey}\\b`, "g"), " ");
   }
+  if (cityKey && cityKey.length >= 4 && cityKey !== locKey) {
+    rawTitle = rawTitle.replace(new RegExp(`\\b${cityKey}\\b`, "g"), " ");
+  }
+  if (!isOpaqueDedupeCompany(o.company)) {
+    const compTokens = (normalizeForDedupe(o.company || "").match(/[a-z0-9]{4,}/g) || []).filter(
+      (w) => !DEDUPE_COMPANY_NOISE.has(w)
+    );
+    for (const ct of compTokens) {
+      rawTitle = rawTitle.replace(new RegExp(`\\b${ct}\\b`, "g"), " ");
+    }
+  }
   const titleKey = rawTitle
     .replace(/\(\s*(?:h\/f\/x|f\/h\/x|h-f-x|f-h-x|m\/f\/x|f\/m\/x|h\/f|f\/h|h-f|f-h|m\/f|f\/m)\s*\)|\b(?:h\/f\/x|f\/h\/x|h-f-x|f-h-x|m\/f\/x|f\/m\/x|h\/f|f\/h|h-f|f-h|m\/f|f\/m)\b/g, " ")
     .replace(/\((?:e|es|s|se|te|le|ere|rice|ne|ve)\)|[·.](?:e\.?s?|rice|se|te|ne|ve)\b/g, "")
-    .replace(/\b([a-z]{4,})([a-z]*)\s*[\/\-]\s*\1[a-z]*\b/g, "$1$2")
+    .replace(/\b([a-z]{4,})[a-z]*\s*[\/,\-]\s*\1[a-z]*\b/g, "$1")
     .replace(/\b(?:cdi|cdd|interim|freelance|stage|alternance|urgent|nouveau)\b/g, " ")
     .replace(/\b(?:en|de|du|des|la|le|les|l|d|au|aux)\b/g, " ")
     .replace(/\b([a-z]{3,})s\b/g, "$1")
@@ -2278,7 +2290,7 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
       }
     }
   }
-  return { titleKey, compWord, locKey };
+  return { titleKey, compWord, locKey, cityKey: cityKey || locKey };
 }
 
 export function offerDedupeKey(o: Pick<Offer, "title" | "company" | "location" | "city">): string {
@@ -2292,6 +2304,7 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
   const byKey = new Map<string, number[]>();
   const byTitleLoc = new Map<string, number[]>();
   const out: Offer[] = [];
+  const outCities: string[] = [];
 
   const explicitContract = (o: Offer): string => {
     const c = (o.contract || o.offer_type || "").trim().toLowerCase();
@@ -2305,6 +2318,9 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
     const cb = explicitContract(b);
     return Boolean(ca && cb && ca !== cb);
   };
+
+  const citiesConflict = (cityA: string, cityB: string): boolean =>
+    Boolean(cityA && cityB && cityA.length >= 4 && cityB.length >= 4 && cityA !== cityB);
 
   const richness = (o: Offer) =>
     (o.status && o.status !== "nouveau" ? 10000 : 0) +
@@ -2386,14 +2402,14 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
   for (const o of offers) {
     const url = (o.url || "").trim();
     if (url && seenUrls.has(url)) continue;
-    const { titleKey, compWord, locKey } = extractDedupeParts(o);
+    const { titleKey, compWord, locKey, cityKey } = extractDedupeParts(o);
     const dk = titleKey ? (compWord ? `${titleKey}::${compWord}` : `${titleKey}::loc:${locKey}`) : "";
     const titleLocKey = titleKey ? `${titleKey}::loc:${locKey}` : "";
 
     let prevIdx: number | undefined;
     if (dk && byKey.has(dk)) {
       for (const candidateIdx of byKey.get(dk)!) {
-        if (!contractsConflict(o, out[candidateIdx])) {
+        if (!contractsConflict(o, out[candidateIdx]) && !citiesConflict(cityKey, outCities[candidateIdx])) {
           prevIdx = candidateIdx;
           break;
         }
@@ -2414,6 +2430,7 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
     if (prevIdx !== undefined) {
       const existing = out[prevIdx];
       out[prevIdx] = richness(o) > richness(existing) ? mergeOffers(o, existing) : mergeOffers(existing, o);
+      if (!outCities[prevIdx] && cityKey) outCities[prevIdx] = cityKey;
       if (url) seenUrls.add(url);
       continue;
     }
@@ -2423,6 +2440,7 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
     if (dk) byKey.set(dk, [...(byKey.get(dk) || []), idx]);
     if (titleLocKey) byTitleLoc.set(titleLocKey, [...(byTitleLoc.get(titleLocKey) || []), idx]);
     out.push(o);
+    outCities.push(cityKey);
   }
   return out;
 }

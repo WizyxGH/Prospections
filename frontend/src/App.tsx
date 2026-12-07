@@ -407,19 +407,24 @@ export function App() {
 
         setTimeout(async () => {
           try {
-            const more = await fetchOffers(3500);
-            if (more?.offers?.length) {
-              const allMapped = deduplicateOffers(
-                more.offers.map((o) => ({
-                  ...o,
-                  offer_type: o.contract || o.offer_type || "cdi",
-                }))
-              );
+            let offset = 1200;
+            const pageSize = 3500;
+            while (offset < 35000) {
+              const more = await fetchOffers(pageSize, "", offset);
+              const batch = more?.offers || [];
+              if (!batch.length) break;
+              const mappedBatch = batch.map((o) => ({
+                ...o,
+                offer_type: o.contract || o.offer_type || "cdi",
+              }));
               setOffers((prev) => {
                 const seen = new Set(prev.map((o) => o.url));
-                const merged = deduplicateOffers([...prev, ...allMapped.filter((o) => o.url && !seen.has(o.url))]);
-                return merged;
+                const next = mappedBatch.filter((o) => o.url && !seen.has(o.url));
+                if (!next.length) return prev;
+                return deduplicateOffers([...prev, ...next]);
               });
+              if (batch.length < pageSize) break;
+              offset += pageSize;
             }
           } catch {
             // Keep fast initial batch if background fetch fails
