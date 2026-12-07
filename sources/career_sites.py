@@ -1215,6 +1215,8 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         return _fetch_o2(base, name, default_loc, kind)
     if "nous-recrutons.fr" in host_low:
         return _fetch_nous_recrutons(base, name, default_loc, kind)
+    if "carrieres.jott.com" in host_low:
+        return _fetch_teamtailor("https://carrieres.jott.com", name, default_loc, kind)
     if "myworkdayjobs.com" in host_low:
         return _fetch_workday(base, name, default_loc, kind)
     sr_match = _ATS_PATTERNS["smartrecruiters"].search(base)
@@ -1311,6 +1313,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("SNCF", "https://emploi.sncf.com/sitemap-jobs.xml", ""),
     ("Leroy Merlin", "https://recrute.leroymerlin.fr/sitemap-jobs.xml", ""),
     ("B-HIVE Group", "https://b-hive.group/__sitemap__/fr-FR.xml", ""),
+    ("JOTT", "https://carrieres.jott.com", ""),
 ]
 
 

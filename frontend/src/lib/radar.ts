@@ -770,8 +770,8 @@ export function getOfferAddress(offer: Offer): string {
   if (/sophia[\s\-]?antipolis/i.test(full)) {
     return "Sophia Antipolis (06560 Valbonne)";
   }
-  if (/\bcap\s*3000\b/i.test(`${loc} ${offer.title || ""}`) && !/\b06[0-3]00\b/.test(loc)) {
-    return "Saint-Laurent-du-Var (CAP 3000)";
+  if (/\bcap\s*3000\b/i.test(`${loc} ${offer.title || ""}`) && !/\b06[0-3]00\b/.test(loc) && !/saint[- ]?laurent|06700/i.test(loc)) {
+    return "CAP 3000 (06700 Saint-Laurent-du-Var)";
   }
   const districtMatch = full.match(/\b(Ar[eé]nas|M[eé]ridia|Plaine du Var|Lingosti[eè]re|Riquier|Lib[eé]ration|Port de Nice|Promenade des Anglais|Cimiez|Pasteur|Saint-Roch|Carras|Nice Est|Nice Ouest|Nice Nord|Nice Centre|Vieux Nice|Garibaldi)\b/i);
   const district = districtMatch ? districtMatch[1] : null;
@@ -2059,10 +2059,10 @@ export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: 
     }
     const patterns: Record<string, RegExp> = {
       exact: /\bnice\b|06000|06100|06200|06300|a[eé]roport\s*nice/i,
-      "10": /\bnice\b|saint[- ]laurent|cagnes|villefranche|beaulieu|\beze\b|carros|trinit[eé]|06000|06100|06200|06300/i,
-      "25": /\bnice\b|cannes|antibes|grasse|monaco|menton|cagnes|saint[- ]laurent|valbonne|sophia|biot|mougins|villeneuve|vence|vallauris|06\d{3}/i,
-      "50": /\bnice\b|cannes|antibes|grasse|monaco|menton|mandelieu|cagnes|valbonne|sophia|06\d{3}/i,
-      "100": /\bnice\b|cannes|antibes|monaco|toulon|fr[eé]jus|draguignan|hy[eè]res|06\d{3}|83\d{3}/i,
+      "10": /\bnice\b|saint[- ]laurent|cap\s*3000|cagnes|villefranche|beaulieu|\beze\b|carros|trinit[eé]|06000|06100|06200|06300/i,
+      "25": /\bnice\b|cannes|antibes|grasse|monaco|menton|cagnes|saint[- ]laurent|cap\s*3000|valbonne|sophia|biot|mougins|villeneuve|vence|vallauris|06\d{3}/i,
+      "50": /\bnice\b|cannes|antibes|grasse|monaco|menton|mandelieu|cagnes|cap\s*3000|valbonne|sophia|06\d{3}/i,
+      "100": /\bnice\b|cannes|antibes|monaco|toulon|fr[eé]jus|draguignan|hy[eè]res|cap\s*3000|06\d{3}|83\d{3}/i,
     };
     return (patterns[radiusSelect] || patterns.exact).test(geoTarget);
   }
