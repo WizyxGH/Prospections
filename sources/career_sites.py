@@ -1330,6 +1330,13 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Horace", "https://horace.teamtailor.com", ""),
     ("Bleu Libellule", "https://bleulibellule.teamtailor.com", ""),
     ("EssilorLuxottica (Sunglass Hut)", "https://jobs.smartrecruiters.com/EssilorLuxottica", ""),
+    ("Primark", "https://jobs.smartrecruiters.com/Primark", ""),
+    ("Salomon", "https://jobs.smartrecruiters.com/Salomon", ""),
+    ("Eric Bompard", "https://jobs.smartrecruiters.com/EricBompard", ""),
+    ("Petit Bateau", "https://jobs.smartrecruiters.com/PetitBateau", ""),
+    ("Zadig & Voltaire", "https://jobs.smartrecruiters.com/ZadigEtVoltaire", ""),
+    ("Faguo", "https://faguo.teamtailor.com", ""),
+    ("Intersport (Teamtailor)", "https://intersport.teamtailor.com", ""),
 ]
 
 
