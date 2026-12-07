@@ -106,8 +106,8 @@ const SECTION_RULES: { kind: OfferSectionKind; title: string; re: RegExp }[] = [
   },
   {
     kind: "processus",
-    title: "Processus de recrutement",
-    re: /^(?:processus\s+de\s+recrutement|d[eé]roulement\s+du\s+recrutement|[eé]tapes\s+(?:de|du)\s+(?:recrutement|processus)|modalit[eé]s\s+de\s+recrutement|recruitment\s+process|hiring\s+process)\s*:?\s*(.*)$/i,
+    title: "Étapes du recrutement",
+    re: /^(?:processus\s+(?:de\s+recrutement|d['’]embauche|d['’]entretien)|d[eé]roulement\s+(?:du\s+recrutement|des\s+entretiens?)|(?:les\s+)?[eé]tapes\s+(?:de|du|pour)\s+(?:recrutement|processus|nous\s+rejoindre)|comment\s+se\s+d[eé]roule\s+le\s+recrutement|modalit[eé]s\s+de\s+recrutement|recruitment\s+process|hiring\s+process)\s*\??\s*:?\s*(.*)$/i,
   },
   {
     kind: "avantages",
@@ -115,6 +115,24 @@ const SECTION_RULES: { kind: OfferSectionKind; title: string; re: RegExp }[] = [
     re: /^(?:conditions(?:\s+de\s+travail)?|avantages|ce\s+que\s+nous\s+offrons|r[eé]mun[eé]ration(?:\s*&\s*avantages)?|horaires|modalit[eé]s|benefits|what\s+we\s+offer|secteur|langues)\s*:?\s*(.*)$/i,
   },
 ];
+
+function extractRecruitmentSteps(lines: string[]): string[] {
+  const joined = lines.join("\n");
+  const inlineSplit = joined
+    .split(/(?=(?:\b[1-9][.)]\s+|\b[EÉeé]tape\s*\d+\s*[:\-–]))/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const baseLines = inlineSplit.length > 1 ? inlineSplit : lines;
+  return baseLines
+    .flatMap((ln) => (/\s*(?:->|→|➜)\s*/.test(ln) ? ln.split(/\s*(?:->|→|➜)\s*/) : [ln]))
+    .map((ln) =>
+      ln
+        .replace(/^[-•*▪‣]\s+/, "")
+        .replace(/^(?:[EÉeé]tape\s*\d+\s*[:\-–]\s*|\d+[.)]\s*)/, "")
+        .trim()
+    )
+    .filter((ln) => ln.length >= 3);
+}
 
 function parseOfferSections(raw: string): OfferSection[] {
   const normalized = stripOfferBoilerplate(raw);
@@ -620,28 +638,45 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
             <div className="min-w-0 space-y-3 overflow-hidden">
               {sections.length > 0 ? (
                 <div className="grid min-w-0 gap-3">
-                  {sections.map((sec) => (
-                    <div key={sec.kind} className="min-w-0 space-y-2 overflow-hidden rounded-xl border bg-muted/15 p-4">
-                      <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                        <SectionIcon kind={sec.kind} />
-                        {sec.title}
-                      </h2>
-                      <div className="min-w-0 space-y-1.5 break-words text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">
-                        {sec.lines.map((line, idx) => {
-                          const isBullet = /^[-•*▪‣]\s+/.test(line);
-                          if (isBullet) {
-                            return (
-                              <div key={idx} className="flex min-w-0 items-start gap-2 pl-1">
-                                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />
-                                <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{line.replace(/^[-•*▪‣]\s+/, "")}</span>
-                              </div>
-                            );
-                          }
-                          return <p key={idx} className="min-w-0 break-words [overflow-wrap:anywhere]">{line}</p>;
-                        })}
+                  {sections.map((sec) => {
+                    const isProcess = sec.kind === "processus";
+                    const steps = isProcess ? extractRecruitmentSteps(sec.lines) : [];
+                    return (
+                      <div key={sec.kind} className="min-w-0 space-y-2.5 overflow-hidden rounded-xl border bg-muted/15 p-4">
+                        <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                          <SectionIcon kind={sec.kind} />
+                          {sec.title}
+                        </h2>
+                        {isProcess && steps.length > 0 ? (
+                          <ol className="space-y-2">
+                            {steps.map((step, idx) => (
+                              <li key={idx} className="flex min-w-0 items-start gap-2.5 text-sm leading-relaxed text-foreground/90">
+                                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary tabular-nums">
+                                  {idx + 1}
+                                </span>
+                                <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{step}</span>
+                              </li>
+                            ))}
+                          </ol>
+                        ) : (
+                          <div className="min-w-0 space-y-1.5 break-words text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">
+                            {sec.lines.map((line, idx) => {
+                              const isBullet = /^[-•*▪‣]\s+/.test(line);
+                              if (isBullet) {
+                                return (
+                                  <div key={idx} className="flex min-w-0 items-start gap-2 pl-1">
+                                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />
+                                    <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{line.replace(/^[-•*▪‣]\s+/, "")}</span>
+                                  </div>
+                                );
+                              }
+                              return <p key={idx} className="min-w-0 break-words [overflow-wrap:anywhere]">{line}</p>;
+                            })}
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="min-w-0 space-y-2 overflow-hidden rounded-xl border bg-muted/15 p-4">
