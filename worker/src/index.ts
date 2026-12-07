@@ -4,9 +4,13 @@ import reqRules from "../../config/requirements_rules.json";
 
 function extractRequirementsFromText(title: string, details: string): { education: string; certifications: string; benefits: string } {
   const text = `${title || ""} ${details || ""}`;
+  const eduText = text.replace(
+    /\b(?:sans|aucun|pas\s+de)\s+dipl[oô]me\b|\bdipl[oô]me\s+non\s+(?:exig[eé]|requis|obligatoire)\b|[^\n.,;]{0,90}\(\s*(?:optionnel(?:le)?|facultatif)\s*\)/gi,
+    " "
+  );
   const edus: string[] = [];
   for (const r of reqRules.education_levels) {
-    if (new RegExp(r.pattern, "i").test(text) && !edus.includes(r.label)) {
+    if (new RegExp(r.pattern, "i").test(eduText) && !edus.includes(r.label)) {
       edus.push(r.label);
     }
   }

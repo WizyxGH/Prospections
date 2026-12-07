@@ -110,7 +110,7 @@ def extract_requirements(mission: dict) -> dict:
     text = f"{title} {details}".lower()
 
     edu_text = re.sub(
-        r"\b(?:sans|aucun|pas\s+de)\s+dipl[oô]me\b|\bdipl[oô]me\s+non\s+(?:exig[eé]|requis|obligatoire)\b",
+        r"\b(?:sans|aucun|pas\s+de)\s+dipl[oô]me\b|\bdipl[oô]me\s+non\s+(?:exig[eé]|requis|obligatoire)\b|[^\n.,;]{0,90}\(\s*(?:optionnel(?:le)?|facultatif)\s*\)",
         " ",
         text,
         flags=re.I,
@@ -136,7 +136,7 @@ def extract_requirements(mission: dict) -> dict:
             certifications.append(label)
 
     exp_clean = re.sub(
-        r"(?:depuis(?:\s+plus\s+de)?|fond[eé]e?\s+(?:il\s+y\s+a|depuis)|il\s+y\s+a)\s+\d{1,3}\s*ans?\b|\b\d{1,3}\s*ans?\s+d['’](?:existence|histoire|savoir[- ]faire)\b",
+        r"(?:depuis(?:\s+plus\s+de)?|fond[eé]e?\s+(?:il\s+y\s+a|depuis)|il\s+y\s+a)\s+\d{1,3}\s*ans?\b|\b\d{1,3}\s*ans?\s+d['’](?:existence|histoire|savoir[- ]faire)\b|[^\n.,;]{0,90}\(\s*(?:optionnel(?:le)?|facultatif)\s*\)",
         " ",
         text,
         flags=re.I,

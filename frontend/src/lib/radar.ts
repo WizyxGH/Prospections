@@ -1300,7 +1300,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
 
   const reqTags: { key: string; label: string }[] = [];
   const eduTextRaw = `${o.education || ""} ${text} ${snippetLow}`;
-  const eduText = eduTextRaw.replace(/\b(?:sans|aucun|pas\s+de|avec\s+ou\s+sans|plus\s+que\s+(?:le|votre|un)|au[- ]del[àa]\s+du|quel\s+que\s+soit\s+(?:le|votre))\s+dipl[oô]mes?\b|\bdipl[oô]mes?\s+(?:non\s+(?:exig[eé]|requis|obligatoire)|facultatif|souhait[eé])\b/gi, " ");
+  const eduText = eduTextRaw.replace(/\b(?:sans|aucun|pas\s+de|avec\s+ou\s+sans|plus\s+que\s+(?:le|votre|un)|au[- ]del[àa]\s+du|quel\s+que\s+soit\s+(?:le|votre))\s+dipl[oô]mes?\b|\bdipl[oô]mes?\s+(?:non\s+(?:exig[eé]|requis|obligatoire)|facultatif|souhait[eé])\b|[^\n.,;]{0,90}\(\s*(?:optionnel(?:le)?|facultatif)\s*\)/gi, " ");
   let educationLevel = 0;
   for (const rule of COMPILED_EDU_RULES) {
     if (rule.re.test(eduText)) {
