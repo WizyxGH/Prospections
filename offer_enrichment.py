@@ -33,8 +33,6 @@ _CERT_PATTERNS = [
     ]
 ]
 
-_BENEFITS_PATTERNS = [(re.compile(r["pattern"], re.I), r["label"]) for r in _RULES_DATA.get("benefits", [])]
-
 _SKILL_PATTERNS = [
     (sk, re.compile(rf"(?<![.\w/]){re.escape(sk.lower())}(?!\w)"))
     for sk in [

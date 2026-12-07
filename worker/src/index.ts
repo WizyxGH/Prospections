@@ -328,16 +328,6 @@ async function readJsonBody(req: Request): Promise<Record<string, unknown>> {
   }
 }
 
-function normalizeCompanyKey(raw: unknown): string {
-  return String(raw || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/\b(sasu?|sarl|sa|eurl|sci|ei|snc|groupe|group|france)\b/g, " ")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
 function computeOfferFlags(row: Record<string, SqlValue>): string {
   const title = String(row.title || "");
   const company = String(row.company || "");
@@ -865,7 +855,7 @@ async function enrichOfferOnWorker(
 }
 
 export default {
-  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(req: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     if (req.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(env, req) });
     }
