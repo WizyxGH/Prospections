@@ -390,7 +390,7 @@ export function App() {
 
   const loadOffers = useCallback(async () => {
     try {
-      const res = await fetchOffers(0);
+      const res = await fetchOffers(1200);
       if (res && res.offers) {
         const mapped = deduplicateOffers(
           res.offers.map((o) => ({
@@ -399,11 +399,32 @@ export function App() {
           }))
         );
         setOffers(mapped);
-        writeStorageCache("p_cache_offers", mapped);
+        writeStorageCache("p_cache_offers", mapped.slice(0, 1200));
         const totalActive = res.counts
           ? (res.counts.nouveau || 0) + (res.counts.sauvegardé || 0) + (res.counts.postulé || 0)
           : mapped.length;
-        setTotalOffersCount(Math.min(totalActive || mapped.length, mapped.length));
+        setTotalOffersCount(totalActive || mapped.length);
+
+        setTimeout(async () => {
+          try {
+            const more = await fetchOffers(3500);
+            if (more?.offers?.length) {
+              const allMapped = deduplicateOffers(
+                more.offers.map((o) => ({
+                  ...o,
+                  offer_type: o.contract || o.offer_type || "cdi",
+                }))
+              );
+              setOffers((prev) => {
+                const seen = new Set(prev.map((o) => o.url));
+                const merged = deduplicateOffers([...prev, ...allMapped.filter((o) => o.url && !seen.has(o.url))]);
+                return merged;
+              });
+            }
+          } catch {
+            // Keep fast initial batch if background fetch fails
+          }
+        }, 250);
       }
     } catch (e) {
       console.warn("Impossible de charger les offres:", e);
@@ -467,7 +488,8 @@ export function App() {
   const crmNeeded = activeView === "favs" || activeView === "company" || activeView === "offer" || (activeView === "search" && scope === "crm");
 
   useEffect(() => {
-    if (!crmNeeded && !initialCrmLoadedRef.current) {
+    if (initialCrmLoadedRef.current) return;
+    if (!crmNeeded) {
       const idleTimer = setTimeout(() => {
         if (!initialCrmLoadedRef.current) {
           initialCrmLoadedRef.current = true;
@@ -476,15 +498,8 @@ export function App() {
       }, 2500);
       return () => clearTimeout(idleTimer);
     }
-    if (!initialCrmLoadedRef.current) {
-      initialCrmLoadedRef.current = true;
-      loadCRM();
-      return;
-    }
-    const timer = setTimeout(() => {
-      loadCRM();
-    }, 150);
-    return () => clearTimeout(timer);
+    initialCrmLoadedRef.current = true;
+    loadCRM();
   }, [loadCRM, crmNeeded]);
 
   const checkStarred = useCallback(

@@ -895,8 +895,10 @@ export default {
 
         if (path === "/api/offers") {
           const limitParam = url.searchParams.get("limit");
+          const offsetParam = url.searchParams.get("offset");
           const statusParam = (url.searchParams.get("status") || "").trim();
-          const limit = limitParam && Number(limitParam) > 0 ? Math.max(Number(limitParam), 1) : 0;
+          const limit = limitParam && Number(limitParam) > 0 ? Math.max(Number(limitParam), 1) : 3500;
+          const offset = offsetParam && Number(offsetParam) > 0 ? Math.max(Number(offsetParam), 0) : 0;
           let offers: Record<string, SqlValue>[] = [];
           const counts: Record<string, number> = {
             nouveau: 0,
@@ -910,11 +912,12 @@ export default {
               ? "WHERE COALESCE(status, 'nouveau') = ?"
               : "WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté', 'archivé', 'refusé')";
             const orderClause =
-              `FROM offers ${whereClause} ORDER BY first_seen_at DESC, score DESC` +
-              (limit > 0 ? " LIMIT ?" : "");
+              `FROM offers ${whereClause} ORDER BY first_seen_at DESC, score DESC LIMIT ?` +
+              (offset > 0 ? " OFFSET ?" : "");
             const args: SqlValue[] = [];
             if (statusParam) args.push(statusParam);
-            if (limit > 0) args.push(limit);
+            args.push(limit);
+            if (offset > 0) args.push(offset);
             const colsWithGeo =
               "id, url, title, company, location, remote, contract, source, rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes, education, certifications, experience_req, skills_req, details_fetched, offer_flags, latitude, longitude, '' AS details_snippet";
             const colsNoGeo =
@@ -963,7 +966,7 @@ export default {
           } catch {
             offers = [];
           }
-          return jsonResp({ offers, total: offers.length, counts }, env, req, 200, "private, max-age=30, stale-while-revalidate=60");
+          return jsonResp({ offers, total: offers.length, counts }, env, req, 200, "private, max-age=60, stale-while-revalidate=300");
         }
 
         if (path === "/api/offers/detail") {

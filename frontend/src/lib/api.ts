@@ -48,9 +48,10 @@ export async function fetchNetwork(params: {
   return data.network || [];
 }
 
-export async function fetchOffers(limit = 0, status = ""): Promise<{ offers: Offer[]; total: number; counts: OfferCounts }> {
+export async function fetchOffers(limit = 0, status = "", offset = 0): Promise<{ offers: Offer[]; total: number; counts: OfferCounts }> {
   const sp = new URLSearchParams();
   if (limit > 0) sp.set("limit", String(limit));
+  if (offset > 0) sp.set("offset", String(offset));
   if (status) sp.set("status", status);
   const qs = sp.toString() ? `?${sp.toString()}` : "";
   const res = await fetch(apiUrl(`/api/offers${qs}`));
