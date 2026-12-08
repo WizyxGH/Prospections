@@ -2281,15 +2281,6 @@ export function filterOffersByAlert(
 ): Offer[] {
   const seenUrls = new Set<string>();
   const seenFingerprints = new Set<string>();
-  const unique: Offer[] = [];
-  for (const offer of offers) {
-    if (!offer.url || seenUrls.has(offer.url)) continue;
-    seenUrls.add(offer.url);
-    const fingerprint = getOfferFingerprint(offer);
-    if (fingerprint.length > 5 && seenFingerprints.has(fingerprint)) continue;
-    if (fingerprint.length > 5) seenFingerprints.add(fingerprint);
-    unique.push(offer);
-  }
 
   const queryTerms = (alert.query || "")
     .split(/[,;\n]+/)
@@ -2297,88 +2288,96 @@ export function filterOffersByAlert(
     .filter(Boolean);
   const cityInput = (alert.city || "").trim().toLowerCase();
   const radius = alert.radius || "25";
+  const minScore = alert.min_score || 0;
+  const contractsList = alert.contracts || [];
+  const modesList = alert.modes || [];
+  const companyTypesList = alert.company_types || [];
+  const filterContracts = contractsList.length > 0 && contractsList.length < ALL_CONTRACTS.length;
+  const filterModes = modesList.length > 0 && modesList.length < 3;
+  const expandedMetierSet =
+    alert.metiers?.length && alert.metiers.length < ALL_METIER_KEYS.length
+      ? new Set(expandLegacyMetierKeys(alert.metiers))
+      : null;
+  const minExpAlert = alert.min_exp_years ?? 0;
+  const maxExpAlert = alert.max_exp_years ?? 10;
+  const checkExp = minExpAlert > 0 || maxExpAlert < 10 || Boolean(alert.match_profile_exp);
+  const filterCompanyTypes = companyTypesList.length > 0 && companyTypesList.length < 4;
+  const needComp = Boolean((alert.min_tjm && alert.min_tjm > 0) || (alert.min_salary && alert.min_salary > 0));
+  const diplomaFilter = normalizeDiplomaFilter(alert.diploma);
+  const langFilter = normalizeLangFilter(alert.lang);
+  const licenseFilter = normalizeLicenseFilter(alert.license);
+  const certFilter = Array.isArray(alert.certifications) ? alert.certifications : [];
+  const checkWeeklyHours = Boolean(alert.weekly_hours && alert.weekly_hours !== "all");
+  const [minH, maxH] = checkWeeklyHours ? parseWeeklyHoursRange(alert.weekly_hours) : [WEEKLY_HOURS_MIN, WEEKLY_HOURS_MAX];
+  const needHoursCheck = checkWeeklyHours && (minH > WEEKLY_HOURS_MIN || maxH < WEEKLY_HOURS_MAX);
 
-  return unique.filter((o) => {
-    if (isOfferHiddenFromActive(o)) return false;
+  const out: Offer[] = [];
+  for (const o of offers) {
+    if (!o.url || seenUrls.has(o.url)) continue;
+    seenUrls.add(o.url);
 
-    if ((o.score || 0) < (alert.min_score || 0)) return false;
-
-    if (!offerMatchesLocation(o, cityInput, radius)) return false;
+    if (isOfferHiddenFromActive(o)) continue;
+    if ((o.score || 0) < minScore) continue;
+    if (!offerMatchesLocation(o, cityInput, radius)) continue;
+    if (filterContracts && !contractsList.includes(getContractBadgeInfo(o).key)) continue;
+    if (filterModes && !modesList.includes(getOfferMode(o))) continue;
 
     if (queryTerms.length > 0) {
       const hay = `${o.title || ""} ${o.company || ""} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""} ${o.details_snippet || ""} ${o.skills_req || ""} ${o.education || ""} ${o.experience_req || ""} ${o.certifications || ""} ${o.notes || ""}`;
-      if (!matchesSmartSearch(hay, alert.query || "")) return false;
+      if (!matchesSmartSearch(hay, alert.query || "")) continue;
     }
-
-    const cInfo = getContractBadgeInfo(o);
-    if (alert.contracts?.length && alert.contracts.length < ALL_CONTRACTS.length && !alert.contracts.includes(cInfo.key)) return false;
-
-    const mode = getOfferMode(o);
-    if (alert.modes?.length && alert.modes.length < 3 && !alert.modes.includes(mode)) return false;
 
     const tags = getOfferTags(o);
-    if (alert.metiers?.length && alert.metiers.length < ALL_METIER_KEYS.length) {
-      const expandedMetiers = expandLegacyMetierKeys(alert.metiers);
-      if (!tags.metierTags.some((m) => expandedMetiers.includes(m.key))) return false;
-    }
+    if (expandedMetierSet && !tags.metierTags.some((m) => expandedMetierSet.has(m.key))) continue;
+    if (alert.screen_type && alert.screen_type !== "all" && tags.screenKey !== alert.screen_type) continue;
+    if (alert.shift_type === "day" && tags.isNight) continue;
+    if (alert.shift_type === "night" && !tags.isNight) continue;
+    if (alert.weekend_work === "no_weekend" && tags.isWeekendOrHoliday) continue;
+    if (alert.weekend_work === "weekend_only" && !tags.isWeekendOrHoliday) continue;
 
-    const minExpAlert = alert.min_exp_years ?? 0;
-    const maxExpAlert = alert.max_exp_years ?? 10;
-    if (minExpAlert > 0 || maxExpAlert < 10 || alert.match_profile_exp) {
+    if (checkExp) {
       const minYrs = getOfferMinExperienceYears(o);
       if (minYrs !== null) {
-        if (minYrs < minExpAlert || (maxExpAlert < 10 && minYrs > maxExpAlert)) return false;
+        if (minYrs < minExpAlert || (maxExpAlert < 10 && minYrs > maxExpAlert)) continue;
         if (alert.match_profile_exp && typeof profile?.experience_years === "number" && minYrs > profile.experience_years) {
-          return false;
+          continue;
         }
       }
     }
 
-    if (alert.company_types?.length && alert.company_types.length < 4) {
-      if (!alert.company_types.includes(getOfferCompanyType(o))) return false;
+    if (filterCompanyTypes && !companyTypesList.includes(getOfferCompanyType(o))) continue;
+
+    if (needComp) {
+      const comp = getOfferCompensation(o);
+      if (alert.min_tjm && alert.min_tjm > 0 && (!comp?.tjm || comp.tjm < alert.min_tjm)) continue;
+      if (alert.min_salary && alert.min_salary > 0 && (!comp || !comp.annual || comp.annual < alert.min_salary)) continue;
     }
 
-    if (alert.screen_type && alert.screen_type !== "all" && tags.screenKey !== alert.screen_type) return false;
-
-    const comp = getOfferCompensation(o);
-    if (alert.min_tjm && alert.min_tjm > 0) {
-      if (!comp?.tjm || comp.tjm < alert.min_tjm) return false;
-    }
-    if (alert.min_salary && alert.min_salary > 0) {
-      if (!comp || !comp.annual || comp.annual < alert.min_salary) return false;
-    }
-
-    if (alert.shift_type === "day" && tags.isNight) return false;
-    if (alert.shift_type === "night" && !tags.isNight) return false;
-    if (alert.weekend_work === "no_weekend" && tags.isWeekendOrHoliday) return false;
-    if (alert.weekend_work === "weekend_only" && !tags.isWeekendOrHoliday) return false;
-    if (alert.start_date_min && !offerMatchesStartDate(o, alert.start_date_min)) return false;
+    if (alert.start_date_min && !offerMatchesStartDate(o, alert.start_date_min)) continue;
     if (alert.max_transit_min && alert.max_transit_min > 0 && !offerMatchesTransit(o, profile, alert.max_transit_min)) {
-      return false;
+      continue;
     }
-    if (!matchesDiplomaFilter(tags, normalizeDiplomaFilter(alert.diploma), profile ?? undefined)) return false;
-    if (!matchesLangFilter(tags, normalizeLangFilter(alert.lang))) return false;
-    if (!matchesLicenseFilter(tags, normalizeLicenseFilter(alert.license))) return false;
-    if (!matchesCertFilter(tags, Array.isArray(alert.certifications) ? alert.certifications : [], profile ?? undefined)) return false;
-    if (alert.work_time && alert.work_time !== "all" && getOfferWorkTime(o) !== alert.work_time) return false;
-    if (alert.rqth === "exclude" && isRqthReserved(o)) return false;
-    if (alert.rqth === "only" && !isRqthReserved(o)) return false;
+    if (!matchesDiplomaFilter(tags, diplomaFilter, profile ?? undefined)) continue;
+    if (!matchesLangFilter(tags, langFilter)) continue;
+    if (!matchesLicenseFilter(tags, licenseFilter)) continue;
+    if (!matchesCertFilter(tags, certFilter, profile ?? undefined)) continue;
+    if (alert.work_time && alert.work_time !== "all" && getOfferWorkTime(o) !== alert.work_time) continue;
+    if (alert.rqth === "exclude" && isRqthReserved(o)) continue;
+    if (alert.rqth === "only" && !isRqthReserved(o)) continue;
 
-    if (alert.weekly_hours && alert.weekly_hours !== "all") {
-      const [minH, maxH] = parseWeeklyHoursRange(alert.weekly_hours);
-      if (minH > WEEKLY_HOURS_MIN || maxH < WEEKLY_HOURS_MAX) {
-        const hrs = getOfferWeeklyHours(o);
-        if (hrs === null) return false;
-        if (hrs < minH || (maxH < WEEKLY_HOURS_MAX && hrs > maxH)) return false;
-      }
+    if (needHoursCheck) {
+      const hrs = getOfferWeeklyHours(o);
+      if (hrs === null || hrs < minH || (maxH < WEEKLY_HOURS_MAX && hrs > maxH)) continue;
     }
-    if (alert.duration && alert.duration !== "all" && !offerMatchesDuration(o, alert.duration)) {
-      return false;
-    }
-    if (!offerPassesExcludedJobs(o, alert.excluded_jobs)) return false;
+    if (alert.duration && alert.duration !== "all" && !offerMatchesDuration(o, alert.duration)) continue;
+    if (!offerPassesExcludedJobs(o, alert.excluded_jobs)) continue;
 
-    return true;
-  });
+    const fingerprint = getOfferFingerprint(o);
+    if (fingerprint.length > 5 && seenFingerprints.has(fingerprint)) continue;
+    if (fingerprint.length > 5) seenFingerprints.add(fingerprint);
+    out.push(o);
+  }
+  return out;
 }
 
 export function countAlertMatches(
