@@ -91,6 +91,7 @@ _DEPT_HINTS = {
 def normalize_company_key(name: str) -> str:
     """Clé normalisée pour rapprocher un nom d'entreprise sans casse ni accents."""
     raw = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode().lower()
+    raw = re.sub(r"(?:\s*[-–]\s*|\s+)(?:h\s*/\s*f(?:\s*/\s*x)?|f\s*/\s*h(?:\s*/\s*x)?|h\s*/\s*f\s*/\s*nb)\s*[-–]?\s*$", "", raw)
     cleaned = re.sub(r"\b(sas|sasu|sarl|sa|eurl|sci|group|groupe|france)\b", " ", raw)
     return re.sub(r"[^a-z0-9]", "", cleaned)
 

@@ -36,8 +36,9 @@ interface OfferCardProps {
 export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSelectOffer, onDismiss, onToggleStatus }: OfferCardProps) {
   const tagsInfo = getOfferTags(offer);
   const cleanCompany = cleanCompanyName(offer.company || "");
+  const cleanPmName = cleanCompanyName(offer.prospect_match?.name || "") || offer.prospect_match?.name || "";
   const inferredCompany = !cleanCompany || cleanCompany === "Entreprise non précisée" ? inferCompanyFromOffer(offer) : "";
-  const resolvedCompany = offer.prospect_match?.name || (cleanCompany && cleanCompany !== "Entreprise non précisée" ? cleanCompany : "") || inferredCompany;
+  const resolvedCompany = cleanPmName || (cleanCompany && cleanCompany !== "Entreprise non précisée" ? cleanCompany : "") || inferredCompany;
   const displayCompany = resolvedCompany || "Entreprise non précisée";
   const website = offer.prospect_match?.website;
 

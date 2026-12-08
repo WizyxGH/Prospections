@@ -275,10 +275,15 @@ def _clean_html_description(raw_html: str) -> str:
     if not raw_html:
         return ""
     normalized = raw_html.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", " ")
-    frag = BeautifulSoup(html.unescape(normalized), "html.parser")
+    unescaped = html.unescape(html.unescape(normalized))
+    frag = BeautifulSoup(unescaped, "html.parser")
+    for junk in frag(["script", "style", "noscript", "svg", "template"]):
+        junk.decompose()
     for br in frag.find_all(["br", "p", "li", "h2", "h3", "h4"]):
         br.insert_before("\n")
-    txt = frag.get_text(" ")
+    txt = html.unescape(frag.get_text(" "))
+    if "<" in txt and ">" in txt:
+        txt = re.sub(r"<[^>]{1,120}>", " ", txt)
     lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in txt.splitlines()]
     return "\n".join(ln for ln in lines if ln)
 

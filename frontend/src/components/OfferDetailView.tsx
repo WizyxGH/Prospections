@@ -63,13 +63,17 @@ const HELLOWORK_ALERT_BLOCK_RE =
 
 function decodeAndStripHtml(raw: string): string {
   if (!raw) return "";
-  let s = raw
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&");
+  let s = raw;
+  for (let pass = 0; pass < 2; pass++) {
+    s = s
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/&nbsp;/gi, " ");
+  }
+  s = s.replace(/<\s*(script|style|noscript|svg|template)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, " ");
   if (/<[a-z!/][^>]*>/i.test(s)) {
     s = s
       .replace(/<\s*br\s*\/?>/gi, "\n")
@@ -81,12 +85,23 @@ function decodeAndStripHtml(raw: string): string {
 }
 
 function stripOfferBoilerplate(raw: string): string {
-  return decodeAndStripHtml(raw || "")
+  const cleaned = decodeAndStripHtml(raw || "")
     .replace(/\\r\\n|\\n/g, "\n")
     .replace(/\\t/g, " ")
     .replace(/(?:^|\n)[^\n]{1,60}\s+en\s+images\s*[\s\S]*$/i, "")
     .replace(HELLOWORK_ALERT_BLOCK_RE, "")
-    .replace(/^\s*(?:Cr[eé]ez\s+votre\s+compte\s+Hellowork\s+et\s+activez\s+votre\s+alerte|Cr[eé]ez\s+une\s+alerte)\s*$/gim, "")
+    .replace(/^\s*(?:Cr[eé]ez\s+votre\s+compte\s+Hellowork\s+et\s+activez\s+votre\s+alerte|Cr[eé]ez\s+une\s+alerte)\s*$/gim, "");
+  return cleaned
+    .split("\n")
+    .filter((ln) => {
+      const t = ln.trim();
+      if (!t) return true;
+      if (/^(?:window\.|document\.|dataLayer\.|function\s*\(|(?:var|const|let)\s+[a-zA-Z_$][\w$]*\s*=|@(?:media|keyframes|font-face)\b|\{"@context"|\.[a-z0-9_-]+\s*\{|\/\*[\s\S]*\*\/$)/i.test(t)) {
+        return false;
+      }
+      return true;
+    })
+    .join("\n")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -330,8 +345,9 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
   const expReq = formatOfferExperience(offer);
   const tagsInfo = getOfferTags(offer);
   const cleanCompany = cleanCompanyName(offer.company || "");
+  const cleanPmName = cleanCompanyName(offer.prospect_match?.name || "") || offer.prospect_match?.name || "";
   const inferredCompany = !cleanCompany || cleanCompany === "Entreprise non précisée" ? inferCompanyFromOffer(offer) : "";
-  const displayCompany = offer.prospect_match?.name || (cleanCompany && cleanCompany !== "Entreprise non précisée" ? cleanCompany : "") || inferredCompany || "Entreprise non précisée";
+  const displayCompany = cleanPmName || (cleanCompany && cleanCompany !== "Entreprise non précisée" ? cleanCompany : "") || inferredCompany || "Entreprise non précisée";
   const website = offer.prospect_match?.website;
   const recruiterUrl = getRecruiterLinkedInUrl(cleanCompany);
 
