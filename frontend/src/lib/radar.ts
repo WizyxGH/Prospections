@@ -156,7 +156,7 @@ export function cleanCompanyName(name?: string): string {
   const withoutGroup = s.replace(/(?<!\.)\b(?:GROUP|GROUPE)\b/gi, "").replace(/\s+/g, " ").trim();
   if (withoutGroup.replace(/[^a-zA-Z0-9À-ÿ]/g, "").length >= 3) s = withoutGroup;
   s = s.replace(/\s+/g, " ");
-  s = s.replace(/\s*[-–]\s*(?:H\s*\/\s*F|F\s*\/\s*H)?\s*[-–]?\s*$/i, "").trim();
+  s = s.replace(/(?:\s*[-–]\s*|\s+)(?:H\s*\/\s*F(?:\s*\/\s*X)?|F\s*\/\s*H(?:\s*\/\s*X)?|H\s*\/\s*F\s*\/\s*NB)\s*[-–]?\s*$/i, "").replace(/\s*[-–]\s*$/i, "").trim();
   if (/^(?:\d{2,3}|2[AB]|entreprise|temps\s+partiel(?:\s+(?:h\s*\/\s*f|f\s*\/\s*h))?\s*[-–]*|temps\s+plein(?:\s+(?:h\s*\/\s*f|f\s*\/\s*h))?\s*[-–]*|tp|cdi|cdd|non\s+communiqu[eé]|confidentiel)$/i.test(s) || /^settings_/i.test(s)) return "";
   return s;
 }

@@ -69,6 +69,7 @@ _SOURCE_OR_INTERMEDIARY_RE = re.compile(
 def _clean_real_company(raw: str) -> str:
     """Retourne le nom d'entreprise s'il ne s'agit ni d'un job-board, ni d'un intermédiaire générique."""
     name = html.unescape(re.sub(r"\s+", " ", (raw or "")).strip(" -–|:.,"))
+    name = re.sub(r"(?:\s*[-–]\s*|\s+)(?:H\s*/\s*F(?:\s*/\s*X)?|F\s*/\s*H(?:\s*/\s*X)?|H\s*/\s*F\s*/\s*NB)\s*[-–]?\s*$", "", name, flags=re.I).strip(" -–|:.,")
     if len(name) < 2 or len(name) > 90:
         return ""
     if _SOURCE_OR_INTERMEDIARY_RE.search(name):

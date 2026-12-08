@@ -955,7 +955,7 @@ SEARCH_TYPES = {
     "cdd": lambda city, remote: missions.search_missions("cdd", city, RESULT_LIMIT, full_remote_only=remote),
     "local": lambda city, remote: [] if remote else missions.search_local_jobs(city, RESULT_LIMIT),
 }
-RESULT_LIMIT = int(os.getenv("WEB_RESULT_LIMIT", "1500"))
+RESULT_LIMIT = int(os.getenv("WEB_RESULT_LIMIT", "0"))
 CACHE_SECONDS = int(os.getenv("WEB_CACHE_SECONDS", "1800"))
 _cache: dict = {}
 _cache_lock = threading.Lock()
@@ -2425,6 +2425,16 @@ def _run_post_collect() -> None:
                     if new_comp and new_comp.lower() != company.lower():
                         batch_comp.append((new_comp, oid))
                         company = new_comp
+                else:
+                    cleaned_comp = re.sub(
+                        r"(?:\s*[-–]\s*|\s+)(?:H\s*/\s*F(?:\s*/\s*X)?|F\s*/\s*H(?:\s*/\s*X)?|H\s*/\s*F\s*/\s*NB)\s*[-–]?\s*$",
+                        "",
+                        company.strip(),
+                        flags=re.I,
+                    ).strip(" -–")
+                    if cleaned_comp and cleaned_comp != company:
+                        batch_comp.append((cleaned_comp, oid))
+                        company = cleaned_comp
                 if snip or summary or title:
                     reqs = offer_enrichment.extract_requirements({"title": title, "details": f"{summary}\n{snip}".strip()})
                     if reqs.get("education") and not edu:

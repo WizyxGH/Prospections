@@ -1869,7 +1869,7 @@ _LOCAL_SOURCE_SPECS = [
     ("armonia_evenementiel", lambda q, city, _f: armonia_evenementiel("local", city), 1, False),
     ("aladom_jobs", lambda q, city, _f: aladom_jobs("local", city), 1, False),
     ("interim_direct_jobs", lambda q, city, _f: interim_direct_jobs("local", city), 1, False),
-    ("career_sites_jobs", lambda q, city, fast: career_sites_jobs("local", city, max_sites=20 if fast else 100), 1, False),
+    ("career_sites_jobs", lambda q, city, fast: career_sites_jobs("local", city, max_sites=20 if fast else 0), 1, False),
     # Tier 2 : portails lents / navigateurs headless / niches / crédits externes
     ("browser_portals", lambda q, city, _f: browser_portals("local", city), 2, False),
     ("sportyjob", lambda q, city, _f: sportyjob("local", city), 2, False),
