@@ -2705,8 +2705,12 @@ export function applyConsultationScoring(offers: Offer[], viewedUrls: Set<string
 }
 
 export function getOfferDurationMonths(o: Offer): { minMonths: number; maxMonths: number } | null {
-  const text = `${o.title || ""} ${o.contract || ""} ${o.summary || ""} ${o.details_snippet || ""}`;
-  if (!text.trim()) return null;
+  const rawText = `${o.title || ""} ${o.contract || ""} ${o.summary || ""} ${o.details_snippet || ""}`;
+  if (!rawText.trim()) return null;
+  const text = rawText
+    .replace(/\b(?:sur|en|pay[eé]e?s?|vers[eé]e?s?|r[eé]mun[eé]r[eé]e?s?|salaire|brut|net|€|k€|euros?)\s*(?:sur\s*)?(?:12|13|13[.,]5|14)\s*mois\b/gi, " ")
+    .replace(/\b(?:12|13|14)\s*mois\s*(?:de\s*salaire|brut|net)\b/gi, " ")
+    .replace(/\b\d+(?:[.,]\d+)?\s*mois\s+d['’]exp[eé]rience\b|\b(?:p[eé]riode\s+d['’]essai|pr[eé]avis)\s*(?:de\s*)?\d+(?:[.,]\d+)?\s*mois\b/gi, " ");
 
   const parseNum = (s: string) => parseFloat(s.replace(",", "."));
 

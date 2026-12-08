@@ -16,6 +16,7 @@ import {
   Sparkles,
   Star,
   Users,
+  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -280,6 +281,20 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
   }, [initialOffer]);
 
   const offer = enriched || initialOffer;
+  const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
+
+  useEffect(() => {
+    setSourcePickerOpen(false);
+  }, [offer?.url]);
+
+  useEffect(() => {
+    if (!sourcePickerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSourcePickerOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sourcePickerOpen]);
 
   if (loading && !offer) {
     return (
@@ -761,25 +776,124 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {(offer.alt_sources || [])
-              .filter((alt) => alt.url && alt.url !== offer.url)
-              .map((alt) => (
-                <Button key={alt.url} variant="outline" size="sm" className="h-9 gap-1.5 text-xs" asChild>
-                  <a href={alt.url} target="_blank" rel="noopener noreferrer" title={`Voir aussi sur ${alt.source}`}>
-                    {alt.source}
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                </Button>
-              ))}
-            <RippleButton size="sm" className="h-9 gap-1.5 text-xs" asChild>
-              <a href={offer.url} target="_blank" rel="noopener noreferrer">
-                Consulter l&apos;annonce originale ({getOfferDisplaySource(offer)})
-                <ExternalLink className="h-3.5 w-3.5" />
-                <RippleButtonRipples />
-              </a>
-            </RippleButton>
-          </div>
+          {(() => {
+            const seenExt = new Set<string>();
+            const externalSources: Array<{ source: string; url: string; primary?: boolean }> = [];
+            if (offer.url) {
+              seenExt.add(offer.url);
+              externalSources.push({
+                source: getOfferDisplaySource(offer),
+                url: offer.url,
+                primary: true,
+              });
+            }
+            for (const alt of offer.alt_sources || []) {
+              if (!alt.url || seenExt.has(alt.url)) continue;
+              seenExt.add(alt.url);
+              externalSources.push({
+                source: alt.source || getOfferDisplaySource({ ...offer, source: alt.source, url: alt.url }),
+                url: alt.url,
+              });
+            }
+            const hasMultipleSources = externalSources.length > 1;
+            return (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  {hasMultipleSources ? (
+                    <RippleButton
+                      type="button"
+                      size="sm"
+                      className="h-9 gap-1.5 text-xs"
+                      onClick={() => setSourcePickerOpen(true)}
+                    >
+                      Consulter l&apos;annonce ({externalSources.length} sources)
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <RippleButtonRipples />
+                    </RippleButton>
+                  ) : (
+                    <RippleButton size="sm" className="h-9 gap-1.5 text-xs" asChild>
+                      <a href={offer.url} target="_blank" rel="noopener noreferrer">
+                        Consulter l&apos;annonce originale ({getOfferDisplaySource(offer)})
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <RippleButtonRipples />
+                      </a>
+                    </RippleButton>
+                  )}
+                </div>
+
+                {sourcePickerOpen && hasMultipleSources && (
+                  <div
+                    className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+                    onClick={() => setSourcePickerOpen(false)}
+                  >
+                    <div
+                      role="dialog"
+                      aria-modal="true"
+                      aria-labelledby="source-picker-title"
+                      className="w-full max-w-md rounded-t-2xl border bg-background p-4 shadow-2xl sm:rounded-xl sm:p-5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 id="source-picker-title" className="text-sm font-semibold text-foreground">
+                            Choisir la source à consulter
+                          </h3>
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                            {offer.title}
+                            {displayCompany ? ` · ${displayCompany}` : ""}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 shrink-0"
+                          onClick={() => setSourcePickerOpen(false)}
+                          aria-label="Fermer"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+
+                      <div className="mt-3 grid gap-2">
+                        {externalSources.map((srcItem) => {
+                          let host = "";
+                          try {
+                            host = new URL(srcItem.url).hostname.replace(/^www\./, "");
+                          } catch {
+                            host = "";
+                          }
+                          return (
+                            <a
+                              key={srcItem.url}
+                              href={srcItem.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => setSourcePickerOpen(false)}
+                              className="flex w-full items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2.5 text-left transition-colors hover:border-primary/50 hover:bg-accent"
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-xs font-semibold text-foreground">{srcItem.source}</span>
+                                  {srcItem.primary && (
+                                    <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                                      Principale
+                                    </Badge>
+                                  )}
+                                </div>
+                                {host && <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{host}</p>}
+                              </div>
+                              <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                            </a>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
       </Card>
     </div>
