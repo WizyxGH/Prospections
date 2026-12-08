@@ -586,6 +586,7 @@ def expire_stale_offers(
     expired_favorites_out: Optional[List[dict]] = None,
 ) -> int:
     """Vérifie en ligne les offres 'nouveau' anciennes et les favoris ('sauvegardé') dans un budget temps, et n'expire que celles hors ligne."""
+    import offer_enrichment
     if not storage.db_exists(PROSPECTS_DB):
         return 0
     cutoff_unseen = (datetime.now() - timedelta(days=days_unseen)).isoformat(timespec="seconds")
