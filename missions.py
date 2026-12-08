@@ -1492,13 +1492,34 @@ _GENERIC_FIRST_WORDS = {
 }
 
 
+_COMPANY_GROUP_ALIASES = (
+    (re.compile(r"\b(?:cooperative\s+u|u\s+commercants?|systeme\s+u|super\s+u|hyper\s+u|u\s+express|u\s+logistique)\b"), "systemeu"),
+    (re.compile(r"\b(?:armonia|mahola)\b"), "armonia"),
+    (re.compile(r"\b(?:centaurus|maison\s+albar)\b"), "centaurus"),
+    (re.compile(r"\b(?:smcp|sandro|maje|fursac|claudie\s+pierlot)\b"), "smcp"),
+    (re.compile(r"\b(?:groupement\s+mousquetaires|mousquetaires|intermarche|netto|bricomarche|bricorama|roady)\b"), "mousquetaires"),
+    (re.compile(r"\bdecathlon\b"), "decathlon"),
+    (re.compile(r"\b(?:provalliance|franck\s+provost|jean\s+louis\s+david)\b"), "provalliance"),
+    (re.compile(r"\b(?:fnac|darty)\b"), "fnacdarty"),
+    (re.compile(r"\b(?:galeries?\s+lafayette)\b"), "galerieslafayette"),
+    (re.compile(r"\bsodexo\b"), "sodexo"),
+    (re.compile(r"\belior\b"), "elior"),
+    (re.compile(r"\bcarrefour\b"), "carrefour"),
+    (re.compile(r"\b(?:campanile|kyriad|premiere\s+classe|golden\s+tulip)\b"), "campanile"),
+    (re.compile(r"\b(?:accor|accorhotels?|novotel|mercure|ibis|sofitel|pullman|fairmont)\b"), "accor"),
+)
+
+
 def company_group(company: str) -> str:
-    """'EXALT AZUR', 'eXalt', '@eXalt Azur' -> 'exalt' ; 'E.Leclerc' -> 'leclerc' ; '' si inconnue."""
+    """'EXALT AZUR', 'eXalt', '@eXalt Azur' -> 'exalt' ; 'Maison Albar Hotels' / 'Groupe Centaurus' -> 'centaurus' ; '' si inconnue."""
     low = normalize_text(company)
     if any(k in low for k in ("confidentiel", "non communique", "entreprise anonyme")):
         return ""
-    if "campanile" in low or ("louvre" in low and "hotel" in low):
+    if "louvre" in low and "hotel" in low:
         return "campanile"
+    for rx, canonical in _COMPANY_GROUP_ALIASES:
+        if rx.search(low):
+            return canonical
     words = [w for w in re.findall(r"[a-z0-9]+", low) if w not in COMPANY_NOISE]
     if len(words) >= 2 and len(words[0]) == 1 and len(words[1]) >= 3:
         words = words[1:]

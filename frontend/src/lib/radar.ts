@@ -663,6 +663,7 @@ export function getOfferScheduleInfo(offer: Offer): {
       low.match(/\b(\d{1,2})\s*(?:h|heures?)\s*(?:hebdo(?:madaire)?|(?:\/|\s*par\s*)?sem(?:aine)?)\b/) ||
       low.match(/\bbase\s*(\d{1,2})\s*(?:h|heures?)\b/) ||
       low.match(/(?:horaires?|dur[eé]e(?:\s+du\s+travail)?|temps\s+de\s+travail)\s*[:\-]?\s*(\d{1,2})\s*h\b/) ||
+      low.match(/\btemps\s+partiel\s*\(?\s*(\d{1,2})(?:[.,]\d+)?\s*h\b/) ||
       low.match(/(?:^|[^\dàa\-–])\b(2\d|3[0-9]|4[0-2])\s*h(?:eures?)?\b(?!\s*\d|\s*(?:à|a|-|–|au)\s*\d)/);
     if (hm) {
       const h = parseInt(hm[1], 10);
@@ -759,7 +760,7 @@ export function getOfferMode(offer: Offer): "remote" | "hybrid" | "onsite" {
 }
 
 export function getOfferAddress(offer: Offer): string {
-  const loc = (offer.location || "").trim();
+  const loc = (offer.location || "").trim().replace(/^[hf]\s+(?=[a-zà-ÿ]{3,})/i, "");
   const city = (offer.city || "").trim();
   const full = `${loc} ${offer.summary || ""} ${offer.title || ""} ${offer.company || ""} ${(offer.details_snippet || "").slice(0, 1500)}`;
 
@@ -1151,7 +1152,7 @@ export function formatSalaryMinLabel(minSalary: number): string {
 const _offerTagsCache = new WeakMap<Offer, OfferTagsInfo>();
 
 const COMPILED_EDU_RULES = [...reqRules.education_levels]
-  .sort((a, b) => a.level - b.level)
+  .sort((a, b) => b.level - a.level)
   .map((rule) => ({ level: rule.level, re: new RegExp(rule.pattern, "i") }));
 
 const COMPILED_CERT_RULES = reqRules.certifications
@@ -1977,7 +1978,7 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
   if (raw.includes("fonctionnaire") || raw.includes("fonction publique")) {
     return { key: "fonctionnaire", label: "Fonctionnaire", className: "bg-teal-50 text-teal-700 border-teal-200" };
   }
-  if (raw.includes("independant") || raw.includes("indépendant") || raw.includes("profession libérale") || raw.includes("profession liberale") || raw.includes("non salarié") || raw.includes("non salarie")) {
+  if (raw.includes("independant") || raw.includes("indépendant") || raw.includes("profession libérale") || raw.includes("profession liberale") || raw.includes("non salarié") || raw.includes("non salarie") || /\b(?:onestaff|brigad|staffme|badakan)\b/i.test(o.company || "") || /\b(?:auto[- ]?entrepreneur|micro[- ]?entreprise|statut\s+ind[eé]pendant)\b/i.test(full)) {
     return { key: "independant", label: "Indépendant", className: "bg-violet-50 text-violet-700 border-violet-200" };
   }
   if (raw.includes("freelance")) {
@@ -2323,13 +2324,35 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
       compWord = "systemeu";
     } else if (/\b(?:armonia|mahola)\b/.test(normComp)) {
       compWord = "armonia";
+    } else if (/\b(?:centaurus|maison\s+albar)\b/.test(normComp)) {
+      compWord = "centaurus";
+    } else if (/\b(?:smcp|sandro|maje|fursac|claudie\s+pierlot)\b/.test(normComp)) {
+      compWord = "smcp";
+    } else if (/\b(?:groupement\s+mousquetaires|mousquetaires|intermarche|netto|bricomarche|bricorama|roady)\b/.test(normComp)) {
+      compWord = "mousquetaires";
+    } else if (/\bdecathlon\b/.test(normComp)) {
+      compWord = "decathlon";
+    } else if (/\b(?:provalliance|franck\s+provost|jean\s+louis\s+david)\b/.test(normComp)) {
+      compWord = "provalliance";
+    } else if (/\b(?:fnac|darty)\b/.test(normComp)) {
+      compWord = "fnacdarty";
+    } else if (/\b(?:galeries?\s+lafayette)\b/.test(normComp)) {
+      compWord = "galerieslafayette";
+    } else if (/\bsodexo\b/.test(normComp)) {
+      compWord = "sodexo";
+    } else if (/\belior\b/.test(normComp)) {
+      compWord = "elior";
+    } else if (/\bcarrefour\b/.test(normComp)) {
+      compWord = "carrefour";
     } else {
       let words = (normComp.match(/[a-z0-9]+/g) || []).filter(
         (w) => !DEDUPE_COMPANY_NOISE.has(w)
       );
       if (words.length >= 2 && words[0].length === 1 && words[1].length >= 3) words = words.slice(1);
-      if (normComp.includes("campanile") || (normComp.includes("louvre") && normComp.includes("hotel"))) {
+      if (normComp.includes("campanile") || normComp.includes("kyriad") || normComp.includes("premiere classe") || normComp.includes("golden tulip") || (normComp.includes("louvre") && normComp.includes("hotel"))) {
         compWord = "campanile";
+      } else if (/\b(?:accor|novotel|mercure|ibis|sofitel|pullman|fairmont)\b/.test(normComp)) {
+        compWord = "accor";
       } else if (words.length >= 3 && DEDUPE_INSTITUTION_PREFIXES.has(words[0])) {
         compWord = `${words[0]}${words[1]}${words[2]}`;
       } else if (words.length >= 2) {

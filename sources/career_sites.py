@@ -152,6 +152,8 @@ def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str)
         street = str(loc_obj.get("address") or "").strip()
         cp = str(loc_obj.get("postalCode") or "").strip()
         city_s = str(loc_obj.get("city") or loc_obj.get("country") or default_loc or "").strip()
+        if default_loc and cp and not _LOCAL_SITEMAP_RE.search(f"{cp} {city_s}"):
+            continue
         cp_city = f"{cp} {city_s}".strip() if (cp and cp not in city_s) else city_s
         loc = ", ".join(p for p in (street if (street and street.lower() not in city_s.lower()) else "", cp_city) if p) or city_s
         remote = "full" if loc_obj.get("remote") else ""
@@ -519,6 +521,8 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
         if not any(seg in low_u for seg in ("/job/", "/jobs/", "/offre", "/nos-offres/", "/annonce/", "/emploi/")):
             continue
         if "jobs.ikea.com" in low_u and "/fr/emploi/" not in low_u:
+            continue
+        if "careers.lacoste.com" in low_u and "/fr/" not in low_u:
             continue
         parsed_u = urlparse(u)
         if "jobs.ikea.com" in low_u:
@@ -1205,7 +1209,7 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         or "careers.oniverse.it" in host_low
     ):
         sm_url = base if parsed_base.path.lower().endswith(".xml") else f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml"
-        max_jobs = 60 if "joinus.decathlon.fr" in host_low else 30
+        max_jobs = 60 if ("joinus.decathlon.fr" in host_low or "careers.lacoste.com" in host_low) else 30
         return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind, max_jobs=max_jobs)
     if "recrutement.intersport.fr" in host_low:
         return _fetch_wp_posts(base, name, default_loc, kind)

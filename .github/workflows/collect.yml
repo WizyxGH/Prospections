@@ -73,7 +73,7 @@ jobs:
     name: Expiration & Synchro Entreprises
     needs: collect
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     if: ${{ always() && vars.CLOUD_COLLECT_ENABLED == 'true' }}
 
     steps:

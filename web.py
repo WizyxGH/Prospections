@@ -194,6 +194,7 @@ def _compute_offer_flags_json(o: dict) -> str:
         re.search(r"\b(\d{1,2})\s*(?:h|heures?)\s*(?:hebdo(?:madaire)?|(?:/|\s*par\s*)?sem(?:aine)?)\b", hrs_text)
         or re.search(r"\bbase\s*(\d{1,2})\s*(?:h|heures?)\b", hrs_text)
         or re.search(r"(?:horaires?|dur[eé]e(?:\s+du\s+travail)?|temps\s+de\s+travail)\s*[:\-]?\s*(\d{1,2})\s*h\b", hrs_text)
+        or re.search(r"\btemps\s+partiel\s*\(?\s*(\d{1,2})(?:[.,]\d+)?\s*h\b", hrs_text)
         or re.search(r"(?:^|[^0-9àa\-–])\b(2\d|3[0-9]|4[0-2])\s*h(?:eures?)?\b(?!\s*\d|\s*(?:à|a|-|–|au)\s*\d)", hrs_text)
     )
     if hm:
@@ -477,10 +478,10 @@ def store_offers(offers: list) -> int:
             edk = missions.offer_dedupe_key(erow["title"] or "", erow["company"] or "", erow["location"] or erow["city"] or "")
             if edk[0] and edk not in existing_by_key:
                 existing_by_key[edk] = erow["url"]
-            if (erow["status"] or "") == "rejeté":
+            if (erow["status"] or "") in ("rejeté", "expiré"):
                 rt = (erow["title"] or "").strip().lower()
                 rc = (erow["company"] or "").strip().lower()
-                if rt:
+                if rt and (erow["status"] or "") == "rejeté":
                     rejected_pairs.add((rt, rc))
                 if edk[0]:
                     rejected_keys.add(edk)
@@ -495,7 +496,7 @@ def store_offers(offers: list) -> int:
             company = o.get("company") or ""
             t_low = title.strip().lower()
             c_low = company.strip().lower()
-            location = o.get("location") or ""
+            location = re.sub(r"^[HF]\s+(?=[A-Za-zÀ-ÿ]{3,})", "", (o.get("location") or "").strip())
             city = o.get("city") or ""
             dk = missions.offer_dedupe_key(title, company, location or city)
             if (t_low, c_low) in rejected_pairs or (t_low, "") in rejected_pairs or (dk[0] and dk in rejected_keys):
@@ -2264,7 +2265,7 @@ def _run_post_collect() -> None:
     import offer_enrichment
     try:
         expired_favorites: List[dict] = []
-        expired_count = expire_stale_offers(max_batch=0, max_seconds=120, expired_favorites_out=expired_favorites)
+        expired_count = expire_stale_offers(max_batch=0, max_seconds=210, expired_favorites_out=expired_favorites)
         if expired_count > 0:
             print(f"Expiration automatique : {expired_count} offre(s) marquée(s) comme expirée(s).")
         if expired_favorites:
@@ -2339,7 +2340,7 @@ def _run_post_collect() -> None:
         print(f"Erreur nettoyage contrats freelance : {exc}")
 
     try:
-        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=None, max_workers=6)
+        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=150, max_workers=6)
         refreshed_companies = company_sync.refresh_incomplete_prospects(PROSPECTS_DB, max_lookups=60, max_workers=2)
         geocoded_companies = company_sync.geocode_missing_prospects(PROSPECTS_DB, max_lookups=100)
         geocoded_offers = company_sync.geocode_missing_offers(PROSPECTS_DB, max_lookups=100)

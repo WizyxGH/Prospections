@@ -146,6 +146,8 @@ def detect_contract(title: str, text: str = "", default_contract: str = "") -> s
 
     # 2. Détection sur le texte / métadonnées (badges source)
     combined = f"{title} {text}".lower()
+    if re.search(r"\b(?:onestaff|brigad|staffme|badakan)\b", combined):
+        return "independant"
     if ALTERNANCE_RE.search(combined):
         return "alternance"
     if STAGE_LYCEE_RE.search(combined):
