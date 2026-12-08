@@ -825,20 +825,24 @@ export function getOfferAddress(offer: Offer): string {
     }
     return null;
   };
-  const streetWordRe = /\b(?:\d{1,4}(?:\s*(?:bis|ter|quater))?\s*,?\s*)?(?:rue|avenue|av\.?|boulevard|bd\.?|place|pl\.?|all[eé]e|impasse|chemin|route|cours|quai|promenade|traverse|square|esplanade|mont[eé]e|faubourg|passage|galerie|centre\s+commercial)\s+[^,\n;()]{3,65}/i;
-  const extractStreetFrom = (src: string): string => {
+  const streetTypes = "rue|avenue|av\\.?|boulevard|bd\\.?|place|pl\\.?|all[eé]e|impasse|chemin|route|cours|quai|promenade|traverse|square|esplanade|mont[eé]e|faubourg|passage|galerie|centre\\s+commercial";
+  const numberedStreetRe = new RegExp(`\\b\\d{1,4}(?:\\s*(?:bis|ter|quater))?\\s*,?\\s*(?:${streetTypes})\\s+[^.,\\n;()]{3,55}`, "i");
+  const fieldStreetRe = new RegExp(`\\b(?:\\d{1,4}(?:\\s*(?:bis|ter|quater))?\\s*,?\\s*)?(?:${streetTypes})\\s+[^.,\\n;()]{3,55}`, "i");
+  const extractStreetFrom = (src: string, requireNumber = false): string => {
     const cleaned = src.replace(/\s+/g, " ").replace(/\s*,\s*france$/i, "").trim();
-    const m = cleaned.match(streetWordRe);
+    const m = cleaned.match(requireNumber ? numberedStreetRe : fieldStreetRe);
     if (!m) return "";
     const seg = m[0].trim();
-    if (/^(?:en\s+centre|sur\s+place|sur\s+la\s+route|en\s+route)/i.test(seg)) return "";
+    if (/^(?:en\s+centre|sur\s+place|en\s+place|mise\s+en\s+place|place\s+(?:de\s+la\s+salle|de\s+parking|disponible|pour)|cours\s+(?:de|d['’])|route\s+(?:vers|pour))/i.test(seg)) {
+      return "";
+    }
     return seg;
   };
   const pmAddr = (offer.prospect_match?.address || "").trim();
   const pmCityNorm = (offer.prospect_match?.city || "").trim().toLowerCase();
   const offerCityNorm = (city || loc).trim().toLowerCase();
   const pmSameCity = Boolean(pmAddr && (!pmCityNorm || !offerCityNorm || offerCityNorm.includes(pmCityNorm) || pmCityNorm.includes(offerCityNorm)));
-  const directStreet = extractStreetFrom(loc) || (pmSameCity ? extractStreetFrom(pmAddr) : "") || extractStreetFrom(snippetGeo);
+  const directStreet = extractStreetFrom(loc, false) || (pmSameCity ? extractStreetFrom(pmAddr, false) : "") || extractStreetFrom(snippetGeo, true);
 
   const cpHit = findPostalMatch(primaryGeo) || findPostalMatch(pmSameCity ? pmAddr : "") || findPostalMatch(snippetGeo);
   if (cpHit) {
