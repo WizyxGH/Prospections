@@ -1020,10 +1020,19 @@ export default {
             offers = offerRows;
 
             if (pRows.length > 0) {
+              const normCompanyKey = (raw: string): string =>
+                (raw || "")
+                  .normalize("NFKD")
+                  .replace(/[\u0300-\u036f]/g, "")
+                  .toLowerCase()
+                  .replace(/(?:\s*[-–]\s*|\s+)(?:h\s*\/\s*f(?:\s*\/\s*x)?|f\s*\/\s*h(?:\s*\/\s*x)?|h\s*\/\s*f\s*\/\s*nb)\s*[-–]?\s*$/i, "")
+                  .replace(/\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|inc|ltd|corp|group|groupe|france)\b/g, " ")
+                  .replace(/[^a-z0-9]/g, "");
               const byExact = new Map<string, Record<string, SqlValue>>();
+              const byNorm = new Map<string, Record<string, SqlValue>>();
               for (const p of pRows) {
                 const exact = String(p.name || "").trim().toLowerCase();
-                if (!exact || byExact.has(exact)) continue;
+                if (!exact) continue;
                 const compact: Record<string, SqlValue> = {
                   siren: p.siren,
                   name: p.name,
@@ -1037,12 +1046,25 @@ export default {
                 if (p.departement) compact.departement = p.departement;
                 if (p.latitude != null) compact.latitude = p.latitude;
                 if (p.longitude != null) compact.longitude = p.longitude;
-                byExact.set(exact, compact);
+                if (!byExact.has(exact)) byExact.set(exact, compact);
+                const nk = normCompanyKey(exact);
+                if (nk.length >= 3 && !byNorm.has(nk)) byNorm.set(nk, compact);
               }
               for (const o of offers) {
-                const exact = String(o.company || "").trim().toLowerCase();
+                const rawComp = String(o.company || "").trim();
+                const exact = rawComp.toLowerCase();
                 if (!exact) continue;
-                const matched = byExact.get(exact);
+                let matched = byExact.get(exact);
+                if (!matched) {
+                  const nk = normCompanyKey(exact);
+                  if (nk.length >= 3) {
+                    matched = byNorm.get(nk);
+                    if (!matched) {
+                      const strippedCity = normCompanyKey(exact.replace(/\s*[-–]?\s*(?:nice|toulon|saintes|cannes|antibes|06|83|17)\s*$/i, ""));
+                      if (strippedCity.length >= 3) matched = byNorm.get(strippedCity);
+                    }
+                  }
+                }
                 if (matched) {
                   (o as Record<string, unknown>).prospect_match = matched;
                 }
