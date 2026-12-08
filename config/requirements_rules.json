@@ -54,7 +54,7 @@
   "licenses": [
     { "short": "ce", "label": "Permis CE", "pattern": "\\bpermis\\s*(?:ce|ec)\\b|super\\s*poids\\s*lourd" },
     { "short": "c", "label": "Permis C", "pattern": "\\bpermis\\s*c1?\\b|\\bpermis\\s*(?:pl|poids\\s*lourds?)\\b" },
-    { "short": "de", "label": "Permis DE", "pattern": "\\bpermis\\s*de\\b" },
+    { "short": "de", "label": "Permis DE", "pattern": "(?-i:\\b[Pp]ermis\\s+DE\\b)|\\bpermis\\s+D\\.E\\.?\\b" },
     { "short": "d", "label": "Permis D", "pattern": "\\bpermis\\s*d1?\\b" },
     { "short": "be", "label": "Permis BE", "pattern": "\\bpermis\\s*(?:be|eb)\\b" },
     { "short": "am", "label": "Permis AM", "pattern": "\\bpermis\\s*am\\b|\\bbsr\\b|\\bbrevet\\s+de\\s+s[eé]curit[eé]\\s+routi[eè]re\\b" },

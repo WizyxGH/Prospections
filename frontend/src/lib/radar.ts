@@ -1322,7 +1322,7 @@ const REQUIRED_DIPLOMA_PATTERNS: [RegExp, string][] = [
 const LICENSE_RULES: [RegExp, string, string, string][] = [
   [/\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd/i, "license_ce", "ce", "Permis CE requis"],
   [/\bpermis\s*c1?\b|\bpermis\s*(?:pl|poids\s*lourds?)\b/i, "license_c", "c", "Permis C requis"],
-  [/\bpermis\s*de\b/i, "license_de", "de", "Permis DE requis"],
+  [/\b[Pp]ermis\s+DE\b|\bpermis\s+D\.E\.?\b/, "license_de", "de", "Permis DE requis"],
   [/\bpermis\s*d1?\b/i, "license_d", "d", "Permis D requis"],
   [/\bpermis\s*(?:be|eb)\b/i, "license_be", "be", "Permis BE requis"],
   [/\bpermis\s*am\b|\bbsr\b|\bbrevet\s+de\s+s[eé]curit[eé]\s+routi[eè]re\b/i, "license_am", "am", "Permis AM (BSR) requis"],
@@ -1421,7 +1421,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   const isPurePhoneScreenTitle =
     !isPhysicalTitle &&
     /\b(?:standardiste|op[eé]rat(?:eur|rice)\s*(?:de\s+)?standard|op[eé]rat(?:eur|rice)\s+t[eé]l[eé]phonique|centre\s+d['’]appels|call\s+center)\b/i.test(titleText);
-  const isScreenTitle = isPurePhoneScreenTitle || /(?<!pas\s+de\s+|sans\s+)\b(?:t[eé]l[eé]travail|remote)\b|\b(?:dessinateur|projeteur|dao|cao|bim|autocad|revit|t[eé]l[eé]surveillance|vid[eé]osurveillance|op[eé]rateur\s+vid[eé]o|t[eé]l[eé]conseil\w*|t[eé]l[eé]op[eé]rateur|t[eé]l[eé]prospect\w*|t[eé]l[eé]vendeur|t[eé]l[eé]commercial\w*|hotline|helpdesk|support\s*(?:client|n[123]|informatique)|community\s*manager|graphiste|motion\s*design\w*|ui[\/\s]?ux|ux[\/\s]?ui|webmaster|d[eé]veloppeur|programmeur|data\s*(?:analyst|scientist|engineer)|comptable|contr[oô]leur\s*de\s*gestion|juriste|secr[eé]taire|assistant(?:e)?\s*(?:administrati\w*|de\s*direction|de\s*gestion|rh|commercial\w*\s*s[eé]dentaire|marketing|communication|juridique|comptable)|commercial\w*\s*s[eé]dentaire|inside\s*sales|sdr|bdr|concepteur\s*p[eé]dagogique|conseiller\w*\s*(?:client[eè]le|bancaire|financier|assurance|en\s*ligne|voyage)|charg[eé]\w*\s*(?:de\s*client[eè]le|de\s*recrutement|d['’]affaires|de\s*projet|de\s*communication|marketing|rh|administratif|de\s*gestion|d['’][eé]tudes|seo|sea)|gestionnaire\s*(?:de\s*paie|administratif|de\s*sinistres|locatif|de\s*copropri[eé]t[eé]|client[eè]le|back[- ]?office)|employ[eé]\w*\s*administratif|back[- ]?office|planificateur|dispatcher|acheteur|approvisionneur|d[eé]clarant\s*en\s*douane|traducteur|r[eé]dacteur|consultant\w*\s*(?:it|si|erp|sap|crm|bi|data|digital|rh|recrutement)|analyste|auditeur|chef\s*de\s*projet)\b/i.test(titleText);
+  const isScreenTitle = isPurePhoneScreenTitle || /(?<!pas\s+de\s+|sans\s+)\b(?:t[eé]l[eé]travail|remote)\b|\b(?:dessinateur|projeteur|dao|cao|bim|autocad|revit|t[eé]l[eé]surveillance|vid[eé]osurveillance|op[eé]rateur\s+vid[eé]o|t[eé]l[eé]conseil\w*|t[eé]l[eé]op[eé]rateur|t[eé]l[eé]prospect\w*|t[eé]l[eé]vendeur|t[eé]l[eé]commercial\w*|hotline|helpdesk|support\s*(?:client|n[123]|informatique)|community\s*manager|graphiste|motion\s*design\w*|ui[\/\s]?ux|ux[\/\s]?ui|webmaster|d[eé]veloppeur|programmeur|data\s*(?:analyst|scientist|engineer)|comptable|contr[oô]leur\s*de\s*gestion|juriste|secr[eé]taire|assistant(?:e)?\s*(?:administrati\w*|de\s*direction|de\s*gestion|rh|commercial\w*\s*s[eé]dentaire|marketing|communication|juridique|comptable)|commercial\w*\s*s[eé]dentaire|inside\s*sales|sdr|bdr|concepteur\s*p[eé]dagogique|conseiller\w*\s*(?:client[eè]le|bancaire|financier|assurance|en\s*ligne|voyage)|charg[eé]\w*\s*(?:de\s*client[eè]le|de\s*recrutement|d['’]affaires|de\s*projet|de\s*communication|marketing|rh|administratif|de\s*gestion|d['’][eé]tudes|seo|sea)|gestionnaire\s*(?:de\s*paie|administratif|de\s*sinistres|locatif|de\s*copropri[eé]t[eé]|client[eè]le|back[- ]?office)|employ[eé]\w*\s*administratif|back[- ]?office|planificateur|dispatcher|acheteur(?!\s*\/\s*vendeur)|approvisionneur|d[eé]clarant\s*en\s*douane|traducteur|r[eé]dacteur|consultant\w*\s*(?:it|si|erp|sap|crm|bi|data|digital|rh|recrutement)|analyste|auditeur|chef\s*de\s*projet)\b/i.test(titleText);
   const isScreenWork = /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product\s*(?:design|manager|owner)|designer?|figma|maquette|wireframe|\bweb\b|digital|social\s*media|community|content|ugc|vid[eé]o|motion|graphi|direction artistique|\bda\b|copywrit|r[eé]dac|seo|e-?commerce|shopify|no-?code|\bdev\b|d[eé]velopp|logiciel|saas|front-?end|back-?end|informatique|comptab|juridique|administratif|outil\s*informatique|poste\s*informatique|pack\s*office|bureautique|travail\s*sur\s*[eé]cran|sur\s*ordinateur|saisie\s*(?:de\s*donn[eé]es|informatique)|\bcrm\b|\berp\b|\bsap\b|back[- ]?office|visio(?:conf[eé]rence)?/i.test(text);
 
   let screenKey: "screen" | "noscreen";
@@ -1485,7 +1485,10 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
       }
     }
   }
-  const langText = `${text} ${snippetLow}`;
+  const langText = `${text} ${snippetLow}`.replace(
+    /\b(?:restaurant|cuisine|gastronomie|sp[eé]cialit[eé]s?|plats?|menus?|recettes?|buffets?|soins?|massages?|savoir[- ]faire|m[eé]thodes?|style|origine|enseigne|groupe|marque)\s+(?:d['’]inspiration\s+)?(?:japonais|italien|espagnol|chinois|vietnamien|cor[eé]en|russe|turc|portugais|arabe|allemand|polonais|n[eé]erlandais|anglais)(?:e|es|s)?\b/gi,
+    " "
+  );
   const langKeys: string[] = [];
   const requiredLangKeys: string[] = [];
   const optionalLangKeys: string[] = [];
