@@ -536,14 +536,17 @@ def store_offers(offers: list) -> int:
                 o.get("skills_req") or "",
                 o.get("details_snippet") or "",
                 _compute_offer_flags_json(o),
+                o.get("latitude") if o.get("latitude") is not None else o.get("lat"),
+                o.get("longitude") if o.get("longitude") is not None else o.get("lon"),
             ))
         if rows:
             conn.executemany("""
                 INSERT INTO offers (
                     url, title, company, location, remote, contract, source,
                     rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes,
-                    education, certifications, experience_req, skills_req, details_snippet, offer_flags
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nouveau', '', ?, ?, ?, ?, ?, ?)
+                    education, certifications, experience_req, skills_req, details_snippet, offer_flags,
+                    latitude, longitude
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nouveau', '', ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(url) DO UPDATE SET
                     title = excluded.title,
                     company = CASE
@@ -569,7 +572,9 @@ def store_offers(offers: list) -> int:
                     experience_req = CASE WHEN excluded.experience_req != '' THEN excluded.experience_req ELSE offers.experience_req END,
                     skills_req = CASE WHEN excluded.skills_req != '' THEN excluded.skills_req ELSE offers.skills_req END,
                     details_snippet = CASE WHEN length(excluded.details_snippet) > length(COALESCE(offers.details_snippet, '')) THEN excluded.details_snippet ELSE offers.details_snippet END,
-                    offer_flags = CASE WHEN length(excluded.details_snippet) >= length(COALESCE(offers.details_snippet, '')) OR COALESCE(offers.offer_flags, '') = '' THEN excluded.offer_flags ELSE offers.offer_flags END
+                    offer_flags = CASE WHEN length(excluded.details_snippet) >= length(COALESCE(offers.details_snippet, '')) OR COALESCE(offers.offer_flags, '') = '' THEN excluded.offer_flags ELSE offers.offer_flags END,
+                    latitude = COALESCE(offers.latitude, excluded.latitude),
+                    longitude = COALESCE(offers.longitude, excluded.longitude)
             """, rows)
             conn.commit()
             _bump_db_version()

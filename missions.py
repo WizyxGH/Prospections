@@ -1607,6 +1607,8 @@ def to_offers(scored: List[tuple], kind: str, city: str, limit: Optional[int] = 
             skills_req=reqs["skills_req"] or mission.get("skills_req", ""),
             details_snippet=mission.get("details_snippet") or reqs["details_snippet"],
             logo_url=mission.get("logo_url", ""),
+            latitude=mission.get("latitude") if mission.get("latitude") is not None else mission.get("lat"),
+            longitude=mission.get("longitude") if mission.get("longitude") is not None else mission.get("lon"),
         ))
     return offers[:limit] if limit and limit > 0 else offers
 

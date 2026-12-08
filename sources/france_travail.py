@@ -114,7 +114,13 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
             ent = item.get("entreprise") or {}
             comp = re.sub(r"\s*[-–]\s*(?:\d{2,3}|2[AB])\s*$", "", str(ent.get("nom") or "").strip(), flags=re.I).strip()
             lieu = item.get("lieuTravail") or {}
-            loc_lbl = str(lieu.get("libelle") or city).strip()
+            loc_raw = str(lieu.get("libelle") or city).strip()
+            cp = str(lieu.get("codePostal") or "").strip()
+            if cp and cp not in loc_raw:
+                city_clean = re.sub(r"^\d{2,3}\s*[-–]\s*", "", loc_raw).strip()
+                loc_lbl = f"{cp} {city_clean}".strip() if city_clean else cp
+            else:
+                loc_lbl = loc_raw
             desc = str(item.get("description") or "").strip()
             tc = str(item.get("typeContrat") or "").upper()
             tc_lbl = str(item.get("typeContratLibelle") or "")
@@ -193,6 +199,12 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
                 m["longitude"] = lieu["longitude"]
             if perm_labels:
                 m["certifications"] = ", ".join(perm_labels)
+            if forms:
+                m["education"] = ", ".join(forms[:3])[:120]
+            if exp_lib:
+                m["experience_req"] = exp_lib[:80]
+            if comps:
+                m["skills_req"] = ", ".join(comps[:8])[:250]
             if forms:
                 m["education"] = ", ".join(forms[:2])
             if exp_lib:

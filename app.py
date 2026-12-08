@@ -4,7 +4,7 @@ import sys
 import time
 from dataclasses import dataclass, asdict, fields
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 
 USER_AGENT = (
@@ -37,6 +37,8 @@ class Offer:
     skills_req: str = ""
     details_snippet: str = ""
     logo_url: str = ""
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
 
     def to_row(self):
         return asdict(self)
