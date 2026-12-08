@@ -113,8 +113,21 @@ def _fetch_greenhouse(slug: str, company: str, default_loc: str, kind: str) -> L
     return out
 
 
+def _expand_city_terms(city_hint: str) -> List[str]:
+    c = (city_hint or "").strip().lower()
+    if c == "nice":
+        return ["Nice", "Cagnes", "Saint-Laurent", "Antibes", "Cannes", "Valbonne", "Sophia"]
+    if c == "toulon":
+        return ["Toulon", "La Valette", "La Garde", "La Seyne", "Hyères"]
+    if c == "saintes":
+        return ["Saintes", "Cognac", "Pons", "Royan"]
+    if c:
+        return [city_hint.strip()]
+    return ["Nice", "Cagnes", "Antibes", "Cannes", "Toulon", "Saintes", ""]
+
+
 def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str) -> List[dict]:
-    search_terms = [default_loc.strip()] if (default_loc or "").strip() else ["Nice", "Cagnes", "Antibes", "Cannes", "Toulon", "Saintes", ""]
+    search_terms = _expand_city_terms(default_loc)
     items: List[dict] = []
     seen_ids = set()
     for term in search_terms:
@@ -1055,7 +1068,7 @@ def _fetch_workday(board_url: str, company: str, default_loc: str, kind: str, ma
     api_base = f"{parsed.scheme or 'https'}://{host}/wday/cxs/{tenant}/{site}"
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     search_city = (default_loc or "").strip()
-    search_terms = [search_city] if search_city else ["Nice", "Cagnes", "Antibes", "Cannes", "Toulon", "Saintes", "France"]
+    search_terms = _expand_city_terms(search_city) if search_city else ["Nice", "Cagnes", "Antibes", "Cannes", "Toulon", "Saintes", "France"]
     postings: List[dict] = []
     seen_paths = set()
     for term in search_terms:
@@ -1083,6 +1096,7 @@ def _fetch_workday(board_url: str, company: str, default_loc: str, kind: str, ma
                 break
 
     city_low = search_city.lower()
+    city_terms_low = [t.lower() for t in search_terms if t]
     filtered = []
     for jp in postings:
         title = (jp.get("title") or "").strip()
@@ -1091,7 +1105,8 @@ def _fetch_workday(board_url: str, company: str, default_loc: str, kind: str, ma
         if not title or not ext_path:
             continue
         if city_low:
-            if city_low not in loc_txt.lower() and f"/job/{city_low}" not in ext_path.lower():
+            hay_loc = f"{loc_txt} {ext_path}".lower()
+            if not _LOCAL_SITEMAP_RE.search(hay_loc) and not any(t in hay_loc for t in city_terms_low):
                 continue
         elif loc_txt and not _LOCAL_SITEMAP_RE.search(f"{loc_txt} {ext_path}"):
             continue
@@ -1264,8 +1279,7 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         or "careers.oniverse.it" in host_low
     ):
         sm_url = base if parsed_base.path.lower().endswith(".xml") else f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml"
-        max_jobs = 60 if ("joinus.decathlon.fr" in host_low or "careers.lacoste.com" in host_low) else 30
-        return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind, max_jobs=max_jobs)
+        return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind, max_jobs=60)
     if "recrutement.intersport.fr" in host_low:
         return _fetch_wp_posts(base, name, default_loc, kind)
     if "recrutement.pokawa.com" in host_low:
@@ -1420,7 +1434,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
 ]
 
 
-def career_sites_jobs(kind: str, city: str, max_sites: int = 35) -> List[dict]:
+def career_sites_jobs(kind: str, city: str, max_sites: int = 100) -> List[dict]:
     """Scrape les pages carrières & ATS publics des prospects ayant un site web connu."""
     if kind not in ("cdi", "cdd", "freelance", "local") or not storage.db_exists(PROSPECTS_DB):
         return []
