@@ -2485,22 +2485,24 @@ def _run_post_collect() -> None:
                 WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
                 """
             ).fetchall()
-            batch_rate, batch_comp, batch_edu, batch_exp, batch_certs, batch_skills, batch_flags = [], [], [], [], [], [], []
+            batch_updates = []
+            cnt_rate = cnt_comp = cnt_edu = cnt_exp = cnt_certs = cnt_skills = cnt_flags = 0
             for oid, title, company, summary, snip, rate, edu, exp_req, certs, skills_req, old_flags in rows:
                 title, company, summary, snip, rate, edu, exp_req, certs, skills_req = (
                     title or "", company or "", summary or "", snip or "", rate or "", edu or "", exp_req or "", certs or "", skills_req or ""
                 )
+                orig = (rate, company, edu, exp_req, certs, skills_req, old_flags or "")
                 rich_text = f"{title} {summary} {snip[:4500]}".strip()
                 new_rate = normalize_rate(rate, f"{summary} {snip[:1500]}") if rate.strip() else ""
                 if not new_rate and rich_text:
                     new_rate = extract_rate_from_text(rich_text)
                 if new_rate != rate and (new_rate or rate == "0 k€/an"):
-                    batch_rate.append((new_rate, oid))
+                    cnt_rate += 1
                     rate = new_rate
                 if not company.strip() or re.search(r"confidentiel|non\s*communiqu[eé]|anonyme|^(?:france\s+travail|hellowork|indeed|meteojob|linkedin|talent\.com|404works)$", company.strip(), re.I):
                     new_comp = offer_enrichment._extract_client_company_from_text(rich_text)
                     if new_comp and new_comp.lower() != company.lower():
-                        batch_comp.append((new_comp, oid))
+                        cnt_comp += 1
                         company = new_comp
                 else:
                     cleaned_comp = re.sub(
@@ -2510,21 +2512,21 @@ def _run_post_collect() -> None:
                         flags=re.I,
                     ).strip(" -–")
                     if cleaned_comp and cleaned_comp != company:
-                        batch_comp.append((cleaned_comp, oid))
+                        cnt_comp += 1
                         company = cleaned_comp
                 if snip or summary or title:
                     reqs = offer_enrichment.extract_requirements({"title": title, "details": f"{summary}\n{snip}".strip()})
                     if reqs.get("education") and not edu:
-                        batch_edu.append((reqs["education"], oid))
+                        cnt_edu += 1
                         edu = reqs["education"]
                     if reqs.get("experience_req") and (not exp_req or exp_req == "Junior / Débutant accepté"):
-                        batch_exp.append((reqs["experience_req"], oid))
+                        cnt_exp += 1
                         exp_req = reqs["experience_req"]
                     if reqs.get("certifications") and not certs:
-                        batch_certs.append((reqs["certifications"], oid))
+                        cnt_certs += 1
                         certs = reqs["certifications"]
                     if reqs.get("skills_req") and not skills_req:
-                        batch_skills.append((reqs["skills_req"], oid))
+                        cnt_skills += 1
                         skills_req = reqs["skills_req"]
                 new_flags = _compute_offer_flags_json(
                     {
@@ -2538,27 +2540,25 @@ def _run_post_collect() -> None:
                     }
                 )
                 if new_flags != (old_flags or ""):
-                    batch_flags.append((new_flags, oid))
-            for i in range(0, len(batch_rate), 500):
-                conn.executemany("UPDATE offers SET rate = ? WHERE id = ?", batch_rate[i : i + 500])
-            for i in range(0, len(batch_comp), 500):
-                conn.executemany("UPDATE offers SET company = ? WHERE id = ?", batch_comp[i : i + 500])
-            for i in range(0, len(batch_edu), 500):
-                conn.executemany("UPDATE offers SET education = ? WHERE id = ?", batch_edu[i : i + 500])
-            for i in range(0, len(batch_exp), 500):
-                conn.executemany("UPDATE offers SET experience_req = ? WHERE id = ?", batch_exp[i : i + 500])
-            for i in range(0, len(batch_certs), 500):
-                conn.executemany("UPDATE offers SET certifications = ? WHERE id = ?", batch_certs[i : i + 500])
-            for i in range(0, len(batch_skills), 500):
-                conn.executemany("UPDATE offers SET skills_req = ? WHERE id = ?", batch_skills[i : i + 500])
-            for i in range(0, len(batch_flags), 500):
-                conn.executemany("UPDATE offers SET offer_flags = ? WHERE id = ?", batch_flags[i : i + 500])
-            if batch_rate or batch_comp or batch_edu or batch_exp or batch_certs or batch_skills or batch_flags:
+                    cnt_flags += 1
+                if (rate, company, edu, exp_req, certs, skills_req, new_flags) != orig:
+                    batch_updates.append((rate, company, edu, exp_req, certs, skills_req, new_flags, oid))
+            for i in range(0, len(batch_updates), 500):
+                conn.executemany(
+                    """
+                    UPDATE offers
+                       SET rate = ?, company = ?, education = ?, experience_req = ?,
+                           certifications = ?, skills_req = ?, offer_flags = ?
+                     WHERE id = ?
+                    """,
+                    batch_updates[i : i + 500],
+                )
+            if batch_updates:
                 conn.commit()
                 _bump_db_version()
                 print(
-                    f"Normalisation offres : {len(batch_rate)} salaire(s), {len(batch_comp)} entreprise(s), "
-                    f"{len(batch_edu)} formation(s), {len(batch_exp)} expérience(s), {len(batch_certs)} cert(s), {len(batch_flags)} drapeau(x) mis à jour."
+                    f"Normalisation offres : {cnt_rate} salaire(s), {cnt_comp} entreprise(s), "
+                    f"{cnt_edu} formation(s), {cnt_exp} expérience(s), {cnt_certs} cert(s), {cnt_flags} drapeau(x) mis à jour."
                 )
         finally:
             conn.close()

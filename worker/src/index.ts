@@ -21,18 +21,27 @@ for (const [gid, g] of Object.entries(companyGroups as Record<string, { label: s
     }
   }
 }
+const ALIAS_ENTRIES = Array.from(ALIAS_TO_GROUP.entries());
+const GROUP_LOOKUP_CACHE = new Map<string, { id: string; label: string } | null>();
 
 function findGroupForCompany(raw: string): { id: string; label: string } | null {
-  const tk = normGroupToken(raw);
-  if (!tk || tk.length < 3) return null;
-  const direct = ALIAS_TO_GROUP.get(tk);
-  if (direct) return direct;
-  const spaced = (raw || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ");
-  for (const [aliasTk, info] of ALIAS_TO_GROUP.entries()) {
-    if (aliasTk.length >= 5 && tk.includes(aliasTk)) return info;
-    if (aliasTk.length >= 4 && spaced.split(" ").includes(aliasTk)) return info;
+  const key = (raw || "").trim().toLowerCase();
+  if (!key) return null;
+  if (GROUP_LOOKUP_CACHE.has(key)) return GROUP_LOOKUP_CACHE.get(key) ?? null;
+  const tk = normGroupToken(key);
+  let res: { id: string; label: string } | null = tk.length >= 3 ? ALIAS_TO_GROUP.get(tk) ?? null : null;
+  if (!res && tk.length >= 3) {
+    const words = new Set(key.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").split(" "));
+    for (let i = 0; i < ALIAS_ENTRIES.length; i++) {
+      const [aliasTk, info] = ALIAS_ENTRIES[i];
+      if ((aliasTk.length >= 8 && tk.includes(aliasTk)) || (aliasTk.length >= 4 && words.has(aliasTk))) {
+        res = info;
+        break;
+      }
+    }
   }
-  return null;
+  if (GROUP_LOOKUP_CACHE.size < 4000) GROUP_LOOKUP_CACHE.set(key, res);
+  return res;
 }
 
 function extractRequirementsFromText(title: string, details: string): { education: string; certifications: string; benefits: string } {
@@ -1084,24 +1093,41 @@ export default {
                   }
                 }
               }
+              const resolvedCache = new Map<string, Record<string, SqlValue> | null>();
               for (const o of offers) {
-                const rawComp = String(o.company || "").trim();
-                const exact = rawComp.toLowerCase();
+                const exact = String(o.company || "").trim().toLowerCase();
                 if (!exact) continue;
-                let matched = byExact.get(exact);
-                if (!matched) {
-                  const nk = normGroupToken(exact);
-                  if (nk.length >= 3) {
-                    matched = byNorm.get(nk);
-                    if (!matched) {
-                      const strippedCity = normGroupToken(exact.replace(/\s*[-–]?\s*(?:nice|toulon|saintes|cannes|antibes|06|83|17)\s*$/i, ""));
-                      if (strippedCity.length >= 3) matched = byNorm.get(strippedCity);
+                let matched = resolvedCache.get(exact);
+                if (matched === undefined) {
+                  matched = byExact.get(exact) ?? null;
+                  if (!matched) {
+                    const nk = normGroupToken(exact);
+                    if (nk.length >= 3) {
+                      matched = byNorm.get(nk) ?? null;
+                      if (!matched) {
+                        const strippedCity = normGroupToken(exact.replace(/\s*[-–]?\s*(?:nice|toulon|saintes|cannes|antibes|06|83|17)\s*$/i, ""));
+                        if (strippedCity.length >= 3) matched = byNorm.get(strippedCity) ?? null;
+                      }
                     }
                   }
-                }
-                if (!matched) {
-                  const grp = findGroupForCompany(exact);
-                  if (grp) matched = byGroup.get(grp.id);
+                  if (!matched) {
+                    const grp = findGroupForCompany(exact);
+                    if (grp) matched = byGroup.get(grp.id) ?? null;
+                  }
+                  if (!matched && /[\/|]/.test(exact)) {
+                    for (const part of exact.split(/[\/|]+/)) {
+                      const pClean = part.trim();
+                      if (pClean.length < 3) continue;
+                      const pNorm = normGroupToken(pClean);
+                      matched = byExact.get(pClean) ?? (pNorm.length >= 3 ? byNorm.get(pNorm) : undefined) ?? null;
+                      if (!matched) {
+                        const pGrp = findGroupForCompany(pClean);
+                        if (pGrp) matched = byGroup.get(pGrp.id) ?? null;
+                      }
+                      if (matched) break;
+                    }
+                  }
+                  resolvedCache.set(exact, matched);
                 }
                 if (matched) {
                   (o as Record<string, unknown>).prospect_match = matched;

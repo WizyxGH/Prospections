@@ -749,7 +749,7 @@ def _brand_dedupe_key(name: str) -> str:
     if tk in _GROUP_ALIAS_MAP:
         return _GROUP_ALIAS_MAP[tk]
     for alias_tk, gid in _GROUP_ALIAS_MAP.items():
-        if len(alias_tk) >= 5 and alias_tk in tk:
+        if len(alias_tk) >= 8 and alias_tk in tk:
             return gid
     m = _BRAND_DEDUPE_RE.match(raw)
     if not m:

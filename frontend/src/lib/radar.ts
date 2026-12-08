@@ -188,18 +188,27 @@ for (const [id, info] of Object.entries(companyGroups as Record<string, { label:
   }
 }
 
+const _COMPANY_GROUP_ENTRIES = Array.from(_COMPANY_GROUP_BY_ALIAS.entries());
+const _GROUP_INFO_CACHE = new Map<string, CompanyGroupInfo | null>();
+
 export function getCompanyGroupInfo(name?: string): CompanyGroupInfo | null {
-  const raw = name || "";
-  const tk = _normGroupToken(raw);
-  if (!tk || tk.length < 3) return null;
-  const direct = _COMPANY_GROUP_BY_ALIAS.get(tk);
-  if (direct) return direct;
-  const spaced = raw.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ");
-  for (const [aliasTk, info] of _COMPANY_GROUP_BY_ALIAS.entries()) {
-    if (aliasTk.length >= 5 && tk.includes(aliasTk)) return info;
-    if (aliasTk.length >= 4 && spaced.split(" ").includes(aliasTk)) return info;
+  const key = (name || "").trim().toLowerCase();
+  if (!key) return null;
+  if (_GROUP_INFO_CACHE.has(key)) return _GROUP_INFO_CACHE.get(key) ?? null;
+  const tk = _normGroupToken(key);
+  let res: CompanyGroupInfo | null = tk.length >= 3 ? _COMPANY_GROUP_BY_ALIAS.get(tk) ?? null : null;
+  if (!res && tk.length >= 3) {
+    const words = new Set(key.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").split(" "));
+    for (let i = 0; i < _COMPANY_GROUP_ENTRIES.length; i++) {
+      const [aliasTk, info] = _COMPANY_GROUP_ENTRIES[i];
+      if ((aliasTk.length >= 8 && tk.includes(aliasTk)) || (aliasTk.length >= 4 && words.has(aliasTk))) {
+        res = info;
+        break;
+      }
+    }
   }
-  return null;
+  if (_GROUP_INFO_CACHE.size < 4000) _GROUP_INFO_CACHE.set(key, res);
+  return res;
 }
 
 export function extractDomain(url?: string): string {
@@ -2427,48 +2436,33 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
   let compWord = "";
   const compSource = !isOpaqueDedupeCompany(o.company) ? o.company || "" : inferredComp;
   if (compSource) {
-    const normComp = normalizeForDedupe(compSource);
-    if (/\b(?:mc\s*donald['’]?s?)\b/.test(normComp)) {
-      compWord = "mcdonalds";
-    } else if (/\b(?:cooperative\s+u|u\s+commercants?|systeme\s+u|super\s+u|hyper\s+u|u\s+express|u\s+logistique)\b/.test(normComp)) {
-      compWord = "systemeu";
-    } else if (/\b(?:armonia|mahola)\b/.test(normComp)) {
-      compWord = "armonia";
-    } else if (/\b(?:centaurus|maison\s+albar)\b/.test(normComp)) {
-      compWord = "centaurus";
-    } else if (/\b(?:smcp|sandro|maje|fursac|claudie\s+pierlot)\b/.test(normComp)) {
-      compWord = "smcp";
-    } else if (/\b(?:groupement\s+mousquetaires|mousquetaires|intermarche|netto|bricomarche|bricorama|roady)\b/.test(normComp)) {
-      compWord = "mousquetaires";
-    } else if (/\bdecathlon\b/.test(normComp)) {
-      compWord = "decathlon";
-    } else if (/\b(?:provalliance|franck\s+provost|jean\s+louis\s+david)\b/.test(normComp)) {
-      compWord = "provalliance";
-    } else if (/\b(?:fnac|darty)\b/.test(normComp)) {
-      compWord = "fnacdarty";
-    } else if (/\b(?:galeries?\s+lafayette)\b/.test(normComp)) {
-      compWord = "galerieslafayette";
-    } else if (/\bsodexo\b/.test(normComp)) {
-      compWord = "sodexo";
-    } else if (/\belior\b/.test(normComp)) {
-      compWord = "elior";
-    } else if (/\bcarrefour\b/.test(normComp)) {
-      compWord = "carrefour";
+    const grp = getCompanyGroupInfo(compSource);
+    if (grp) {
+      compWord = grp.id === "louvre_hotels" ? "campanile" : grp.id.replace(/_/g, "");
     } else {
-      let words = (normComp.match(/[a-z0-9]+/g) || []).filter(
-        (w) => !DEDUPE_COMPANY_NOISE.has(w)
-      );
-      if (words.length >= 2 && words[0].length === 1 && words[1].length >= 3) words = words.slice(1);
-      if (normComp.includes("campanile") || normComp.includes("kyriad") || normComp.includes("premiere classe") || normComp.includes("golden tulip") || (normComp.includes("louvre") && normComp.includes("hotel"))) {
-        compWord = "campanile";
-      } else if (/\b(?:accor|novotel|mercure|ibis|sofitel|pullman|fairmont)\b/.test(normComp)) {
-        compWord = "accor";
-      } else if (words.length >= 3 && DEDUPE_INSTITUTION_PREFIXES.has(words[0])) {
-        compWord = `${words[0]}${words[1]}${words[2]}`;
-      } else if (words.length >= 2) {
-        compWord = `${words[0]}${words[1]}`;
+      const normComp = normalizeForDedupe(compSource);
+      if (/\bdecathlon\b/.test(normComp)) {
+        compWord = "decathlon";
+      } else if (/\bsodexo\b/.test(normComp)) {
+        compWord = "sodexo";
+      } else if (/\belior\b/.test(normComp)) {
+        compWord = "elior";
+      } else if (/\bcarrefour\b/.test(normComp)) {
+        compWord = "carrefour";
       } else {
-        compWord = (words[0] || "").replace(/^accorhotels?$/, "accor");
+        const cleanParts = normComp.split(/\s*[\/|]\s*/).filter((p) => p && !/^(?:h|f|nb|x)$/i.test(p.trim()));
+        const targetPart = cleanParts.length > 1 ? cleanParts[cleanParts.length - 1] : normComp;
+        let words = (targetPart.match(/[a-z0-9]+/g) || []).filter(
+          (w) => !DEDUPE_COMPANY_NOISE.has(w)
+        );
+        if (words.length >= 2 && words[0].length === 1 && words[1].length >= 3) words = words.slice(1);
+        if (words.length >= 3 && DEDUPE_INSTITUTION_PREFIXES.has(words[0])) {
+          compWord = `${words[0]}${words[1]}${words[2]}`;
+        } else if (words.length >= 2) {
+          compWord = `${words[0]}${words[1]}`;
+        } else {
+          compWord = (words[0] || "").replace(/^accorhotels?$/, "accor");
+        }
       }
     }
   }
