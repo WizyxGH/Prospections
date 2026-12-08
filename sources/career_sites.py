@@ -506,7 +506,7 @@ def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, defau
 
 
 _LOCAL_SITEMAP_RE = re.compile(
-    r"(?:nice|saint[- ]laurent|cap[- ]?3000|cannes|antibes|grasse|menton|cagnes|monaco|toulon|valette|mayol|avenue[- ]?83|hy[eè]res|saintes|\b(?:06|83|17)\d{3}\b)",
+    r"(?:nice|saint[- ]laurent|cap[- ]?3000|cannes|antibes|grasse|menton|cagnes|monaco|toulon|valette|mayol|avenue[- ]?83|hy[eè]res|saintes|(?<!-[A-Z]{2}-)\b(?:06|83|17)\d{3}\b)",
     re.I,
 )
 
@@ -550,6 +550,10 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
             continue
         if "careers.lacoste.com" in low_u and "/fr/" not in low_u:
             continue
+        if "jobs.sephora.com" in low_u and "/france/" not in low_u:
+            continue
+        if any(seg in low_u for seg in ("/usa/", "/canada/", "/singapore/", "/middleeast/", "/uk/", "/germany/")):
+            continue
         parsed_u = urlparse(u)
         if "jobs.ikea.com" in low_u:
             segs = [s for s in parsed_u.path.split("/") if s]
@@ -591,7 +595,12 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
         desc_el = soup.select_one("[itemprop='description'], .jobdescription, main")
         desc = _strip_html(str(desc_el)) if desc_el else ""
         loc_el = soup.select_one("[itemprop='addressLocality'], .jobLocation")
-        loc = _text(loc_el) or default_loc
+        loc = _text(loc_el)
+        if not loc:
+            if any(seg in j_resp.url.lower() for seg in ("/france/", "/fr/", ".fr/")):
+                loc = default_loc
+            else:
+                return []
         low = f"{title} {loc} {desc}".lower()
         detected = detect_contract(title, low, "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:

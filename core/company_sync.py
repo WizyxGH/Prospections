@@ -233,15 +233,22 @@ def lookup_company_insee(name: str, dept_hint: str = "", city_hint: str = "") ->
         return None
 
     siege = chosen.get("siege") or {}
+    hq_addr = (siege.get("adresse") or "").strip()
+    establishments: List[str] = []
+    seen_est: set = set()
     local_est = None
     for est in chosen.get("matching_etablissements") or []:
         if not isinstance(est, dict):
             continue
+        est_addr = (est.get("adresse") or "").strip()
         est_city = (est.get("libelle_commune") or "").strip()
         est_dept = (est.get("departement") or "").strip()
-        if city_hint and est_city and _same_city(city_hint, est_city):
+        est_lbl = est_addr or (f"{est_city} ({est_dept})" if est_city and est_dept else est_city)
+        if est_lbl and est_lbl.lower() not in seen_est and est_lbl.lower() != hq_addr.lower():
+            seen_est.add(est_lbl.lower())
+            establishments.append(est_lbl)
+        if city_hint and est_city and _same_city(city_hint, est_city) and local_est is None:
             local_est = est
-            break
         if dept_hint and est_dept == dept_hint and local_est is None:
             local_est = est
     loc_src = local_est or siege
@@ -281,6 +288,8 @@ def lookup_company_insee(name: str, dept_hint: str = "", city_hint: str = "") ->
         "city": city,
         "departement": dept,
         "address": (loc_src.get("adresse") or siege.get("adresse") or "").strip(),
+        "hq_address": hq_addr,
+        "locations": json.dumps(establishments[:25], ensure_ascii=False),
         "latitude": lat,
         "longitude": lon,
         "created": created,
@@ -440,6 +449,10 @@ def ensure_prospects_geo_columns(conn: sqlite3.Connection) -> None:
     for col in ("latitude", "longitude"):
         if col not in cols:
             conn.execute(f"ALTER TABLE prospects ADD COLUMN {col} REAL")
+    if "hq_address" not in cols:
+        conn.execute("ALTER TABLE prospects ADD COLUMN hq_address TEXT DEFAULT ''")
+    if "locations" not in cols:
+        conn.execute("ALTER TABLE prospects ADD COLUMN locations TEXT DEFAULT '[]'")
     conn.commit()
 
 
@@ -587,7 +600,8 @@ def sync_companies_from_offers(
                 (
                     rec["siren"], rec["name"], rec["score"], rec["sector"], rec["naf"],
                     rec["size"], rec["size_code"], rec["city"], rec["departement"],
-                    rec["address"], rec.get("latitude"), rec.get("longitude"), rec["created"], rec["age_years"],
+                    rec["address"], rec.get("hq_address", ""), rec.get("locations", "[]"),
+                    rec.get("latitude"), rec.get("longitude"), rec["created"], rec["age_years"],
                     rec["decision_makers"], rec["status"], now,
                 )
                 for rec in discovered
@@ -597,9 +611,9 @@ def sync_companies_from_offers(
                     """
                     INSERT OR IGNORE INTO prospects (
                         siren, name, score, sector, naf, size, size_code,
-                        city, departement, address, latitude, longitude, created, age_years,
+                        city, departement, address, hq_address, locations, latitude, longitude, created, age_years,
                         decision_makers, status, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     rows_to_insert,
                 )
@@ -670,7 +684,8 @@ def refresh_incomplete_prospects(
                 updates.append((
                     target_siren, rec["name"], rec["score"], rec["sector"], rec["naf"],
                     rec["size"], rec["size_code"], rec["city"], rec["departement"],
-                    rec["address"], rec.get("latitude"), rec.get("longitude"),
+                    rec["address"], rec.get("hq_address", ""), rec.get("locations", "[]"),
+                    rec.get("latitude"), rec.get("longitude"),
                     rec["created"], rec["age_years"], rec["decision_makers"], now, old_siren,
                 ))
 
@@ -688,6 +703,8 @@ def refresh_incomplete_prospects(
                     city = COALESCE(NULLIF(city, ''), ?),
                     departement = COALESCE(NULLIF(departement, ''), ?),
                     address = COALESCE(NULLIF(address, ''), ?),
+                    hq_address = COALESCE(NULLIF(hq_address, ''), ?),
+                    locations = CASE WHEN COALESCE(locations, '[]') IN ('', '[]') THEN ? ELSE locations END,
                     latitude = COALESCE(latitude, ?),
                     longitude = COALESCE(longitude, ?),
                     created = COALESCE(NULLIF(created, ''), ?),

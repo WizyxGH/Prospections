@@ -98,7 +98,8 @@ export function inferCompanyFromOffer(offer: Pick<Offer, "title" | "company" | "
   const patterns = [
     /(?:[Nn]otre\s+client|[Ee]ntreprise\s+utilisatrice|[Pp]our\s+le\s+compte\s+de|[Rr]ecrutons\s+pour)\s*[,:]?\s*(?:[Ll]a\s+soci[eé]t[eé]|[Ll]e\s+groupe|[Ll]['’]entreprise|[Ll]a\s+maison)?\s*([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,45}?)(?=[,.;!\n]|(?:\s+(?:recrute|recherche|bas[eé]|situ[eé]|un\s+|une\s+|dans\s+le\s+cadre))|$)/,
     /(?:[Rr]ejoignez|[Rr]ejoindre|[Bb]ienvenue\s+chez|[Cc]hez)\s+(?:la\s+maison\s+|le\s+groupe\s+|l['’]enseigne\s+)?([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,40}?)(?=[,.;!\n]|(?:\s+(?:est|nous|vous|en\s+tant|c['’]est|acteur|marque))|$)/,
-    /(?:[Ll]a\s+maison|[Ll]a\s+soci[eé]t[eé]|[Ll]e\s+groupe|[Ll]['’]entreprise|[Ll]['’]h[oô]tel|[Ll]e\s+restaurant|[Ll]a\s+brasserie|[Ll]e\s+magasin|[Ll]a\s+boutique|[Ll]['’]enseigne|[Ll]a\s+clinique|[Ll]e\s+cabinet)\s+([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,40}?)(?=[,.;!\n]|(?:\s+(?:recrute|recherche|bas[eé]|situ[eé]|est\s+un|valorise|compte))|$)/,
+    /(?:[Ll]a\s+maison|[Ll]a\s+soci[eé]t[eé]|[Ll]e\s+groupe|[Ll]['’]entreprise|[Ll]['’]h[oô]tel|[Ll]e\s+restaurant|[Ll]a\s+brasserie|(?:[Ll]e|[Nn]otre|[Nn]os)\s+magasins?|(?:[Ll]a|[Nn]otre)\s+boutique|(?:[Ll]['’]|[Nn]otre\s+)enseigne|[Ll]a\s+clinique|[Ll]e\s+cabinet)\s*,?\s*([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,40}?)(?=[,.;!\n]|(?:\s+(?:recrute|recherche|bas[eé]|situ[eé]|est\s+un|valorise|compte))|$)/,
+    /[Aa]mbassadeur(?:\s*\/\s*[Aa]mbassadrice)?\s+(?:de\s+|d['’])([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,40}?)(?=[,.;!\n]|(?:\s+(?:aupr[eè]s|recrute|recherche|situ[eé]))|$)/,
   ];
   for (const rx of patterns) {
     const m = text.slice(0, 3000).match(rx);
@@ -882,11 +883,17 @@ export function getOfferMode(offer: Offer): "remote" | "hybrid" | "onsite" {
 }
 
 export function getOfferAddress(offer: Offer): string {
-  const rawLocInit = (offer.location || "")
+  let rawLocInit = (offer.location || "")
     .trim()
     .replace(/^location\s*:\s*/i, "")
     .replace(/,\s*fr\s*,\s*(\d{4,5})\b/i, (_, cp) => `, ${cp.padStart(5, "0")}`)
     .replace(/^[hf]\s+(?=[a-zà-ÿ]{3,})/i, "");
+  if (/ajouter\s+l['’]offre|voir\s+l['’]offre|suivi\s+de\s+candidature/i.test(rawLocInit)) {
+    const hwCardLocM = rawLocInit.match(/(?:^|.*\s)([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’\-]{1,30}(?:-[A-Za-zÀ-ÖØ-öø-ÿ'’]{1,20})*)\s*[-–]\s*(\d{2,3}|2[AB])\s+(?:CDI|CDD|Int[eé]rim|Alternance|Stage|Freelance)\b/i);
+    if (hwCardLocM) {
+      rawLocInit = `${hwCardLocM[1].trim()} - ${hwCardLocM[2].toUpperCase()}`;
+    }
+  }
   const loc = rawLocInit.trim();
   const city = (offer.city || "").trim();
   if ((loc.match(/\(\d{2,3}\)/g) || []).length >= 3 || loc.length > 130) {
@@ -1622,8 +1629,20 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
 
   let licenseKey = "no";
   const licenseKeys: string[] = [];
-  const licenseText = `${o.certifications || ""} ${text} ${snippetLow}`
-    .replace(/\b(?:sans|pas\s+de|aucun)\s+permis\b|\bpermis(?:\s+de\s+conduire)?\s+non\s+(?:exig[eé]|requis|obligatoire)\b/gi, " ");
+  const rawLicenseBody = `${text} ${snippetLow}`;
+  const optionalQualRe = "(?:tr[eè]s\\s+|vivement\\s+|fortement\\s+)?(?:appr[eé]ci[eé]e?s?|souhait[eé]e?s?|souhaitable|recommand[eé]e?s?|facultatife?s?|facultative?s?|optionnel(?:le)?s?|pr[eé]f[eé]rables?|bienvenue?s?|un\\s+(?:plus|atout|avantage))";
+  const negLicenseRe = /\b(?:sans|pas\s+de|aucun)\s+permis\b|\bpermis(?:\s+de\s+conduire)?(?:\s+(?:am|a[12]?|be?|eb|c1?|ce|ec|d1?|de|pl|spl|moto))?(?:\s*[:\-–]\s*|\s+(?:est|serait|sont|seraient)\s+|\s*\(\s*|\s+)non\s+(?:exig[eé]e?|requis(?:e)?|obligatoire)(?:\s*\))?/gi;
+  const optLicensePhraseRe = new RegExp(
+    `\\b(?:titulaire\\s+du\\s+)?permis(?:\\s+de\\s+conduire)?(?:\\s+(?:am|a[12]?|be?|eb|c1?|ce|ec|d1?|de|pl|spl|moto))?(?:\\s*[:\\-–]\\s*|\\s+(?:est|serait|sont|seraient)\\s+|\\s*\\(\\s*|\\s+)${optionalQualRe}(?:\\s*\\))?|\\b(?:[eê]tre\\s+)?v[eé]hicul[eé](?:\\(e\\)|e)?s?(?:\\s*[:\\-–]\\s*|\\s+(?:est|serait)\\s+|\\s*\\(\\s*|\\s+)${optionalQualRe}(?:\\s*\\))?`,
+    "gi"
+  );
+  const optLicenseText = (rawLicenseBody.match(optLicensePhraseRe) || []).join(" ");
+  const cleanedLicenseBody = rawLicenseBody.replace(negLicenseRe, " ").replace(optLicensePhraseRe, " ");
+  let certLicenseStr = String(o.certifications || "");
+  if (optLicenseText && !/\bpermis\s*b\b|permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)/i.test(cleanedLicenseBody)) {
+    certLicenseStr = certLicenseStr.replace(/\bpermis\s*b\b/gi, " ");
+  }
+  const licenseText = `${certLicenseStr} ${cleanedLicenseBody}`;
   const licenseMatches: { key: string; shortKey: string; label: string }[] = [];
   for (const [reRule, key, shortKey, label] of LICENSE_RULES) {
     if (reRule.test(licenseText)) {
@@ -1640,6 +1659,13 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     licenseKey = "required";
     licenseKeys.push("other");
     reqTags.push({ key: "license_req", label: "Permis requis" });
+  }
+  if (optLicenseText) {
+    for (const [reRule, , shortKey] of LICENSE_RULES) {
+      if (reRule.test(optLicenseText) && !licenseKeys.includes(shortKey)) {
+        licenseKeys.push(shortKey);
+      }
+    }
   }
   if (Array.isArray(offerFlags.lic)) {
     for (const fl of offerFlags.lic) {

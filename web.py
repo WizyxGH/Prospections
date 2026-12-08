@@ -814,15 +814,28 @@ def get_stored_offers(
         domain_map: dict = {}
         brand_map: dict = {}
         try:
-            for p_row in conn.execute("SELECT siren, name, website, status, score, sector, size, decision_makers FROM prospects").fetchall():
-                p_siren, p_name, p_web, p_st, p_sc, p_sec, p_sz, p_dm = p_row
+            p_cols = {r[1] for r in conn.execute("PRAGMA table_info(prospects)").fetchall()}
+            hq_sel = ", hq_address" if "hq_address" in p_cols else ", ''"
+            locs_sel = ", locations" if "locations" in p_cols else ", '[]'"
+            for p_row in conn.execute(f"SELECT siren, name, website, status, score, sector, size, decision_makers, address, city{hq_sel}{locs_sel} FROM prospects").fetchall():
+                p_siren, p_name, p_web, p_st, p_sc, p_sec, p_sz, p_dm, p_addr, p_city, p_hq, p_locs = p_row
+                try:
+                    parsed_locs = json.loads(p_locs) if isinstance(p_locs, str) and p_locs.strip().startswith("[") else []
+                except Exception:
+                    parsed_locs = []
                 match_obj = {
                     "siren": p_siren,
                     "name": p_name,
                     "status": p_st,
                     "website": p_web,
                     "score": p_sc,
+                    "address": p_addr or "",
+                    "city": p_city or "",
                 }
+                if p_hq:
+                    match_obj["hq_address"] = p_hq
+                if parsed_locs:
+                    match_obj["locations"] = parsed_locs
                 if p_sec:
                     match_obj["sector"] = p_sec
                 if p_sz:
@@ -1176,6 +1189,14 @@ def get_prospects(
                 active_offer = offers_by_domain.get(p_dom) or offers_by_brand.get(p_dom)
             if not active_offer and p_brand and len(p_brand) >= 3:
                 active_offer = offers_by_brand.get(p_brand) or offers_by_domain.get(p_brand)
+            raw_locs = p.get("locations")
+            if isinstance(raw_locs, str):
+                try:
+                    p["locations"] = json.loads(raw_locs) if raw_locs.strip().startswith("[") else []
+                except Exception:
+                    p["locations"] = []
+            elif not isinstance(raw_locs, list):
+                p["locations"] = []
             p["active_offer"] = active_offer
             p["network_connections"] = find_network_matches(p.get("name", ""), net_contacts)
             p = recommendations.apply_recommendations_to_prospect(p)
@@ -2403,12 +2424,13 @@ def _run_post_collect() -> None:
         try:
             cand_rows = conn.execute(
                 """
-                SELECT id, url, title, company, rate, education, experience_req, certifications, skills_req, details_snippet, published
+                SELECT id, url, title, company, location, rate, education, experience_req, certifications, skills_req, details_snippet, published
                 FROM offers
                 WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
                   AND (
                         COALESCE(details_snippet, '') = ''
                      OR (source = 'France Travail' AND (COALESCE(rate, '') = '' OR COALESCE(experience_req, '') = '' OR COALESCE(company, '') = ''))
+                     OR (source = 'HelloWork' AND (COALESCE(location, '') = '' OR length(location) > 65 OR lower(location) LIKE '%ajouter l%offre%'))
                   )
                 ORDER BY CASE WHEN source = 'France Travail' THEN 0 ELSE 1 END, score DESC, first_seen_at DESC
                 LIMIT 120
@@ -2421,7 +2443,7 @@ def _run_post_collect() -> None:
             def _enrich_row(r):
                 if time.monotonic() >= deadline:
                     return None
-                oid, url, title, comp, rate, edu, exp_req, certs, skills, snip, pub = r
+                oid, url, title, comp, loc, rate, edu, exp_req, certs, skills, snip, pub = r
                 res = offer_enrichment.fetch_offer_details(url, title or "")
                 return (r, res) if res else None
             with ThreadPoolExecutor(max_workers=8) as pool:
@@ -2429,7 +2451,7 @@ def _run_post_collect() -> None:
             det_updates = []
             exp_ids = []
             for r, res in enriched_items:
-                oid, url, title, comp, rate, edu, exp_req, certs, skills, snip, pub = r
+                oid, url, title, comp, loc, rate, edu, exp_req, certs, skills, snip, pub = r
                 if res.get("expired"):
                     exp_ids.append((oid,))
                     continue
@@ -2447,11 +2469,14 @@ def _run_post_collect() -> None:
                 new_exp = exp_req or res.get("experience_req") or ""
                 new_certs = certs or res.get("certifications") or ""
                 new_skills = skills or res.get("skills_req") or ""
+                new_loc = loc or ""
+                if res.get("location") and (not new_loc.strip() or len(new_loc) > 65 or "ajouter l" in new_loc.lower()):
+                    new_loc = res["location"]
                 new_pub = pub or res.get("published") or ""
-                if (new_snip != (snip or "") or new_comp != (comp or "") or new_rate != (rate or "")
+                if (new_snip != (snip or "") or new_comp != (comp or "") or new_loc != (loc or "") or new_rate != (rate or "")
                         or new_edu != (edu or "") or new_exp != (exp_req or "") or new_certs != (certs or "")
                         or new_skills != (skills or "") or new_pub != (pub or "")):
-                    det_updates.append((new_snip, new_comp, new_rate, new_edu, new_exp, new_certs, new_skills, new_pub, oid))
+                    det_updates.append((new_snip, new_comp, new_loc, new_rate, new_edu, new_exp, new_certs, new_skills, new_pub, oid))
             if det_updates or exp_ids:
                 conn = storage.connect(PROSPECTS_DB)
                 try:
@@ -2459,7 +2484,7 @@ def _run_post_collect() -> None:
                         conn.executemany(
                             """
                             UPDATE offers
-                               SET details_snippet = ?, company = ?, rate = ?, education = ?,
+                               SET details_snippet = ?, company = ?, location = ?, rate = ?, education = ?,
                                    experience_req = ?, certifications = ?, skills_req = ?, published = ?
                              WHERE id = ?
                             """,

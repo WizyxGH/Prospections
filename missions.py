@@ -162,6 +162,22 @@ def linkedin(kind: str, city: str) -> List[dict]:
     return linkedin_search(kind, city, QUERIES, detail_limit=LINKEDIN_DETAILS, is_relevant_fn=is_relevant)
 
 
+def _clean_hellowork_loc(raw_loc: str, card_text: str = "") -> str:
+    """Nettoie la localisation HelloWork et évite de stocker le texte complet de la carte."""
+    loc = re.sub(r"\s+", " ", (raw_loc or "")).strip()
+    if loc and not re.search(r"ajouter\s+l['’]offre|voir\s+l['’]offre|suivi\s+de\s+candidature", loc, re.I) and len(loc) <= 65:
+        return loc
+    src = re.sub(r"\s+", " ", f"{loc} {card_text}").strip()
+    m = re.search(
+        r"(?:^|.*\s)([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’\-]{1,30}(?:-[A-Za-zÀ-ÖØ-öø-ÿ'’]{1,20})*)\s*[-–]\s*(\d{2,3}|2[AB])\s+(?:CDI|CDD|Int[eé]rim|Alternance|Stage|Freelance)\b",
+        src,
+        re.I,
+    )
+    if m:
+        return f"{m.group(1).strip()} - {m.group(2).upper()}"
+    return ""
+
+
 def hellowork(kind: str, city: str) -> List[dict]:
     contract = "Freelance" if kind == "freelance" else ("CDD" if kind == "cdd" else "CDI")
     results = []
@@ -177,7 +193,10 @@ def hellowork(kind: str, city: str) -> List[dict]:
             for link in soup.select("a[href*='/fr-fr/emplois/']"):
                 card = link.find_parent("li") or link.find_parent("div")
                 card_text = _text(card)
-                card_loc = _text(card.select_one("[data-cy='localisationCard']")) if card else ""
+                card_loc = _clean_hellowork_loc(
+                    _text(card.select_one("[data-cy='localisationCard']")) if card else "",
+                    card_text,
+                )
                 remote = "full" if "télétravail complet" in card_text.lower() else (
                     "partial" if "télétravail" in card_text.lower() else "")
                 parts = (link.get("title") or "").rsplit(" - ", 1)
@@ -1189,7 +1208,10 @@ def is_intermediary(mission: dict) -> bool:
 
 def is_french(mission: dict) -> bool:
     """Annonce rédigée en français ? (texte de l'annonce si disponible, sinon titre)."""
-    if mission["source"] == "Product Jobs Anywhere":
+    src = (mission.get("source") or "").lower()
+    if src == "product jobs anywhere" or src.startswith("site carrière") or src in {
+        "france travail", "hellowork", "meteojob", "welcome to the jungle", "apec", "indeed", "linkedin",
+    }:
         return True
     text = mission["details"][:3000] or mission["title"]
     french, english = len(FRENCH_WORDS.findall(text)), len(ENGLISH_WORDS.findall(text))
@@ -1482,7 +1504,7 @@ def search_missions(kind: str, city: str = "Nice", limit: int = 10, full_remote_
                 continue
         elif not is_reachable(mission, city):
             continue
-        if is_abroad(mission) or not is_french(mission):
+        if is_abroad(mission) or (not is_nice_target and not is_french(mission)):
             continue
         # Même mission publiée sur plusieurs sites (ex: Meteojob / HelloWork / France Travail)
         key = offer_dedupe_key(mission["title"], mission["company"], mission.get("location", ""))
@@ -1692,7 +1714,10 @@ def _local_hellowork(query: str, city: str) -> List[dict]:
             card_text = _text(card) if card else ""
             card_text = re.sub(r"ajouter\s+l['’]offre.*?aux\s+favoris\s*", "", card_text, flags=re.I)
             card_text = re.sub(r"\bvoir\s+l['’]offre\b", "", card_text, flags=re.I).strip()
-            card_loc = _text(card.select_one("[data-cy='localisationCard']")) if card else ""
+            card_loc = _clean_hellowork_loc(
+                _text(card.select_one("[data-cy='localisationCard']")) if card else "",
+                card_text,
+            )
             salary_m = re.search(r"(\d[\d\s.,]{1,8}\s*€(?:\s*[-–à]\s*\d[\d\s.,]{1,8}\s*€)?(?:\s*/\s*(?:an|mois|h|heure|j|jour))?)", card_text, re.I)
             low = card_text.lower()
             pub_date = ""

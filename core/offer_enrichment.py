@@ -93,7 +93,8 @@ def _extract_client_company_from_text(text: str) -> str:
         r"(?:[Ll]a\s+soci[eé]t[eé]|[Ll]e\s+groupe|[Ll]['’]entreprise|[Ll]a\s+maison)?\s*"
         r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,45}?)(?=[,.;!\n]|(?:\s+(?:recrute|recherche|bas[eé]|situ[eé]|un\s+|une\s+|dans\s+le\s+cadre))|$)",
         r"(?:[Rr]ejoignez|[Rr]ejoindre|[Bb]ienvenue\s+chez|[Cc]hez)\s+(?:la\s+maison\s+|le\s+groupe\s+|l['’]enseigne\s+)?([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,40}?)(?=[,.;!\n]|(?:\s+(?:est|nous|vous|en\s+tant|c['’]est|acteur|marque))|$)",
-        r"(?:[Ll]a\s+maison|[Ll]a\s+soci[eé]t[eé]|[Ll]e\s+groupe|[Ll]['’]entreprise|[Ll]['’]h[oô]tel|[Ll]e\s+restaurant|[Ll]a\s+brasserie|[Ll]e\s+magasin|[Ll]a\s+boutique|[Ll]['’]enseigne|[Ll]a\s+clinique|[Ll]e\s+cabinet)\s+([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,40}?)(?=[,.;!\n]|(?:\s+(?:recrute|recherche|bas[eé]|situ[eé]|est\s+un|valorise|compte))|$)",
+        r"(?:[Ll]a\s+maison|[Ll]a\s+soci[eé]t[eé]|[Ll]e\s+groupe|[Ll]['’]entreprise|[Ll]['’]h[oô]tel|[Ll]e\s+restaurant|[Ll]a\s+brasserie|(?:[Ll]e|[Nn]otre|[Nn]os)\s+magasins?|(?:[Ll]a|[Nn]otre)\s+boutique|(?:[Ll]['’]|[Nn]otre\s+)enseigne|[Ll]a\s+clinique|[Ll]e\s+cabinet)\s*,?\s*([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,40}?)(?=[,.;!\n]|(?:\s+(?:recrute|recherche|bas[eé]|situ[eé]|est\s+un|valorise|compte))|$)",
+        r"[Aa]mbassadeur(?:\s*\/\s*[Aa]mbassadrice)?\s+(?:de\s+|d['’])([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.\- ]{2,40}?)(?=[,.;!\n]|(?:\s+(?:aupr[eè]s|recrute|recherche|situ[eé]))|$)",
     )
     for pat in patterns:
         m = re.search(pat, text[:3000])
@@ -123,16 +124,28 @@ def extract_requirements(mission: dict) -> dict:
         if pat.search(edu_text) and label not in education:
             education.append(label)
 
+    _OPTIONAL_LICENSE_RE = re.compile(
+        r"\b(?:sans|pas\s+de|aucun)\s+permis\b|"
+        r"\b(?:titulaire\s+du\s+)?permis(?:\s+de\s+conduire)?(?:\s+(?:am|a[12]?|be?|eb|c1?|ce|ec|d1?|de|pl|spl|moto))?"
+        r"(?:\s*[:\-–]\s*|\s+(?:est|serait|sont|seraient)\s+|\s*\(\s*|\s+)"
+        r"(?:tr[eè]s\s+|vivement\s+|fortement\s+)?(?:appr[eé]ci[eé]e?s?|souhait[eé]e?s?|souhaitable|recommand[eé]e?s?|facultatife?s?|facultative?s?|optionnel(?:le)?s?|pr[eé]f[eé]rables?|bienvenue?s?|un\s+(?:plus|atout|avantage)|non\s+(?:exig[eé]e?|requis(?:e)?|obligatoire))(?:\s*\))?|"
+        r"\b(?:[eê]tre\s+)?v[eé]hicul[eé](?:\(e\)|e)?s?"
+        r"(?:\s*[:\-–]\s*|\s+(?:est|serait)\s+|\s*\(\s*|\s+)"
+        r"(?:tr[eè]s\s+|vivement\s+|fortement\s+)?(?:appr[eé]ci[eé]e?s?|souhait[eé]e?s?|souhaitable|recommand[eé]e?s?|facultatife?s?|facultative?s?|optionnel(?:le)?s?|pr[eé]f[eé]rables?|bienvenue?s?|un\s+(?:plus|atout|avantage)|non\s+(?:exig[eé]e?|requis(?:e)?|obligatoire))(?:\s*\))?",
+        re.I,
+    )
+    license_text = _OPTIONAL_LICENSE_RE.sub(" ", text)
+
     certifications = []
     has_specific_license = False
     for pat, label in _LICENSE_PATTERNS:
         if label == "Permis B" and has_specific_license:
             continue
-        if pat.search(text) and label not in certifications:
+        if pat.search(license_text) and label not in certifications:
             certifications.append(label)
             if label.startswith("Permis ") and label != "Permis B":
                 has_specific_license = True
-    if not has_specific_license and re.search(r"permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)|v[eé]hicul[eé]|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|\bitin[eé]rant(?:e|s)?\b", text, re.I):
+    if not has_specific_license and re.search(r"permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)|v[eé]hicul[eé]|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|\bitin[eé]rant(?:e|s)?\b", license_text, re.I):
         certifications.append("Permis B")
     for pat, label in _CERT_PATTERNS:
         if pat.search(text) and label not in certifications:
@@ -413,7 +426,14 @@ def _fetch_france_travail_details(
             reqs["skills_req"] = ", ".join(str(c).strip() for c in comps[:8])
 
     if isinstance(data.get("listePermis"), list) and data["listePermis"]:
-        permis = [p.get("libellePermis") or p.get("libelle") for p in data["listePermis"] if isinstance(p, dict) and (p.get("libellePermis") or p.get("libelle"))]
+        permis = [
+            (p.get("libellePermis") or p.get("libelle"))
+            for p in data["listePermis"]
+            if isinstance(p, dict)
+            and (p.get("libellePermis") or p.get("libelle"))
+            and str(p.get("exigence") or p.get("codeExigence") or "").strip().upper() != "S"
+            and "souhait" not in str(p.get("libelleExigence") or p.get("libellePermis") or p.get("libelle") or "").lower()
+        ]
         if permis:
             existing_cert = [c.strip() for c in (reqs.get("certifications") or "").split(",") if c.strip()]
             for p in permis:
@@ -702,6 +722,8 @@ def fetch_offer_details(
             locality = str(addr.get("addressLocality") or "").strip()
             if street and re.search(r"\d", street):
                 reqs["location"] = " ".join(p for p in (street, postal, locality) if p).strip()[:140]
+            elif postal or locality:
+                reqs["location"] = " ".join(p for p in (postal, locality) if p).strip()[:140]
 
     ld_skills = job_ld.get("skills")
     if ld_skills and not reqs.get("skills_req"):

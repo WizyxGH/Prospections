@@ -145,8 +145,21 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
                 hours_info = f"{duree_lbl} ({duree_conv})"
             else:
                 hours_info = duree_lbl or duree_conv
-            perms = [str(p.get("libelle") or "").split(" - ")[0].strip() for p in (item.get("permis") or []) if isinstance(p, dict) and p.get("libelle")]
-            perm_labels = [f"Permis {p}" if len(p) <= 3 else p for p in perms[:4]]
+            perm_labels = []
+            for p in (item.get("permis") or []):
+                if not isinstance(p, dict) or not p.get("libelle"):
+                    continue
+                p_name = str(p.get("libelle") or "").split(" - ")[0].strip()
+                p_lbl = f"Permis {p_name}" if len(p_name) <= 3 else p_name
+                p_exig = str(p.get("exigence") or "").strip().upper()
+                if p_exig == "E":
+                    perm_labels.append(f"{p_lbl} (exigé)")
+                elif p_exig == "S":
+                    perm_labels.append(f"{p_lbl} (souhaité)")
+                else:
+                    perm_labels.append(p_lbl)
+                if len(perm_labels) >= 4:
+                    break
             forms = [str(f.get("niveauLibelle") or f.get("domaineLibelle") or "").strip() for f in (item.get("formations") or []) if isinstance(f, dict)]
             forms = [f for f in forms if f]
             exp_lib = str(item.get("experienceLibelle") or "").strip()

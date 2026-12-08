@@ -140,15 +140,37 @@ export function CompanyDetailView({
       </Button>
 
       {crmItem ? (
-        <CrmCard
-          item={crmItem}
-          isStarred={isStarred(crmItem)}
-          onToggleStar={onToggleStar}
-          onStatusChange={onCrmStatusUpdate}
-          onSaveNotes={onCrmSaveNotes}
-          onMarkSent={onCrmMarkSent}
-          showScore={true}
-        />
+        <>
+          <CrmCard
+            item={crmItem}
+            isStarred={isStarred(crmItem)}
+            onToggleStar={onToggleStar}
+            onStatusChange={onCrmStatusUpdate}
+            onSaveNotes={onCrmSaveNotes}
+            onMarkSent={onCrmMarkSent}
+            showScore={true}
+          />
+          {(matchedProspect?.hq_address || (matchedProspect?.locations && matchedProspect.locations.length > 0)) && (
+            <Card className="p-4 space-y-2 text-xs">
+              {matchedProspect?.hq_address && (
+                <div>
+                  <span className="font-semibold text-foreground">Siège social : </span>
+                  <span className="text-muted-foreground">{matchedProspect.hq_address}</span>
+                </div>
+              )}
+              {matchedProspect?.locations && matchedProspect.locations.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold text-foreground">Établissements / Sites :</span>
+                  {matchedProspect.locations.map((loc) => (
+                    <Badge key={loc} variant="outline" className="text-[11px]">
+                      {loc}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </Card>
+          )}
+        </>
       ) : (
         <Card className="p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">

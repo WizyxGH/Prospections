@@ -23,6 +23,8 @@ export interface ProspectMatchSummary {
   decision_makers?: string;
   address?: string;
   city?: string;
+  hq_address?: string;
+  locations?: string[];
   latitude?: number | null;
   longitude?: number | null;
 }
@@ -46,6 +48,8 @@ export interface Prospect {
   city?: string;
   departement?: string;
   address?: string;
+  hq_address?: string;
+  locations?: string[];
   latitude?: number | null;
   longitude?: number | null;
   website?: string;
