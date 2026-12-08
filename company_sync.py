@@ -684,14 +684,36 @@ def refresh_incomplete_prospects(
         conn.close()
 
 
+_BRAND_DEDUPE_RE = re.compile(
+    r"^\s*(?:carrefour|e\.?\s*leclerc|leclerc|auchan|intermarch[eé]|monoprix|franprix|lidl|aldi|"
+    r"syst[eè]me\s*u|super\s*u|hyper\s*u|u\s+express|decathlon|leroy\s*merlin|castorama|"
+    r"boulanger|darty|fnac|kiabi|sephora|galeries?\s*lafayette|weldom|brico\s*d[eé]p[oô]t|"
+    r"grand\s*frais|picard|naturalia|biocoop|campanile|kyriad|accor|mcdonald|burger\s*king|"
+    r"kfc|starbucks|lacoste|smcp)\b",
+    re.I,
+)
+
+
+def _brand_dedupe_key(name: str) -> str:
+    raw = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode().lower().strip()
+    m = _BRAND_DEDUPE_RE.match(raw)
+    if not m:
+        return ""
+    return re.sub(r"[^a-z0-9]", "", m.group(0))
+
+
 def _deduplicate_ext_prospects(conn) -> int:
-    """Supprime les fiches EXT-... redondantes (suffixes - 06/- 83/- 17/(06) ou doublons d'une fiche SIRENE)."""
+    """Supprime les fiches EXT-... redondantes (suffixes - 06/- 83/- 17/(06), variantes d'enseigne ou doublons d'une fiche SIRENE)."""
     real_rows = conn.execute("SELECT siren, name, city FROM prospects WHERE siren NOT LIKE 'EXT-%'").fetchall()
     real_keys = set()
+    real_brands = set()
     for r in real_rows:
-        nk = _norm_name(_clean_insee_query(r[1] or ""))
+        nk = normalize_company_key(_clean_insee_query(r[1] or ""))
         if nk:
             real_keys.add(nk)
+        bk = _brand_dedupe_key(r[1] or "")
+        if bk:
+            real_brands.add(bk)
 
     ext_rows = conn.execute(
         "SELECT siren, name, city, status, score FROM prospects WHERE siren LIKE 'EXT-%'"
@@ -700,14 +722,16 @@ def _deduplicate_ext_prospects(conn) -> int:
     seen_ext: dict = {}
     for siren, name, city, status, score in ext_rows:
         cleaned = _clean_insee_query(name or "")
-        nk = _norm_name(cleaned)
-        ck = _norm_name(city or "")
+        nk = normalize_company_key(cleaned)
+        bk = _brand_dedupe_key(cleaned)
+        ck = normalize_company_key(city or "")
         if not nk:
             continue
-        if nk in real_keys:
+        is_untouched = not status or status == "à contacter"
+        if nk in real_keys or (is_untouched and bk and bk in real_brands):
             to_delete.append((siren,))
             continue
-        key = (nk, ck)
+        key = (bk or nk, ck)
         rank = (1 if (status and status != "à contacter") else 0, 1 if cleaned == (name or "").strip() else 0, int(score or 0))
         if key in seen_ext:
             prev_siren, prev_rank = seen_ext[key]
