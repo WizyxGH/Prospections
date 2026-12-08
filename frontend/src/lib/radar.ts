@@ -128,7 +128,8 @@ export function formatCompanyName(raw?: string): string {
       .split(/(\s+|[-/])/)
       .map((w) => {
         if (/^(sas|sarl|sa|sasu|eurl|sci)$/i.test(w)) return w.toUpperCase();
-        if (w.includes(".")) return w.toLowerCase();
+        if (w.includes(".") && w === w.toLowerCase() && /\.(?:fr|com|net|org|io|me|eu|co\.uk)$/i.test(w)) return w.toLowerCase();
+        if (/^[a-z]\.[a-z]/i.test(w)) return w.charAt(0).toUpperCase() + "." + w.charAt(2).toUpperCase() + w.slice(3);
         if (w.length <= 1) return w.toUpperCase();
         return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
       })
@@ -151,7 +152,9 @@ export function cleanCompanyName(name?: string): string {
   let s = name.replace(/\s*\(.*?\)\s*/g, "").trim();
   s = s.replace(/\s*[-–]\s*(?:\d{2,3}|2[AB])\s*$/i, "").trim();
   s = s.replace(/\s+(?:0[1-9]|[1-8]\d|9[0-5]|2[AB])$/i, "").trim();
-  s = s.replace(/\b(SAS|SASU|SARL|EURL|SA|SNC|GIE|INC|LTD|CORP|GROUP|GROUPE)\b/gi, "").trim();
+  s = s.replace(/\b(SAS|SASU|SARL|EURL|SA|SNC|GIE|INC|LTD|CORP)\b/gi, "").trim();
+  const withoutGroup = s.replace(/(?<!\.)\b(?:GROUP|GROUPE)\b/gi, "").replace(/\s+/g, " ").trim();
+  if (withoutGroup.replace(/[^a-zA-Z0-9À-ÿ]/g, "").length >= 3) s = withoutGroup;
   s = s.replace(/\s+/g, " ");
   s = s.replace(/\s*[-–]\s*(?:H\s*\/\s*F|F\s*\/\s*H)?\s*[-–]?\s*$/i, "").trim();
   if (/^(?:\d{2,3}|2[AB]|entreprise|temps\s+partiel(?:\s+h\s*\/\s*f)?|temps\s+plein|cdi|cdd|non\s+communiqu[eé]|confidentiel)$/i.test(s) || /^settings_/i.test(s)) return "";
