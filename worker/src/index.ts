@@ -468,7 +468,7 @@ function isRedirectedToSearch(offerUrl: string, finalUrl: string): boolean {
 }
 
 const EXPIRED_HTML_RE =
-  /n['’]est\s+plus\s+(?:disponible|en\s+ligne|ouverte|publi[eé]e)|offre\s+expir[ée]e|annonce\s+expir[ée]e|offre\s+(?:est\s+)?pourvue|poste\s+(?:est\s+)?pourvu|offre\s+a\s+[ée]t[ée]\s+pourvue|offre\s+cl[oô]tur[eé]e|recrutement\s+(?:cl[oô]tur[eé]|termin[eé])|cette\s+offre\s+n['’]existe\s+plus|no longer available|no longer accepting applications|job has expired|position has been filled/i;
+  /n['’]est\s+plus\s+(?:disponible|en\s+ligne|ouverte|publi[eé]e)|offre\s+expir[ée]e|offre\s+a\s+expir[eé]|annonce\s+expir[ée]e|annonce\s+a\s+expir[eé]|expir[eé]e?\s+sur\s+indeed|l['’]employeur\s+n['’]accepte\s+pas\s+les\s+candidatures|offre\s+(?:est\s+)?pourvue|poste\s+(?:est\s+)?pourvu|offre\s+a\s+[ée]t[ée]\s+pourvue|offre\s+cl[oô]tur[eé]e|recrutement\s+(?:cl[oô]tur[eé]|termin[eé])|cette\s+offre\s+n['’]existe\s+plus|no longer available|no longer accepting applications|job has expired|position has been filled/i;
 
 async function enrichFranceTravailOnWorker(
   offerUrl: string
@@ -1036,7 +1036,11 @@ export default {
             row.status !== "expiré" &&
             Boolean(row.details_fetched) &&
             (Number.isNaN(lastSeenMs) || Date.now() - lastSeenMs > freshnessAgeMs);
-          if (row.status !== "expiré" && (needsEnrich || needsFreshnessCheck) && typeof row.url === "string") {
+          if (row.status !== "expiré" && currSnippet && EXPIRED_HTML_RE.test(currSnippet)) {
+            row.status = "expiré";
+            row.score = 0;
+            await db.execute("UPDATE offers SET status = 'expiré', score = 0 WHERE url = ?", [row.url]);
+          } else if (row.status !== "expiré" && (needsEnrich || needsFreshnessCheck) && typeof row.url === "string") {
             const extra = await enrichOfferOnWorker(row.url);
             if (extra.expired) {
               row.status = "expiré";

@@ -596,6 +596,21 @@ def expire_stale_offers(
     conn = get_db(PROSPECTS_DB)
     try:
         ensure_offers_table(conn)
+        # Fast-path : marque expirées les offres dont le snippet stocké indique déjà l'expiration (ex. Indeed)
+        snippet_expired = conn.execute(
+            """
+            UPDATE offers SET status = 'expiré', score = 0
+             WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
+               AND (
+                     LOWER(COALESCE(details_snippet, '')) LIKE '%cette offre a expiré sur indeed%'
+                  OR LOWER(COALESCE(details_snippet, '')) LIKE '%offre a expiré%'
+                  OR LOWER(COALESCE(details_snippet, '')) LIKE '%offre expirée%'
+               )
+            """
+        ).rowcount or 0
+        if snippet_expired:
+            conn.commit()
+            _bump_db_version()
         sql = """
             SELECT url, title, company, location, city, contract, rate, score,
                    COALESCE(status, 'nouveau') AS status
