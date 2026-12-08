@@ -1,4 +1,6 @@
 """Scrapers pour Talent.com, eDRH Sud, Hosco, Nice Côte d'Azur, Crit, EmploiBoulangerie et Sportyjob."""
+import html
+import json
 import re
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -8,7 +10,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 
 import recherche
-from sources.http import _get, _mission, _required_years, _text, detect_contract
+from sources.http import HEADERS, _get, _mission, _required_years, _text, detect_contract, fetch_many_sync, parse_html_fast
 
 
 def talent_com(kind: str, city: str) -> List[dict]:
@@ -2260,4 +2262,127 @@ def planetanim_jobs(kind: str, city: str) -> List[dict]:
             results.append(m)
         if cards_found == 0:
             break
+    return results
+
+
+def lhotellerie_restauration(kind: str, city: str) -> List[dict]:
+    """Récupère les offres Hôtellerie, Restauration & Boulangerie depuis lhotellerie-restauration.fr."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    c_low = (city or "").strip().lower()
+    if "saintes" in c_low:
+        region_slug, target_dept = "nouvelle-aquitaine", "17"
+    elif "toulon" in c_low:
+        region_slug, target_dept = "provence-alpes-cote-d-azur", "83"
+    else:
+        region_slug, target_dept = "provence-alpes-cote-d-azur", "06"
+
+    list_urls = [
+        f"https://www.lhotellerie-restauration.fr/emploi/{region_slug}" + (f"?page={p}" if p > 1 else "")
+        for p in range(1, 9)
+    ]
+    pages = fetch_many_sync(list_urls, concurrency=8, timeout=15.0, headers=HEADERS)
+    candidates: dict[str, tuple[str, str]] = {}
+    card_loc_re = re.compile(rf"\b{target_dept}\s*[-–]\s*([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’\-\s]{{1,35}}?)(?=\s+[A-ZÀ-ÖØ-Þ]|$)")
+    for lu in list_urls:
+        item = pages.get(lu)
+        if not item:
+            continue
+        st, _fu, body = item
+        if st < 200 or st >= 400 or not body:
+            continue
+        dom = parse_html_fast(body)
+        anchors = dom.css("a") if hasattr(dom, "css") else dom.select("a")
+        for a in anchors:
+            href = (a.attributes.get("href") if hasattr(a, "attributes") else a.get("href")) or ""
+            if not re.match(r"^/emploi/[0-9a-f]{8}/", href):
+                continue
+            txt = _text(a)
+            m_dept = card_loc_re.search(txt)
+            if not m_dept:
+                continue
+            full_u = urljoin("https://www.lhotellerie-restauration.fr", href)
+            if full_u not in candidates:
+                candidates[full_u] = (m_dept.group(1).strip(), txt)
+
+    if not candidates:
+        return []
+
+    details_map = fetch_many_sync(list(candidates.keys()), concurrency=16, timeout=15.0, headers=HEADERS)
+    results: List[dict] = []
+    for full_u, (card_city, card_txt) in candidates.items():
+        d_item = details_map.get(full_u)
+        title = ""
+        company = ""
+        loc = f"{target_dept} {card_city}".strip()
+        desc = card_txt
+        published = ""
+        rate = ""
+        contract_hint = card_txt
+
+        if d_item and 200 <= d_item[0] < 400 and d_item[2]:
+            ddom = parse_html_fast(d_item[2])
+            scripts = ddom.css("script[type='application/ld+json']") if hasattr(ddom, "css") else ddom.select("script[type='application/ld+json']")
+            for sc in scripts:
+                raw_s = sc.text() if hasattr(sc, "text") and not hasattr(sc, "stripped_strings") else (sc.string or sc.get_text() or "")
+                if "JobPosting" not in raw_s:
+                    continue
+                try:
+                    ld = json.loads(raw_s, strict=False)
+                except Exception:
+                    continue
+                if isinstance(ld, dict) and ld.get("@type") == "JobPosting":
+                    title = html.unescape(str(ld.get("title") or "")).strip()
+                    org = ld.get("hiringOrganization")
+                    if isinstance(org, dict):
+                        company = html.unescape(str(org.get("name") or "")).strip()
+                    jloc = ld.get("jobLocation")
+                    if isinstance(jloc, dict):
+                        addr = jloc.get("address") or {}
+                        if isinstance(addr, dict):
+                            cp = str(addr.get("postalCode") or "").strip()
+                            town = str(addr.get("addressLocality") or "").strip()
+                            if town.lower() in ("not specified", "non spécifié", ""):
+                                town = card_city
+                            if cp and town:
+                                loc = f"{cp} {town}".strip()
+                    raw_desc = html.unescape(str(ld.get("description") or ""))
+                    if raw_desc:
+                        desc = re.sub(r"<[^>]+>", " ", raw_desc)
+                        desc = re.sub(r"\s+", " ", desc).strip()
+                    dp = html.unescape(str(ld.get("datePosted") or ""))[:10]
+                    if re.match(r"^\d{4}-\d{2}-\d{2}$", dp):
+                        published = dp
+                    emp = ld.get("employmentType")
+                    if emp:
+                        contract_hint = f"{title} {emp} {desc[:400]}"
+                    bs = ld.get("baseSalary")
+                    if isinstance(bs, dict):
+                        val = bs.get("value") or {}
+                        if isinstance(val, dict) and (val.get("minValue") or val.get("value")):
+                            lo = val.get("minValue") or val.get("value")
+                            hi = val.get("maxValue")
+                            rate = f"{lo}-{hi} €" if hi and hi != lo else f"{lo} €"
+                    break
+
+        if not title:
+            title = re.sub(rf"\b{target_dept}\s*[-–].*$", "", card_txt).strip()
+        if not title:
+            continue
+        detected_c = detect_contract(title, contract_hint, "cdi")
+        if kind in ("cdi", "cdd") and detected_c != kind:
+            continue
+        m = _mission(
+            title,
+            full_u,
+            "L'Hôtellerie Restauration",
+            company=company,
+            location=loc,
+            rate=rate,
+            published=published,
+            contract=detected_c,
+        )
+        m["details"] = f"{title} {loc} {desc}".lower()[:3000]
+        m["details_snippet"] = desc[:6000]
+        results.append(m)
     return results

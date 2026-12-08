@@ -975,7 +975,13 @@ export function getOfferAddress(offer: Offer): string {
     const cleaned = src.replace(/\s+/g, " ").replace(/\s*,\s*france$/i, "").trim();
     const m = cleaned.match(requireNumber ? numberedStreetRe : fieldStreetRe);
     if (!m) return "";
-    const seg = m[0].trim();
+    let seg = m[0].trim();
+    const cpCityCut = seg.match(/^(.+?\b\d{5}\s+[A-Za-zÀ-ÿ'’\-]+(?:\s+(?:sur|en|du|de|la|le|les|l['’]|saint|sainte|[A-Za-zÀ-ÿ'’\-]+)){0,2})(?=\s+(?:entre\s+\d|de\s+\d{1,2}h|conditions?\b|horaires?\b|travail\b|du\s+lundi|pour\b|avec\b|chez\b|dans\b|afin\b)|$)/i);
+    if (cpCityCut) {
+      seg = cpCityCut[1].trim();
+    } else {
+      seg = seg.replace(/\s+(?:entre\s+\d{1,2}h|conditions?\s+de\s+travail|horaires?\b).*$/i, "").trim();
+    }
     if (/^(?:en\s+centre|sur\s+place|en\s+place|mise\s+en\s+place|place\s+(?:de\s+la\s+salle|de\s+parking|disponible|pour)|cours\s+(?:de|d['’])|route\s+(?:vers|pour))/i.test(seg)) {
       return "";
     }
@@ -1418,7 +1424,7 @@ const LICENSE_RULES: [RegExp, string, string, string][] = [
   [/\bpermis\s*(?:be|eb)\b/i, "license_be", "be", "Permis BE requis"],
   [/\bpermis\s*am\b|\bbsr\b|\bbrevet\s+de\s+s[eé]curit[eé]\s+routi[eè]re\b/i, "license_am", "am", "Permis AM (BSR) requis"],
   [/\bpermis\s*a[12]?\b|\bpermis\s*moto\b/i, "license_a", "a", "Permis A requis"],
-  [/\bpermis\s*b\b|permis\s+(?:de\s+conduire|obligatoire|exig[eé]|requis|indispensable|valide)|titulaire\s+du\s+permis|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|avantages\s*:[^\n]*\bv[eé]hicule\b/i, "license_b", "b", "Permis B requis"],
+  [/\bpermis\s*b\b|permis\s+(?:de\s+conduire|obligatoire|exig[eé]|requis|indispensable|valide)|moyen\s+de\s+(?:locomotion|transport)\s+(?:personnel|individuel)?\s*(?:est\s+)?(?:obligatoire|exig[eé]|requis|indispensable|n[eé]cessaire)|v[eé]hicule\s+(?:personnel|individuel)\s*(?:est\s+)?(?:obligatoire|exig[eé]|requis|indispensable|n[eé]cessaire)|titulaire\s+du\s+permis|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|avantages\s*:[^\n]*\bv[eé]hicule\b/i, "license_b", "b", "Permis B requis"],
   [/\bcaces\b/i, "license_caces", "caces", "CACES requis"],
   [/\bfimo\b|\bfco\b/i, "license_fimo", "fimo", "FIMO / FCO"],
 ];

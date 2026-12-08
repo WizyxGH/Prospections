@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Expand, Layers, MapPin, Minimize2, X } from "lucide-react";
+import { Expand, Layers, LocateFixed, MapPin, Minimize2, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { clusterByPixelGrid, type MapCluster } from "@/lib/map-clusters";
@@ -69,12 +69,12 @@ function buildMarkerIcon<T>(cluster: MapCluster<MapMarkerItem<T>>): L.DivIcon {
   }
 
   const single = cluster.items[0];
-  const label = single.score > 0 ? `${Math.round(single.score)}` : "•";
+  const scoreTitle = single.score > 0 ? ` (Score ${Math.round(single.score)})` : "";
   return L.divIcon({
     className: "",
-    iconSize: [34, 24],
-    iconAnchor: [17, 12],
-    html: `<div title="${escapeHtml(single.title)}" style="height:24px;min-width:34px;padding:0 7px;border-radius:9999px;background:${bg};color:#fff;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.25);display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;cursor:pointer;white-space:nowrap;">${label}</div>`,
+    iconSize: [24, 24],
+    iconAnchor: [12, 22],
+    html: `<div title="${escapeHtml(single.title + scoreTitle)}" style="width:22px;height:22px;border-radius:9999px 9999px 9999px 2px;transform:rotate(-45deg);background:${bg};border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;cursor:pointer;"><span style="width:6px;height:6px;border-radius:9999px;background:#fff;transform:rotate(45deg);"></span></div>`,
   });
 }
 
@@ -85,6 +85,9 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
   const tilesRef = useRef<L.TileLayer | null>(null);
   const [mapStyle, setMapStyle] = useState<MapStyle>("plan");
   const [fullscreen, setFullscreen] = useState(false);
+  const [showSidebar, setShowSidebar] = useState(true);
+  const [visibleItems, setVisibleItems] = useState<MapMarkerItem<T>[]>(items);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [selectedCluster, setSelectedCluster] = useState<MapMarkerItem<T>[] | null>(null);
 
   const itemsSignature = useMemo(
@@ -140,7 +143,7 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
       map.invalidateSize();
     }, 180);
     return () => clearTimeout(timer);
-  }, [fullscreen]);
+  }, [fullscreen, showSidebar]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -158,7 +161,7 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
 
     const renderClusters = () => {
       layer.clearLayers();
-      const mapBounds = map.getBounds().pad(0.15);
+      const mapBounds = map.getBounds();
       const south = mapBounds.getSouth();
       const north = mapBounds.getNorth();
       const west = mapBounds.getWest();
@@ -169,6 +172,7 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
           visible.push(i);
         }
       }
+      setVisibleItems(visible);
       const zoom = map.getZoom();
       const clusters = clusterByPixelGrid(
         visible,
@@ -182,17 +186,26 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
 
       for (const c of clusters) {
         const marker = L.marker([c.latitude, c.longitude], { icon: buildMarkerIcon(c) });
+        if (c.items.length === 1) {
+          marker.bindTooltip(
+            `<strong>${escapeHtml(c.items[0].title)}</strong><br/><span style="opacity:.8">${escapeHtml(c.items[0].subtitle)}</span>`,
+            { direction: "top", offset: [0, -10] }
+          );
+        } else {
+          marker.bindTooltip(`${c.items.length} ${entityLabel}`, { direction: "top", offset: [0, -14] });
+        }
         marker.on("click", () => {
           if (c.items.length > 1 && map.getZoom() < MAX_CLUSTER_ZOOM) {
             const subBounds = L.latLngBounds(c.items.map((x) => [x.latitude, x.longitude] as [number, number]));
             const sameSpot =
               subBounds.getNorthEast().equals(subBounds.getSouthWest());
             if (!sameSpot) {
-              map.fitBounds(subBounds, { padding: [48, 48], maxZoom: MAX_CLUSTER_ZOOM });
+              map.fitBounds(subBounds, { padding: [48, 48], maxZoom: MAX_CLUSTER_ZOOM, animate: true });
               return;
             }
           }
           setSelectedCluster([...c.items]);
+          if (c.items.length === 1) setHighlightedId(c.items[0].id);
         });
         marker.addTo(layer);
       }
@@ -218,11 +231,39 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
         <div className="flex items-center gap-2 text-muted-foreground">
           <MapPin className="h-3.5 w-3.5 text-primary" />
           <span>
+            <strong className="text-foreground">{visibleItems.length}</strong> dans la zone ·{" "}
             <strong className="text-foreground">{items.length}</strong> {entityLabel} géolocalisée(s)
             {unlocatedCount > 0 && ` · ${unlocatedCount} sans coordonnées précises`}
           </span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            variant={showSidebar ? "secondary" : "ghost"}
+            size="sm"
+            className="h-7 px-2 text-xs"
+            onClick={() => setShowSidebar((s) => !s)}
+            title="Afficher / masquer la liste synchronisée à la carte"
+          >
+            {showSidebar ? <PanelLeftClose className="mr-1 h-3.5 w-3.5" /> : <PanelLeftOpen className="mr-1 h-3.5 w-3.5" />}
+            Liste ({visibleItems.length})
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs"
+            onClick={() => {
+              const map = mapRef.current;
+              if (!map || items.length === 0) return;
+              const bounds = L.latLngBounds(items.map((i) => [i.latitude, i.longitude] as [number, number]));
+              if (bounds.isValid()) map.fitBounds(bounds, { padding: [36, 36], maxZoom: 13, animate: true });
+            }}
+            title="Recentrer sur toutes les annonces"
+          >
+            <LocateFixed className="mr-1 h-3.5 w-3.5" />
+            Recentrer
+          </Button>
           <Button
             type="button"
             variant={mapStyle === "plan" ? "secondary" : "ghost"}
@@ -255,10 +296,65 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
         </div>
       </div>
 
-      <div className="relative flex-1">
+      <div className="relative flex flex-1 flex-col md:flex-row">
+        {showSidebar && (
+          <div className={fullscreen ? "h-56 w-full shrink-0 overflow-y-auto border-b bg-background/95 p-2.5 md:h-[calc(100vh-44px)] md:w-80 md:border-r md:border-b-0" : "h-56 w-full shrink-0 overflow-y-auto border-b bg-background/95 p-2.5 md:h-[520px] md:w-80 md:border-r md:border-b-0"}>
+            <div className="mb-2 flex items-center justify-between px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <span>Dans cette zone ({visibleItems.length})</span>
+            </div>
+            <div className="space-y-1.5">
+              {visibleItems.slice(0, 60).map((item) => (
+                <div
+                  key={item.id}
+                  onMouseEnter={() => {
+                    setHighlightedId(item.id);
+                    const map = mapRef.current;
+                    if (map) map.panTo([item.latitude, item.longitude], { animate: true, duration: 0.25 });
+                  }}
+                  className={
+                    highlightedId === item.id
+                      ? "rounded-lg border border-primary bg-accent/60 p-2 text-xs transition-colors"
+                      : "rounded-lg border bg-card p-2 text-xs transition-colors hover:bg-accent/40"
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => onOpenItem(item.data)}
+                    className="w-full text-left space-y-0.5"
+                  >
+                    <div className="line-clamp-1 font-semibold text-foreground">{item.title}</div>
+                    <div className="line-clamp-1 text-[11px] text-muted-foreground">{item.subtitle}</div>
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      {item.score > 0 && (
+                        <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                          {Math.round(item.score)}
+                        </Badge>
+                      )}
+                      {item.badge && (
+                        <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                          {item.badge}
+                        </Badge>
+                      )}
+                    </div>
+                  </button>
+                </div>
+              ))}
+              {visibleItems.length === 0 && (
+                <p className="py-6 text-center text-xs text-muted-foreground">
+                  Dézoomez ou déplacez la carte pour voir les résultats dans la zone.
+                </p>
+              )}
+              {visibleItems.length > 60 && (
+                <p className="pt-1 text-center text-[11px] text-muted-foreground">
+                  60 premiers résultats affichés sur {visibleItems.length} — zoomez pour affiner.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
         <div
           ref={containerRef}
-          className={fullscreen ? "h-[calc(100vh-44px)] w-full" : "h-[520px] w-full"}
+          className={fullscreen ? "h-[calc(100vh-44px)] flex-1" : "h-[520px] flex-1"}
         />
 
         {selectedCluster && selectedCluster.length > 0 && (
