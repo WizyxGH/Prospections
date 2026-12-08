@@ -39,19 +39,19 @@ export function EntityAvatar({
     const list: string[] = [];
     if (!isClient && (photo_url || avatar_url)) {
       list.push((photo_url || avatar_url) as string);
-    } else if (domain) {
-      list.push(
-        `https://unavatar.io/${encodeURIComponent(domain)}?fallback=false`,
-        `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`,
-        `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`
-      );
-    } else if (!isClient && (photo_url || avatar_url)) {
-      list.push((photo_url || avatar_url) as string);
-    } else if (isClient && (photo_url || avatar_url)) {
-      list.push((photo_url || avatar_url) as string);
-    }
-    if (isClient && logo_url && !list.includes(logo_url)) {
-      list.push(logo_url);
+    } else {
+      if (isClient && logo_url) {
+        list.push(logo_url);
+      }
+      if (domain) {
+        list.push(
+          `https://unavatar.io/${encodeURIComponent(domain)}?fallback=false`,
+          `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`,
+          `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`
+        );
+      } else if (isClient && (photo_url || avatar_url)) {
+        list.push((photo_url || avatar_url) as string);
+      }
     }
     return list;
   }, [isClient, photo_url, avatar_url, logo_url, domain, nameStr]);

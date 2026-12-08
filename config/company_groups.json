@@ -114,5 +114,9 @@
   "emera": {
     "label": "Groupe Emera",
     "aliases": ["Groupe Emera", "Emera"]
+  },
+  "carrefour": {
+    "label": "Carrefour",
+    "aliases": ["Carrefour", "Carrefour Market", "Carrefour City", "Carrefour Contact", "Carrefour Express", "Carrefour Proximité", "Carrefour Proximite", "Carrefour Voyages"]
   }
 }

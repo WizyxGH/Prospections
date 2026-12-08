@@ -153,7 +153,14 @@ export function CompanyDetailView({
         <Card className="p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
-              <EntityAvatar name={displayCompany} company={companyName} isClient className="h-12 w-12 rounded-xl" />
+              <EntityAvatar
+                name={displayCompany}
+                company={companyName}
+                website={matchedProspect?.website}
+                logo_url={companyOffers.find((o) => o.logo_url)?.logo_url}
+                isClient
+                className="h-12 w-12 rounded-xl"
+              />
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="text-xl font-bold tracking-tight text-foreground">{displayCompany}</h1>
