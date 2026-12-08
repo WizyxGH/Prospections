@@ -253,11 +253,12 @@ def normalize_rate(raw: str, context_text: str = "") -> str:
     s_clean = re.sub(r"\b(?:brut|net)\b", " ", s, flags=re.I)
     s_clean = re.sub(r"\s+", " ", s_clean).strip()
 
+    is_from = bool(re.match(r"^(?:[àa]\s+partir\s+de|d[eè]s)\b", s_clean, re.I))
     period_src = f"{s_clean} {context_text[:200]}" if context_text and not re.search(r"(?:/|\bpar\b|\bannuel|\bmensuel|\bhoraire|\btjm\b)", s_clean, re.I) else s_clean
     period = ""
-    if re.search(r"(?:/\s*an\b|\bpar\s+an\b|\bannuel(?:le)?\b|\bk\s*€\s*/\s*an\b)", period_src, re.I):
+    if re.search(r"(?:/\s*an\b|\bpar\s+an\b|\bannuel(?:le)?\b|\bk\s*€\s*/\s*an\b|\bsur\s+1[23](?:[.,]5)?\s+mois\b)", period_src, re.I):
         period = "/an"
-    elif re.search(r"(?:/\s*mois\b|\bpar\s+mois\b|\bmensuel(?:le)?\b|\bsur\s+1[23]\s+mois\b)", period_src, re.I):
+    elif re.search(r"(?:/\s*mois\b|\bpar\s+mois\b|\bmensuel(?:le)?\b)", period_src, re.I):
         period = "/mois"
     elif re.search(r"(?:/\s*h(?:eure)?\b|\bpar\s+heure\b|\bde\s+l['’]?heure\b|\bhoraire\b)", period_src, re.I):
         period = "/h"
@@ -291,7 +292,8 @@ def normalize_rate(raw: str, context_text: str = "") -> str:
             return ""
         unit = "k€" if is_k else "€"
         tail = f" {bn}" if bn else ""
-        return f"{prefix}{a} {unit}{tail}{period}".strip()
+        from_prefix = "À partir de " if is_from and not has_tjm else ""
+        return f"{prefix}{from_prefix}{a} {unit}{tail}{period}".strip()
 
     return "" if _ZERO_RATE_RE.match(s) else s
 
@@ -325,11 +327,14 @@ def _mission(title, url, source, company="", location="", remote="", rate="", pu
     t = re.sub(r"\s+", " ", html.unescape(title or "")).strip()
     detected_contract = detect_contract(t, "", contract)
     clean_rate = normalize_rate(rate) if rate else ""
+    clean_comp = re.sub(r"\s+", " ", company or "").strip()
+    if re.match(r"^(?:temps\s+(?:plein|partiel)(?:\s+(?:h\s*/\s*f|f\s*/\s*h))?\s*[-–]*|tp)$", clean_comp, re.I):
+        clean_comp = ""
     return {
         "title": t,
         "url": url,
         "source": source,
-        "company": re.sub(r"\s+", " ", company or "").strip(),
+        "company": clean_comp,
         "location": re.sub(r"\s+", " ", location or "").strip(),
         "remote": remote,
         "rate": clean_rate,

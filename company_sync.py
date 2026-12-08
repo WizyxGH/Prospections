@@ -100,6 +100,8 @@ def is_intermediary_company(name: str) -> bool:
     clean = (name or "").strip()
     if clean.lower() in _GENERIC_NAMES or len(clean) < 2:
         return True
+    if re.match(r"^(?:temps\s+(?:plein|partiel)(?:\s+(?:h\s*/\s*f|f\s*/\s*h))?\s*[-–]*|tp)$", clean, re.I):
+        return True
     return bool(_INTERMEDIARY_RE.search(clean))
 
 
