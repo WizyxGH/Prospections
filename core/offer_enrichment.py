@@ -596,14 +596,14 @@ def fetch_offer_details(
     if h1_el and h1_el.parent:
         header_hint = re.sub(r"\s+", " ", h1_el.parent.get_text(" ", strip=True))[:400]
     valid_through = str(job_ld.get("validThrough") or "").strip()[:10]
-    if re.match(r"^\d{4}-\d{2}-\d{2}$", valid_through) and valid_through < datetime.now().strftime("%Y-%m-%d"):
+    today_iso = datetime.now().strftime("%Y-%m-%d")
+    if re.match(r"^\d{4}-\d{2}-\d{2}$", valid_through) and valid_through < today_iso:
         return {"expired": True}
+    for tag in soup(["script", "style", "noscript", "svg", "nav", "header", "footer", "figure", "img"]):
+        tag.decompose()
     raw_visible_check = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))[:4000]
     if EXPIRED_OFFER_RE.search(raw_visible_check):
         return {"expired": True}
-
-    for tag in soup(["script", "style", "noscript", "svg", "nav", "header", "footer", "figure", "img"]):
-        tag.decompose()
     for gal in soup.select("[data-gallery-target]"):
         gal.decompose()
 

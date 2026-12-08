@@ -579,6 +579,7 @@ def store_offers(offers: list) -> int:
                     skills_req = CASE WHEN excluded.skills_req != '' THEN excluded.skills_req ELSE offers.skills_req END,
                     details_snippet = CASE WHEN length(excluded.details_snippet) > length(COALESCE(offers.details_snippet, '')) THEN excluded.details_snippet ELSE offers.details_snippet END,
                     offer_flags = CASE WHEN length(excluded.details_snippet) >= length(COALESCE(offers.details_snippet, '')) OR COALESCE(offers.offer_flags, '') = '' THEN excluded.offer_flags ELSE offers.offer_flags END,
+                    status = CASE WHEN offers.status = 'expiré' THEN 'nouveau' ELSE offers.status END,
                     latitude = COALESCE(offers.latitude, excluded.latitude),
                     longitude = COALESCE(offers.longitude, excluded.longitude)
             """, rows)
