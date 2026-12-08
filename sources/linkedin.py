@@ -117,7 +117,7 @@ def linkedin_local(
     query: str,
     city: str,
     max_start: Optional[int] = None,
-    detail_limit: int = 25,
+    detail_limit: int = 80,
 ) -> List[dict]:
     """Collecte les offres locales LinkedIn autour de `city` avec pagination étendue."""
     results: List[dict] = []
@@ -166,10 +166,11 @@ def linkedin_local(
         if added == 0 or len(cards) < 20:
             break
 
-    # Enrichit les offres les plus récentes (uniquement sur le flux général pour limiter les appels)
-    if not query and detail_limit > 0:
-        for jid, mission in job_ids[:detail_limit]:
-            _enrich_linkedin_detail(mission, jid, default_contract="cdi")
+    # Enrichit les offres les plus récentes (en parallèle sur le flux général)
+    if not query and detail_limit > 0 and job_ids:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(lambda pair: _enrich_linkedin_detail(pair[1], pair[0], default_contract="cdi"), job_ids[:detail_limit]))
     return results
 
 

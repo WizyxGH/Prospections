@@ -553,6 +553,9 @@ def fetch_offer_details(
         wttj_res = _fetch_wttj_details(wttj_match.group(1), wttj_match.group(2), title, http, headers)
         if wttj_res:
             return wttj_res
+    li_m = re.search(r"linkedin\.com/jobs/view/(?:[^/?#]*-)?(\d{6,})", url, re.I) or re.search(r"currentJobId=(\d{6,})", url, re.I)
+    if li_m:
+        url = f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{li_m.group(1)}"
     try:
         resp = http.get(url, headers=headers, timeout=15, allow_redirects=True)
     except requests.RequestException:

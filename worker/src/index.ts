@@ -690,6 +690,33 @@ async function enrichWttjOnWorker(
   }
 }
 
+async function enrichLinkedInOnWorker(
+  offerUrl: string
+): Promise<{ details_snippet?: string; expired?: boolean }> {
+  const m = offerUrl.match(/linkedin\.com\/jobs\/view\/(?:[^/?#]*-)?(\d{6,})/i) || offerUrl.match(/currentJobId=(\d{6,})/i);
+  if (!m) return {};
+  try {
+    const resp = await fetch(`https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/${m[1]}`, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+      },
+    });
+    if (resp.status === 404 || resp.status === 410) return { expired: true };
+    if (!resp.ok) return {};
+    const html = await resp.text();
+    if (EXPIRED_HTML_RE.test(html.slice(0, 20000))) return { expired: true };
+    const descM =
+      html.match(/<div[^>]+class=["'][^"']*show-more-less-html__markup[^"']*["'][^>]*>([\s\S]*?)<\/div>/i) ||
+      html.match(/<section[^>]+class=["'][^"']*description[^"']*["'][^>]*>([\s\S]*?)<\/section>/i);
+    if (!descM) return {};
+    const text = cleanHtmlText(descM[1]).trim();
+    return text.length >= 60 ? { details_snippet: text.slice(0, 12000) } : {};
+  } catch {
+    return {};
+  }
+}
+
 async function enrichOfferOnWorker(
   offerUrl: string
 ): Promise<{ details_snippet?: string; skills_req?: string; experience_req?: string; location?: string; rate?: string; published?: string; expired?: boolean }> {
@@ -701,6 +728,10 @@ async function enrichOfferOnWorker(
   if (/welcometothejungle\.com\/(?:[a-z]{2}\/)?companies\/[^/]+\/jobs\//i.test(offerUrl)) {
     const wttj = await enrichWttjOnWorker(offerUrl);
     if (wttj.expired || wttj.details_snippet) return wttj;
+  }
+  if (/linkedin\.com\/jobs\/view\//i.test(offerUrl)) {
+    const li = await enrichLinkedInOnWorker(offerUrl);
+    if (li.expired || li.details_snippet) return li;
   }
   try {
     const resp = await fetch(offerUrl, {
