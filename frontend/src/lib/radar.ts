@@ -335,7 +335,26 @@ export function getInitials(nameStr: string): string {
 
 export function formatCity(city?: string): string {
   if (!city) return "France";
-  return city.toLowerCase().replace(/(^|[\s\-])([a-zà-ÿ])/g, (_, sep, ch) => sep + ch.toUpperCase());
+  const minor = new Set(["de", "des", "du", "la", "le", "les", "et", "en", "sur", "sous", "aux", "au", "d", "l"]);
+  const words = city.trim().toLowerCase().split(/\s+/);
+  return words
+    .map((word, wIdx) => {
+      if (word === "2a" || word === "2b") return word.toUpperCase();
+      return word
+        .split("-")
+        .map((seg, sIdx) => {
+          if (!seg) return "";
+          if (/^(?:[dl])['’]/.test(seg)) {
+            const p = seg.slice(0, 2);
+            const r = seg.slice(2);
+            return `${wIdx === 0 && sIdx === 0 ? p.toUpperCase() : p}${r ? r.charAt(0).toUpperCase() + r.slice(1) : ""}`;
+          }
+          if ((wIdx > 0 || sIdx > 0) && minor.has(seg)) return seg;
+          return seg.charAt(0).toUpperCase() + seg.slice(1);
+        })
+        .join("-");
+    })
+    .join(" ");
 }
 
 export function formatDetailedAddress(raw?: string, defaultCity = "Nice"): string {
@@ -863,16 +882,44 @@ export function getOfferMode(offer: Offer): "remote" | "hybrid" | "onsite" {
 }
 
 export function getOfferAddress(offer: Offer): string {
-  const loc = (offer.location || "").trim().replace(/^[hf]\s+(?=[a-zà-ÿ]{3,})/i, "");
+  const rawLocInit = (offer.location || "")
+    .trim()
+    .replace(/^location\s*:\s*/i, "")
+    .replace(/,\s*fr\s*,\s*(\d{4,5})\b/i, (_, cp) => `, ${cp.padStart(5, "0")}`)
+    .replace(/^[hf]\s+(?=[a-zà-ÿ]{3,})/i, "");
+  const loc = rawLocInit.trim();
   const city = (offer.city || "").trim();
+  if ((loc.match(/\(\d{2,3}\)/g) || []).length >= 3 || loc.length > 130) {
+    return city ? `${formatCity(city)} (multi-départements)` : "France entière";
+  }
+
+  const INSEE_TO_CP: Record<string, { cp: string; city: string }> = {
+    "06088": { cp: "06000", city: "Nice" },
+    "06029": { cp: "06400", city: "Cannes" },
+    "06152": { cp: "06560", city: "Valbonne" },
+    "06069": { cp: "06130", city: "Grasse" },
+    "06004": { cp: "06600", city: "Antibes" },
+    "06027": { cp: "06800", city: "Cagnes-sur-Mer" },
+    "06123": { cp: "06700", city: "Saint-Laurent-du-Var" },
+    "06083": { cp: "06500", city: "Menton" },
+    "83137": { cp: "83000", city: "Toulon" },
+    "17415": { cp: "17100", city: "Saintes" },
+  };
+  const inseeParenM = loc.match(/^([A-Za-zÀ-ÿ'’\-\s]{2,}?)\s*\((\d{5})\)\s*$/);
+  if (inseeParenM) {
+    const mapped = INSEE_TO_CP[inseeParenM[2]];
+    if (mapped) return `${mapped.cp} ${mapped.city}`;
+    return `${inseeParenM[2]} ${formatCity(inseeParenM[1])}`;
+  }
+
   const full = `${loc} ${offer.summary || ""} ${offer.title || ""} ${offer.company || ""} ${(offer.details_snippet || "").slice(0, 1500)}`;
 
-  if (/a[eé]roport(?:\s+nice)?(?:\s+c[oô]te d'azur)?/i.test(full)) {
+  if (/a[eé]roport(?:\s+nice)?(?:\s+c[oô]te d'azur)?/i.test(full) && !/cannes[- ]mandelieu|saint[- ]tropez|hy[eè]res|toulon/i.test(loc)) {
     if (/terminal\s*1/i.test(full)) return "Aéroport Nice Côte d'Azur - Terminal 1 (06200 Nice)";
     if (/terminal\s*2/i.test(full)) return "Aéroport Nice Côte d'Azur - Terminal 2 (06200 Nice)";
     return "Aéroport Nice Côte d'Azur (06200 Nice)";
   }
-  if (/sophia[\s\-]?antipolis/i.test(full)) {
+  if (/sophia[\s\-]?antipolis/i.test(full) && (!loc || /valbonne|biot|sophia|antibes|nice/i.test(loc))) {
     return "Sophia Antipolis (06560 Valbonne)";
   }
   if (/\bcap\s*3000\b/i.test(`${loc} ${offer.title || ""}`) && !/\b06[0-3]00\b/.test(loc) && !/saint[- ]?laurent|06700/i.test(loc)) {
@@ -887,10 +934,25 @@ export function getOfferAddress(offer: Offer): string {
   ]);
   const primaryGeo = `${loc} ${city} ${offer.title || ""}`;
   const snippetGeo = `${offer.summary || ""} ${(offer.details_snippet || "").slice(0, 1500)}`;
-  const findPostalMatch = (src: string) => {
+  const deptFromCity = (c: string): string => {
+    const low = c.toLowerCase();
+    const cpM = low.match(/\b(\d{2})\d{3}\b/);
+    if (cpM) return cpM[1];
+    if (/\b(?:nice|cannes|antibes|cagnes|grasse|menton|valbonne|biot|villeneuve|saint[- ]laurent|carros|monaco)\b/.test(low)) return "06";
+    if (/\b(?:toulon|hy[eè]res|seyne|fr[eé]jus|draguignan|six[- ]fours)\b/.test(low)) return "83";
+    if (/\b(?:saintes|pons|royan|rochefort|cognac|la\s+rochelle)\b/.test(low)) return "17";
+    return "";
+  };
+  const expectedDept = deptFromCity(loc) || deptFromCity(city);
+  const findPostalMatch = (src: string, strictMode = false) => {
     const rx = /\b((?:0[1-9]|[1-8]\d|9[0-8])\d{3})\b(?:\s+([A-Za-zÀ-ÿ\-]+))?/gi;
     let m: RegExpExecArray | null;
     while ((m = rx.exec(src)) !== null) {
+      if (strictMode) {
+        const after = src.slice(m.index + m[1].length, m.index + m[1].length + 12).toLowerCase();
+        if (/^\s*(?:€|eur|k€)/.test(after)) continue;
+        if (expectedDept && m[1].slice(0, 2) !== expectedDept) continue;
+      }
       const candidateCity = (m[2] || "").trim();
       const lowCity = candidateCity.toLowerCase();
       if (lowCity && ADDRESS_NOISE_WORDS.has(lowCity)) continue;
@@ -910,31 +972,40 @@ export function getOfferAddress(offer: Offer): string {
     if (/^(?:en\s+centre|sur\s+place|en\s+place|mise\s+en\s+place|place\s+(?:de\s+la\s+salle|de\s+parking|disponible|pour)|cours\s+(?:de|d['’])|route\s+(?:vers|pour))/i.test(seg)) {
       return "";
     }
+    if (requireNumber && expectedDept) {
+      const ctx = cleaned.slice(m.index ?? 0, (m.index ?? 0) + seg.length + 45);
+      const cpAfter = ctx.match(/\b(\d{2})\d{3}\b/);
+      if (cpAfter && cpAfter[1] !== expectedDept) return "";
+      if (expectedDept !== "69" && /\blyon\b/i.test(ctx)) return "";
+      if (expectedDept !== "75" && /\bparis\b/i.test(ctx)) return "";
+    }
     return seg;
   };
   const pmAddr = (offer.prospect_match?.address || "").trim();
   const pmCityNorm = (offer.prospect_match?.city || "").trim().toLowerCase();
-  const offerCityNorm = (city || loc).trim().toLowerCase();
+  const locCityWord = loc.toLowerCase().replace(/^\d{5}\s+/, "").split(/[\s,(\-–]+/)[0] || "";
+  const offerCityNorm = (locCityWord && !["france", "remote"].includes(locCityWord) ? locCityWord : city).trim().toLowerCase();
   const pmSameCity = Boolean(pmAddr && (!pmCityNorm || !offerCityNorm || offerCityNorm.includes(pmCityNorm) || pmCityNorm.includes(offerCityNorm)));
   const directStreet = extractStreetFrom(loc, false) || (pmSameCity ? extractStreetFrom(pmAddr, false) : "") || extractStreetFrom(snippetGeo, true);
 
-  const cpHit = findPostalMatch(primaryGeo) || findPostalMatch(pmSameCity ? pmAddr : "") || findPostalMatch(snippetGeo);
+  if (directStreet && /\b\d{5}\b/.test(directStreet)) {
+    return formatFrenchAddress(directStreet);
+  }
+  const cpHit = findPostalMatch(loc) || (pmSameCity ? findPostalMatch(pmAddr) : null) || findPostalMatch(primaryGeo) || findPostalMatch(snippetGeo, true);
   if (cpHit) {
-    const cp = cpHit.cp;
-    const rawTown = cpHit.candidateCity && cpHit.candidateCity.length >= 2 ? cpHit.candidateCity : city || loc || "Nice";
+    const inseeMapped = INSEE_TO_CP[cpHit.cp];
+    const cp = inseeMapped ? inseeMapped.cp : cpHit.cp;
+    const rawTown = cpHit.candidateCity && cpHit.candidateCity.length >= 2 ? cpHit.candidateCity : (inseeMapped?.city || city || loc || "Nice");
     const cityName = rawTown.split(/[\s·,;()]/)[0];
     const formattedTown = formatCity(cityName);
-    if (directStreet && !directStreet.toLowerCase().includes(cp)) {
-      return formatFrenchAddress(`${directStreet}, ${cp} ${formattedTown}`);
-    }
     if (directStreet) {
-      return formatFrenchAddress(directStreet);
+      return formatFrenchAddress(`${directStreet}, ${cp} ${formattedTown}`);
     }
     const showDistrict = district && !loc.toLowerCase().includes(district.toLowerCase()) && !formattedTown.toLowerCase().includes(district.toLowerCase());
     return showDistrict ? `${cp} ${formattedTown} (${district})` : `${cp} ${formattedTown}`;
   }
   if (directStreet) {
-    const tailCity = city ? formatCity(city) : "Nice";
+    const tailCity = locCityWord ? formatCity(locCityWord) : (city ? formatCity(city) : "Nice");
     return formatFrenchAddress(`${directStreet}, ${tailCity}`);
   }
   const cleanLoc = loc.replace(/\s+/g, " ").replace(/\s*,\s*france$/i, "").trim();
@@ -979,7 +1050,7 @@ export function formatFrenchAddress(raw?: string): string {
 
   // Ex: "NICE LA PLAINE 116 AVENUE SIMONE VEIL 06200 NICE" -> "116 Avenue Simone Veil, 06200 Nice (Nice La Plaine)"
   const fullM = s.match(
-    /^(.*?)\b(\d{1,4}(?:\s*(?:bis|ter|quater))?\s+(?:rue|avenue|av\.?|boulevard|bd|all[eé]e|impasse|chemin|route|place|cours|quai|promenade|passage|square|traverse|lotissement|parc|zone)\s+.+?)\s*,?\s*\b((?:0[1-9]|[1-8]\d|9[0-8])\d{3})\s+([A-Za-zÀ-ÿ'’\-\s]{2,})$/i
+    /^(.*?)\b((?:\d{1,4}(?:\s*(?:bis|ter|quater))?\s+)?(?:rue|avenue|av\.?|boulevard|bd|all[eé]e|impasse|chemin|route|place|cours|quai|promenade|passage|square|traverse|lotissement|parc|zone)\s+.+?)\s*,?\s*\b((?:0[1-9]|[1-8]\d|9[0-8])\d{3})\s+([A-Za-zÀ-ÿ'’\-\s]{2,})$/i
   );
   if (fullM) {
     const prefix = fullM[1].replace(/[,\-–\s]+$/g, "").trim();
@@ -1000,11 +1071,24 @@ export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: strin
   }
 
   const desc = `${offer.details_snippet || ""} ${offer.summary || ""}`;
+  const offerCp = (baseAddress.match(/\b((?:0[1-9]|[1-8]\d|9[0-8])\d{3})\b/) || [])[1] || "";
+  const offerDept = offerCp ? offerCp.slice(0, 2) : (/\bnice\b/i.test(baseAddress) ? "06" : /\btoulon\b/i.test(baseAddress) ? "83" : /\bsaintes\b/i.test(baseAddress) ? "17" : "");
   const streetM = desc.match(
     /\b(\d{1,4}(?:\s*(?:bis|ter))?\s+(?:rue|avenue|av\.?|boulevard|bd|all[eé]e|impasse|chemin|route|place|cours|quai|promenade|passage|square)\s+[^,\n.;]{3,55})/i
   );
   if (streetM) {
-    return { address: formatFrenchAddress(`${streetM[1].trim()}${baseAddress ? `, ${baseAddress}` : ""}`), isSirene: false };
+    const afterStreet = desc.slice((streetM.index ?? 0), (streetM.index ?? 0) + streetM[0].length + 45);
+    const afterCp = afterStreet.match(/\b(\d{2})\d{3}\b/);
+    const otherCityMismatch = Boolean(
+      offerDept && (
+        (afterCp && afterCp[1] !== offerDept) ||
+        (offerDept !== "69" && /\blyon\b/i.test(afterStreet)) ||
+        (offerDept !== "75" && /\bparis\b/i.test(afterStreet))
+      )
+    );
+    if (!otherCityMismatch) {
+      return { address: formatFrenchAddress(`${streetM[1].trim()}${baseAddress ? `, ${baseAddress}` : ""}`), isSirene: false };
+    }
   }
   const termM = desc.match(/\b(terminal\s*[12](?:\s+de\s+l['’]a[eé]roport[^,\n.;]{0,30})?)/i);
   if (termM) {
@@ -1020,7 +1104,6 @@ export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: strin
   const compKey = normalizeForDedupe(offer.company || "").replace(/[^a-z0-9]/g, "");
   const siren = offer.prospect_match?.siren;
   const offerCity = normalizeForDedupe(offer.location || offer.city || "").split(/[^a-z]+/).filter((w) => w.length >= 3)[0] || "";
-  const offerCp = (baseAddress.match(/\b((?:0[1-9]|[1-8]\d|9[0-8])\d{3})\b/) || [])[1] || "";
   const isMultiSiteBrand = /\b(?:carrefour|auchan|leclerc|monoprix|franprix|lidl|aldi|intermarche|systeme\s*u|super\s*u|mcdonald|burger\s*king|kfc|quick|starbucks|decathlon|sephora|fnac|boulanger|darty|castorama|leroy\s*merlin|kiabi|la\s*poste|sncf|edf|engie|orange|sfr|bouygues|bnp|societe\s*generale|credit\s*agricole|caisse\s*d['’]epargne|adecco|manpower|randstad|synergie|crit|proman|actual|sodexo|elior|accor|kangourou|kinougarde|o2)\b/i.test(
     normalizeForDedupe(offer.company || "")
   );
@@ -1029,6 +1112,7 @@ export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: strin
     if (!p.address || !/\d/.test(p.address)) return false;
     const pCity = normalizeForDedupe(p.city || p.address || "");
     const pCp = (p.address.match(/\b((?:0[1-9]|[1-8]\d|9[0-8])\d{3})\b/) || [])[1] || "";
+    if (offerDept && pCp && pCp.slice(0, 2) !== offerDept) return false;
     const isLarge = isMultiSiteBrand || /(?:500|1\s*000|2\s*000|5\s*000|10\s*000)\+/.test(p.size || "");
     if (isLarge && offerCp && pCp && offerCp !== pCp) return false;
     if (isLarge && !offerCp) return false;

@@ -56,9 +56,38 @@ def _row_to_mission(row, default_contract: str, default_city: str) -> Optional[d
     rate = _format_jobspy_rate(row)
     contract = detect_contract(title, f"{job_type} {desc[:2500]}", default_contract)
     m = _mission(title, url, source, company=comp, location=loc, remote=remote, rate=rate, published=pub or None, contract=contract)
-    m["details"] = f"{title} {job_type} {desc}".lower()[:6000]
-    if desc:
-        m["details_snippet"] = desc[:6000]
+    logo = str(row.get("company_logo") or "").strip()
+    if logo.startswith("http"):
+        m["logo_url"] = logo
+    job_level = str(row.get("job_level") or "").strip()
+    if job_level and job_level.lower() != "nan":
+        lvl_low = job_level.lower()
+        if "internship" in lvl_low or "entry" in lvl_low:
+            m["experience_req"] = "Junior / Débutant accepté"
+        elif "associate" in lvl_low:
+            m["experience_req"] = "1–2 ans"
+        elif "mid-senior" in lvl_low:
+            m["experience_req"] = "3–5 ans"
+        elif "director" in lvl_low or "executive" in lvl_low:
+            m["experience_req"] = "5+ ans"
+    extra_meta = []
+    industry = str(row.get("company_industry") or "").strip()
+    if industry and industry.lower() != "nan":
+        extra_meta.append(f"Secteur : {industry}")
+    employees = str(row.get("company_num_employees") or "").strip()
+    if employees and employees.lower() != "nan":
+        extra_meta.append(f"Effectif : {employees}")
+    emails = row.get("emails")
+    if isinstance(emails, (list, tuple)) and emails:
+        clean_emails = [str(e).strip() for e in emails if e and "@" in str(e)]
+        if clean_emails:
+            extra_meta.append(f"Contact : {', '.join(clean_emails[:2])}")
+    elif isinstance(emails, str) and "@" in emails and emails.lower() != "nan":
+        extra_meta.append(f"Contact : {emails.strip()}")
+    meta_prefix = ("\n".join(extra_meta) + "\n\n") if extra_meta else ""
+    m["details"] = f"{title} {job_type} {job_level} {industry} {desc}".lower()[:6000]
+    if desc or meta_prefix:
+        m["details_snippet"] = f"{meta_prefix}{desc}".strip()[:6000]
     return m
 
 
@@ -70,17 +99,17 @@ def jobspy_local(query: str, city: str, results_wanted: int = 80) -> List[dict]:
         return []
     results: List[dict] = []
     seen = set()
-    sites = ("indeed", "glassdoor", "linkedin") if not query else ("indeed", "glassdoor")
+    sites = ("indeed", "glassdoor", "linkedin")
     for site in sites:
         loc_arg = city if site == "glassdoor" else f"{city}, France"
-        rw = 300 if (not query and site == "glassdoor") else (min(results_wanted, 40) if (query or site == "linkedin") else results_wanted)
+        rw = 300 if (not query and site == "glassdoor") else (120 if (not query and site == "linkedin") else (min(results_wanted, 40) if query else results_wanted))
         kwargs = {
             "site_name": [site],
             "search_term": query or ("emploi" if site == "glassdoor" else ""),
             "location": loc_arg,
             "distance": 25,
             "results_wanted": rw,
-            "hours_old": 168,
+            "hours_old": 336 if site == "linkedin" else 168,
             "country_indeed": "France",
             "verbose": 0,
         }
