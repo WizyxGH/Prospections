@@ -487,7 +487,7 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(tags[0], ["restauration"])
         self.assertEqual(tags[1], ["boulangerie"])
         self.assertEqual(tags[2], ["hotellerie"])
-        self.assertEqual(tags[3], ["hotellerie"])
+        self.assertEqual(tags[3], ["hotellerie", "proprete"])
         self.assertNotIn("restauration", tags[4])
         self.assertNotIn("boulangerie", tags[4])
 
