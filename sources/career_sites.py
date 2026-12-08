@@ -1176,19 +1176,23 @@ def _fetch_canda_rss(name: str, default_loc: str, kind: str) -> List[dict]:
     out: List[dict] = []
     seen_urls = set()
     loc_re = re.compile(r"\(([^()]+),\s*([A-Z]{2}),\s*(\d{3,5})\)\s*$")
+    g_loc_re = re.compile(r"^\s*([^,]+),\s*([A-Z]{2}),\s*(\d{3,5})\s*$")
     for item in root.findall("./channel/item"):
         raw_title = (item.findtext("title") or "").strip()
         url = (item.findtext("link") or "").strip()
         if not raw_title or not url or url in seen_urls:
             continue
         m_loc = loc_re.search(raw_title)
-        if not m_loc or m_loc.group(2).upper() != "FR":
+        g_loc_txt = (item.findtext("{http://base.google.com/ns/1.0}location") or "").strip()
+        m_gloc = g_loc_re.match(g_loc_txt) if not m_loc else None
+        country = (m_loc.group(2) if m_loc else (m_gloc.group(2) if m_gloc else "")).upper()
+        if country != "FR":
             continue
         seen_urls.add(url)
-        city_name = m_loc.group(1).strip()
-        cp = m_loc.group(3).strip().zfill(5)
+        city_name = (m_loc.group(1) if m_loc else m_gloc.group(1)).strip()
+        cp = (m_loc.group(3) if m_loc else m_gloc.group(3)).strip().zfill(5)
         loc = f"{cp} {city_name}"
-        title = raw_title[: m_loc.start()].strip()
+        title = raw_title[: m_loc.start()].strip() if m_loc else raw_title
         if title.startswith("FR_") and "_" in title:
             title = re.sub(r"^FR_", "", title).replace("_", " ").strip()
             title = re.sub(r"\bHF\b", "H/F", title)

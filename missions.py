@@ -1202,9 +1202,9 @@ def is_french(mission: dict) -> bool:
 
 def is_local(mission: dict, city: str) -> bool:
     """L'offre est-elle dans la zone ? La zone de Nice (communes voisines) vient de config/recherche.yaml."""
-    location = mission["location"].lower()
+    location = re.sub(r"[-'’]", " ", (mission["location"] or "").lower())
     area = recherche.NICE_AREA if city.lower() in recherche.NICE_AREA else (city.lower(),)
-    return any(term in location for term in area)
+    return any(re.sub(r"[-'’]", " ", term) in location for term in area)
 
 
 def is_relevant(mission: dict) -> bool:
