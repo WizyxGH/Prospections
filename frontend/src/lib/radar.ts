@@ -2422,8 +2422,16 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
   const citiesConflict = (cityA: string, cityB: string): boolean =>
     Boolean(cityA && cityB && cityA.length >= 4 && cityB.length >= 4 && cityA !== cityB);
 
+  const sourceOriginBonus = (src?: string): number => {
+    const s = (src || "").toLowerCase();
+    if (s.includes("site carrière") || s.startsWith("carrière") || s.includes("france travail") || s.includes("welcome to the jungle")) return 600;
+    if (s.includes("hellowork") || s.includes("meteojob") || s.includes("apec") || s.includes("linkedin")) return 250;
+    return 0;
+  };
+
   const richness = (o: Offer) =>
     (o.status && o.status !== "nouveau" ? 10000 : 0) +
+    sourceOriginBonus(o.source) +
     (!isOpaqueDedupeCompany(o.company) ? 500 : 0) +
     (o.details_snippet ? o.details_snippet.length : 0) +
     (o.summary ? o.summary.length : 0) +

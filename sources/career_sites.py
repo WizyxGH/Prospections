@@ -1042,18 +1042,32 @@ def _fetch_workday(board_url: str, company: str, default_loc: str, kind: str, ma
     api_base = f"{parsed.scheme or 'https'}://{host}/wday/cxs/{tenant}/{site}"
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     search_city = (default_loc or "").strip()
-    try:
-        r = _http_session().post(
-            f"{api_base}/jobs",
-            json={"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": search_city},
-            headers=headers,
-            timeout=15,
-        )
-        if not r.ok:
-            return []
-        postings = (r.json() or {}).get("jobPostings") or []
-    except Exception:
-        return []
+    search_terms = [search_city] if search_city else ["Nice", "Cagnes", "Antibes", "Cannes", "Toulon", "Saintes", "France"]
+    postings: List[dict] = []
+    seen_paths = set()
+    for term in search_terms:
+        for offset in (0, 20):
+            try:
+                r = _http_session().post(
+                    f"{api_base}/jobs",
+                    json={"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": term},
+                    headers=headers,
+                    timeout=15,
+                )
+                if not r.ok:
+                    break
+                data = r.json() or {}
+                batch = data.get("jobPostings") or []
+                for jp in batch:
+                    ep = (jp.get("externalPath") or "").strip()
+                    if ep and ep not in seen_paths:
+                        seen_paths.add(ep)
+                        postings.append(jp)
+                total = int(data.get("total") or 0)
+                if len(batch) < 20 or offset + 20 >= total or len(postings) >= max_jobs * 2:
+                    break
+            except Exception:
+                break
 
     city_low = search_city.lower()
     filtered = []
@@ -1063,7 +1077,10 @@ def _fetch_workday(board_url: str, company: str, default_loc: str, kind: str, ma
         loc_txt = (jp.get("locationsText") or "").strip()
         if not title or not ext_path:
             continue
-        if city_low and city_low not in loc_txt.lower() and f"/job/{city_low}" not in ext_path.lower():
+        if city_low:
+            if city_low not in loc_txt.lower() and f"/job/{city_low}" not in ext_path.lower():
+                continue
+        elif loc_txt and not _LOCAL_SITEMAP_RE.search(f"{loc_txt} {ext_path}"):
             continue
         filtered.append(jp)
         if len(filtered) >= max_jobs:

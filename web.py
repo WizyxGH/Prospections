@@ -2173,11 +2173,14 @@ def _deduplicate_offers_in_db(conn) -> int:
         ca, cb = explicit_contract(a), explicit_contract(b)
         return bool(ca and cb and ca != cb)
 
-    has_contract_col = any(r[1] == "contract" for r in conn.execute("PRAGMA table_info(offers)").fetchall())
+    table_cols = {r[1] for r in conn.execute("PRAGMA table_info(offers)").fetchall()}
+    has_contract_col = "contract" in table_cols
+    has_source_col = "source" in table_cols
     contract_sel = ", contract" if has_contract_col else ""
+    source_sel = ", source" if has_source_col else ""
     rows = conn.execute(
         f"""
-        SELECT id, title, company, location, city, rate, score, summary, details_snippet,
+        SELECT id, title, company, location, city, rate, score, summary, details_snippet{source_sel},
                status, notes, education, certifications, experience_req, skills_req, first_seen_at{contract_sel}
         FROM offers
         WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
@@ -2188,13 +2191,23 @@ def _deduplicate_offers_in_db(conn) -> int:
 
     cols = [
         "id", "title", "company", "location", "city", "rate", "score", "summary", "details_snippet",
+    ] + (["source"] if has_source_col else []) + [
         "status", "notes", "education", "certifications", "experience_req", "skills_req", "first_seen_at",
     ] + (["contract"] if has_contract_col else [])
     items = [{c: (r[i] if r[i] is not None else (0 if c == "score" else "")) for i, c in enumerate(cols)} for r in rows]
 
+    def source_bonus(src: str) -> int:
+        s = (src or "").lower()
+        if "site carrière" in s or s.startswith("carrière") or "france travail" in s or "welcome to the jungle" in s:
+            return 600
+        if "hellowork" in s or "meteojob" in s or "apec" in s or "linkedin" in s:
+            return 250
+        return 0
+
     def richness(o) -> int:
         return (
             (10000 if (o["status"] and o["status"] != "nouveau") else 0)
+            + source_bonus(o.get("source", ""))
             + (500 if not is_opaque(o["company"]) else 0)
             + len(o["details_snippet"] or "")
             + len(o["summary"] or "")
