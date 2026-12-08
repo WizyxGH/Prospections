@@ -114,18 +114,29 @@ def _fetch_greenhouse(slug: str, company: str, default_loc: str, kind: str) -> L
 
 
 def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str) -> List[dict]:
-    params = {"limit": "50"}
-    if (default_loc or "").strip():
-        params["q"] = default_loc.strip()
-    resp = _get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings", params=params)
-    if not resp:
-        return []
-    try:
-        data = resp.json()
-    except ValueError:
-        return []
-    items = data.get("content") if isinstance(data, dict) else None
-    if not isinstance(items, list):
+    search_terms = [default_loc.strip()] if (default_loc or "").strip() else ["Nice", "Cagnes", "Antibes", "Cannes", "Toulon", "Saintes", ""]
+    items: List[dict] = []
+    seen_ids = set()
+    for term in search_terms:
+        params = {"limit": "100" if term == "" else "50", "country": "fr"}
+        if term:
+            params["q"] = term
+        resp = _get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings", params=params)
+        if not resp:
+            continue
+        try:
+            data = resp.json()
+        except ValueError:
+            continue
+        batch = data.get("content") if isinstance(data, dict) else None
+        if not isinstance(batch, list):
+            continue
+        for it in batch:
+            jid = it.get("id") if isinstance(it, dict) else None
+            if jid and jid not in seen_ids:
+                seen_ids.add(jid)
+                items.append(it)
+    if not items:
         return []
     out = []
     for item in items:
@@ -152,6 +163,8 @@ def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str)
         street = str(loc_obj.get("address") or "").strip()
         cp = str(loc_obj.get("postalCode") or "").strip()
         city_s = str(loc_obj.get("city") or loc_obj.get("country") or default_loc or "").strip()
+        if cp and not _LOCAL_SITEMAP_RE.search(f"{cp} {city_s}"):
+            continue
         if default_loc and cp and not _LOCAL_SITEMAP_RE.search(f"{cp} {city_s}"):
             continue
         cp_city = f"{cp} {city_s}".strip() if (cp and cp not in city_s) else city_s
@@ -321,7 +334,7 @@ def _fetch_recruitee(slug: str, company: str, default_loc: str, kind: str) -> Li
     return out
 
 
-def _fetch_teamtailor(base_url: str, company: str, default_loc: str, kind: str, max_pages: int = 3) -> List[dict]:
+def _fetch_teamtailor(base_url: str, company: str, default_loc: str, kind: str, max_pages: int = 5) -> List[dict]:
     """Récupère les offres d'un portail Teamtailor (domaine *.teamtailor.com ou domaine dédié) via /jobs.json."""
     out: List[dict] = []
     next_url: Optional[str] = f"{base_url.rstrip('/')}/jobs.json"
@@ -506,7 +519,7 @@ def _cache_set(cache: dict, key, value) -> None:
         cache[key] = (time.monotonic(), value)
 
 
-def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 30) -> List[dict]:
+def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 60) -> List[dict]:
     """Récupère les offres locales depuis un sitemap XML (SuccessFactors / portail carrières) via JSON-LD ou HTML."""
     xml_text = _cache_get(_SITEMAP_XML_CACHE, sitemap_url)
     if xml_text is None:
@@ -675,7 +688,7 @@ def _fetch_talentview(base_url: str, company: str, default_loc: str, kind: str, 
     return out
 
 
-def _fetch_metro_jobs(base_url: str, company: str, default_loc: str, kind: str, max_pages: int = 4, max_jobs: int = 30) -> List[dict]:
+def _fetch_metro_jobs(base_url: str, company: str, default_loc: str, kind: str, max_pages: int = 6, max_jobs: int = 50) -> List[dict]:
     """Récupère les offres locales depuis recrutement.metro.fr/jobs via pagination + JSON-LD."""
     parsed = urlparse(base_url)
     origin = f"{parsed.scheme or 'https'}://{parsed.netloc}"
@@ -710,7 +723,7 @@ def _fetch_metro_jobs(base_url: str, company: str, default_loc: str, kind: str, 
     return out
 
 
-def _fetch_hw_recruteur_sitemap(sitemap_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 40) -> List[dict]:
+def _fetch_hw_recruteur_sitemap(sitemap_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 60) -> List[dict]:
     """Récupère les offres d'un portail HelloWork Recruteur (/offer/<id>-<b64>) via sitemap.xml + JSON-LD."""
     resp = _get(sitemap_url)
     if not resp or not resp.ok:
@@ -748,7 +761,7 @@ def _fetch_hw_recruteur_sitemap(sitemap_url: str, company: str, default_loc: str
     return out
 
 
-def _fetch_leclerc(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 25) -> List[dict]:
+def _fetch_leclerc(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 50) -> List[dict]:
     """Récupère les offres E.Leclerc depuis /les-offres/?localisation=<ville>."""
     city_q = (default_loc or "").strip()
     r = _get(base_url, params={"localisation": city_q} if city_q else None)
@@ -791,7 +804,7 @@ _O2_CITY_SLUGS = {
 }
 
 
-def _fetch_o2(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 25) -> List[dict]:
+def _fetch_o2(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 50) -> List[dict]:
     """Récupère les offres locales O2 depuis o2recrute.fr/offres-emploi/-/offre/localisation/<slug>."""
     city_key = (default_loc or "").strip().lower()
     slug = _O2_CITY_SLUGS.get(city_key)
@@ -824,7 +837,7 @@ def _fetch_o2(base_url: str, company: str, default_loc: str, kind: str, max_jobs
     return out
 
 
-def _fetch_bricodepot(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 30) -> List[dict]:
+def _fetch_bricodepot(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 50) -> List[dict]:
     """Récupère les offres Brico Dépôt depuis recrute.bricodepot.fr/api/jobs."""
     city_q = (default_loc or "").strip()
     params = {"limit": max_jobs, **({"location": city_q} if city_q else {})}
@@ -869,7 +882,7 @@ def _fetch_bricodepot(base_url: str, company: str, default_loc: str, kind: str, 
     return out
 
 
-def _fetch_grandfrais(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 30) -> List[dict]:
+def _fetch_grandfrais(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 50) -> List[dict]:
     """Récupère les offres Grand Frais depuis content-offres-between-lat-and-long."""
     r = _get("https://recrutement.grandfrais.com/nous-rejoindre/content-offres-between-lat-and-long")
     if not r or not r.ok:
@@ -906,7 +919,7 @@ def _fetch_grandfrais(base_url: str, company: str, default_loc: str, kind: str, 
     return out
 
 
-def _fetch_nous_recrutons(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 35) -> List[dict]:
+def _fetch_nous_recrutons(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 60) -> List[dict]:
     """Récupère les offres d'un portail *.nous-recrutons.fr via /offres-emploi/ + JobPosting JSON-LD."""
     try:
         from curl_cffi import requests as cffi_requests
@@ -939,7 +952,7 @@ def _fetch_nous_recrutons(base_url: str, company: str, default_loc: str, kind: s
     return out
 
 
-def _fetch_digitalrecruiters_sitemap(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 35) -> List[dict]:
+def _fetch_digitalrecruiters_sitemap(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 60) -> List[dict]:
     """Récupère les offres d'un portail DigitalRecruiters via sitemap.xml + JobPosting JSON-LD."""
     parsed = urlparse(base_url)
     if not parsed.scheme or not parsed.netloc:
