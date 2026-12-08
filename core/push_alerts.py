@@ -126,7 +126,7 @@ def filter_new_offers_by_active_alerts(offers: list, alerts: list, matcher_path:
     if not offers or not active_alerts:
         return []
 
-    matcher = matcher_path or (Path(__file__).resolve().parent / "scripts" / "match-push-alerts.mjs")
+    matcher = matcher_path or (Path(__file__).resolve().parent.parent / "scripts" / "match-push-alerts.mjs")
     if not matcher.exists():
         return filter_offers_python(offers, active_alerts)
     try:

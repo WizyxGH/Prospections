@@ -6,6 +6,10 @@ from dataclasses import dataclass, asdict, fields
 from pathlib import Path
 from typing import List, Optional
 
+_CORE_DIR = str(Path(__file__).resolve().parent / "core")
+if _CORE_DIR not in sys.path:
+    sys.path.insert(0, _CORE_DIR)
+
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "

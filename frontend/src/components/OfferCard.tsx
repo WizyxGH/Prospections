@@ -15,6 +15,7 @@ import {
   getContractBadgeInfo,
   getOfferAddress,
   getOfferDisplaySource,
+  getOfferDurationLabel,
   getOfferLogoUrl,
   getOfferMode,
   getOfferStartDate,
@@ -59,6 +60,7 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
 
   const contractInfo = getContractBadgeInfo(offer);
   const startDate = getOfferStartDate(offer);
+  const durationLabel = getOfferDurationLabel(offer);
   const displayRate = formatOfferRate(offer.rate);
   const address = getOfferAddress(offer);
   const cleanedSummary = cleanOfferSummary(offer.summary || "", {
@@ -222,6 +224,11 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
           <Badge variant="outline" className={cn("font-medium", contractInfo.className)}>
             {contractInfo.label}
           </Badge>
+          {durationLabel && (
+            <Badge variant="secondary" className="font-normal">
+              {durationLabel}
+            </Badge>
+          )}
           <Badge variant="outline" className={cn("font-medium", modeClass)}>
             {modeLabel}
           </Badge>

@@ -10,6 +10,11 @@
 Écoute uniquement sur 127.0.0.1 : l'interface n'est pas exposée au réseau.
 """
 import argparse
+import sys
+from pathlib import Path
+_CORE_DIR = str(Path(__file__).resolve().parent / "core")
+if _CORE_DIR not in sys.path:
+    sys.path.insert(0, _CORE_DIR)
 import gzip
 import hmac
 import io

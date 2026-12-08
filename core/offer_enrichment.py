@@ -9,7 +9,7 @@ from typing import Callable, Optional
 import requests
 from bs4 import BeautifulSoup
 
-_RULES_PATH = Path(__file__).resolve().parent / "config" / "requirements_rules.json"
+_RULES_PATH = Path(__file__).resolve().parent.parent / "config" / "requirements_rules.json"
 _RULES_DATA = json.loads(_RULES_PATH.read_text(encoding="utf-8"))
 
 _EDU_PATTERNS = [(re.compile(r["pattern"], re.I), r["label"]) for r in _RULES_DATA["education_levels"]]

@@ -2,10 +2,14 @@
 import json
 import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+_CORE_DIR = str(ROOT_DIR / "core")
+if _CORE_DIR not in sys.path:
+    sys.path.insert(0, _CORE_DIR)
 RADAR_TS = ROOT_DIR / "frontend" / "src" / "lib" / "radar.ts"
 
 

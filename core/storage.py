@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 import requests
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent.parent
 _configured_data_dir = os.getenv("PROSPECTIONS_DATA_DIR")
 DATA_DIR = Path(_configured_data_dir).expanduser() if _configured_data_dir else BASE_DIR / "data"
 

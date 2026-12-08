@@ -2743,6 +2743,37 @@ export function getOfferDurationMonths(o: Offer): { minMonths: number; maxMonths
   return null;
 }
 
+export function getOfferDurationLabel(o: Offer): string | null {
+  const text = `${o.title || ""} ${o.summary || ""} ${o.details_snippet || ""}`;
+  if (!text.trim()) return null;
+
+  const frMonths: Record<string, number> = {
+    janvier: 0, janv: 0, fevrier: 1, fev: 1, mars: 2, avril: 3, avr: 3, mai: 4, juin: 5,
+    juillet: 6, juil: 6, aout: 7, septembre: 8, sept: 8, octobre: 9, oct: 9, novembre: 10, nov: 10, decembre: 11, dec: 11,
+  };
+  const monthNames = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  const normDateTxt = text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const drWordM = normDateTxt.match(/\bdu\s+(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?\s+au\s+(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?\b/);
+  if (drWordM && drWordM[2] in frMonths && drWordM[5] in frMonths) {
+    const nowY = new Date().getFullYear();
+    const y1 = drWordM[3] ? parseInt(drWordM[3], 10) : nowY;
+    const m1 = frMonths[drWordM[2]];
+    const d1 = parseInt(drWordM[1], 10);
+    const m2 = frMonths[drWordM[5]];
+    const y2 = drWordM[6] ? parseInt(drWordM[6], 10) : (m2 < m1 ? y1 + 1 : y1);
+    const d2 = parseInt(drWordM[4], 10);
+    const days = Math.round((Date.UTC(y2, m2, d2) - Date.UTC(y1, m1, d1)) / 86400000) + 1;
+    if (days >= 1 && days <= 1825) {
+      return `Du ${d1} ${monthNames[m1]} au ${d2} ${monthNames[m2]} (${days} j)`;
+    }
+  }
+
+  const d = getOfferDurationMonths(o);
+  if (!d) return null;
+  const fmt = (m: number) => (m < 1 ? `${Math.max(1, Math.round(m * 30))} j` : `${Number.isInteger(m) ? m : m.toFixed(1).replace(".", ",")} mois`);
+  return Math.abs(d.minMonths - d.maxMonths) < 0.05 ? fmt(d.minMonths) : `${fmt(d.minMonths)} – ${fmt(d.maxMonths)}`;
+}
+
 export const DURATION_MIN = 0;
 export const DURATION_MAX = 25;
 
