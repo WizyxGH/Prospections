@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { CrmCard, type CrmItem } from "@/components/CrmCard";
 import { EntityAvatar } from "@/components/EntityAvatar";
 import { OfferCard } from "@/components/OfferCard";
-import { cleanCompanyName, isOfferHiddenFromActive } from "@/lib/radar";
+import { cleanCompanyName, getCompanyGroupInfo, isOfferHiddenFromActive } from "@/lib/radar";
 import type { Offer, Prospect } from "@/types";
 
 interface CompanyDetailViewProps {
@@ -87,6 +87,8 @@ export function CompanyDetailView({
 
   const displayCompany = matchedProspect?.name || cleanedCompany || "Entreprise non précisée";
 
+  const targetGroup = useMemo(() => getCompanyGroupInfo(cleanedCompany || companyName), [cleanedCompany, companyName]);
+
   const companyOffers = useMemo(() => {
     const seen = new Set<string>();
     const list: Offer[] = [];
@@ -97,18 +99,20 @@ export function CompanyDetailView({
       const matchesSiren = Boolean(siren && o.prospect_match?.siren === siren);
       const oClean = cleanCompanyName(o.company || "");
       const mName = o.prospect_match?.name || "";
+      const oGroup = targetGroup ? getCompanyGroupInfo(oClean || o.company || "") || getCompanyGroupInfo(mName) : null;
+      const matchesGroup = Boolean(targetGroup && oGroup && oGroup.id === targetGroup.id);
       const matchesName =
         Boolean(targetKey) &&
         ((oClean && companiesMatch(oClean, cleanedCompany)) ||
           (mName && normalizeName(mName) === targetKey));
 
-      if (matchesSiren || matchesName) {
+      if (matchesSiren || matchesName || matchesGroup) {
         seen.add(o.url);
         list.push(o);
       }
     }
     return list.sort((a, b) => (b.score || 0) - (a.score || 0));
-  }, [offers, siren, targetKey]);
+  }, [offers, siren, targetKey, targetGroup, cleanedCompany]);
 
   const filteredCompanyOffers = useMemo(() => {
     const q = companyQuery.trim().toLowerCase();
@@ -157,6 +161,11 @@ export function CompanyDetailView({
                     <Building2 className="h-3 w-3" />
                     Employeur
                   </Badge>
+                  {targetGroup && (
+                    <Badge variant="outline" className="text-xs">
+                      Groupe : {targetGroup.label}
+                    </Badge>
+                  )}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Fiche CRM complète non encore rattachée — retrouvez ci-dessous toutes ses annonces actives.

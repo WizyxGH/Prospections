@@ -1,6 +1,39 @@
 import { TursoClient, type SqlValue } from "./turso";
 import { sendWebPushBatch, type PushSubscriptionRecord } from "./webpush";
 import reqRules from "../../config/requirements_rules.json";
+import companyGroups from "../../config/company_groups.json";
+
+const normGroupToken = (raw: string): string =>
+  (raw || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/(?:\s*[-–]\s*|\s+)(?:h\s*\/\s*f(?:\s*\/\s*x)?|f\s*\/\s*h(?:\s*\/\s*x)?|h\s*\/\s*f\s*\/\s*nb)\s*[-–]?\s*$/i, "")
+    .replace(/\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|inc|ltd|corp|group|groupe|france)\b/g, " ")
+    .replace(/[^a-z0-9]/g, "");
+
+const ALIAS_TO_GROUP = new Map<string, { id: string; label: string }>();
+for (const [gid, g] of Object.entries(companyGroups as Record<string, { label: string; aliases: string[] }>)) {
+  for (const alias of g.aliases || []) {
+    const tk = normGroupToken(alias);
+    if (tk.length >= 3 && !ALIAS_TO_GROUP.has(tk)) {
+      ALIAS_TO_GROUP.set(tk, { id: gid, label: g.label });
+    }
+  }
+}
+
+function findGroupForCompany(raw: string): { id: string; label: string } | null {
+  const tk = normGroupToken(raw);
+  if (!tk || tk.length < 3) return null;
+  const direct = ALIAS_TO_GROUP.get(tk);
+  if (direct) return direct;
+  const spaced = (raw || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ");
+  for (const [aliasTk, info] of ALIAS_TO_GROUP.entries()) {
+    if (aliasTk.length >= 5 && tk.includes(aliasTk)) return info;
+    if (aliasTk.length >= 4 && spaced.split(" ").includes(aliasTk)) return info;
+  }
+  return null;
+}
 
 function extractRequirementsFromText(title: string, details: string): { education: string; certifications: string; benefits: string } {
   const text = `${title || ""} ${details || ""}`;
@@ -1020,16 +1053,9 @@ export default {
             offers = offerRows;
 
             if (pRows.length > 0) {
-              const normCompanyKey = (raw: string): string =>
-                (raw || "")
-                  .normalize("NFKD")
-                  .replace(/[\u0300-\u036f]/g, "")
-                  .toLowerCase()
-                  .replace(/(?:\s*[-–]\s*|\s+)(?:h\s*\/\s*f(?:\s*\/\s*x)?|f\s*\/\s*h(?:\s*\/\s*x)?|h\s*\/\s*f\s*\/\s*nb)\s*[-–]?\s*$/i, "")
-                  .replace(/\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|inc|ltd|corp|group|groupe|france)\b/g, " ")
-                  .replace(/[^a-z0-9]/g, "");
               const byExact = new Map<string, Record<string, SqlValue>>();
               const byNorm = new Map<string, Record<string, SqlValue>>();
+              const byGroup = new Map<string, Record<string, SqlValue>>();
               for (const p of pRows) {
                 const exact = String(p.name || "").trim().toLowerCase();
                 if (!exact) continue;
@@ -1047,8 +1073,16 @@ export default {
                 if (p.latitude != null) compact.latitude = p.latitude;
                 if (p.longitude != null) compact.longitude = p.longitude;
                 if (!byExact.has(exact)) byExact.set(exact, compact);
-                const nk = normCompanyKey(exact);
+                const nk = normGroupToken(exact);
                 if (nk.length >= 3 && !byNorm.has(nk)) byNorm.set(nk, compact);
+                const grp = findGroupForCompany(exact);
+                if (grp) {
+                  compact.parent_group = grp.label;
+                  const prev = byGroup.get(grp.id);
+                  if (!prev || Number(compact.score || 0) > Number(prev.score || 0)) {
+                    byGroup.set(grp.id, compact);
+                  }
+                }
               }
               for (const o of offers) {
                 const rawComp = String(o.company || "").trim();
@@ -1056,14 +1090,18 @@ export default {
                 if (!exact) continue;
                 let matched = byExact.get(exact);
                 if (!matched) {
-                  const nk = normCompanyKey(exact);
+                  const nk = normGroupToken(exact);
                   if (nk.length >= 3) {
                     matched = byNorm.get(nk);
                     if (!matched) {
-                      const strippedCity = normCompanyKey(exact.replace(/\s*[-–]?\s*(?:nice|toulon|saintes|cannes|antibes|06|83|17)\s*$/i, ""));
+                      const strippedCity = normGroupToken(exact.replace(/\s*[-–]?\s*(?:nice|toulon|saintes|cannes|antibes|06|83|17)\s*$/i, ""));
                       if (strippedCity.length >= 3) matched = byNorm.get(strippedCity);
                     }
                   }
+                }
+                if (!matched) {
+                  const grp = findGroupForCompany(exact);
+                  if (grp) matched = byGroup.get(grp.id);
                 }
                 if (matched) {
                   (o as Record<string, unknown>).prospect_match = matched;

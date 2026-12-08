@@ -716,8 +716,41 @@ _BRAND_DEDUPE_RE = re.compile(
 )
 
 
+def _load_company_group_aliases() -> dict:
+    """Charge config/company_groups.json -> {token_normalisé: group_id}."""
+    import json
+    cfg_path = Path(__file__).resolve().parent.parent / "config" / "company_groups.json"
+    out = {}
+    if not cfg_path.is_file():
+        return out
+    try:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return out
+    if not isinstance(data, dict):
+        return out
+    for gid, info in data.items():
+        if not isinstance(info, dict):
+            continue
+        for alias in info.get("aliases") or []:
+            raw = unicodedata.normalize("NFKD", str(alias or "")).encode("ascii", "ignore").decode().lower()
+            tk = re.sub(r"[^a-z0-9]", "", re.sub(r"\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|group|groupe|france)\b", " ", raw))
+            if len(tk) >= 3 and tk not in out:
+                out[tk] = str(gid)
+    return out
+
+
+_GROUP_ALIAS_MAP = _load_company_group_aliases()
+
+
 def _brand_dedupe_key(name: str) -> str:
     raw = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode().lower().strip()
+    tk = re.sub(r"[^a-z0-9]", "", re.sub(r"\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|group|groupe|france)\b", " ", raw))
+    if tk in _GROUP_ALIAS_MAP:
+        return _GROUP_ALIAS_MAP[tk]
+    for alias_tk, gid in _GROUP_ALIAS_MAP.items():
+        if len(alias_tk) >= 5 and alias_tk in tk:
+            return gid
     m = _BRAND_DEDUPE_RE.match(raw)
     if not m:
         return ""

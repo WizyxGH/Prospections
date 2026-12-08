@@ -1,0 +1,118 @@
+{
+  "groupe_gpe": {
+    "label": "Groupe GPE",
+    "aliases": ["Groupe GPE", "Sergent Major", "Du Pareil au Même", "Du Pareil au Meme", "DPAM", "Natalys"]
+  },
+  "groupe_eram": {
+    "label": "Groupe Éram",
+    "aliases": ["Groupe Éram", "Groupe Eram", "Éram", "Eram", "Bocage", "Mellow Yellow", "Gémo", "Gemo", "Parade", "TBS"]
+  },
+  "essilorluxottica": {
+    "label": "EssilorLuxottica",
+    "aliases": ["EssilorLuxottica", "Sunglass Hut", "GrandOptical", "Générale d'Optique", "Generale d Optique", "Solaris", "Ray-Ban", "Oakley"]
+  },
+  "hm_group": {
+    "label": "H&M Group",
+    "aliases": ["H&M Group", "H&M", "COS", "Other Stories", "Arket", "Weekday", "Monki"]
+  },
+  "oniverse": {
+    "label": "Oniverse",
+    "aliases": ["Oniverse", "Calzedonia", "Intimissimi", "Tezenis", "Falconeri", "Signorvino"]
+  },
+  "b_hive": {
+    "label": "B-HIVE Group",
+    "aliases": ["B-HIVE Group", "B-HIVE", "Le Temps des Cerises", "Japan Rags"]
+  },
+  "inditex": {
+    "label": "Inditex",
+    "aliases": ["Inditex", "Zara", "Bershka", "Pull&Bear", "Pull and Bear", "Stradivarius", "Massimo Dutti", "Oysho"]
+  },
+  "smcp": {
+    "label": "SMCP",
+    "aliases": ["SMCP", "Sandro", "Maje", "Claudie Pierlot", "Fursac"]
+  },
+  "provalliance": {
+    "label": "Provalliance",
+    "aliases": ["Provalliance", "Franck Provost", "Jean Louis David", "Saint Algue", "Coiff&Co", "Fabio Salsa"]
+  },
+  "fnac_darty": {
+    "label": "Fnac Darty",
+    "aliases": ["Fnac Darty", "Fnac", "Darty"]
+  },
+  "lagardere": {
+    "label": "Lagardère",
+    "aliases": ["Lagardère", "Lagardere", "Lagardère Travel Retail", "Relay", "Aelia Duty Free"]
+  },
+  "monoprix": {
+    "label": "Monoprix",
+    "aliases": ["Monoprix", "Monop", "Naturalia"]
+  },
+  "kingfisher": {
+    "label": "Kingfisher",
+    "aliases": ["Kingfisher", "Castorama", "Brico Dépôt", "Brico Depot"]
+  },
+  "adeo": {
+    "label": "Adeo",
+    "aliases": ["Adeo", "Leroy Merlin", "Weldom", "Bricoman"]
+  },
+  "mousquetaires": {
+    "label": "Groupement Mousquetaires",
+    "aliases": ["Groupement Mousquetaires", "Mousquetaires", "Intermarché", "Intermarche", "Netto", "Bricomarché", "Bricomarche", "Bricorama", "Roady"]
+  },
+  "systemeu": {
+    "label": "Coopérative U",
+    "aliases": ["Coopérative U", "Cooperative U", "U Commerçants", "Système U", "Systeme U", "Super U", "Hyper U", "U Express", "Magasin U"]
+  },
+  "prosol": {
+    "label": "Prosol / Grand Frais",
+    "aliases": ["Prosol", "Grand Frais", "Mon Marché", "Mon Marche"]
+  },
+  "ciffreobona": {
+    "label": "Ciffreo Bona",
+    "aliases": ["Ciffreo Bona", "Balitrand"]
+  },
+  "panorama": {
+    "label": "Panorama Group",
+    "aliases": ["Panorama Group", "Bocca Mar", "Bocca Nissa", "La Favola", "Bambini"]
+  },
+  "centaurus": {
+    "label": "Groupe Centaurus",
+    "aliases": ["Groupe Centaurus", "Centaurus", "Maison Albar", "Maison Albar Hotels", "Le Victoria"]
+  },
+  "accor": {
+    "label": "Accor",
+    "aliases": ["Accor", "AccorHotels", "Novotel", "Mercure", "Ibis", "Sofitel", "Pullman", "Fairmont", "MGallery"]
+  },
+  "louvre_hotels": {
+    "label": "Louvre Hotels",
+    "aliases": ["Louvre Hotels", "Campanile", "Kyriad", "Première Classe", "Premiere Classe", "Golden Tulip"]
+  },
+  "multari": {
+    "label": "Groupe J. Multari",
+    "aliases": ["Groupe J. Multari", "Groupe Multari", "Multari", "Maison Multari"]
+  },
+  "armonia": {
+    "label": "Armonia",
+    "aliases": ["Armonia", "Mahola", "Phone Régie", "Phone Regie", "Muséa", "Musea", "Facilitess"]
+  },
+  "mcdonalds": {
+    "label": "McDonald's",
+    "aliases": ["McDonald's", "McDonalds", "McDonald", "McDo"]
+  },
+  "galeries_lafayette": {
+    "label": "Galeries Lafayette",
+    "aliases": ["Galeries Lafayette", "Galeries Lafayette Gourmet", "BHV"]
+  },
+  "bertrand": {
+    "label": "Groupe Bertrand",
+    "aliases": ["Groupe Bertrand", "Bertrand Hospitality", "Au Bureau", "Burger King", "Hippopotamus", "Léon", "Leon"]
+  },
+  "ippolito": {
+    "label": "Groupe Ippolito",
+    "aliases": ["Groupe Ippolito", "Ippolito"]
+  },
+  "emera": {
+    "label": "Groupe Emera",
+    "aliases": ["Groupe Emera", "Emera"]
+  }
+}

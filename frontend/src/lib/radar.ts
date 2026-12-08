@@ -1,5 +1,6 @@
 import type { NetworkContact, Offer, Prospect, SearchAlert, UserProfile } from "@/types";
 import reqRules from "../../../config/requirements_rules.json" with { type: "json" };
+import companyGroups from "../../../config/company_groups.json" with { type: "json" };
 import {
   ALL_COMPANY_TYPES,
   ALL_CONTRACTS,
@@ -159,6 +160,46 @@ export function cleanCompanyName(name?: string): string {
   s = s.replace(/(?:\s*[-–]\s*|\s+)(?:H\s*\/\s*F(?:\s*\/\s*X)?|F\s*\/\s*H(?:\s*\/\s*X)?|H\s*\/\s*F\s*\/\s*NB)\s*[-–]?\s*$/i, "").replace(/\s*[-–]\s*$/i, "").trim();
   if (/^(?:\d{2,3}|2[AB]|entreprise|temps\s+partiel(?:\s+(?:h\s*\/\s*f|f\s*\/\s*h))?\s*[-–]*|temps\s+plein(?:\s+(?:h\s*\/\s*f|f\s*\/\s*h))?\s*[-–]*|tp|cdi|cdd|non\s+communiqu[eé]|confidentiel)$/i.test(s) || /^settings_/i.test(s)) return "";
   return s;
+}
+
+export interface CompanyGroupInfo {
+  id: string;
+  label: string;
+  aliases: string[];
+}
+
+const _normGroupToken = (raw: string): string =>
+  (raw || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/(?:\s*[-–]\s*|\s+)(?:h\s*\/\s*f(?:\s*\/\s*x)?|f\s*\/\s*h(?:\s*\/\s*x)?|h\s*\/\s*f\s*\/\s*nb)\s*[-–]?\s*$/i, "")
+    .replace(/\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|inc|ltd|corp|group|groupe|france)\b/g, " ")
+    .replace(/[^a-z0-9]/g, "");
+
+const _COMPANY_GROUP_BY_ALIAS = new Map<string, CompanyGroupInfo>();
+for (const [id, info] of Object.entries(companyGroups as Record<string, { label: string; aliases: string[] }>)) {
+  const entry: CompanyGroupInfo = { id, label: info.label, aliases: info.aliases || [] };
+  for (const alias of entry.aliases) {
+    const tk = _normGroupToken(alias);
+    if (tk.length >= 3 && !_COMPANY_GROUP_BY_ALIAS.has(tk)) {
+      _COMPANY_GROUP_BY_ALIAS.set(tk, entry);
+    }
+  }
+}
+
+export function getCompanyGroupInfo(name?: string): CompanyGroupInfo | null {
+  const raw = name || "";
+  const tk = _normGroupToken(raw);
+  if (!tk || tk.length < 3) return null;
+  const direct = _COMPANY_GROUP_BY_ALIAS.get(tk);
+  if (direct) return direct;
+  const spaced = raw.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ");
+  for (const [aliasTk, info] of _COMPANY_GROUP_BY_ALIAS.entries()) {
+    if (aliasTk.length >= 5 && tk.includes(aliasTk)) return info;
+    if (aliasTk.length >= 4 && spaced.split(" ").includes(aliasTk)) return info;
+  }
+  return null;
 }
 
 export function extractDomain(url?: string): string {
