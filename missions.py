@@ -1366,6 +1366,7 @@ from offer_enrichment import (
     _EDU_PATTERNS,
     _SKILL_PATTERNS,
     _clean_html_description,
+    _extract_client_company_from_text,
     _extract_jsonld_job,
     extract_requirements,
     fetch_offer_details as _fetch_offer_details_impl,
@@ -1628,13 +1629,25 @@ def to_offers(scored: List[tuple], kind: str, city: str, limit: Optional[int] = 
         if dk[0]:
             seen_keys.setdefault(dk, []).append(mc)
         metier = mission.get("metier") or mission.get("family")  # recherche principale ou locale
-        detected_contract = detect_contract(mission["title"], mission.get("details", ""), mission.get("contract") or kind)
-        reqs = extract_requirements(mission)
+        rich_text = " ".join(
+            str(p) for p in (mission.get("title"), mission.get("details_snippet"), mission.get("details"), summary) if p
+        )
+        detected_contract = detect_contract(mission["title"], rich_text, mission.get("contract") or kind)
+        reqs = extract_requirements({**mission, "details": rich_text})
+        rate = (mission.get("rate") or "").strip()
+        if not rate and rich_text:
+            from sources.http import extract_rate_from_text
+            rate = extract_rate_from_text(rich_text)
+        company = (mission.get("company") or "").strip()
+        if not company or company.lower() in {"france travail", "hellowork", "indeed", "meteojob", "linkedin", "talent.com", "404works", "confidentiel", "non communiqué"}:
+            inferred_comp = _extract_client_company_from_text(rich_text)
+            if inferred_comp:
+                company = inferred_comp
         offers.append(Offer(
             title=mission["title"], url=url, source=mission["source"], summary=summary,
             offer_type=detected_contract, city=city, score=score, searched_at=now,
-            metier=metier.nom if metier else "", company=mission["company"], location=mission["location"],
-            remote=mission["remote"], rate=mission["rate"], published=str(mission["published"] or ""),
+            metier=metier.nom if metier else "", company=company, location=mission["location"],
+            remote=mission["remote"], rate=rate, published=str(mission["published"] or ""),
             education=reqs["education"] or mission.get("education", ""),
             certifications=reqs["certifications"] or mission.get("certifications", ""),
             experience_req=reqs["experience_req"] or mission.get("experience_req", ""),

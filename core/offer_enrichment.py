@@ -106,7 +106,9 @@ def _extract_client_company_from_text(text: str) -> str:
 def extract_requirements(mission: dict) -> dict:
     """Extrait les prérequis structurés (diplômes, certifications, expérience, compétences) depuis l'annonce."""
     title = mission.get("title") or ""
-    details = mission.get("details") or ""
+    details = " ".join(
+        str(p) for p in (mission.get("details"), mission.get("details_snippet"), mission.get("summary")) if p
+    )
     text = f"{title} {details}".lower()
 
     edu_text = re.sub(

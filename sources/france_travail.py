@@ -205,12 +205,6 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
                 m["experience_req"] = exp_lib[:80]
             if comps:
                 m["skills_req"] = ", ".join(comps[:8])[:250]
-            if forms:
-                m["education"] = ", ".join(forms[:2])
-            if exp_lib:
-                m["experience_req"] = exp_lib[:60]
-            if comps:
-                m["skills_req"] = ", ".join(comps[:8])
             results.append(m)
         if len(items) < 150:
             break
@@ -288,6 +282,10 @@ def _france_travail(query: str, kind: str, city: str, radius: int = 30) -> List[
                     desc,
                     re.I,
                 )
+                rate = normalize_rate(sal_m.group(1).strip(), desc) if sal_m else extract_rate_from_text(f"{title} {contrat_txt} {desc}")
+                if not company:
+                    from offer_enrichment import _extract_client_company_from_text
+                    company = _extract_client_company_from_text(f"{title} {desc}")
                 full_text = f"{title} {contrat_txt} {desc}".lower()
                 remote = "full" if any(k in full_text for k in ("full remote", "100% télétravail", "télétravail total", "remote")) else ""
                 mission = _mission(
@@ -297,7 +295,7 @@ def _france_travail(query: str, kind: str, city: str, radius: int = 30) -> List[
                     company=company.strip(),
                     location=(location or city).strip(),
                     remote=remote,
-                    rate=sal_m.group(1).strip() if sal_m else "",
+                    rate=rate,
                     published=pub_date,
                     contract=detect_contract(title, full_text, default_kind),
                 )

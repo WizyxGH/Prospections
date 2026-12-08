@@ -8,12 +8,12 @@ import {
   cleanCompanyName,
   cleanOfferSummary,
   formatOfferExperience,
-  formatOfferRate,
   formatSectorLabel,
   formatTimeAgo,
   getApplicationStatusInfo,
   getContractBadgeInfo,
   getOfferAddress,
+  getOfferDisplayRate,
   getOfferDisplaySource,
   getOfferDurationLabel,
   getOfferLogoUrl,
@@ -48,6 +48,7 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
   const expReq = formatOfferExperience(offer);
   const isFresh = Boolean(offer.is_new_discovery || offer.status === "nouveau") && !isFav && !isApplied && !isArchived && !isViewed;
   const timeAgo = offer.first_seen_at ? formatTimeAgo(offer.first_seen_at) : formatTimeAgo(offer.published);
+  const publishedAgo = offer.published ? formatTimeAgo(offer.published) : "";
 
   const mode = getOfferMode(offer);
   const modeLabel = mode === "remote" ? "Full Remote" : mode === "hybrid" ? "Hybride" : "Sur site";
@@ -61,7 +62,7 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
   const contractInfo = getContractBadgeInfo(offer);
   const startDate = getOfferStartDate(offer);
   const durationLabel = getOfferDurationLabel(offer);
-  const displayRate = formatOfferRate(offer.rate);
+  const displayRate = getOfferDisplayRate(offer);
   const address = getOfferAddress(offer);
   const cleanedSummary = cleanOfferSummary(offer.summary || "", {
     company: displayCompany,
@@ -158,6 +159,9 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
                   {getOfferDisplaySource(offer)}
                 </Badge>
                 {timeAgo && <span className="text-xs">· Découverte {timeAgo}</span>}
+                {publishedAgo && publishedAgo !== timeAgo && (
+                  <span className="text-xs text-muted-foreground/80">· Publiée {publishedAgo}</span>
+                )}
                 {appStatusInfo && (
                   <Badge variant="outline" className={cn("h-5 px-2 text-xs font-semibold", appStatusInfo.badgeClass)}>
                     {appStatusInfo.label}

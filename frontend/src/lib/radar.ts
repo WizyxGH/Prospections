@@ -628,6 +628,18 @@ export function getOfferCompensation(o: Offer) {
   );
 }
 
+export function getOfferDisplayRate(o: Offer): string {
+  const direct = formatOfferRate(o.rate);
+  if (direct) return direct;
+  const comp = getOfferCompensation(o);
+  if (!comp) return "";
+  if (comp.type === "hourly" && comp.hourly) return `${String(comp.hourly).replace(".", ",")} €/h`;
+  if (comp.type === "monthly" && comp.monthly) return `${comp.monthly.toLocaleString("fr-FR")} €/mois`;
+  if (comp.type === "tjm" && comp.tjm) return `${comp.tjm} €/j`;
+  if (comp.type === "annual" && comp.annual) return `${Math.round(comp.annual / 1000)} k€/an`;
+  return "";
+}
+
 export interface ParsedOfferFlags {
   rqth?: number;
   wt?: "parttime" | "fulltime";
