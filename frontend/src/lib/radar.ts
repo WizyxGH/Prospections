@@ -825,14 +825,39 @@ export function getOfferAddress(offer: Offer): string {
     }
     return null;
   };
-  const cpHit = findPostalMatch(primaryGeo) || findPostalMatch(snippetGeo);
+  const streetWordRe = /\b(?:\d{1,4}(?:\s*(?:bis|ter|quater))?\s*,?\s*)?(?:rue|avenue|av\.?|boulevard|bd\.?|place|pl\.?|all[eé]e|impasse|chemin|route|cours|quai|promenade|traverse|square|esplanade|mont[eé]e|faubourg|passage|galerie|centre\s+commercial)\s+[^,\n;()]{3,65}/i;
+  const extractStreetFrom = (src: string): string => {
+    const cleaned = src.replace(/\s+/g, " ").replace(/\s*,\s*france$/i, "").trim();
+    const m = cleaned.match(streetWordRe);
+    if (!m) return "";
+    const seg = m[0].trim();
+    if (/^(?:en\s+centre|sur\s+place|sur\s+la\s+route|en\s+route)/i.test(seg)) return "";
+    return seg;
+  };
+  const pmAddr = (offer.prospect_match?.address || "").trim();
+  const pmCityNorm = (offer.prospect_match?.city || "").trim().toLowerCase();
+  const offerCityNorm = (city || loc).trim().toLowerCase();
+  const pmSameCity = Boolean(pmAddr && (!pmCityNorm || !offerCityNorm || offerCityNorm.includes(pmCityNorm) || pmCityNorm.includes(offerCityNorm)));
+  const directStreet = extractStreetFrom(loc) || (pmSameCity ? extractStreetFrom(pmAddr) : "") || extractStreetFrom(snippetGeo);
+
+  const cpHit = findPostalMatch(primaryGeo) || findPostalMatch(pmSameCity ? pmAddr : "") || findPostalMatch(snippetGeo);
   if (cpHit) {
     const cp = cpHit.cp;
     const rawTown = cpHit.candidateCity && cpHit.candidateCity.length >= 2 ? cpHit.candidateCity : city || loc || "Nice";
     const cityName = rawTown.split(/[\s·,;()]/)[0];
     const formattedTown = formatCity(cityName);
+    if (directStreet && !directStreet.toLowerCase().includes(cp)) {
+      return formatFrenchAddress(`${directStreet}, ${cp} ${formattedTown}`);
+    }
+    if (directStreet) {
+      return formatFrenchAddress(directStreet);
+    }
     const showDistrict = district && !loc.toLowerCase().includes(district.toLowerCase()) && !formattedTown.toLowerCase().includes(district.toLowerCase());
     return showDistrict ? `${cp} ${formattedTown} (${district})` : `${cp} ${formattedTown}`;
+  }
+  if (directStreet) {
+    const tailCity = city ? formatCity(city) : "Nice";
+    return formatFrenchAddress(`${directStreet}, ${tailCity}`);
   }
   const cleanLoc = loc.replace(/\s+/g, " ").replace(/\s*,\s*france$/i, "").trim();
   const niceQuarterMatch = cleanLoc.match(
