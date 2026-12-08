@@ -2361,7 +2361,7 @@ def _run_post_collect() -> None:
         print(f"Erreur nettoyage contrats freelance : {exc}")
 
     try:
-        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=150, max_workers=6)
+        added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=None, max_workers=4, max_seconds=240.0)
         refreshed_companies = company_sync.refresh_incomplete_prospects(PROSPECTS_DB, max_lookups=60, max_workers=2)
         geocoded_companies = company_sync.geocode_missing_prospects(PROSPECTS_DB, max_lookups=100)
         geocoded_offers = company_sync.geocode_missing_offers(PROSPECTS_DB, max_lookups=100)

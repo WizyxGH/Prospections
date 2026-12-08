@@ -541,10 +541,11 @@ def geocode_missing_offers(
 
 def sync_companies_from_offers(
     db_path: Path = PROSPECTS_DB,
-    max_lookups: Optional[int] = 120,
-    max_workers: int = 2,
+    max_lookups: Optional[int] = None,
+    max_workers: int = 4,
+    max_seconds: Optional[float] = 240.0,
 ) -> int:
-    """Crée les fiches CRM manquantes pour les employeurs actifs découverts dans `offers`."""
+    """Crée les fiches CRM manquantes pour les employeurs actifs dans `offers` avec budget temps et sauvegarde incrémentale."""
     if not storage.db_exists(db_path):
         return 0
     conn = storage.connect(db_path)
@@ -557,37 +558,54 @@ def sync_companies_from_offers(
         if not candidates:
             return 0
 
-        discovered: List[dict] = []
-        with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            futs = [pool.submit(lookup_company_insee, comp, dept, city) for comp, dept, city in candidates]
-            for fut in as_completed(futs):
-                rec = fut.result()
-                if rec:
-                    discovered.append(rec)
-
+        deadline = (time.monotonic() + max_seconds) if (max_seconds and max_seconds > 0) else None
         now = datetime.now().isoformat(timespec="seconds")
-        rows_to_insert = [
-            (
-                rec["siren"], rec["name"], rec["score"], rec["sector"], rec["naf"],
-                rec["size"], rec["size_code"], rec["city"], rec["departement"],
-                rec["address"], rec.get("latitude"), rec.get("longitude"), rec["created"], rec["age_years"],
-                rec["decision_makers"], rec["status"], now,
-            )
-            for rec in discovered
-        ]
-        if rows_to_insert:
-            conn.executemany(
-                """
-                INSERT OR IGNORE INTO prospects (
-                    siren, name, score, sector, naf, size, size_code,
-                    city, departement, address, latitude, longitude, created, age_years,
-                    decision_makers, status, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                rows_to_insert,
-            )
-            conn.commit()
-        return len(rows_to_insert)
+        total_inserted = 0
+        chunk_size = 50
+
+        def _safe_lookup(item: Tuple[str, str, str]) -> Optional[dict]:
+            if deadline is not None and time.monotonic() >= deadline:
+                return None
+            comp, dept, city = item
+            try:
+                return lookup_company_insee(comp, dept, city)
+            except Exception:
+                return None
+
+        for idx in range(0, len(candidates), chunk_size):
+            if deadline is not None and time.monotonic() >= deadline:
+                break
+            chunk = candidates[idx : idx + chunk_size]
+            discovered: List[dict] = []
+            with ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
+                for rec in pool.map(_safe_lookup, chunk):
+                    if rec:
+                        discovered.append(rec)
+
+            rows_to_insert = [
+                (
+                    rec["siren"], rec["name"], rec["score"], rec["sector"], rec["naf"],
+                    rec["size"], rec["size_code"], rec["city"], rec["departement"],
+                    rec["address"], rec.get("latitude"), rec.get("longitude"), rec["created"], rec["age_years"],
+                    rec["decision_makers"], rec["status"], now,
+                )
+                for rec in discovered
+            ]
+            if rows_to_insert:
+                conn.executemany(
+                    """
+                    INSERT OR IGNORE INTO prospects (
+                        siren, name, score, sector, naf, size, size_code,
+                        city, departement, address, latitude, longitude, created, age_years,
+                        decision_makers, status, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    rows_to_insert,
+                )
+                conn.commit()
+                total_inserted += len(rows_to_insert)
+
+        return total_inserted
     finally:
         conn.close()
 
