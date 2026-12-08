@@ -40,6 +40,7 @@ from typing import List, Optional
 from urllib.parse import parse_qs, quote, urlparse
 import urllib.request
 
+import app
 import company_sync
 import company_profiles
 import followup
