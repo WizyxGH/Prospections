@@ -353,18 +353,26 @@ function computeOfferFlags(row: Record<string, SqlValue>): string {
   }
   const titleLow = title.toLowerCase();
   const partTimeRe = /temps partiel|mi-temps|mi temps|part-?time|\b(?:[1-9]|[12]\d|3[0-2])\s*h(?:eures?)?(?:\s*(?:\/|\s*par\s*)?sem(?:aine)?|\s*hebdo)\b|\b(?:1[5-9]|2\d|3[0-2])\s*h(?:eures?)?(?:\s*[-–|,]|\s*$)/i;
+  const fullTimeRe = /\b(?:temps\s+plein|temps\s+complet|full[- ]?time|forfait\s+jours?|forfait\s+cadre|21[468]\s+jours?)\b/i;
   if (partTimeRe.test(titleLow) || (!/\b(?:temps plein|full-?time|35\s*h|37\s*h|38\s*h|39\s*h)\b/i.test(titleLow) && partTimeRe.test(`${summary} ${snippet}`.toLowerCase()))) {
     flags.wt = "parttime";
+  } else if (fullTimeRe.test(`${titleLow} ${summary} ${snippet}`.toLowerCase())) {
+    flags.wt = "fulltime";
   }
   const hrsText = `${title} ${summary} ${rate} ${snippet}`.toLowerCase();
   const hrsM =
     hrsText.match(/\b(\d{1,2})\s*(?:h|heures?)\s*(?:hebdo(?:madaire)?|(?:\/|\s*par\s*)?sem(?:aine)?)\b/i) ||
     hrsText.match(/\bbase\s*(\d{1,2})\s*(?:h|heures?)\b/i) ||
-    hrsText.match(/\b(\d{1,2})\s*h(?:eures?)?\b/i);
+    hrsText.match(/(?:horaires?|dur[eé]e(?:\s+du\s+travail)?|temps\s+de\s+travail)\s*[:\-]?\s*(\d{1,2})\s*h\b/i) ||
+    hrsText.match(/\btemps\s+partiel\s*\(?\s*(\d{1,2})(?:[.,]\d+)?\s*h\b/i) ||
+    hrsText.match(/(?:^|[^\dàa\-–])\b(2\d|3[0-9]|4[0-2])\s*h(?:eures?)?\b(?!\s*\d|\s*(?:à|a|-|–|au)\s*\d)/i);
   if (hrsM) {
     const h = parseInt(hrsM[1], 10);
-    if (h >= 5 && h <= 60) flags.hrs = h;
-  } else if (/temps plein|full[- ]?time/i.test(hrsText)) {
+    if (h >= 5 && h <= 60) {
+      flags.hrs = h;
+      if (!flags.wt) flags.wt = h < 33 ? "parttime" : "fulltime";
+    }
+  } else if (/temps plein|temps complet|full[- ]?time/i.test(hrsText)) {
     flags.hrs = 35;
   } else if (/mi-temps|mi temps/i.test(hrsText)) {
     flags.hrs = 18;

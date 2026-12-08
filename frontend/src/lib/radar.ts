@@ -692,7 +692,7 @@ export function getOfferScheduleInfo(offer: Offer): {
   if (!workTime) {
     if (/\b(?:temps\s+partiel|mi[- ]temps|part[- ]?time)\b/i.test(low) || (hours && hours < 33)) {
       workTime = "parttime";
-    } else if (/\b(?:temps\s+plein|temps\s+complet|full[- ]?time)\b/i.test(low) || (hours && hours >= 34)) {
+    } else if (/\b(?:temps\s+plein|temps\s+complet|full[- ]?time|forfait\s+jours?|forfait\s+cadre|21[468]\s+jours?)\b/i.test(low) || (hours && hours >= 34)) {
       workTime = "fulltime";
     }
   }

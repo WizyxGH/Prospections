@@ -187,7 +187,7 @@ def _compute_offer_flags_json(o: dict) -> str:
     pt_re = re.compile(r"temps partiel|mi-temps|mi temps|part-?time|\b(?:[1-9]|[12]\d|3[0-2])\s*h(?:eures?)?(?:\s*(?:/|\s*par\s*)?sem(?:aine)?|\s*hebdo)\b|\b(?:1[5-9]|2\d|3[0-2])\s*h(?:eures?)?(?:\s*[-–|,]|\s*$)", re.I)
     if pt_re.search(title_low) or (not re.search(r"\b(?:temps plein|full-?time|35\s*h|37\s*h|38\s*h|39\s*h)\b", title_low, re.I) and pt_re.search(f"{summary} {snippet}".lower())):
         flags["wt"] = "parttime"
-    elif re.search(r"\b(?:temps\s+plein|temps\s+complet|full[- ]?time)\b", f"{title_low} {summary} {snippet}".lower(), re.I):
+    elif re.search(r"\b(?:temps\s+plein|temps\s+complet|full[- ]?time|forfait\s+jours?|forfait\s+cadre|21[468]\s+jours?)\b", f"{title_low} {summary} {snippet}".lower(), re.I):
         flags["wt"] = "fulltime"
     hrs_text = f"{title} {summary} {rate} {snippet}".lower()
     hm = (
