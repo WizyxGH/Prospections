@@ -2277,7 +2277,8 @@ export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: 
 export function filterOffersByAlert(
   offers: Offer[],
   alert: SearchAlert,
-  profile?: { education_level?: string; diplomas?: string[]; certifications?: string[]; skills?: string[]; experience_years?: number; home_lat?: number | null; home_lng?: number | null } | null
+  profile?: { education_level?: string; diplomas?: string[]; certifications?: string[]; skills?: string[]; experience_years?: number; home_lat?: number | null; home_lng?: number | null } | null,
+  options?: { includeHidden?: boolean }
 ): Offer[] {
   const seenUrls = new Set<string>();
   const seenFingerprints = new Set<string>();
@@ -2311,12 +2312,13 @@ export function filterOffersByAlert(
   const [minH, maxH] = checkWeeklyHours ? parseWeeklyHoursRange(alert.weekly_hours) : [WEEKLY_HOURS_MIN, WEEKLY_HOURS_MAX];
   const needHoursCheck = checkWeeklyHours && (minH > WEEKLY_HOURS_MIN || maxH < WEEKLY_HOURS_MAX);
 
+  const includeHidden = Boolean(options?.includeHidden);
   const out: Offer[] = [];
   for (const o of offers) {
     if (!o.url || seenUrls.has(o.url)) continue;
     seenUrls.add(o.url);
 
-    if (isOfferHiddenFromActive(o)) continue;
+    if (!includeHidden && isOfferHiddenFromActive(o)) continue;
     if ((o.score || 0) < minScore) continue;
     if (!offerMatchesLocation(o, cityInput, radius)) continue;
     if (filterContracts && !contractsList.includes(getContractBadgeInfo(o).key)) continue;

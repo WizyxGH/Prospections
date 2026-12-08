@@ -334,7 +334,7 @@ export function SearchView(props: SearchViewProps) {
   );
   const [marketStatus, setMarketStatus] = useState<string>(() => {
     const raw = urlParams?.get("offer_status") ?? (typeof savedFilters.marketStatus === "string" ? savedFilters.marketStatus : "all");
-    return raw === "archivé,rejeté,refusé" ? "all" : raw;
+    return raw.startsWith("archivé,rejeté,refusé") ? "all" : raw;
   });
   useEffect(() => {
     const statuses = marketStatus && marketStatus !== "all" ? marketStatus.split(",") : [];
@@ -732,7 +732,7 @@ export function SearchView(props: SearchViewProps) {
       setDrawerOpen(false);
       setMarketPage(1);
       if (mode === "archive") {
-        setMarketStatus("archivé,rejeté,refusé");
+        setMarketStatus("archivé,rejeté,refusé,expiré");
         props.onLoadExpiredOffers?.();
       } else {
         setMarketStatus("all");
@@ -816,8 +816,11 @@ export function SearchView(props: SearchViewProps) {
     const matchesSourceSelection = (o: Offer) =>
       sourceList.length === 0 || sourceList.some((src) => (o.source || "").toLowerCase().includes(src));
 
+    const includeHiddenInAlert = statusList.some(
+      (s) => s === "expiré" || s === "rejeté" || s === "archivé" || s === "refusé"
+    );
     const filtered = alertFilters
-      ? filterOffersByAlert(unique, alertFilters, props.userProfile).filter((o) => {
+      ? filterOffersByAlert(unique, alertFilters, props.userProfile, { includeHidden: includeHiddenInAlert }).filter((o) => {
           const status = (o.status || "nouveau").toLowerCase();
           const ageDays = getOfferAgeDays(o);
           if (!matchesSourceSelection(o)) return false;
@@ -1407,7 +1410,7 @@ export function SearchView(props: SearchViewProps) {
           count: activeFilterCount,
           open: drawerOpen,
           searchOpen: mobileSearchOpen,
-          archive: marketStatus === "archivé,rejeté,refusé",
+          archive: marketStatus.startsWith("archivé,rejeté,refusé"),
         },
       })
     );
