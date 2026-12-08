@@ -2398,6 +2398,83 @@ def _run_post_collect() -> None:
     except Exception as exc:
         print(f"Erreur enrichissement OSM : {exc}")
     try:
+        from sources.http import normalize_rate
+        conn = storage.connect(PROSPECTS_DB)
+        try:
+            cand_rows = conn.execute(
+                """
+                SELECT id, url, title, company, rate, education, experience_req, certifications, skills_req, details_snippet, published
+                FROM offers
+                WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
+                  AND (
+                        COALESCE(details_snippet, '') = ''
+                     OR (source = 'France Travail' AND (COALESCE(rate, '') = '' OR COALESCE(experience_req, '') = '' OR COALESCE(company, '') = ''))
+                  )
+                ORDER BY CASE WHEN source = 'France Travail' THEN 0 ELSE 1 END, score DESC, first_seen_at DESC
+                LIMIT 120
+                """
+            ).fetchall()
+        finally:
+            conn.close()
+        if cand_rows:
+            deadline = time.monotonic() + 60
+            def _enrich_row(r):
+                if time.monotonic() >= deadline:
+                    return None
+                oid, url, title, comp, rate, edu, exp_req, certs, skills, snip, pub = r
+                res = offer_enrichment.fetch_offer_details(url, title or "")
+                return (r, res) if res else None
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                enriched_items = [x for x in pool.map(_enrich_row, cand_rows) if x]
+            det_updates = []
+            exp_ids = []
+            for r, res in enriched_items:
+                oid, url, title, comp, rate, edu, exp_req, certs, skills, snip, pub = r
+                if res.get("expired"):
+                    exp_ids.append((oid,))
+                    continue
+                new_snip = (res.get("details_snippet") or "").strip()
+                if len(new_snip) <= len((snip or "").strip()):
+                    new_snip = snip or ""
+                new_comp = comp or ""
+                if (not new_comp.strip() or re.search(r"confidentiel|non\s*communiqu|anonyme|france\s+travail", new_comp, re.I)) and res.get("company"):
+                    new_comp = res["company"]
+                raw_rate = res.get("rate") or ""
+                new_rate = rate or ""
+                if not new_rate.strip() and raw_rate:
+                    new_rate = normalize_rate(raw_rate, new_snip) or raw_rate[:60]
+                new_edu = edu or res.get("education") or ""
+                new_exp = exp_req or res.get("experience_req") or ""
+                new_certs = certs or res.get("certifications") or ""
+                new_skills = skills or res.get("skills_req") or ""
+                new_pub = pub or res.get("published") or ""
+                if (new_snip != (snip or "") or new_comp != (comp or "") or new_rate != (rate or "")
+                        or new_edu != (edu or "") or new_exp != (exp_req or "") or new_certs != (certs or "")
+                        or new_skills != (skills or "") or new_pub != (pub or "")):
+                    det_updates.append((new_snip, new_comp, new_rate, new_edu, new_exp, new_certs, new_skills, new_pub, oid))
+            if det_updates or exp_ids:
+                conn = storage.connect(PROSPECTS_DB)
+                try:
+                    if det_updates:
+                        conn.executemany(
+                            """
+                            UPDATE offers
+                               SET details_snippet = ?, company = ?, rate = ?, education = ?,
+                                   experience_req = ?, certifications = ?, skills_req = ?, published = ?
+                             WHERE id = ?
+                            """,
+                            det_updates,
+                        )
+                    if exp_ids:
+                        conn.executemany("UPDATE offers SET status = 'expiré', score = 0 WHERE id = ?", exp_ids)
+                    conn.commit()
+                    _bump_db_version()
+                    print(f"Enrichissement fiches incomplètes : {len(det_updates)} mise(s) à jour, {len(exp_ids)} expirée(s).")
+                finally:
+                    conn.close()
+    except Exception as exc:
+        print(f"Erreur enrichissement fiches incomplètes : {exc}")
+    try:
         from sources.http import extract_rate_from_text, normalize_rate
         conn = storage.connect(PROSPECTS_DB)
         try:
