@@ -2364,7 +2364,7 @@ def _run_post_collect() -> None:
         added_companies = company_sync.sync_companies_from_offers(PROSPECTS_DB, max_lookups=None, max_workers=4, max_seconds=240.0)
         refreshed_companies = company_sync.refresh_incomplete_prospects(PROSPECTS_DB, max_lookups=60, max_workers=2)
         geocoded_companies = company_sync.geocode_missing_prospects(PROSPECTS_DB, max_lookups=100)
-        geocoded_offers = company_sync.geocode_missing_offers(PROSPECTS_DB, max_lookups=100)
+        geocoded_offers = company_sync.geocode_missing_offers(PROSPECTS_DB, max_lookups=300)
         if added_companies > 0 or refreshed_companies > 0 or geocoded_companies > 0 or geocoded_offers > 0:
             _bump_db_version()
     except Exception as exc:
@@ -2521,6 +2521,7 @@ def _run_auto_scrape(force: bool = False, cities_override: Optional[List[str]] =
         print(f"Impossible de lire les paramètres utilisateur : {exc}")
         settings = {}
     alerts = [a for a in (settings.get("alerts") or []) if a.get("enabled")]
+    user_profile = settings.get("profile") or {}
     notification_settings = settings.get("notifications") or {}
     push_enabled = bool(notification_settings.get("push_enabled"))
     email_enabled = bool(notification_settings.get("email_enabled"))
@@ -2531,6 +2532,7 @@ def _run_auto_scrape(force: bool = False, cities_override: Optional[List[str]] =
             matching_new_offers = _filter_new_offers_by_active_alerts(
                 list(new_offers_by_url.values()),
                 alerts,
+                profile=user_profile,
             )
         except Exception as exc:
             matching_new_offers = []
@@ -2564,6 +2566,7 @@ def _run_auto_scrape(force: bool = False, cities_override: Optional[List[str]] =
                     alert_groups = push_alerts.group_new_offers_by_alert(
                         list(new_offers_by_url.values()),
                         alerts,
+                        profile=user_profile,
                     )
                     if not alert_groups:
                         alert_groups = [("Vos alertes", matching_new_offers)]

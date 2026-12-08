@@ -1009,7 +1009,7 @@ export default {
               statusParam
                 ? Promise.resolve([] as Record<string, SqlValue>[])
                 : db
-                    .execute("SELECT siren, name, status, website, score, decision_makers FROM prospects")
+                    .execute("SELECT siren, name, status, website, score, decision_makers, address, city, departement, latitude, longitude FROM prospects")
                     .catch(() => [] as Record<string, SqlValue>[]),
             ]);
 
@@ -1032,6 +1032,11 @@ export default {
                   score: p.score,
                 };
                 if (p.decision_makers) compact.decision_makers = p.decision_makers;
+                if (p.address) compact.address = p.address;
+                if (p.city) compact.city = p.city;
+                if (p.departement) compact.departement = p.departement;
+                if (p.latitude != null) compact.latitude = p.latitude;
+                if (p.longitude != null) compact.longitude = p.longitude;
                 byExact.set(exact, compact);
               }
               for (const o of offers) {

@@ -947,6 +947,18 @@ export function SearchView(props: SearchViewProps) {
       });
     } else if (props.marketSortBy === "name") {
       filtered.sort((a, b) => (a.company || "").localeCompare(b.company || "", "fr", { sensitivity: "base" }));
+    } else if (props.marketSortBy === "category") {
+      filtered.sort((a, b) => {
+        const ta = getOfferTags(a).primaryMetierTag;
+        const tb = getOfferTags(b).primaryMetierTag;
+        const aOther = !ta || ta.key === "autre" ? 1 : 0;
+        const bOther = !tb || tb.key === "autre" ? 1 : 0;
+        if (aOther !== bOther) return aOther - bOther;
+        const la = ta?.label || "Autres métiers";
+        const lb = tb?.label || "Autres métiers";
+        const cmp = la.localeCompare(lb, "fr", { sensitivity: "base" });
+        return cmp !== 0 ? cmp : (b.score || 0) - (a.score || 0);
+      });
     } else if (q) {
       const tokens = q.split(/[\s,;]+/).filter(Boolean);
       const titleMatchRank = (o: Offer) => {
@@ -1555,6 +1567,7 @@ export function SearchView(props: SearchViewProps) {
                 <option value="recent">Plus récentes</option>
                 <option value="start_date">Prise de poste</option>
                 <option value="rate">Rémunération / TJM</option>
+                <option value="category">Par catégorie</option>
                 <option value="name">Entreprise (A-Z)</option>
               </select>
             )}

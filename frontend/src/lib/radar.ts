@@ -819,7 +819,8 @@ export function getOfferAddress(offer: Offer): string {
     const rawTown = cpHit.candidateCity && cpHit.candidateCity.length >= 2 ? cpHit.candidateCity : city || loc || "Nice";
     const cityName = rawTown.split(/[\s·,;()]/)[0];
     const formattedTown = formatCity(cityName);
-    return district ? `${cp} ${formattedTown} (${district})` : `${cp} ${formattedTown}`;
+    const showDistrict = district && !loc.toLowerCase().includes(district.toLowerCase()) && !formattedTown.toLowerCase().includes(district.toLowerCase());
+    return showDistrict ? `${cp} ${formattedTown} (${district})` : `${cp} ${formattedTown}`;
   }
   const cleanLoc = loc.replace(/\s+/g, " ").replace(/\s*,\s*france$/i, "").trim();
   const niceQuarterMatch = cleanLoc.match(
@@ -2639,12 +2640,23 @@ function scoreOfferWithConsultation(o: Offer, profile: ConsultationProfile): Off
   return { ...o, base_score: base, score: nextScore };
 }
 
-/** Ajuste le score des offres selon l'affinité avec les annonces consultées, sauvegardées ou postulées. */
+/** Ajuste le score des offres selon l'affinité avec les annonces consultées, sauvegardées ou postulées, et pénalise les dates de début déjà passées. */
 export function applyConsultationScoring(offers: Offer[], viewedUrls: Set<string>): Offer[] {
   if (!offers.length) return offers;
   const profile = buildConsultationProfile(offers, viewedUrls);
-  if (!profile) return offers;
-  return offers.map((o) => scoreOfferWithConsultation(o, profile));
+  const todayIso = new Date().toISOString().slice(0, 10);
+  return offers.map((o) => {
+    const scored = profile ? scoreOfferWithConsultation(o, profile) : o;
+    const sd = getOfferStartDate(scored);
+    if (sd && /^\d{4}-\d{2}-\d{2}$/.test(sd) && sd < todayIso) {
+      const base = typeof scored.base_score === "number" ? scored.base_score : scored.score || 0;
+      const nextScore = Math.max(0, (scored.score || 0) - 15);
+      if (nextScore !== scored.score) {
+        return { ...scored, base_score: base, score: nextScore };
+      }
+    }
+    return scored;
+  });
 }
 
 export function getOfferDurationMonths(o: Offer): { minMonths: number; maxMonths: number } | null {
@@ -2698,6 +2710,27 @@ export function getOfferDurationMonths(o: Offer): { minMonths: number; maxMonths
   if (dSingle) {
     const v = Number(dSingle[1]) / 30;
     if (v > 0 && v <= 60) return { minMonths: v, maxMonths: v };
+  }
+
+  // 3b. Plages de dates en français (ex: "DU 19 NOVEMBRE AU 24 DECEMBRE", "du 01/12 au 15/12")
+  const frMonths: Record<string, number> = {
+    janvier: 0, janv: 0, fevrier: 1, fev: 1, mars: 2, avril: 3, avr: 3, mai: 4, juin: 5,
+    juillet: 6, juil: 6, aout: 7, septembre: 8, sept: 8, octobre: 9, oct: 9, novembre: 10, nov: 10, decembre: 11, dec: 11,
+  };
+  const normDateTxt = text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const drWordM = normDateTxt.match(/\bdu\s+(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?\s+au\s+(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?\b/);
+  if (drWordM && drWordM[2] in frMonths && drWordM[5] in frMonths) {
+    const nowY = new Date().getFullYear();
+    const y1 = drWordM[3] ? parseInt(drWordM[3], 10) : nowY;
+    const m1 = frMonths[drWordM[2]];
+    const d1 = parseInt(drWordM[1], 10);
+    const m2 = frMonths[drWordM[5]];
+    const y2 = drWordM[6] ? parseInt(drWordM[6], 10) : (m2 < m1 ? y1 + 1 : y1);
+    const d2 = parseInt(drWordM[4], 10);
+    const t1 = Date.UTC(y1, m1, d1);
+    const t2 = Date.UTC(y2, m2, d2);
+    const days = Math.round((t2 - t1) / 86400000) + 1;
+    if (days >= 1 && days <= 1825) return { minMonths: days / 30, maxMonths: days / 30 };
   }
 
   // 4. Années en contexte de contrat/durée

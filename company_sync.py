@@ -706,10 +706,11 @@ def refresh_incomplete_prospects(
 
 _BRAND_DEDUPE_RE = re.compile(
     r"^\s*(?:carrefour|e\.?\s*leclerc|leclerc|auchan|intermarch[eé]|monoprix|franprix|lidl|aldi|"
-    r"syst[eè]me\s*u|super\s*u|hyper\s*u|u\s+express|decathlon|leroy\s*merlin|castorama|"
+    r"syst[eè]me\s*u|super\s*u|hyper\s*u|u\s+express|(?:magasin|sup[eé]rette)\s+utile|utile|"
+    r"decathlon|leroy\s*merlin|castorama|"
     r"boulanger|darty|fnac|kiabi|sephora|galeries?\s*lafayette|weldom|brico\s*d[eé]p[oô]t|"
     r"grand\s*frais|picard|naturalia|biocoop|campanile|kyriad|accor|mcdonald|burger\s*king|"
-    r"kfc|starbucks|lacoste|smcp)\b",
+    r"kfc|starbucks|lacoste|smcp|multari|groupe\s+j\.?\s*multari)\b",
     re.I,
 )
 
@@ -719,7 +720,12 @@ def _brand_dedupe_key(name: str) -> str:
     m = _BRAND_DEDUPE_RE.match(raw)
     if not m:
         return ""
-    return re.sub(r"[^a-z0-9]", "", m.group(0))
+    key = re.sub(r"[^a-z0-9]", "", m.group(0))
+    if key in ("superu", "hyperu", "systemeu", "uexpress", "magasinutile", "superetteutile", "utile"):
+        return "systemeu"
+    if "multari" in key:
+        return "multari"
+    return key
 
 
 def _deduplicate_ext_prospects(conn) -> int:

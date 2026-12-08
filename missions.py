@@ -1324,6 +1324,22 @@ def score_mission(mission: dict, city: str, full_remote_only: bool = False) -> i
     except Exception:
         pass
 
+    # Malus si la date de prise de poste mentionnée est déjà passée
+    try:
+        from datetime import date as _date
+        _start_src = f"{mission.get('title') or ''} {mission.get('summary') or ''} {(mission.get('details_snippet') or mission.get('details') or '')[:1500]}"
+        _sd_m = re.search(
+            r"(?:prise\s+de\s+poste|[àa]\s+partir\s+du|[àa]\s+compter\s+du|d[eé]but(?:ant)?\s+le|d[eè]s\s+le)\s*[:\-]?\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})",
+            _start_src,
+            re.I,
+        )
+        if _sd_m:
+            _d, _m, _y = int(_sd_m.group(1)), int(_sd_m.group(2)), int(_sd_m.group(3))
+            if _date(_y, _m, _d) < _date.today():
+                score -= 15
+    except Exception:
+        pass
+
     return max(0, min(score, 100))
 
 

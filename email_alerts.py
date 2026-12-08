@@ -71,7 +71,12 @@ def send_new_offers_email(to: str, offers: List[dict], site_url: str = "", alert
         contract = str(o.get("contract") or "").upper()
         rate = str(o.get("rate") or "").strip()
         score = o.get("score")
-        url = str(o.get("url") or radar_url)
+        from urllib.parse import quote_plus
+        oid = o.get("id")
+        if oid:
+            url = f"{radar_url.rstrip('/')}/offer?id={oid}"
+        else:
+            url = f"{radar_url.rstrip('/')}/?q={quote_plus(title)}"
 
         meta_parts = [p for p in [company, location, contract, rate, f"Score {score}" if score is not None else ""] if p]
         meta_txt = " · ".join(meta_parts)
@@ -129,7 +134,12 @@ def send_expired_favorites_email(to: str, offers: List[dict], site_url: str = ""
         company = str(o.get("company") or "Entreprise")
         location = str(o.get("location") or o.get("city") or "France")
         contract = str(o.get("contract") or "").upper()
-        url = str(o.get("url") or radar_url)
+        from urllib.parse import quote_plus
+        oid = o.get("id")
+        if oid:
+            url = f"{radar_url.rstrip('/')}/offer?id={oid}"
+        else:
+            url = f"{radar_url.rstrip('/')}/?q={quote_plus(title)}"
         meta_txt = " · ".join(p for p in [company, location, contract] if p)
         text_lines.append(f"- {title} ({meta_txt}) : {url}")
         html_items.append(

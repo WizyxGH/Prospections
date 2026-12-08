@@ -260,5 +260,5 @@ export interface UserSettings {
 export type MainView = "search" | "favs" | "offer" | "company" | "settings" | "profile" | "alerts" | "notifications";
 export type SearchScope = "crm" | "market";
 export type CrmSortBy = "score" | "recent" | "name" | "recruiting";
-export type MarketSortBy = "score" | "recent" | "start_date" | "rate" | "name";
+export type MarketSortBy = "score" | "recent" | "start_date" | "rate" | "name" | "category";
 export type CrmTargetType = "all" | "clients" | "esn";

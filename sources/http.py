@@ -146,6 +146,11 @@ def detect_contract(title: str, text: str = "", default_contract: str = "") -> s
 
     # 2. Détection sur le texte / métadonnées (badges source)
     combined = f"{title} {text}".lower()
+    combined_no_cdi_evo = re.sub(
+        r"\b(?:possibilit[eé]\s+d['’]?(?:un\s+)?cdi|[eé]volutif\s+(?:vers|en)\s+(?:un\s+)?cdi|embauche\s+(?:en\s+|vers\s+)?cdi|d[eé]boucher\s+sur\s+(?:un\s+)?cdi)\b",
+        " ",
+        combined,
+    )
     if re.search(r"\b(?:onestaff|brigad|staffme|badakan)\b", combined):
         return "independant"
     if ALTERNANCE_RE.search(combined):
@@ -166,7 +171,7 @@ def detect_contract(title: str, text: str = "", default_contract: str = "") -> s
         return "service_civique"
     if BENEVOLAT_RE.search(combined):
         return "benevolat"
-    if re.search(r"\b(?:cdi|contrat\s+[àa]\s+dur[eé]e\s+ind[eé]termin[eé]e|dur[eé]e\s*ind[eé]termin[eé]e)\b", combined):
+    if re.search(r"\b(?:cdi|contrat\s+[àa]\s+dur[eé]e\s+ind[eé]termin[eé]e|dur[eé]e\s*ind[eé]termin[eé]e)\b", combined_no_cdi_evo):
         return "cdi"
     if FREELANCE_STRICT_RE.search(combined):
         return "freelance"

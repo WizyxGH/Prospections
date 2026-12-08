@@ -633,7 +633,19 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
         </div>
 
         {(offer.details_snippet || cleanedSummary) && (() => {
-          const rawText = offer.details_snippet || cleanedSummary || "";
+          const rawOrig = offer.details_snippet || cleanedSummary || "";
+          const seenParas = new Set<string>();
+          const rawText = rawOrig
+            .split(/\n+/)
+            .filter((line) => {
+              const norm = line.trim().toLowerCase().replace(/\s+/g, " ");
+              if (!norm) return true;
+              if (norm.length >= 45 && seenParas.has(norm)) return false;
+              if (norm.length >= 45) seenParas.add(norm);
+              return true;
+            })
+            .join("\n")
+            .trim();
           const sections = parseOfferSections(rawText);
           return (
             <div className="min-w-0 space-y-3 overflow-hidden">

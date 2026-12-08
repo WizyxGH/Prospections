@@ -1173,6 +1173,31 @@ def _fetch_wp_posts(base_url: str, company: str, default_loc: str, kind: str, ma
     return out
 
 
+def _fetch_ciffreobona(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les offres locales depuis corporate.ciffreobona.fr/offres/ (Ciffréo Bona / Balitrand)."""
+    resp = _get(base_url)
+    if not resp or not resp.ok:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    out: List[dict] = []
+    seen = set()
+    for a in soup.select("a[href*='/emploi/']"):
+        href = urljoin(resp.url, (a.get("href") or "").strip())
+        if not href or href in seen or not _LOCAL_SITEMAP_RE.search(href):
+            continue
+        seen.add(href)
+        title = _text(a)
+        if not title or len(title) < 4:
+            continue
+        dept_m = re.search(r"/emploi/(\d{2})/", href)
+        loc = f"{dept_m.group(1)}" if dept_m else default_loc
+        detected = detect_contract(title, href, "cdi")
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            continue
+        out.append(_mission(title, href, "Site Carrière", company=company, location=loc, contract=detected))
+    return out
+
+
 def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind: str) -> List[dict]:
 
     parsed_base = urlparse(base)
@@ -1186,7 +1211,7 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
             default_loc,
             kind,
         )
-    if "groupecentaurus.com" in host_low or "recrutement.monoprix.fr" in host_low:
+    if "groupecentaurus.com" in host_low or "recrutement.monoprix.fr" in host_low or "recrutement.aubureau.fr" in host_low:
         return _fetch_digitalrecruiters_sitemap(base, name, default_loc, kind)
     if "recrute.bricodepot.fr" in host_low:
         return _fetch_bricodepot(base, name, default_loc, kind)
@@ -1227,8 +1252,12 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         return _fetch_o2(base, name, default_loc, kind)
     if "nous-recrutons.fr" in host_low:
         return _fetch_nous_recrutons(base, name, default_loc, kind)
-    if "carrieres.jott.com" in host_low:
-        return _fetch_teamtailor("https://carrieres.jott.com", name, default_loc, kind)
+    if "carrieres.jott.com" in host_low or "nous-rejoindre.panorama.group" in host_low or "carrieres.groupegalerieslafayette.com" in host_low:
+        return _fetch_teamtailor(f"https://{host_low}", name, default_loc, kind)
+    if host_low.endswith(".recruitee.com"):
+        return _fetch_recruitee(host_low.split(".")[0], name, default_loc, kind)
+    if "corporate.ciffreobona.fr" in host_low:
+        return _fetch_ciffreobona(base, name, default_loc, kind)
     if "myworkdayjobs.com" in host_low:
         return _fetch_workday(base, name, default_loc, kind)
     sr_match = _ATS_PATTERNS["smartrecruiters"].search(base)
@@ -1350,6 +1379,12 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("VF Corp (Vans / North Face / Timberland)", "https://vfc.wd5.myworkdayjobs.com/vfc_careers", ""),
     ("Oniverse (Calzedonia / Intimissimi)", "https://careers.oniverse.it/sitemap.xml", ""),
     ("Pokawa", "https://recrutement.pokawa.com/", ""),
+    ("Au Bureau", "https://recrutement.aubureau.fr/", ""),
+    ("Ciffréo Bona / Balitrand", "https://corporate.ciffreobona.fr/offres/", ""),
+    ("Panorama Hospitality (Bocca Mar)", "https://nous-rejoindre.panorama.group", ""),
+    ("Groupe Galeries Lafayette", "https://carrieres.groupegalerieslafayette.com", ""),
+    ("Le Temps des Cerises", "https://letempsdescerises.nous-recrutons.fr/", ""),
+    ("Subway", "https://subwayrecrute.recruitee.com/", ""),
 ]
 
 
