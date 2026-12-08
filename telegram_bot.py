@@ -4,10 +4,15 @@ import io
 import json
 import os
 import sqlite3
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote
+
+_CORE_DIR = str(Path(__file__).resolve().parent / "core")
+if _CORE_DIR not in sys.path:
+    sys.path.insert(0, _CORE_DIR)
 
 import requests
 import telebot

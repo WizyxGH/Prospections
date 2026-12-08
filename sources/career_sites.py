@@ -1156,6 +1156,60 @@ def _fetch_workday(board_url: str, company: str, default_loc: str, kind: str, ma
     return out
 
 
+def _fetch_canda_rss(name: str, default_loc: str, kind: str) -> List[dict]:
+    """Parse le flux RSS/XML public de C&A (jobs.canda.com/sitemap.xml) filtré sur la France."""
+    import xml.etree.ElementTree as ET
+    from sources.http import extract_rate_from_text
+
+    resp = _get("https://jobs.canda.com/sitemap.xml")
+    if not resp or not resp.text:
+        return []
+    try:
+        root = ET.fromstring(resp.text)
+    except ET.ParseError:
+        return []
+
+    out: List[dict] = []
+    seen_urls = set()
+    loc_re = re.compile(r"\(([^()]+),\s*([A-Z]{2}),\s*(\d{3,5})\)\s*$")
+    for item in root.findall("./channel/item"):
+        raw_title = (item.findtext("title") or "").strip()
+        url = (item.findtext("link") or "").strip()
+        if not raw_title or not url or url in seen_urls:
+            continue
+        m_loc = loc_re.search(raw_title)
+        if not m_loc or m_loc.group(2).upper() != "FR":
+            continue
+        seen_urls.add(url)
+        city_name = m_loc.group(1).strip()
+        cp = m_loc.group(3).strip().zfill(5)
+        loc = f"{cp} {city_name}"
+        title = raw_title[: m_loc.start()].strip()
+        if title.startswith("FR_") and "_" in title:
+            title = re.sub(r"^FR_", "", title).replace("_", " ").strip()
+            title = re.sub(r"\bHF\b", "H/F", title)
+        raw_desc = item.findtext("description") or ""
+        desc = _strip_html(raw_desc)
+        detected = detect_contract(title, desc, "cdi")
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            continue
+        rate = extract_rate_from_text(desc)
+        m = _mission(
+            title,
+            url,
+            "Site Carrière",
+            company=name or "C&A",
+            location=loc or default_loc,
+            rate=rate,
+            contract=detected,
+        )
+        m["details"] = f"{title} {loc} {desc}".lower()[:2500]
+        if desc:
+            m["details_snippet"] = desc[:6000]
+        out.append(m)
+    return out
+
+
 def _scrape_company_career(name: str, website: str, default_loc: str, kind: str) -> List[dict]:
     base = website.strip()
     if not base:
@@ -1262,9 +1316,10 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         return _fetch_bricodepot(base, name, default_loc, kind)
     if "recrutement.grandfrais.com" in host_low:
         return _fetch_grandfrais(base, name, default_loc, kind)
+    if "jobs.canda.com" in host_low:
+        return _fetch_canda_rss(name, default_loc, kind)
     if (
-        "jobs.canda.com" in host_low
-        or "jobs.sephora.com" in host_low
+        "jobs.sephora.com" in host_low
         or "jobs.kinepolis.com" in host_low
         or "recrute.carrefour.fr" in host_low
         or "jobs.ikea.com" in host_low
