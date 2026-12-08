@@ -63,26 +63,31 @@ def _row_to_mission(row, default_contract: str, default_city: str) -> Optional[d
 
 
 def jobspy_local(query: str, city: str, results_wanted: int = 80) -> List[dict]:
-    """Collecte Indeed / Glassdoor autour de `city` via python-jobspy."""
+    """Collecte Indeed / Glassdoor / LinkedIn autour de `city` via python-jobspy."""
     try:
         from jobspy import scrape_jobs
     except ImportError:
         return []
     results: List[dict] = []
     seen = set()
-    for site in ("indeed", "glassdoor"):
+    sites = ("indeed", "glassdoor", "linkedin") if not query else ("indeed", "glassdoor")
+    for site in sites:
         loc_arg = city if site == "glassdoor" else f"{city}, France"
+        rw = min(results_wanted, 40) if (query or site == "linkedin") else results_wanted
+        kwargs = {
+            "site_name": [site],
+            "search_term": query or ("emploi" if site == "glassdoor" else ""),
+            "location": loc_arg,
+            "distance": 25,
+            "results_wanted": rw,
+            "hours_old": 168,
+            "country_indeed": "France",
+            "verbose": 0,
+        }
+        if site == "linkedin":
+            kwargs["linkedin_fetch_description"] = True
         try:
-            df = scrape_jobs(
-                site_name=[site],
-                search_term=query or ("emploi" if site == "glassdoor" else ""),
-                location=loc_arg,
-                distance=25,
-                results_wanted=results_wanted if not query else min(results_wanted, 40),
-                hours_old=168,
-                country_indeed="France",
-                verbose=0,
-            )
+            df = scrape_jobs(**kwargs)
         except Exception:
             continue
         if df is None or len(df) == 0:
