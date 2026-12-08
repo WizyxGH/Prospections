@@ -1493,6 +1493,7 @@ _GENERIC_FIRST_WORDS = {
 
 
 _COMPANY_GROUP_ALIASES = (
+    (re.compile(r"\bmc\s*donald['’]?s?\b"), "mcdonalds"),
     (re.compile(r"\b(?:cooperative\s+u|u\s+commercants?|systeme\s+u|super\s+u|hyper\s+u|u\s+express|u\s+logistique)\b"), "systemeu"),
     (re.compile(r"\b(?:armonia|mahola)\b"), "armonia"),
     (re.compile(r"\b(?:centaurus|maison\s+albar)\b"), "centaurus"),
@@ -1550,14 +1551,29 @@ def normalize_title_for_dedupe(title: str) -> str:
     return "".join(re.findall(r"[a-z0-9]+", t))[:60]
 
 
+_TITLE_BRAND_FALLBACK_RE = re.compile(
+    r"\b(mc\s*donald['’]?s?|burger\s*king|kfc|quick|starbucks|carrefour|auchan|leclerc|"
+    r"intermarche|monoprix|franprix|lidl|aldi|decathlon|ikea|sephora|galeries?\s*lafayette|"
+    r"lacoste|maison\s+albar|centaurus)\b",
+    re.I,
+)
+
+
 def offer_dedupe_key(title: str, company: str, location: str = "") -> tuple:
     """Clé canonique (intitulé normalisé, entreprise ou ville) pour dédoublonner entre jobboards."""
     loc_words = [w for w in re.findall(r"[a-z]+", normalize_text(location)) if w not in {"france", "cedex"}]
-    cleaned_title = title or ""
+    cleaned_title = normalize_text(title or "")
     if loc_words and len(loc_words[0]) >= 4:
-        cleaned_title = re.sub(rf"\b{re.escape(loc_words[0])}\b", " ", normalize_text(cleaned_title))
-    title_key = normalize_title_for_dedupe(cleaned_title)
+        cleaned_title = re.sub(rf"\b{re.escape(loc_words[0])}\b", " ", cleaned_title)
     comp_key = company_group(company)
+    if not comp_key:
+        bm = _TITLE_BRAND_FALLBACK_RE.search(cleaned_title)
+        if bm:
+            comp_key = company_group(bm.group(1))
+            cleaned_title = _TITLE_BRAND_FALLBACK_RE.sub(" ", cleaned_title)
+    else:
+        cleaned_title = re.sub(r"\bmc\s*donald['’]?s?\b", " ", cleaned_title)
+    title_key = normalize_title_for_dedupe(cleaned_title)
     if comp_key:
         return (title_key, comp_key)
     return (title_key, loc_words[0] if loc_words else "")

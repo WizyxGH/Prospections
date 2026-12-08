@@ -2301,8 +2301,15 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
   if (cityKey && cityKey.length >= 4 && cityKey !== locKey) {
     rawTitle = rawTitle.replace(getWordBoundaryRe(cityKey), " ");
   }
-  if (!isOpaqueDedupeCompany(o.company)) {
-    const compTokens = (normalizeForDedupe(o.company || "").match(/[a-z0-9]{4,}/g) || []).filter(
+  let inferredComp = (o.company || "").trim();
+  const isOpaque = isOpaqueDedupeCompany(inferredComp);
+  if (isOpaque) {
+    const titleBrandM = rawTitle.match(/\b(mc\s*donald['’]?s?|burger\s*king|kfc|quick|starbucks|carrefour|auchan|leclerc|intermarche|monoprix|franprix|lidl|aldi|decathlon|ikea|sephora|galeries?\s*lafayette|lacoste|maison\s+albar|centaurus)\b/i);
+    if (titleBrandM) inferredComp = titleBrandM[1];
+  }
+  if (!isOpaque || inferredComp) {
+    rawTitle = rawTitle.replace(/\bmc\s*donald['’]?s?\b/gi, " ");
+    const compTokens = (normalizeForDedupe(inferredComp).match(/[a-z0-9]{4,}/g) || []).filter(
       (w) => !DEDUPE_COMPANY_NOISE.has(w)
     );
     for (const ct of compTokens) {
@@ -2321,9 +2328,12 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
     .replace(/[^a-z0-9]+/g, "")
     .slice(0, 60);
   let compWord = "";
-  if (!isOpaqueDedupeCompany(o.company)) {
-    const normComp = normalizeForDedupe(o.company || "");
-    if (/\b(?:cooperative\s+u|u\s+commercants?|systeme\s+u|super\s+u|hyper\s+u|u\s+express|u\s+logistique)\b/.test(normComp)) {
+  const compSource = !isOpaqueDedupeCompany(o.company) ? o.company || "" : inferredComp;
+  if (compSource) {
+    const normComp = normalizeForDedupe(compSource);
+    if (/\b(?:mc\s*donald['’]?s?)\b/.test(normComp)) {
+      compWord = "mcdonalds";
+    } else if (/\b(?:cooperative\s+u|u\s+commercants?|systeme\s+u|super\s+u|hyper\s+u|u\s+express|u\s+logistique)\b/.test(normComp)) {
       compWord = "systemeu";
     } else if (/\b(?:armonia|mahola)\b/.test(normComp)) {
       compWord = "armonia";
