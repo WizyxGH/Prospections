@@ -18,6 +18,11 @@ on:
         required: false
         type: string
         default: ''
+      full_scrape:
+        description: 'Collecte complète (Tier 1 + Tier 2 + 100 sites carrières)'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: collect
@@ -53,7 +58,13 @@ jobs:
 
       - name: Collecter ${{ matrix.city }} vers Turso
         if: ${{ inputs.city == '' || inputs.city == matrix.city }}
-        run: python web.py --auto-scrape-once --city "${{ matrix.city }}" --skip-post
+        run: |
+          FAST_FLAG="--fast"
+          UTC_HOUR=$(date -u +%H)
+          if [ "${{ inputs.full_scrape }}" = "true" ] || { [ "${{ github.event_name }}" = "schedule" ] && { [ "$UTC_HOUR" = "01" ] || [ "$UTC_HOUR" = "13" ]; }; }; then
+            FAST_FLAG=""
+          fi
+          python web.py --auto-scrape-once --city "${{ matrix.city }}" --skip-post $FAST_FLAG
         env:
           PYTHONUNBUFFERED: "1"
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}

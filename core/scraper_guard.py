@@ -10,6 +10,7 @@ import json
 import re
 import sqlite3
 import threading
+import time
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
@@ -111,3 +112,135 @@ class ScrapingQuotaGuard:
 
 
 quota_guard = ScrapingQuotaGuard()
+
+
+SOURCE_HEALTH_FILE = storage.DATA_DIR / "source_health.json"
+
+
+class SourceHealthGuard:
+    """Suit la santé, le rendement et le temps d'exécution des sources pour éviter les portails en panne."""
+
+    def __init__(self, health_file: Path = SOURCE_HEALTH_FILE, failure_threshold: int = 3, base_cooldown_s: int = 6 * 3600):
+        self.health_file = health_file
+        self.failure_threshold = max(1, int(failure_threshold))
+        self.base_cooldown_s = max(60, int(base_cooldown_s))
+        self._lock = threading.Lock()
+        self._cache: Optional[Dict[str, Any]] = None
+
+    def _load(self) -> Dict[str, Any]:
+        if self._cache is not None:
+            return self._cache
+        if self.health_file.exists():
+            try:
+                data = json.loads(self.health_file.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    self._cache = data
+                    return self._cache
+            except Exception:
+                pass
+        self._cache = {}
+        return self._cache
+
+    def _save(self, data: Dict[str, Any]) -> None:
+        try:
+            self.health_file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.health_file.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.replace(self.health_file)
+        except OSError:
+            pass
+
+    def should_skip(self, source_name: str, now: Optional[float] = None) -> bool:
+        """Retourne True si la source est en cooldown suite à des erreurs répétées."""
+        if not source_name:
+            return False
+        ts = time.time() if now is None else float(now)
+        with self._lock:
+            entry = self._load().get(source_name)
+            if not isinstance(entry, dict):
+                return False
+            return float(entry.get("cooldown_until") or 0) > ts
+
+    def record_result(
+        self,
+        source_name: str,
+        count: int,
+        duration_s: float,
+        error: str = "",
+        now: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        """Met à jour les compteurs de santé/rendement d'une source et applique un cooldown si besoin."""
+        ts = time.time() if now is None else float(now)
+        iso = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(timespec="seconds")
+        with self._lock:
+            data = self._load()
+            prev = data.get(source_name) if isinstance(data.get(source_name), dict) else {}
+            runs = int(prev.get("runs") or 0) + 1
+            prev_avg_dur = float(prev.get("avg_duration_s") or duration_s)
+            avg_dur = round(prev_avg_dur * 0.7 + float(duration_s) * 0.3, 2) if runs > 1 else round(float(duration_s), 2)
+
+            if error:
+                failures = int(prev.get("consecutive_failures") or 0) + 1
+                cooldown_until = float(prev.get("cooldown_until") or 0)
+                if failures >= self.failure_threshold:
+                    backoff = min(4, failures - self.failure_threshold + 1)
+                    cooldown_until = ts + min(24 * 3600, self.base_cooldown_s * backoff)
+                entry = {
+                    **prev,
+                    "name": source_name,
+                    "status": "error",
+                    "last_count": 0,
+                    "last_duration_s": round(float(duration_s), 2),
+                    "avg_duration_s": avg_dur,
+                    "runs": runs,
+                    "consecutive_failures": failures,
+                    "consecutive_empty": int(prev.get("consecutive_empty") or 0),
+                    "cooldown_until": cooldown_until,
+                    "last_error": str(error)[:200],
+                    "updated_at": iso,
+                }
+            else:
+                runs_ok = int(prev.get("runs_ok") or 0) + 1
+                total_offers = int(prev.get("total_offers") or 0) + max(0, int(count))
+                avg_count = round(total_offers / runs_ok, 1)
+                empty_streak = 0 if count > 0 else int(prev.get("consecutive_empty") or 0) + 1
+                entry = {
+                    **prev,
+                    "name": source_name,
+                    "status": "ok" if count > 0 else "empty",
+                    "last_count": int(count),
+                    "avg_count": avg_count,
+                    "total_offers": total_offers,
+                    "runs": runs,
+                    "runs_ok": runs_ok,
+                    "last_duration_s": round(float(duration_s), 2),
+                    "avg_duration_s": avg_dur,
+                    "consecutive_failures": 0,
+                    "consecutive_empty": empty_streak,
+                    "cooldown_until": 0.0,
+                    "last_error": "",
+                    "last_ok_at": iso if count > 0 else prev.get("last_ok_at", ""),
+                    "updated_at": iso,
+                }
+
+            data[source_name] = entry
+            self._save(data)
+            return dict(entry)
+
+    def priority_key(self, source_name: str, now: Optional[float] = None) -> tuple:
+        """Clé de tri : sources actives, fiables, rentables et rapides en premier."""
+        ts = time.time() if now is None else float(now)
+        with self._lock:
+            entry = self._load().get(source_name) or {}
+        in_cooldown = 1 if float(entry.get("cooldown_until") or 0) > ts else 0
+        failures = int(entry.get("consecutive_failures") or 0)
+        avg_count = min(float(entry.get("avg_count") or 0), 50.0)
+        avg_dur = float(entry.get("avg_duration_s") or 5.0)
+        return (in_cooldown, failures, -avg_count, avg_dur)
+
+    def get_snapshot(self) -> Dict[str, Any]:
+        with self._lock:
+            return {k: dict(v) for k, v in self._load().items()}
+
+
+source_health_guard = SourceHealthGuard()

@@ -5,6 +5,7 @@ full remote, autour de la ville choisie, ou avec une présence sur site très l�
 """
 import html
 import json
+import os
 import re
 import threading
 import time
@@ -27,6 +28,7 @@ except ImportError:
 
 from app import USER_AGENT, Offer
 import recherche
+from scraper_guard import source_health_guard
 import storage
 from sources.aggregators import aggregator_jobs
 from sources.browser_portals import browser_portals
@@ -1404,14 +1406,8 @@ def _health_file() -> Path:
 
 
 def _record_source_health(name: str, count: int, duration_s: float, error: str = "") -> None:
-    entry = {
-        "name": name,
-        "status": "error" if error else ("ok" if count > 0 else "empty"),
-        "offers_count": count,
-        "duration_s": round(duration_s, 2),
-        "error": error[:200] if error else "",
-        "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-    }
+    entry = source_health_guard.record_result(name, count, duration_s, error=error)
+    entry.setdefault("offers_count", count)
     with _SOURCES_HEALTH_LOCK:
         _SOURCES_HEALTH[name] = entry
         try:
@@ -1439,6 +1435,8 @@ def get_sources_health() -> dict:
 
 
 def _safe_run_source(name: str, fn) -> List[dict]:
+    if source_health_guard.should_skip(name):
+        return []
     t0 = time.time()
     try:
         res = fn() or []
@@ -1458,10 +1456,14 @@ def search_missions(kind: str, city: str = "Nice", limit: int = 10, full_remote_
     en mode full remote, on passe « France » pour élargir la recherche à toutes les sources.
     """
     search_city = city if not full_remote_only else "France"
-    with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
+    ordered_sources = sorted(
+        SOURCES,
+        key=lambda s: source_health_guard.priority_key(getattr(s, "__name__", "source")),
+    )
+    with ThreadPoolExecutor(max_workers=max(1, len(ordered_sources))) as pool:
         batches = pool.map(
             lambda source: _safe_run_source(getattr(source, "__name__", "source"), lambda s=source: s(kind, search_city)),
-            SOURCES,
+            ordered_sources,
         )
         missions = [mission for batch in batches for mission in batch]
 
@@ -1820,47 +1822,74 @@ def _local_symbiose(query: str, city: str) -> List[dict]:
         return []
 
 
+def is_fast_mode(fast_mode: Optional[bool] = None) -> bool:
+    """Retourne True en mode rapide (sources cœur uniquement, ex. passages fréquents de 4h)."""
+    if fast_mode is not None:
+        return bool(fast_mode)
+    return os.getenv("SCRAPE_MODE", "full").strip().lower() == "fast"
+
+
+# (nom_log, callable(q, city, fast_mode), tier [1=rapide/4h, 2=complet], supports_query)
+_LOCAL_SOURCE_SPECS = [
+    ("france_travail", lambda q, city, _f: _france_travail(q, "cdi", city, radius=20), 1, True),
+    ("hellowork", lambda q, city, _f: _local_hellowork(q, city), 1, True),
+    ("meteojob", lambda q, city, _f: _local_meteojob(q, city), 1, True),
+    ("wttj", lambda q, city, _f: _local_wttj(q, city), 1, True),
+    ("linkedin", lambda q, city, _f: _local_linkedin(q, city), 1, True),
+    ("indeed", lambda q, city, _f: _local_indeed(q, city), 1, True),
+    ("glassdoor", lambda q, city, _f: _local_glassdoor(q, city), 1, True),
+    ("symbiose", lambda q, city, _f: _local_symbiose(q, city), 1, True),
+    ("linkedin_posts", lambda q, city, _f: linkedin_posts("local", city), 1, False),
+    ("talent_com", lambda q, city, _f: talent_com("local", city), 1, False),
+    ("edrh_sud", lambda q, city, _f: edrh_sud("local", city), 1, False),
+    ("hosco", lambda q, city, _f: hosco("local", city), 1, False),
+    ("nice_metropole", lambda q, city, _f: nice_metropole("local", city), 1, False),
+    ("nice_etoile", lambda q, city, _f: nice_etoile("local", city), 1, False),
+    ("cap3000", lambda q, city, _f: cap3000("local", city), 1, False),
+    ("cultura", lambda q, city, _f: cultura("local", city), 1, False),
+    ("major_brand_portals", lambda q, city, _f: major_brand_portals("local", city), 1, False),
+    ("jobspy_local", lambda q, city, _f: jobspy_local(q, city), 1, True),
+    ("crit_job", lambda q, city, _f: crit_job("local", city), 1, False),
+    ("emploi_boulangerie", lambda q, city, _f: emploi_boulangerie("local", city), 1, False),
+    ("extracadabra", lambda q, city, _f: extracadabra("local", city), 1, False),
+    ("aeroport_nice", lambda q, city, _f: aeroport_nice("local", city), 1, False),
+    ("armonia_evenementiel", lambda q, city, _f: armonia_evenementiel("local", city), 1, False),
+    ("aladom_jobs", lambda q, city, _f: aladom_jobs("local", city), 1, False),
+    ("interim_direct_jobs", lambda q, city, _f: interim_direct_jobs("local", city), 1, False),
+    ("career_sites_jobs", lambda q, city, fast: career_sites_jobs("local", city, max_sites=20 if fast else 100), 1, False),
+    # Tier 2 : portails lents / navigateurs headless / niches / crédits externes
+    ("browser_portals", lambda q, city, _f: browser_portals("local", city), 2, False),
+    ("sportyjob", lambda q, city, _f: sportyjob("local", city), 2, False),
+    ("profilculture", lambda q, city, _f: profilculture("local", city), 2, False),
+    ("elan_hugodecrypte", lambda q, city, _f: elan_hugodecrypte("local", city), 2, False),
+    ("bluewater_yachting", lambda q, city, _f: bluewater_yachting("local", city), 2, False),
+    ("fashionjobs_jobs", lambda q, city, _f: fashionjobs_jobs("local", city), 2, False),
+    ("aggregator_jobs", lambda q, city, _f: aggregator_jobs("local", city), 2, False),
+    ("apify_social", lambda q, city, _f: __import__("sources.apify_social", fromlist=["auto_local_social_jobs"]).auto_local_social_jobs(city), 2, False),
+]
+
 LOCAL_SOURCES = [
-    lambda q, city: _france_travail(q, "cdi", city, radius=20),
-    _local_hellowork, _local_meteojob, _local_wttj, _local_linkedin, _local_indeed, _local_glassdoor, _local_symbiose,
-    lambda q, city: linkedin_posts("local", city) if not q else [],
-    lambda q, city: talent_com("local", city) if not q else [],
-    lambda q, city: edrh_sud("local", city) if not q else [],
-    lambda q, city: hosco("local", city) if not q else [],
-    lambda q, city: nice_metropole("local", city) if not q else [],
-    lambda q, city: nice_etoile("local", city) if not q else [],
-    lambda q, city: cap3000("local", city) if not q else [],
-    lambda q, city: cultura("local", city) if not q else [],
-    lambda q, city: major_brand_portals("local", city) if not q else [],
-    jobspy_local,
-    lambda q, city: browser_portals("local", city) if not q else [],
-    lambda q, city: crit_job("local", city) if not q else [],
-    lambda q, city: emploi_boulangerie("local", city) if not q else [],
-    lambda q, city: sportyjob("local", city) if not q else [],
-    lambda q, city: profilculture("local", city) if not q else [],
-    lambda q, city: elan_hugodecrypte("local", city) if not q else [],
-    lambda q, city: extracadabra("local", city) if not q else [],
-    lambda q, city: bluewater_yachting("local", city) if not q else [],
-    lambda q, city: aeroport_nice("local", city) if not q else [],
-    lambda q, city: armonia_evenementiel("local", city) if not q else [],
-    lambda q, city: aladom_jobs("local", city) if not q else [],
-    lambda q, city: fashionjobs_jobs("local", city) if not q else [],
-    lambda q, city: career_sites_jobs("local", city) if not q else [],
-    lambda q, city: aggregator_jobs("local", city) if not q else [],
-    lambda q, city: interim_direct_jobs("local", city) if not q else [],
-    lambda q, city: __import__("sources.apify_social", fromlist=["auto_local_social_jobs"]).auto_local_social_jobs(city) if not q else [],
+    (lambda f: (lambda q, city: f(q, city, False) if (not q or sq) else []))(fn)
+    for _name, fn, _tier, sq in _LOCAL_SOURCE_SPECS
 ]
 
 
-def search_local_jobs(city: str = "Nice", limit: Optional[int] = None) -> List[Offer]:
+def search_local_jobs(city: str = "Nice", limit: Optional[int] = None, fast_mode: Optional[bool] = None) -> List[Offer]:
     """Toutes offres autour de la ville (tous domaines pro + métiers « locale » de config/recherche.yaml)."""
+    fast = is_fast_mode(fast_mode)
     local_queries = [""] + list(recherche.queries("locale"))
-    tasks = [(source, query) for query in local_queries for source in LOCAL_SOURCES]
+    active_specs = [spec for spec in _LOCAL_SOURCE_SPECS if (not fast or spec[2] == 1)]
+    tasks = [
+        (name, fn, query)
+        for name, fn, _tier, supports_query in active_specs
+        for query in (local_queries if supports_query else [""])
+    ]
+    tasks.sort(key=lambda t: source_health_guard.priority_key(f"local:{t[0]}"))
     with ThreadPoolExecutor(max_workers=12) as pool:
         batches = pool.map(
             lambda task: _safe_run_source(
-                f"local:{getattr(task[0], '__name__', 'source')}",
-                lambda t=task: t[0](t[1], city),
+                f"local:{task[0]}",
+                lambda t=task: t[1](t[2], city, fast),
             ),
             tasks,
         )

@@ -2643,8 +2643,12 @@ def main():
     parser.add_argument("--auto-scrape-once", action="store_true", help="Récupérer les annonces puis quitter")
     parser.add_argument("--city", type=str, default="", help="Limiter --auto-scrape-once à une ville précise")
     parser.add_argument("--skip-post", action="store_true", help="Ignorer expiration/synchro entreprises après --auto-scrape-once")
+    parser.add_argument("--fast", action="store_true", help="Mode rapide : uniquement les sources cœur et top 20 sites carrières")
     parser.add_argument("--finalize-only", action="store_true", help="Exécuter uniquement expiration, nettoyage et synchro entreprises")
     args = parser.parse_args()
+
+    if args.fast:
+        os.environ["SCRAPE_MODE"] = "fast"
 
     if args.finalize_only:
         _run_post_collect()
