@@ -1371,8 +1371,8 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
       .replace(/\b([a-z]{4,})([a-z]*)\s*[\/\-]\s*\1([a-z]*)\b/g, (_, p1: string, p2: string, p3: string) =>
         p2.length <= p3.length ? `${p1}${p2}` : `${p1}${p3}`
       )
-      .replace(/([a-z])[·.\u2022](?:e\.?s?|fe|trice|rice|se|te|ne|ve|ere)\b/gi, "$1")
-      .replace(/\b(charg[eé]|employ[eé]|conseiller|assistant|agent|adjoint|directeur|responsable)[-·.\u2022](?:e|ere|trice)\b/gi, "$1");
+      .replace(/([a-z])[·.\u2022](?:e\.?s?|sse|fe|trice|rice|se|te|ne|ve|ere)\b/gi, "$1")
+      .replace(/\b(charg[eé]|employ[eé]|conseiller|assistant|agent|adjoint|directeur|responsable|chef)[-·.\u2022](?:e|fe|ere|trice)\b/gi, "$1");
   const onlyTitleText = cleanInclusive(title);
   const titleText = cleanInclusive(`${title} ${metier}`);
   const descFallback = summary.trim().length >= 40 ? summary : `${summary} ${(o.details_snippet || "").slice(0, 1200)}`;
