@@ -276,7 +276,14 @@ def connect(db_path: Path | str, timeout: float = 15.0) -> Any:
         if str(db_path).endswith("network.db"):
             raw_url = os.getenv("TURSO_NETWORK_DATABASE_URL", "").strip() or raw_url
         return TursoConnection(raw_url, os.environ["TURSO_AUTH_TOKEN"], timeout=max(timeout, 20.0))
-    conn = sqlite3.connect(db_path, timeout=timeout)
+    conn = sqlite3.connect(db_path, timeout=timeout, check_same_thread=False)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute("PRAGMA temp_store=MEMORY")
+        conn.execute("PRAGMA cache_size=-32000")
+    except Exception:
+        pass
     try:
         import geo
         geo.register_geo_functions(conn)

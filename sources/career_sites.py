@@ -14,7 +14,7 @@ from bs4 import BeautifulSoup
 
 import storage
 from storage import PROSPECTS_DB
-from sources.http import _get, _http_session, _mission, _post_json, _text, detect_contract
+from sources.http import _get, _http_session, _mission, _post_json, _text, detect_contract, fetch_many_sync, parse_html_fast
 
 _ATS_PATTERNS = {
     "lever": re.compile(r"https?://jobs\.lever\.co/([a-zA-Z0-9._-]+)", re.I),
@@ -428,8 +428,9 @@ def _match_ats_in_html(html_txt: str, name: str, default_loc: str, kind: str, pa
 
 def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
     out = []
-    for script in soup.select("script[type='application/ld+json']"):
-        raw = (script.string or script.get_text() or "").strip()
+    scripts = soup.css("script[type='application/ld+json']") if hasattr(soup, "css") else soup.select("script[type='application/ld+json']")
+    for script in scripts:
+        raw = (script.text() if hasattr(script, "text") and not hasattr(script, "stripped_strings") else (script.string or script.get_text() or "")).strip()
         if not raw or "JobPosting" not in raw:
             continue
         try:
@@ -572,32 +573,30 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
     if max_jobs and max_jobs > 0:
         unique_urls = unique_urls[:max_jobs]
 
-    def _fetch_one(job_url: str) -> List[dict]:
-        cached = _cache_get(_JOB_PAGE_CACHE, (job_url, kind))
-        if cached is not None:
-            return [dict(item) for item in cached]
-        j_resp = _get(job_url)
-        if not j_resp or not j_resp.ok:
+    def _parse_job_html(job_url: str, final_url: str, html_text: str) -> List[dict]:
+        if "notify_job_ad_close" in (final_url or "").lower():
             return []
-        if "notify_job_ad_close" in (j_resp.url or "").lower():
-            return []
-        soup = BeautifulSoup(j_resp.text, "html.parser")
-        ld_jobs = _extract_jsonld_jobs(soup, j_resp.url, company, default_loc, kind)
+        dom = parse_html_fast(html_text)
+        is_sel = hasattr(dom, "css")
+        ld_jobs = _extract_jsonld_jobs(dom, final_url or job_url, company, default_loc, kind)
         if ld_jobs:
             _cache_set(_JOB_PAGE_CACHE, (job_url, kind), [dict(item) for item in ld_jobs])
             return ld_jobs
-        title = _text(soup.select_one("h1[itemprop='title'], h1, meta[property='og:title']"))
+        sel_one = (lambda s: dom.css_first(s)) if is_sel else (lambda s: dom.select_one(s))
+        title_el = sel_one("h1[itemprop='title'], h1, meta[property='og:title']")
+        title = _text(title_el)
         if not title:
-            og = soup.select_one("meta[property='og:title']")
-            title = (og.get("content") or "").strip() if og else ""
+            og = sel_one("meta[property='og:title']")
+            if og:
+                title = ((og.attributes.get("content") if is_sel else og.get("content")) or "").strip()
         if not title:
             return []
-        desc_el = soup.select_one("[itemprop='description'], .jobdescription, main")
-        desc = _strip_html(str(desc_el)) if desc_el else ""
-        loc_el = soup.select_one("[itemprop='addressLocality'], .jobLocation")
+        desc_el = sel_one("[itemprop='description'], .jobdescription, main")
+        desc = _strip_html(desc_el.html if (desc_el and is_sel) else str(desc_el)) if desc_el else ""
+        loc_el = sel_one("[itemprop='addressLocality'], .jobLocation")
         loc = _text(loc_el)
         if not loc:
-            if any(seg in j_resp.url.lower() for seg in ("/france/", "/fr/", ".fr/")):
+            if any(seg in (final_url or job_url).lower() for seg in ("/france/", "/fr/", ".fr/")):
                 loc = default_loc
             else:
                 return []
@@ -605,16 +604,29 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
         detected = detect_contract(title, low, "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             return []
-        m = _mission(title, j_resp.url, "Site Carrière", company=company, location=loc, contract=detected)
+        m = _mission(title, final_url or job_url, "Site Carrière", company=company, location=loc, contract=detected)
         m["details"] = low[:2000]
         m["details_snippet"] = desc[:6000]
         return [m]
 
     out: List[dict] = []
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        for res in pool.map(_fetch_one, unique_urls):
-            if res:
-                out.extend(res)
+    uncached_urls: List[str] = []
+    for u in unique_urls:
+        cached = _cache_get(_JOB_PAGE_CACHE, (u, kind))
+        if cached is not None:
+            out.extend(dict(item) for item in cached)
+        else:
+            uncached_urls.append(u)
+    if uncached_urls:
+        fetched = fetch_many_sync(uncached_urls, concurrency=24, timeout=15.0)
+        for u in uncached_urls:
+            item = fetched.get(u)
+            if not item:
+                continue
+            st, final_u, body = item
+            if st < 200 or st >= 400 or not body:
+                continue
+            out.extend(_parse_job_html(u, final_u, body))
     return out
 
 

@@ -71,6 +71,10 @@ from sources.http import (
     _required_years,
     _text,
     detect_contract,
+    extract_rate_from_text,
+    fetch_many_sync,
+    normalize_rate,
+    parse_html_fast,
 )
 from sources.france_travail import _FT_CITY_CODES, _france_travail, france_travail
 from sources.wttj import (
@@ -178,40 +182,132 @@ def _clean_hellowork_loc(raw_loc: str, card_text: str = "") -> str:
     return ""
 
 
+def _hw_attr(el, name: str) -> str:
+    if el is None:
+        return ""
+    if hasattr(el, "attributes"):
+        return str(el.attributes.get(name) or "")
+    return str(el.get(name) or "")
+
+
+def _hw_find_card(link):
+    if hasattr(link, "css"):
+        cur = link.parent
+        while cur is not None:
+            if getattr(cur, "tag", None) in ("li", "article", "div"):
+                return cur
+            cur = cur.parent
+        return link.parent
+    return link.find_parent("li") or link.find_parent("article") or link.find_parent("div") or link.parent
+
+
+def _hellowork_card_to_mission(link, kind: str, city: str, seen_urls: Optional[set] = None) -> Optional[dict]:
+    """Construit une mission normalisée à partir d'une carte HelloWork (selectolax ou BS4)."""
+    href_raw = _hw_attr(link, "href")
+    if not href_raw:
+        return None
+    href = "https://www.hellowork.com" + href_raw.split("?")[0]
+    if seen_urls is not None:
+        if href in seen_urls:
+            return None
+        seen_urls.add(href)
+    parts = _hw_attr(link, "title").rsplit(" - ", 1)
+    card = _hw_find_card(link)
+    card_text = _text(card) if card else ""
+    card_text = re.sub(r"ajouter\s+l['’]offre.*?aux\s+favoris\s*", "", card_text, flags=re.I)
+    card_text = re.sub(r"\bvoir\s+l['’]offre\b", "", card_text, flags=re.I).strip()
+    is_sel = hasattr(card, "css_first")
+    loc_el = card.css_first("[data-cy='localisationCard']") if (card and is_sel) else (card.select_one("[data-cy='localisationCard']") if card else None)
+    card_loc = _clean_hellowork_loc(_text(loc_el), card_text)
+    salary_m = re.search(
+        r"\b(\d{1,3}(?:[\s.\u202f]\d{3})+(?:,\d+)?|\d{2,6}(?:,\d+)?)(?:\s*[-–à]\s*\d{1,3}(?:[\s.\u202f]\d{3})*(?:,\d+)?)?\s*€(?:\s*/\s*(?:an|mois|h|heure|j|jour))?",
+        card_text,
+        re.I,
+    )
+    low = card_text.lower()
+    pub_date = ""
+    if "aujourd" in low or re.search(r"il y a \d+\s*(?:heure|minute)", low):
+        pub_date = datetime.now().strftime("%Y-%m-%d")
+    elif (dm := re.search(r"il y a (\d+)\s*jour", low)):
+        pub_date = (datetime.now() - timedelta(days=int(dm.group(1)))).strftime("%Y-%m-%d")
+    remote = "full" if "télétravail complet" in low or "full remote" in low else (
+        "partial" if "télétravail" in low or "hybride" in low else ""
+    )
+    raw_comp = parts[1].strip() if len(parts) > 1 else ""
+    if raw_comp.lower() in (city.lower(), "hellowork", "confidentiel", "non communiqué"):
+        raw_comp = ""
+    title_str = parts[0] or _text(link)
+    default_c = "freelance" if kind == "freelance" else ("cdd" if kind == "cdd" else "cdi")
+    m = _mission(
+        title_str,
+        href,
+        "HelloWork",
+        company=raw_comp,
+        location=card_loc,
+        rate=salary_m.group(0).strip() if salary_m else "",
+        remote=remote,
+        published=pub_date,
+        contract=detect_contract(title_str, low, default_c),
+    )
+    m["details"] = low[:1500]
+    logo_sel = "img[src*='/img/entreprises/'], img[data-src*='/img/entreprises/']"
+    logo_el = card.css_first(logo_sel) if (card and is_sel) else (card.select_one(logo_sel) if card else None)
+    if logo_el:
+        l_src = (_hw_attr(logo_el, "src") or _hw_attr(logo_el, "data-src")).strip()
+        if l_src.startswith("http"):
+            m["logo_url"] = l_src
+    return m
+
+
+def _fetch_hellowork_paginated(base_params: dict, kind: str, city: str, seen_urls: set, max_pages: int = 500) -> List[dict]:
+    """Récupère les pages HelloWork par salves parallèles (asyncio + httpx + selectolax)."""
+    results: List[dict] = []
+    page = 1
+    batch_size = 5
+    while page <= max_pages:
+        batch_pages = list(range(page, min(page + batch_size, max_pages + 1)))
+        urls = []
+        for p in batch_pages:
+            qs = "&".join(f"{k}={quote(str(v))}" for k, v in {**base_params, "p": p}.items())
+            urls.append(f"https://www.hellowork.com/fr-fr/emploi/recherche.html?{qs}")
+        fetched = fetch_many_sync(urls, concurrency=batch_size, timeout=15.0, headers=HEADERS)
+        stop = False
+        for u in urls:
+            item = fetched.get(u)
+            if not item:
+                stop = True
+                break
+            st, _fu, body = item
+            if st < 200 or st >= 400 or not body:
+                stop = True
+                break
+            dom = parse_html_fast(body)
+            links = dom.css("a[href*='/fr-fr/emplois/']") if hasattr(dom, "css") else dom.select("a[href*='/fr-fr/emplois/']")
+            if not links:
+                stop = True
+                break
+            for link in links:
+                m = _hellowork_card_to_mission(link, kind, city, seen_urls)
+                if m:
+                    results.append(m)
+            if len(links) < 15:
+                stop = True
+                break
+        if stop:
+            break
+        page += batch_size
+    return results
+
+
 def hellowork(kind: str, city: str) -> List[dict]:
     contract = "Freelance" if kind == "freelance" else ("CDD" if kind == "cdd" else "CDI")
     results = []
+    seen_urls = set()
     for query in QUERIES:
         for location in ("", city):
-            response = _get(
-                "https://www.hellowork.com/fr-fr/emploi/recherche.html",
-                params={"k": query, "c": contract, "l": location},
+            results.extend(
+                _fetch_hellowork_paginated({"k": query, "c": contract, "l": location}, kind, city, seen_urls)
             )
-            if not response:
-                continue
-            soup = BeautifulSoup(response.text, "html.parser")
-            for link in soup.select("a[href*='/fr-fr/emplois/']"):
-                card = link.find_parent("li") or link.find_parent("div")
-                card_text = _text(card)
-                card_loc = _clean_hellowork_loc(
-                    _text(card.select_one("[data-cy='localisationCard']")) if card else "",
-                    card_text,
-                )
-                remote = "full" if "télétravail complet" in card_text.lower() else (
-                    "partial" if "télétravail" in card_text.lower() else "")
-                parts = (link.get("title") or "").rsplit(" - ", 1)
-                raw_comp = parts[1].strip() if len(parts) > 1 else ""
-                if raw_comp.lower() in (city.lower(), "hellowork", "confidentiel", "non communiqué"):
-                    raw_comp = ""
-                results.append(_mission(
-                    parts[0] or _text(link),
-                    "https://www.hellowork.com" + link["href"].split("?")[0],
-                    "HelloWork",
-                    company=raw_comp,
-                    location=card_loc,
-                    remote=remote,
-                    contract=kind,
-                ))
     return results
 
 
@@ -247,13 +343,14 @@ def _indeed_jobs(
     location: str,
     contract: Optional[str] = None,
     remote: bool = False,
-    max_pages: int = 3,
+    max_pages: Optional[int] = None,
 ) -> List[dict]:
     """Cartes de résultats Indeed paginées, lues dans le JSON que la page embarque."""
     filters = (f"jt({contract})" if contract else "") + (INDEED_REMOTE_FILTER if remote else "")
     all_results: List[dict] = []
     seen_keys = set()
-    for page in range(max_pages):
+    page = 0
+    while max_pages is None or page < max_pages:
         params = {"q": query, "l": location, **({"sc": f"0kf:{filters};"} if filters else {})}
         if page > 0:
             params["start"] = str(page * 10)
@@ -278,6 +375,7 @@ def _indeed_jobs(
             added += 1
         if added == 0 or len(batch) < 10:
             break
+        page += 1
     return all_results
 
 
@@ -309,6 +407,12 @@ def _indeed_mission(job: dict, kind: str) -> dict:
     benefits = [str(b).strip() for b in (job.get("benefits") or []) if isinstance(b, str) and b.strip()]
     if job.get("urgentlyHiring"):
         benefits.append("Recrutement urgent")
+    insights = job.get("hiringInsightsModel") or {}
+    if isinstance(insights, dict):
+        if insights.get("hiringMultipleCandidatesModel"):
+            benefits.append("Plusieurs postes à pourvoir")
+        if insights.get("responsiveEmployerModel"):
+            benefits.append("Employeur réactif")
     if job.get("companyRating"):
         reviews = job.get("companyReviewCount")
         rating_lbl = f"Note entreprise : {job['companyRating']}/5" + (f" ({reviews} avis)" if reviews else "")
@@ -347,6 +451,10 @@ def _indeed_mission(job: dict, kind: str) -> dict:
         contract=detected,
     )
     mission["details"] = combined.lower()
+    branding = job.get("companyBrandingAttributes") or {}
+    logo_url = (branding.get("logoUrl") if isinstance(branding, dict) else "") or job.get("companyLogoUrl") or ""
+    if isinstance(logo_url, str) and logo_url.startswith("http"):
+        mission["logo_url"] = logo_url.strip()
     mission["required_years"] = _required_years(combined)
     mission["job_types"] = [t.lower() for t in job.get("jobTypes") or []]
     if combined:
@@ -1222,11 +1330,24 @@ def is_french(mission: dict) -> bool:
 
 # --- Filtrage et score --------------------------------------------------------------------
 
+def _city_term_in_location(term: str, raw_location: str) -> bool:
+    """Vérifie qu'une ville correspond en tant que commune complète (évite Pons vs Saint-Pons, Garde vs La Garde-Freinet, etc.)."""
+    norm_term = re.sub(r"['’]", " ", (term or "").lower()).strip()
+    if not norm_term:
+        return False
+    # Si le terme recherché est un mot simple, on interdit un tiret collé avant/après (Saint-Pons, La Garde-Freinet)
+    # tout en gardant un garde-fou si le site a remplacé les tirets par des espaces ("Saint Pons").
+    norm_loc = re.sub(r"['’]", " ", (raw_location or "").lower())
+    term_pattern = re.escape(norm_term).replace(r"\ ", r"[\s-]+")
+    prefix_guard = "" if re.search(r"[\s-]", norm_term) else r"(?<!\bsaint[\s-])(?<!\bsainte[\s-])(?<!\bst[\s-])(?<!\bste[\s-])"
+    return bool(re.search(rf"{prefix_guard}(?<![a-z0-9à-ÿ-]){term_pattern}(?![a-z0-9à-ÿ-])", norm_loc))
+
+
 def is_local(mission: dict, city: str) -> bool:
     """L'offre est-elle dans la zone ? La zone de Nice (communes voisines) vient de config/recherche.yaml."""
-    location = re.sub(r"[-'’]", " ", (mission["location"] or "").lower())
+    raw_loc = mission.get("location") or ""
     area = recherche.NICE_AREA if city.lower() in recherche.NICE_AREA else (city.lower(),)
-    return any(re.sub(r"[-'’]", " ", term) in location for term in area)
+    return any(_city_term_in_location(term, raw_loc) for term in area)
 
 
 def is_relevant(mission: dict) -> bool:
@@ -1691,65 +1812,11 @@ def local_family(title: str) -> Optional["recherche.Metier"]:
 
 
 def _local_hellowork(query: str, city: str) -> List[dict]:
-    results = []
     seen_urls = set()
-    max_page = 120 if not query else 25
-    for page in range(1, max_page + 1):
-        params: dict = {"l": city, "p": page}
-        if query:
-            params["k"] = query
-        response = _get("https://www.hellowork.com/fr-fr/emploi/recherche.html", params=params)
-        if not response:
-            break
-        links = BeautifulSoup(response.text, "html.parser").select("a[href*='/fr-fr/emplois/']")
-        if not links:
-            break
-        for link in links:
-            href = "https://www.hellowork.com" + link["href"].split("?")[0]
-            if href in seen_urls:
-                continue
-            seen_urls.add(href)
-            parts = (link.get("title") or "").rsplit(" - ", 1)
-            card = link.find_parent("li") or link.find_parent("article") or link.parent
-            card_text = _text(card) if card else ""
-            card_text = re.sub(r"ajouter\s+l['’]offre.*?aux\s+favoris\s*", "", card_text, flags=re.I)
-            card_text = re.sub(r"\bvoir\s+l['’]offre\b", "", card_text, flags=re.I).strip()
-            card_loc = _clean_hellowork_loc(
-                _text(card.select_one("[data-cy='localisationCard']")) if card else "",
-                card_text,
-            )
-            salary_m = re.search(r"(\d[\d\s.,]{1,8}\s*€(?:\s*[-–à]\s*\d[\d\s.,]{1,8}\s*€)?(?:\s*/\s*(?:an|mois|h|heure|j|jour))?)", card_text, re.I)
-            low = card_text.lower()
-            pub_date = ""
-            if "aujourd" in low or re.search(r"il y a \d+\s*(?:heure|minute)", low):
-                pub_date = datetime.now().strftime("%Y-%m-%d")
-            elif (dm := re.search(r"il y a (\d+)\s*jour", low)):
-                pub_date = (datetime.now() - timedelta(days=int(dm.group(1)))).strftime("%Y-%m-%d")
-            remote = "full" if "télétravail complet" in low or "full remote" in low else "partial" if "télétravail" in low or "hybride" in low else ""
-            raw_comp = parts[1].strip() if len(parts) > 1 else ""
-            if raw_comp.lower() in (city.lower(), "hellowork", "confidentiel", "non communiqué"):
-                raw_comp = ""
-            m = _mission(
-                parts[0] or _text(link),
-                href,
-                "HelloWork",
-                company=raw_comp,
-                location=card_loc,
-                rate=salary_m.group(1).strip() if salary_m else "",
-                remote=remote,
-                published=pub_date,
-                contract=detect_contract(parts[0] or "", low, "cdi"),
-            )
-            m["details"] = low[:1500]
-            logo_el = card.select_one("img[src*='/img/entreprises/'], img[data-src*='/img/entreprises/']") if card else None
-            if logo_el:
-                l_src = (logo_el.get("src") or logo_el.get("data-src") or "").strip()
-                if l_src.startswith("http"):
-                    m["logo_url"] = l_src
-            results.append(m)
-        if len(links) < 15:
-            break
-    return results
+    params: dict = {"l": city}
+    if query:
+        params["k"] = query
+    return _fetch_hellowork_paginated(params, "local", city, seen_urls)
 
 
 def _meteojob_salary(salary: dict) -> str:

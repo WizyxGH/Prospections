@@ -1,13 +1,25 @@
-"""Utilitaires HTTP (session keep-alive par thread) et helpers partagés des scrapers."""
+"""Utilitaires HTTP (session keep-alive par thread, client async httpx et parser C selectolax) et helpers partagés."""
+import asyncio
+import concurrent.futures
 import html
 import re
 import threading
-from typing import Optional
+from typing import Dict, Iterable, Optional, Tuple
 
 import requests
 from urllib3.util.retry import Retry
 
 from app import USER_AGENT
+
+try:
+    import httpx as _httpx
+except ImportError:  # pragma: no cover
+    _httpx = None
+
+try:
+    from selectolax.lexbor import LexborHTMLParser as _SelectolaxHTMLParser
+except ImportError:  # pragma: no cover
+    _SelectolaxHTMLParser = None
 
 HEADERS = {"User-Agent": USER_AGENT, "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8"}
 
@@ -102,7 +114,81 @@ def _post_json(url: str, payload, headers: Optional[dict] = None) -> Optional[re
 
 
 def _text(element) -> str:
-    return " ".join(element.stripped_strings) if element else ""
+    if element is None:
+        return ""
+    if hasattr(element, "text") and not hasattr(element, "stripped_strings"):
+        return re.sub(r"\s+", " ", element.text(separator=" ", strip=False) or "").strip()
+    return " ".join(element.stripped_strings)
+
+
+def parse_html_fast(html_text: str):
+    """Parse HTML avec selectolax (C / lexbor) si disponible, sinon BeautifulSoup."""
+    if _SelectolaxHTMLParser is not None:
+        return _SelectolaxHTMLParser(html_text or "")
+    from bs4 import BeautifulSoup
+    return BeautifulSoup(html_text or "", "html.parser")
+
+
+async def async_fetch_many(
+    urls: Iterable[str],
+    *,
+    concurrency: int = 24,
+    timeout: float = 15.0,
+    headers: Optional[dict] = None,
+) -> Dict[str, Tuple[int, str, str]]:
+    """Télécharge en parallèle une liste d'URLs via asyncio + httpx. Retourne {url: (status, final_url, text)}."""
+    url_list = [u for u in dict.fromkeys(urls) if u]
+    if not url_list:
+        return {}
+    if _httpx is None:
+        out: Dict[str, Tuple[int, str, str]] = {}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(12, max(1, concurrency))) as pool:
+            futs = {pool.submit(_get, u, headers=headers or HEADERS): u for u in url_list}
+            for fut, u in futs.items():
+                resp = fut.result()
+                if resp is not None:
+                    out[u] = (resp.status_code, str(resp.url or u), resp.text or "")
+        return out
+
+    sem = asyncio.Semaphore(max(1, concurrency))
+    req_headers = headers or HEADERS
+    limits = _httpx.Limits(max_connections=max(8, concurrency), max_keepalive_connections=max(8, concurrency))
+    results: Dict[str, Tuple[int, str, str]] = {}
+
+    async with _httpx.AsyncClient(
+        headers=req_headers,
+        timeout=timeout,
+        follow_redirects=True,
+        limits=limits,
+    ) as client:
+        async def _fetch_one(u: str):
+            async with sem:
+                try:
+                    r = await client.get(u)
+                    results[u] = (r.status_code, str(r.url or u), r.text or "")
+                except Exception:
+                    pass
+
+        await asyncio.gather(*(_fetch_one(u) for u in url_list))
+    return results
+
+
+def fetch_many_sync(
+    urls: Iterable[str],
+    *,
+    concurrency: int = 24,
+    timeout: float = 15.0,
+    headers: Optional[dict] = None,
+) -> Dict[str, Tuple[int, str, str]]:
+    """Exécute async_fetch_many depuis un contexte synchrone ou déjà dans une boucle asyncio."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(async_fetch_many(urls, concurrency=concurrency, timeout=timeout, headers=headers))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(
+            lambda: asyncio.run(async_fetch_many(urls, concurrency=concurrency, timeout=timeout, headers=headers))
+        ).result()
 
 
 def _required_years(text: str) -> Optional[int]:

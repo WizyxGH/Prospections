@@ -1,5 +1,6 @@
 """Synchronisation des employeurs détectés dans les annonces vers la base CRM (`prospects`)."""
 import hashlib
+import json
 import re
 import sqlite3
 import threading
@@ -824,3 +825,95 @@ def _deduplicate_ext_prospects(conn) -> int:
         conn.executemany("DELETE FROM prospects WHERE siren = ?", to_delete)
         conn.commit()
     return len(to_delete)
+
+
+def backfill_prospect_locations(db_path: Path = PROSPECTS_DB) -> dict:
+    """Rattrape hq_address/locations sur les prospects et nettoie les anciennes offres HelloWork/France Travail."""
+    if not storage.db_exists(db_path):
+        return {"prospects_updated": 0, "offers_cleaned": 0}
+    conn = storage.connect(db_path)
+    try:
+        ensure_prospects_geo_columns(conn)
+        conn.execute(
+            """
+            UPDATE prospects
+               SET hq_address = address
+             WHERE COALESCE(TRIM(hq_address), '') = ''
+               AND COALESCE(TRIM(address), '') != ''
+               AND siren NOT LIKE 'EXT-%'
+            """
+        )
+
+        # Nettoie les anciennes localisations HelloWork polluées et récupère les enseignes manquantes
+        from core.offer_enrichment import _extract_client_company_from_text
+        offer_updates = []
+        hw_re = re.compile(
+            r"(?:^|.*\s)([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’\-]{1,30}(?:-[A-Za-zÀ-ÖØ-öø-ÿ'’]{1,20})*)\s*[-–]\s*(\d{2,3}|2[AB])\s+(?:CDI|CDD|Int[eé]rim|Alternance|Stage|Freelance)\b",
+            re.I,
+        )
+        loc_by_comp: Dict[str, List[str]] = {}
+        seen_loc_by_comp: Dict[str, set] = {}
+
+        for oid, comp, loc, city, src, title, snip in conn.execute(
+            "SELECT id, company, location, city, source, title, details_snippet FROM offers WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')"
+        ).fetchall():
+            new_loc = (loc or "").strip()
+            new_comp = (comp or "").strip()
+            changed = False
+            if src == "HelloWork" and ("ajouter l" in new_loc.lower() or "voir l" in new_loc.lower() or len(new_loc) > 65):
+                m = hw_re.search(re.sub(r"\s+", " ", new_loc))
+                if m:
+                    new_loc = f"{m.group(1).strip()} - {m.group(2).upper()}"
+                    changed = True
+            if (not new_comp or new_comp.lower() in ("entreprise non précisée", "france travail", "confidentiel", "non communiqué")) and snip:
+                inferred = _extract_client_company_from_text(f"{title or ''} {snip}")
+                if inferred:
+                    new_comp = inferred
+                    changed = True
+            if changed:
+                offer_updates.append((new_comp, new_loc, oid))
+
+            ck = _brand_dedupe_key(new_comp) or normalize_company_key(new_comp)
+            place = new_loc or (city or "").strip()
+            if ck and len(ck) >= 3 and place and len(place) <= 80:
+                bucket = loc_by_comp.setdefault(ck, [])
+                seen = seen_loc_by_comp.setdefault(ck, set())
+                if place.lower() not in seen and len(bucket) < 25:
+                    seen.add(place.lower())
+                    bucket.append(place)
+
+        if offer_updates:
+            conn.executemany("UPDATE offers SET company = ?, location = ? WHERE id = ?", offer_updates)
+
+        p_updates = []
+        for siren, name, hq, raw_locs in conn.execute(
+            "SELECT siren, name, COALESCE(hq_address, ''), COALESCE(locations, '[]') FROM prospects"
+        ).fetchall():
+            pk = _brand_dedupe_key(name or "") or normalize_company_key(name or "")
+            extra_locs = loc_by_comp.get(pk) or []
+            if not extra_locs:
+                continue
+            try:
+                cur_locs = json.loads(raw_locs) if raw_locs.strip().startswith("[") else []
+            except Exception:
+                cur_locs = []
+            seen_p = {str(x).strip().lower() for x in cur_locs if str(x).strip()}
+            if hq.strip():
+                seen_p.add(hq.strip().lower())
+            merged = [str(x).strip() for x in cur_locs if str(x).strip()]
+            added = False
+            for el in extra_locs:
+                if el.lower() not in seen_p and len(merged) < 25:
+                    seen_p.add(el.lower())
+                    merged.append(el)
+                    added = True
+            if added:
+                p_updates.append((json.dumps(merged, ensure_ascii=False), siren))
+
+        if p_updates:
+            conn.executemany("UPDATE prospects SET locations = ? WHERE siren = ?", p_updates)
+
+        conn.commit()
+        return {"prospects_updated": len(p_updates), "offers_cleaned": len(offer_updates)}
+    finally:
+        conn.close()

@@ -96,6 +96,25 @@ function normGeo(s: string): string {
     .trim();
 }
 
+function cityWordMatch(rawText: string, cityKey: string): boolean {
+  const normKey = normGeo(cityKey);
+  if (!normKey) return false;
+  const rawNorm = (rawText || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, " ")
+    .trim();
+  if (!rawNorm) return false;
+  const escaped = normKey.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "[\\s-]+");
+  const isCompound = /[\s-]/.test(normKey);
+  const rx = new RegExp(
+    `${isCompound ? "" : "(?<!\\b(?:saint|sainte|st|ste)[\\s-]+)"}(?<![a-z0-9-])${escaped}(?![a-z0-9-])`,
+    "i"
+  );
+  return rx.test(rawNorm);
+}
+
 export function resolveTextCoordinates(text: string): readonly [number, number] | null {
   const raw = text || "";
   for (const [rx, coords] of DISTRICT_COORDS) {
@@ -103,9 +122,9 @@ export function resolveTextCoordinates(text: string): readonly [number, number] 
   }
   const clean = normGeo(raw);
   if (!clean) return null;
-  for (const [cityKey, coords] of Object.entries(CITY_COORDS)) {
-    const normKey = normGeo(cityKey);
-    if (clean.includes(normKey)) return coords;
+  const sortedEntries = Object.entries(CITY_COORDS).sort((a, b) => b[0].length - a[0].length);
+  for (const [cityKey, coords] of sortedEntries) {
+    if (cityWordMatch(raw, cityKey)) return coords;
   }
   const deptMatch = clean.match(/\b(\d{2})\d{3}\b/);
   if (deptMatch && DEPT_COORDS[deptMatch[1]]) {
@@ -122,7 +141,7 @@ export function resolveOfferCoordinates(offer: Offer): readonly [number, number]
   if (pm && typeof pm.latitude === "number" && typeof pm.longitude === "number") {
     const offerLoc = normGeo(`${offer.location || ""} ${offer.city || ""}`);
     const pmCity = normGeo(pm.city || "");
-    if (!offerLoc || !pmCity || offerLoc.includes(pmCity) || pmCity.includes(offerLoc)) {
+    if (!offerLoc || !pmCity || cityWordMatch(offerLoc, pmCity) || cityWordMatch(pmCity, offerLoc)) {
       return [pm.latitude, pm.longitude];
     }
   }

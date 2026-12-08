@@ -159,6 +159,20 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
                 <Badge variant="secondary" className="h-5 px-2 text-xs font-medium">
                   {getOfferDisplaySource(offer)}
                 </Badge>
+                {offer.alt_sources && offer.alt_sources.length > 0 && offer.alt_sources.map((alt) => (
+                  <a
+                    key={alt.url}
+                    href={alt.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    title={`Également publiée sur ${alt.source}`}
+                  >
+                    <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground hover:border-primary hover:text-primary">
+                      +{alt.source}
+                    </Badge>
+                  </a>
+                ))}
                 {timeAgo && <span className="text-xs">· Découverte {timeAgo}</span>}
                 {publishedAgo && publishedAgo !== timeAgo && (
                   <span className="text-xs text-muted-foreground/80">· Publiée {publishedAgo}</span>

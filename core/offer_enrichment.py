@@ -652,6 +652,7 @@ def fetch_offer_details(
         or soup.select_one(".description__text")
         or soup.select_one("[data-truncate-text-target='content']")
         or soup.select_one("[data-cy='jobDescription']")
+        or soup.select_one("#jobDescriptionText")
         or soup.select_one(".cc-job-description")
         or soup.select_one("#job-description")
         or soup.select_one(".job-description")
@@ -734,30 +735,44 @@ def fetch_offer_details(
         elif isinstance(ld_skills, str) and ld_skills.strip():
             reqs["skills_req"] = ld_skills.strip()[:200]
 
-    ld_exp = job_ld.get("experienceRequirements")
-    if isinstance(ld_exp, dict) and not reqs.get("experience_req"):
-        months = ld_exp.get("monthsOfExperience")
-        if isinstance(months, (int, float)):
-            if months <= 0:
-                reqs["experience_req"] = "Débutant accepté"
-            elif months < 12:
-                reqs["experience_req"] = f"{round(months)} mois d'exp."
-            elif months < 18:
-                reqs["experience_req"] = "1+ an d'exp."
-            else:
-                reqs["experience_req"] = f"{round(months / 12)}+ ans d'exp."
+    ld_org = job_ld.get("hiringOrganization")
+    if isinstance(ld_org, dict) and isinstance(ld_org.get("logo"), str) and ld_org["logo"].startswith("http"):
+        reqs["logo_url"] = ld_org["logo"].strip()
 
-    base_sal = job_ld.get("baseSalary") or job_ld.get("estimatedSalary")
-    if isinstance(base_sal, list) and base_sal:
-        base_sal = base_sal[0]
-    if isinstance(base_sal, dict):
-        val = base_sal.get("value") or {}
-        if isinstance(val, dict) and (val.get("minValue") or val.get("value")):
-            lo = val.get("minValue") or val.get("value")
-            hi = val.get("maxValue")
-            unit = str(val.get("unitText") or "").upper()
-            unit_lbl = {"MONTH": "/mois", "YEAR": "/an", "DAY": "/jour", "HOUR": "/h"}.get(unit, "")
-            reqs["rate"] = f"{lo}–{hi} € {unit_lbl}".strip() if hi and hi != lo else f"{lo} € {unit_lbl}".strip()
+    ld_exp = job_ld.get("experienceRequirements")
+    if ld_exp and not reqs.get("experience_req"):
+        if isinstance(ld_exp, dict):
+            months = ld_exp.get("monthsOfExperience")
+            if isinstance(months, (int, float)):
+                if months <= 0:
+                    reqs["experience_req"] = "Débutant accepté"
+                elif months < 12:
+                    reqs["experience_req"] = f"{round(months)} mois d'exp."
+                elif months < 18:
+                    reqs["experience_req"] = "1+ an d'exp."
+                else:
+                    reqs["experience_req"] = f"{round(months / 12)}+ ans d'exp."
+        elif isinstance(ld_exp, str):
+            exp_low = ld_exp.strip().lower()
+            if "no requirement" in exp_low or "aucun" in exp_low or "débutant" in exp_low:
+                reqs["experience_req"] = "Débutant accepté"
+            elif (ym := re.search(r"(\d+)\s*(?:year|an)", exp_low)):
+                yrs = int(ym.group(1))
+                reqs["experience_req"] = "1+ an d'exp." if yrs == 1 else f"{yrs}+ ans d'exp."
+            elif (mm := re.search(r"(\d+)\s*(?:month|mois)", exp_low)):
+                reqs["experience_req"] = f"{mm.group(1)} mois d'exp."
+
+    for sal_candidate in (job_ld.get("baseSalary"), job_ld.get("estimatedSalary")):
+        base_sal = sal_candidate[0] if isinstance(sal_candidate, list) and sal_candidate else sal_candidate
+        if isinstance(base_sal, dict):
+            val = base_sal.get("value") or {}
+            if isinstance(val, dict) and (val.get("minValue") or val.get("value")):
+                lo = val.get("minValue") or val.get("value")
+                hi = val.get("maxValue")
+                unit = str(val.get("unitText") or "").upper()
+                unit_lbl = {"MONTH": "/mois", "YEAR": "/an", "DAY": "/jour", "HOUR": "/h"}.get(unit, "")
+                reqs["rate"] = f"{lo}–{hi} € {unit_lbl}".strip() if hi and hi != lo else f"{lo} € {unit_lbl}".strip()
+                break
 
     edu_ld = job_ld.get("educationRequirements")
     if edu_ld and not reqs.get("education"):

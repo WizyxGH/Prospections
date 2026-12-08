@@ -56,6 +56,7 @@ import {
   getOfferAddress,
   getOfferAgeDays,
   getOfferCompanyType,
+  getOfferDisplaySource,
   getOfferFingerprint,
   getOfferMinExperienceYears,
   getOfferMode,
@@ -995,7 +996,55 @@ export function SearchView(props: SearchViewProps) {
       filtered.sort((a, b) => (b.score || 0) - (a.score || 0));
     }
 
-    return filtered;
+    // Regroupement multi-sources (ex. France Travail + HelloWork + Indeed) sur la fiche la plus riche
+    const deduped: Offer[] = [];
+    const seenIdx = new Map<string, number>();
+    const normTitleKey = (t: string) =>
+      (t || "")
+        .toLowerCase()
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\b(?:h\s*\/\s*f|f\s*\/\s*h|h\/f\/x|cdi|cdd|int[eé]rim|alternance|stage|35h|39h)\b/gi, " ")
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim()
+        .split(/\s+/)
+        .slice(0, 6)
+        .join(" ");
+    const normCityKey = (o: Offer) =>
+      (o.location || o.city || "")
+        .toLowerCase()
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\b\d{2,5}\b/g, " ")
+        .replace(/[^a-z]+/g, " ")
+        .trim()
+        .split(/\s+/)[0] || "";
+    for (const o of filtered) {
+      const tk = normTitleKey(o.title || "");
+      const ck = cleanCompanyName(o.company || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+      const lk = normCityKey(o);
+      if (tk.length >= 6 && ck.length >= 3 && ck !== "entreprisenonprecisee") {
+        const key = `${tk}::${ck}::${lk}`;
+        const prevIdx = seenIdx.get(key);
+        if (prevIdx !== undefined) {
+          const primary = deduped[prevIdx];
+          const altSrc = getOfferDisplaySource(o);
+          const primSrc = getOfferDisplaySource(primary);
+          if (o.url && altSrc !== primSrc) {
+            const alts = primary.alt_sources ? [...primary.alt_sources] : [];
+            if (!alts.some((a) => a.source === altSrc)) {
+              alts.push({ source: altSrc, url: o.url });
+              deduped[prevIdx] = { ...primary, alt_sources: alts };
+            }
+          }
+          continue;
+        }
+        seenIdx.set(key, deduped.length);
+      }
+      deduped.push(o);
+    }
+
+    return deduped;
   }, [
     props.offers,
     props.searchQ,

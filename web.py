@@ -806,7 +806,7 @@ def get_stored_offers(
             f"SELECT {', '.join(select_exprs)} FROM offers {where_sql} "
             "ORDER BY CASE WHEN status IN ('sauvegardé', 'postulé') THEN 0 ELSE 1 END, score DESC, last_seen_at DESC LIMIT ? OFFSET ?"
         )
-        params.append(limit if limit > 0 else 3500)
+        params.append(limit if limit > 0 else 50000)
         params.append(max(0, offset))
         rows = conn.execute(sql, params).fetchall()
 
@@ -2433,7 +2433,7 @@ def _run_post_collect() -> None:
                      OR (source = 'HelloWork' AND (COALESCE(location, '') = '' OR length(location) > 65 OR lower(location) LIKE '%ajouter l%offre%'))
                   )
                 ORDER BY CASE WHEN source = 'France Travail' THEN 0 ELSE 1 END, score DESC, first_seen_at DESC
-                LIMIT 120
+                LIMIT 2000
                 """
             ).fetchall()
         finally:
@@ -2760,6 +2760,98 @@ class _FastHTTPServer(ThreadingHTTPServer):
     request_queue_size = 64
 
 
+def create_fastapi_app():
+    """Construit l'application FastAPI (ASGI + GZip + CORS) au-dessus des routes de Handler."""
+    try:
+        from email.message import Message
+        import io
+        from fastapi import FastAPI, Request, Response
+        from fastapi.middleware.cors import CORSMiddleware
+        from fastapi.middleware.gzip import GZipMiddleware
+        from starlette.concurrency import run_in_threadpool
+    except ImportError:
+        return None
+
+    app = FastAPI(title="Prospections Radar", docs_url=None, redoc_url=None)
+    app.add_middleware(GZipMiddleware, minimum_size=512)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[os.getenv("CORS_ORIGIN", "*")],
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization"],
+    )
+
+    class _ASGIAdapter(Handler):
+        def __init__(self, method: str, full_path: str, headers_in: dict, body: bytes, client: tuple):
+            self.request_version = "HTTP/1.1"
+            self.command = method
+            self.path = full_path
+            self.client_address = client
+            msg = Message()
+            for k, v in headers_in.items():
+                # GZipMiddleware gère la compression côté ASGI pour éviter un double gzip
+                if k.lower() in ("accept-encoding", "host", "connection"):
+                    continue
+                msg[k] = v
+            if body and "content-length" not in {k.lower() for k in headers_in}:
+                msg["Content-Length"] = str(len(body))
+            self.headers = msg
+            self.rfile = io.BytesIO(body)
+            self.wfile = io.BytesIO()
+            self._status = 200
+            self._resp_headers: list[tuple[str, str]] = []
+
+        def send_response(self, code, message=None):
+            self._status = int(code)
+
+        def send_header(self, keyword, value):
+            if keyword.lower() not in ("server", "date", "content-length", "content-encoding"):
+                self._resp_headers.append((keyword, str(value)))
+
+        def end_headers(self):
+            pass
+
+        def log_message(self, format, *args):
+            pass
+
+    def _run_sync_handler(method: str, full_path: str, headers_in: dict, body: bytes, client: tuple):
+        adapter = _ASGIAdapter(method, full_path, headers_in, body, client)
+        fn = getattr(adapter, f"do_{method}", None)
+        if fn is None:
+            return 405, {}, b"Method Not Allowed"
+        fn()
+        resp_headers = {k: v for k, v in adapter._resp_headers}
+        return adapter._status, resp_headers, adapter.wfile.getvalue()
+
+    @app.api_route("/{full_path:path}", methods=["GET", "POST", "OPTIONS"])
+    async def _proxy(request: Request, full_path: str = ""):
+        import hashlib
+        q = request.url.query
+        target_path = f"/{full_path}" + (f"?{q}" if q else "")
+        body = await request.body()
+        client = (request.client.host if request.client else "127.0.0.1", request.client.port if request.client else 0)
+        status, resp_headers, content = await run_in_threadpool(
+            _run_sync_handler,
+            request.method,
+            target_path,
+            dict(request.headers),
+            body,
+            client,
+        )
+        if request.method == "GET" and status == 200 and request.url.path in ("/api/offers", "/api/prospects"):
+            etag = f'W/"v{_DB_VERSION}-{hashlib.blake2b(content, digest_size=8).hexdigest()}"'
+            resp_headers["ETag"] = etag
+            resp_headers.setdefault("Cache-Control", "no-cache")
+            if request.headers.get("if-none-match") == etag:
+                return Response(status_code=304, headers=resp_headers)
+        return Response(content=content, status_code=status, headers=resp_headers)
+
+    return app
+
+
+fastapi_app = create_fastapi_app()
+
+
 def main():
     parser = argparse.ArgumentParser(description="Interface locale de recherche d'offres")
     parser.add_argument("--host", type=str, default=os.getenv("WEB_HOST", "0.0.0.0"), help="Adresse d'écoute (0.0.0.0 pour accès réseau local / mobile)")
@@ -2784,13 +2876,12 @@ def main():
         _run_auto_scrape(force=True, cities_override=cities_override, run_post=not args.skip_post)
         return
 
-    server = _FastHTTPServer((args.host, args.port), Handler)
     lan_ip = get_local_ip()
     local_url = f"http://localhost:{args.port}"
     mobile_url = f"http://{lan_ip}:{args.port}"
 
     print(f"\n=======================================================")
-    print(f"🚀 Cockpit démarré avec succès !")
+    print(f"🚀 Cockpit démarré avec succès (FastAPI / Uvicorn) !")
     print(f"💻 Accès PC / Local       : {local_url}")
     print(f"📱 Accès Mobile (même Wi-Fi) : {mobile_url}")
     print(f"=======================================================\n")
@@ -2800,7 +2891,12 @@ def main():
     if os.getenv("DISABLE_DAILY_SCRAPE", "").strip().lower() not in ("1", "true", "yes"):
         threading.Thread(target=_daily_scrape_loop, daemon=True).start()
     try:
-        server.serve_forever()
+        if fastapi_app is not None:
+            import uvicorn
+            uvicorn.run(fastapi_app, host=args.host, port=args.port, log_level="warning")
+        else:
+            server = _FastHTTPServer((args.host, args.port), Handler)
+            server.serve_forever()
     except KeyboardInterrupt:
         print("\nArrêt.")
 
