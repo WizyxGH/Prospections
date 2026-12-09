@@ -1402,6 +1402,15 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
     if not resp:
         return []
     html_txt = resp.text
+    html_low = html_txt.lower()
+    if "wp-job-manager" in html_low or "jm-ajax" in html_low:
+        wp_jobs = _fetch_wp_job_manager(resp.url, name, default_loc, kind)
+        if wp_jobs:
+            return wp_jobs
+    if "cleverconnect.com" in html_low or "jobs.cerbahealthcare.com" in host_low:
+        cc_jobs = _fetch_cleverconnect_sitemap(resp.url, name, default_loc, kind)
+        if cc_jobs:
+            return cc_jobs
     ats_jobs = _match_ats_in_html(html_txt, name, default_loc, kind, page_url=resp.url)
     if ats_jobs is not None:
         return ats_jobs
@@ -1530,6 +1539,8 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Basic-Fit", "https://basicfit.wd103.myworkdayjobs.com/BasicFit_Career_Site_france", ""),
     ("Groupe Bertrand (Au Bureau / Hippopotamus / Léon / Volfoni)", "https://recrutement.bertrand-franchise.com", ""),
     ("Biocoop Jardin d'Eden", "https://www.biocoopjardindeden.fr/offres-d-emploi", "Nice"),
+    ("Satoriz", "https://satoriz.fr/recrutement/", ""),
+    ("Cerba HealthCare", "https://fr.jobs.cerbahealthcare.com/", ""),
 ]
 
 
@@ -1594,6 +1605,106 @@ def _fetch_histoiredor(base: str, name: str, default_loc: str, kind: str) -> Lis
             break
         page += 1
     return items
+
+
+def _fetch_wp_job_manager(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape générique des widgets WordPress WP Job Manager via /jm-ajax/get_listings/."""
+    parsed = urlparse(base_url)
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    ajax_url = f"{origin}/jm-ajax/get_listings/"
+    items: List[dict] = []
+    seen: set = set()
+    page = 1
+    max_pages = 10
+    while page <= max_pages:
+        try:
+            r = _http_session().post(
+                ajax_url,
+                data={"per_page": 50, "page": page, "show_pagination": "false"},
+                headers={"User-Agent": "Mozilla/5.0", "X-Requested-With": "XMLHttpRequest"},
+                timeout=12,
+            )
+            if not r.ok:
+                break
+            payload = r.json()
+        except Exception:
+            break
+        if page == 1 and payload.get("max_num_pages"):
+            try:
+                max_pages = min(20, int(payload["max_num_pages"]))
+            except Exception:
+                pass
+        html_chunk = payload.get("html") or ""
+        if not html_chunk:
+            break
+        soup = BeautifulSoup(html_chunk, "html.parser")
+        lis = soup.select("li.job_listing")
+        if not lis:
+            break
+        for li in lis:
+            a = li.select_one("a[href]")
+            if not a:
+                continue
+            href = urljoin(origin, (a.get("href") or "").strip())
+            if not href or href in seen:
+                continue
+            seen.add(href)
+            parts = [p.strip() for p in li.get_text(" | ", strip=True).split(" | ") if p.strip()]
+            title_el = li.select_one("h3, h4, .position h3, .position")
+            title = _text(title_el) if title_el else (parts[0] if parts else _text(a))
+            loc_el = li.select_one(".location")
+            loc = _text(loc_el) if loc_el else (parts[1] if len(parts) > 1 else default_loc or "France")
+            type_el = li.select_one(".job-type, .meta .job-type")
+            c_txt = _text(type_el) if type_el else " ".join(parts)
+            contract = detect_contract(title, c_txt, "cdi")
+            if kind in ("cdi", "cdd", "freelance") and contract != kind:
+                continue
+            item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=contract)
+            lat = (li.get("data-latitude") or "").strip()
+            lon = (li.get("data-longitude") or "").strip()
+            if lat and lon:
+                try:
+                    item["latitude"] = float(lat)
+                    item["longitude"] = float(lon)
+                except Exception:
+                    pass
+            items.append(item)
+        page += 1
+    return items
+
+
+def _fetch_cleverconnect_sitemap(base_url: str, company: str, default_loc: str, kind: str, max_urls: int = 250) -> List[dict]:
+    """Scrape générique des portails CleverConnect (Next.js) via /sitemap-jobs.xml + JobPosting JSON-LD."""
+    parsed = urlparse(base_url)
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    sm_resp = _get(f"{origin}/sitemap-jobs.xml")
+    if not sm_resp or not sm_resp.ok:
+        return []
+    urls = re.findall(r"<loc>([^<]+)</loc>", sm_resp.text)
+    if not urls:
+        return []
+    urls = urls[:max_urls]
+    out: List[dict] = []
+    seen: set = set()
+
+    def _one(u: str) -> List[dict]:
+        r = _get(u)
+        if not r or not r.ok:
+            return []
+        return _extract_jsonld_jobs(BeautifulSoup(r.text, "html.parser"), r.url, company, default_loc, kind)
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        futs = [pool.submit(_one, u) for u in urls]
+        for f in as_completed(futs):
+            try:
+                for it in f.result() or []:
+                    u = it.get("url")
+                    if u and u not in seen:
+                        seen.add(u)
+                        out.append(it)
+            except Exception:
+                continue
+    return out
 
 
 def _fetch_centrakor(base: str, name: str, default_loc: str, kind: str) -> List[dict]:
@@ -1668,6 +1779,106 @@ def _fetch_centrakor(base: str, name: str, default_loc: str, kind: str) -> List[
             break
         page += 1
     return items
+
+
+def _fetch_wp_job_manager(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape générique des widgets WordPress WP Job Manager via /jm-ajax/get_listings/."""
+    parsed = urlparse(base_url)
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    ajax_url = f"{origin}/jm-ajax/get_listings/"
+    items: List[dict] = []
+    seen: set = set()
+    page = 1
+    max_pages = 10
+    while page <= max_pages:
+        try:
+            r = _http_session().post(
+                ajax_url,
+                data={"per_page": 50, "page": page, "show_pagination": "false"},
+                headers={"User-Agent": "Mozilla/5.0", "X-Requested-With": "XMLHttpRequest"},
+                timeout=12,
+            )
+            if not r.ok:
+                break
+            payload = r.json()
+        except Exception:
+            break
+        if page == 1 and payload.get("max_num_pages"):
+            try:
+                max_pages = min(20, int(payload["max_num_pages"]))
+            except Exception:
+                pass
+        html_chunk = payload.get("html") or ""
+        if not html_chunk:
+            break
+        soup = BeautifulSoup(html_chunk, "html.parser")
+        lis = soup.select("li.job_listing")
+        if not lis:
+            break
+        for li in lis:
+            a = li.select_one("a[href]")
+            if not a:
+                continue
+            href = urljoin(origin, (a.get("href") or "").strip())
+            if not href or href in seen:
+                continue
+            seen.add(href)
+            parts = [p.strip() for p in li.get_text(" | ", strip=True).split(" | ") if p.strip()]
+            title_el = li.select_one("h3, h4, .position h3, .position")
+            title = _text(title_el) if title_el else (parts[0] if parts else _text(a))
+            loc_el = li.select_one(".location")
+            loc = _text(loc_el) if loc_el else (parts[1] if len(parts) > 1 else default_loc or "France")
+            type_el = li.select_one(".job-type, .meta .job-type")
+            c_txt = _text(type_el) if type_el else " ".join(parts)
+            contract = detect_contract(title, c_txt, "cdi")
+            if kind in ("cdi", "cdd", "freelance") and contract != kind:
+                continue
+            item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=contract)
+            lat = (li.get("data-latitude") or "").strip()
+            lon = (li.get("data-longitude") or "").strip()
+            if lat and lon:
+                try:
+                    item["latitude"] = float(lat)
+                    item["longitude"] = float(lon)
+                except Exception:
+                    pass
+            items.append(item)
+        page += 1
+    return items
+
+
+def _fetch_cleverconnect_sitemap(base_url: str, company: str, default_loc: str, kind: str, max_urls: int = 250) -> List[dict]:
+    """Scrape générique des portails CleverConnect (Next.js) via /sitemap-jobs.xml + JobPosting JSON-LD."""
+    parsed = urlparse(base_url)
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    sm_resp = _get(f"{origin}/sitemap-jobs.xml")
+    if not sm_resp or not sm_resp.ok:
+        return []
+    urls = re.findall(r"<loc>([^<]+)</loc>", sm_resp.text)
+    if not urls:
+        return []
+    urls = urls[:max_urls]
+    out: List[dict] = []
+    seen: set = set()
+
+    def _one(u: str) -> List[dict]:
+        r = _get(u)
+        if not r or not r.ok:
+            return []
+        return _extract_jsonld_jobs(BeautifulSoup(r.text, "html.parser"), r.url, company, default_loc, kind)
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        futs = [pool.submit(_one, u) for u in urls]
+        for f in as_completed(futs):
+            try:
+                for it in f.result() or []:
+                    u = it.get("url")
+                    if u and u not in seen:
+                        seen.add(u)
+                        out.append(it)
+            except Exception:
+                continue
+    return out
 
 
 def career_sites_jobs(kind: str, city: str, max_sites: int = 0) -> List[dict]:
