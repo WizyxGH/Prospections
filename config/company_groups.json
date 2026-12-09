@@ -122,5 +122,9 @@
   "areas": {
     "label": "Areas",
     "aliases": ["Areas", "Leo Bistrot", "Léo Bistrot", "Leo Resto", "Léo Resto"]
+  },
+  "vivalto_sante": {
+    "label": "Vivalto Santé",
+    "aliases": ["Vivalto Santé", "Vivalto Sante", "Vivalto", "Clinique Saint-François", "Clinique Saint François"]
   }
 }
