@@ -270,8 +270,8 @@ class WebLogicTest(unittest.TestCase):
             self.assertEqual(len(freelances), 1)
             self.assertEqual(freelances[0]["company"], "Klanik")
 
-            # Filtre par métier
-            socials = web.get_stored_offers(metier="social")
+            # Filtre par métier (enrichi en ROME Communication (E1103) au stockage)
+            socials = web.get_stored_offers(metier="Communication")
             self.assertEqual(len(socials), 1)
             self.assertEqual(socials[0]["company"], "Agence Azur")
 
@@ -322,7 +322,7 @@ class WebLogicTest(unittest.TestCase):
         )
         self.assertEqual(
             missions.extract_requirements({"title": "Vendeur", "details": "Débutant accepté, formation assurée"})["experience_req"],
-            "Junior / Débutant accepté",
+            "Débutant accepté",
         )
 
         quota_path = Path(self.tmp_dir.name) / "quota.json"

@@ -36,8 +36,9 @@ class CompanyProfilesTest(unittest.TestCase):
     def tearDown(self):
         self.tmp_dir.cleanup()
 
+    @patch.object(company_profiles, "_verify_company_website", return_value=True)
     @patch.object(company_profiles, "_search_results")
-    def test_search_selects_company_website_and_linkedin(self, search):
+    def test_search_selects_company_website_and_linkedin(self, search, _verify):
         search.side_effect = [
             [
                 ("https://acme-studio.fr", "Acme Studio - site officiel"),

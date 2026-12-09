@@ -1556,6 +1556,8 @@ def _health_file() -> Path:
 def _record_source_health(name: str, count: int, duration_s: float, error: str = "") -> None:
     entry = source_health_guard.record_result(name, count, duration_s, error=error)
     entry.setdefault("offers_count", count)
+    if error:
+        entry.setdefault("error", error)
     with _SOURCES_HEALTH_LOCK:
         _SOURCES_HEALTH[name] = entry
         try:
