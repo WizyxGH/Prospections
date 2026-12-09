@@ -772,7 +772,7 @@ def _fetch_hw_recruteur_sitemap(sitemap_url: str, company: str, default_loc: str
         return []
     loc_hint = (default_loc or "").strip().lower()
     filtered: List[str] = []
-    if max_jobs and max_jobs > 0 and len(all_urls) > max_jobs:
+    if len(all_urls) > 25:
         for u in all_urls:
             part = u.rstrip("/").split("-")[-1]
             try:
@@ -782,9 +782,10 @@ def _fetch_hw_recruteur_sitemap(sitemap_url: str, company: str, default_loc: str
             if _LOCAL_SITEMAP_RE.search(dec) or (loc_hint and loc_hint in dec.lower()):
                 filtered.append(u)
         if not filtered:
-            filtered = all_urls
+            filtered = all_urls[:40]
     else:
         filtered = all_urls
+    target_urls = filtered[:max_jobs] if max_jobs and max_jobs > 0 else filtered[:120]
 
     def _fetch_one(job_url: str) -> List[dict]:
         jr = _get(job_url)
@@ -793,10 +794,20 @@ def _fetch_hw_recruteur_sitemap(sitemap_url: str, company: str, default_loc: str
         return _extract_jsonld_jobs(BeautifulSoup(jr.text, "html.parser"), jr.url, company, default_loc, kind)
 
     out: List[dict] = []
+    deadline = time.monotonic() + 35.0
     with ThreadPoolExecutor(max_workers=6) as pool:
-        for res in pool.map(_fetch_one, filtered[:max_jobs] if max_jobs and max_jobs > 0 else filtered):
-            if res:
-                out.extend(res)
+        futs = [pool.submit(_fetch_one, u) for u in target_urls]
+        try:
+            for f in as_completed(futs, timeout=max(1.0, deadline - time.monotonic())):
+                try:
+                    res = f.result()
+                    if res:
+                        out.extend(res)
+                except Exception:
+                    continue
+        except Exception:
+            for f in futs:
+                f.cancel()
     return out
 
 
@@ -1340,8 +1351,10 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
             default_loc,
             kind,
         )
-    if "groupecentaurus.com" in host_low or "recrutement.monoprix.fr" in host_low or "recrutement.aubureau.fr" in host_low:
+    if "groupecentaurus.com" in host_low or "recrutement.monoprix.fr" in host_low or "recrutement.aubureau.fr" in host_low or "careers.am-vintage.com" in host_low:
         return _fetch_digitalrecruiters_sitemap(base, name, default_loc, kind)
+    if "careers.marriott.com" in host_low or "jobs.marriott.com" in host_low:
+        return _fetch_marriott_sitemap(base, name, default_loc, kind)
     if "recrute.bricodepot.fr" in host_low:
         return _fetch_bricodepot(base, name, default_loc, kind)
     if "recrutement.grandfrais.com" in host_low:
@@ -1541,6 +1554,8 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Biocoop Jardin d'Eden", "https://www.biocoopjardindeden.fr/offres-d-emploi", "Nice"),
     ("Satoriz", "https://satoriz.fr/recrutement/", ""),
     ("Cerba HealthCare", "https://fr.jobs.cerbahealthcare.com/", ""),
+    ("American Vintage", "https://careers.am-vintage.com/", ""),
+    ("Marriott International", "https://careers.marriott.com/sitemap.xml", ""),
 ]
 
 
@@ -1693,7 +1708,7 @@ def _fetch_cleverconnect_sitemap(base_url: str, company: str, default_loc: str, 
             return []
         return _extract_jsonld_jobs(BeautifulSoup(r.text, "html.parser"), r.url, company, default_loc, kind)
 
-    with ThreadPoolExecutor(max_workers=12) as pool:
+    with ThreadPoolExecutor(max_workers=24) as pool:
         futs = [pool.submit(_one, u) for u in urls]
         for f in as_completed(futs):
             try:
@@ -1867,7 +1882,7 @@ def _fetch_cleverconnect_sitemap(base_url: str, company: str, default_loc: str, 
             return []
         return _extract_jsonld_jobs(BeautifulSoup(r.text, "html.parser"), r.url, company, default_loc, kind)
 
-    with ThreadPoolExecutor(max_workers=12) as pool:
+    with ThreadPoolExecutor(max_workers=24) as pool:
         futs = [pool.submit(_one, u) for u in urls]
         for f in as_completed(futs):
             try:
@@ -1878,6 +1893,49 @@ def _fetch_cleverconnect_sitemap(base_url: str, company: str, default_loc: str, 
                         out.append(it)
             except Exception:
                 continue
+    return out
+
+
+def _fetch_marriott_sitemap(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 80) -> List[dict]:
+    """Scrape les offres Marriott International (Paradox.ai) via sitemapindex + JobPosting JSON-LD."""
+    sm_resp = _get("https://careers.marriott.com/sitemap.xml")
+    if not sm_resp or not sm_resp.ok:
+        return []
+    sub_urls = [
+        u for u in re.findall(r"<loc>([^<]+)</loc>", sm_resp.text)
+        if u.endswith("-fr.xml") or u.endswith("-en.xml")
+    ]
+    if not sub_urls:
+        return []
+    sub_fetched = fetch_many_sync(sub_urls, concurrency=6, timeout=15.0)
+    loc_hint = (default_loc or "").strip().lower()
+    job_urls: List[str] = []
+    seen_u: set = set()
+    for _u, (_st, _fu, body) in sub_fetched.items():
+        if not body:
+            continue
+        for ju in re.findall(r"<loc>([^<]+)</loc>", body):
+            if "/job/" not in ju or ju in seen_u:
+                continue
+            low = ju.lower()
+            if _LOCAL_SITEMAP_RE.search(low) or (loc_hint and loc_hint in low) or any(
+                k in low for k in ("monaco", "cap-d-ail", "cannes", "antibes", "sophia", "toulon", "saint-tropez", "marseille", "aix-en-provence")
+            ):
+                seen_u.add(ju)
+                job_urls.append(ju)
+    if not job_urls:
+        return []
+    fetched = fetch_many_sync(job_urls[:max_jobs], concurrency=10, timeout=15.0)
+    out: List[dict] = []
+    seen_out: set = set()
+    for ju, (st, fu, body) in fetched.items():
+        if st < 200 or st >= 400 or not body:
+            continue
+        for it in _extract_jsonld_jobs(BeautifulSoup(body, "html.parser"), fu or ju, company, default_loc, kind):
+            u = it.get("url")
+            if u and u not in seen_out:
+                seen_out.add(u)
+                out.append(it)
     return out
 
 
@@ -1912,7 +1970,7 @@ def career_sites_jobs(kind: str, city: str, max_sites: int = 0) -> List[dict]:
 
     results: List[dict] = []
     seen_urls = set()
-    with ThreadPoolExecutor(max_workers=12) as pool:
+    with ThreadPoolExecutor(max_workers=24) as pool:
         futs = [
             pool.submit(
                 _scrape_company_career,

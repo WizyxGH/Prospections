@@ -58,6 +58,19 @@ export async function fetchOffers(limit = 0, status = "", offset = 0): Promise<{
   return res.json();
 }
 
+export async function fetchCompanyDetail(
+  name: string,
+  siren?: string,
+  signal?: AbortSignal
+): Promise<{ prospect: Prospect | null; offers: Offer[] }> {
+  const sp = new URLSearchParams();
+  if (name) sp.set("name", name);
+  if (siren) sp.set("siren", siren);
+  const res = await fetch(apiUrl(`/api/company?${sp.toString()}`), { signal });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
 async function postJson<T = Record<string, unknown>>(endpoint: string, payload: unknown): Promise<T> {
   const attempt = async () => {
     const res = await fetch(apiUrl(endpoint), {

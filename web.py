@@ -167,6 +167,102 @@ def ensure_offers_table(conn: sqlite3.Connection):
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_contract ON offers(contract)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_score ON offers(score DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_status ON offers(status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_company ON offers(company)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_company_lower ON offers(LOWER(company))")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_first_seen ON offers(first_seen_at DESC, score DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_last_seen ON offers(last_seen_at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_source ON offers(source)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_city ON offers(city)")
+    try:
+        conn.execute(
+            "UPDATE offers SET skills_req = '' "
+            "WHERE skills_req = 'HTML' AND url LIKE '%.html%' "
+            "AND lower(COALESCE(details_snippet, '')) NOT LIKE '%html%'"
+        )
+        conn.execute(
+            "UPDATE offers SET contract = 'franchise' "
+            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance','independant') "
+            "AND (lower(COALESCE(title,'')) LIKE '%franchis%' OR lower(COALESCE(company,'')) LIKE '%franchis%' OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] franchis*')"
+        )
+        conn.execute(
+            "UPDATE offers SET contract = 'associe' "
+            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance') "
+            "AND lower(COALESCE(title,'')) GLOB '*associ[ée]*' AND lower(COALESCE(title,'')) NOT LIKE '%associé au%' AND lower(COALESCE(title,'')) NOT LIKE '%associé à %'"
+        )
+        conn.execute(
+            "UPDATE offers SET contract = 'fonctionnaire' "
+            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) = 'cdi' "
+            "AND (lower(COALESCE(title,'')) LIKE '%fonctionnaire%' OR lower(COALESCE(title,'')) LIKE '%fonction publique%')"
+        )
+        conn.execute(
+            "UPDATE offers SET contract = 'service_civique' "
+            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','cdd','stage','freelance','independant') "
+            "AND (lower(COALESCE(title,'')) LIKE '%service civique%' OR lower(COALESCE(summary,'')) LIKE '%service civique%')"
+        )
+        conn.execute(
+            "UPDATE offers SET contract = 'benevolat' "
+            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','cdd','stage','freelance','independant') "
+            "AND (lower(COALESCE(title,'')) LIKE '%bénévolat%' OR lower(COALESCE(title,'')) LIKE '%benevolat%' "
+            "OR lower(COALESCE(title,'')) LIKE '%bénévole%' OR lower(COALESCE(title,'')) LIKE '%benevole%' "
+            "OR lower(COALESCE(summary,'')) LIKE '%bénévolat%' OR lower(COALESCE(summary,'')) LIKE '%benevolat%')"
+        )
+        conn.execute(
+            "UPDATE offers SET contract = 'independant' "
+            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance') "
+            "AND (lower(COALESCE(company,'')) IN ('onestaff','brigad','capifrance','optimhome','iad','iad france','safti','efficity','bsk immobilier','megagence') "
+            "OR (lower(COALESCE(title,'')) LIKE '%mandataire%' AND lower(COALESCE(title,'')) NOT LIKE '%judiciaire%') "
+            "OR lower(COALESCE(title,'')) LIKE '%auto-entrepreneur%' OR lower(COALESCE(title,'')) LIKE '%auto entrepreneur%' "
+            "OR lower(COALESCE(title,'')) LIKE '%indépendant%' OR lower(COALESCE(title,'')) LIKE '%independant%' "
+            "OR lower(COALESCE(title,'')) GLOB '*[ (]vdi[ ).]*' OR lower(COALESCE(title,'')) LIKE '%devenez votre propre patron%' "
+            "OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] indépendant*' "
+            "OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] independant*')"
+        )
+        conn.execute(
+            "UPDATE offers SET company = '' "
+            "WHERE TRIM(COALESCE(company,'')) GLOB '[0-9][0-9]' "
+            "   OR TRIM(COALESCE(company,'')) GLOB '[0-9][0-9][0-9]' "
+            "   OR lower(TRIM(COALESCE(company,''))) IN ('2a','2b') "
+            "   OR lower(TRIM(COALESCE(company,''))) LIKE 'settings_%'"
+        )
+    except Exception:
+        pass
+    try:
+        conn.execute("""
+            CREATE VIRTUAL TABLE IF NOT EXISTS offers_fts USING fts5(
+                title, company, summary, notes, details_snippet, skills_req, education, experience_req,
+                content='offers', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
+            )
+        """)
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS offers_ai AFTER INSERT ON offers BEGIN
+                INSERT INTO offers_fts(rowid, title, company, summary, notes, details_snippet, skills_req, education, experience_req)
+                VALUES (new.id, new.title, new.company, new.summary, new.notes, new.details_snippet, new.skills_req, new.education, new.experience_req);
+            END
+        """)
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS offers_ad AFTER DELETE ON offers BEGIN
+                INSERT INTO offers_fts(offers_fts, rowid, title, company, summary, notes, details_snippet, skills_req, education, experience_req)
+                VALUES ('delete', old.id, old.title, old.company, old.summary, old.notes, old.details_snippet, old.skills_req, old.education, old.experience_req);
+            END
+        """)
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS offers_au AFTER UPDATE ON offers BEGIN
+                INSERT INTO offers_fts(offers_fts, rowid, title, company, summary, notes, details_snippet, skills_req, education, experience_req)
+                VALUES ('delete', old.id, old.title, old.company, old.summary, old.notes, old.details_snippet, old.skills_req, old.education, old.experience_req);
+                INSERT INTO offers_fts(rowid, title, company, summary, notes, details_snippet, skills_req, education, experience_req)
+                VALUES (new.id, new.title, new.company, new.summary, new.notes, new.details_snippet, new.skills_req, new.education, new.experience_req);
+            END
+        """)
+        has_offers = conn.execute("SELECT 1 FROM offers LIMIT 1").fetchone()
+        has_fts = conn.execute("SELECT 1 FROM offers_fts_docsize LIMIT 1").fetchone()
+        if has_offers and not has_fts:
+            conn.execute("INSERT INTO offers_fts(offers_fts) VALUES('rebuild')")
+            conn.commit()
+    except sqlite3.OperationalError:
+        pass
+    if db_key:
+        with _ENSURED_OFFER_DBS_LOCK:
+            _ENSURED_OFFER_DBS.add(db_key)
 
 
 def _compute_offer_flags_json(o: dict) -> str:
@@ -378,101 +474,6 @@ def _compute_offer_flags_json(o: dict) -> str:
     if logo_url.startswith("http"):
         flags["logo"] = logo_url
     return json.dumps(flags, ensure_ascii=False)
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_company ON offers(company)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_first_seen ON offers(first_seen_at DESC, score DESC)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_last_seen ON offers(last_seen_at DESC)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_source ON offers(source)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_city ON offers(city)")
-    try:
-        conn.execute(
-            "UPDATE offers SET skills_req = '' "
-            "WHERE skills_req = 'HTML' AND url LIKE '%.html%' "
-            "AND lower(COALESCE(details_snippet, '')) NOT LIKE '%html%'"
-        )
-        conn.execute(
-            "UPDATE offers SET contract = 'franchise' "
-            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance','independant') "
-            "AND (lower(COALESCE(title,'')) LIKE '%franchis%' OR lower(COALESCE(company,'')) LIKE '%franchis%' OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] franchis*')"
-        )
-        conn.execute(
-            "UPDATE offers SET contract = 'associe' "
-            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance') "
-            "AND lower(COALESCE(title,'')) GLOB '*associ[ée]*' AND lower(COALESCE(title,'')) NOT LIKE '%associé au%' AND lower(COALESCE(title,'')) NOT LIKE '%associé à %'"
-        )
-        conn.execute(
-            "UPDATE offers SET contract = 'fonctionnaire' "
-            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) = 'cdi' "
-            "AND (lower(COALESCE(title,'')) LIKE '%fonctionnaire%' OR lower(COALESCE(title,'')) LIKE '%fonction publique%')"
-        )
-        conn.execute(
-            "UPDATE offers SET contract = 'service_civique' "
-            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','cdd','stage','freelance','independant') "
-            "AND (lower(COALESCE(title,'')) LIKE '%service civique%' OR lower(COALESCE(summary,'')) LIKE '%service civique%')"
-        )
-        conn.execute(
-            "UPDATE offers SET contract = 'benevolat' "
-            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','cdd','stage','freelance','independant') "
-            "AND (lower(COALESCE(title,'')) LIKE '%bénévolat%' OR lower(COALESCE(title,'')) LIKE '%benevolat%' "
-            "OR lower(COALESCE(title,'')) LIKE '%bénévole%' OR lower(COALESCE(title,'')) LIKE '%benevole%' "
-            "OR lower(COALESCE(summary,'')) LIKE '%bénévolat%' OR lower(COALESCE(summary,'')) LIKE '%benevolat%')"
-        )
-        conn.execute(
-            "UPDATE offers SET contract = 'independant' "
-            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance') "
-            "AND (lower(COALESCE(company,'')) IN ('onestaff','brigad','capifrance','optimhome','iad','iad france','safti','efficity','bsk immobilier','megagence') "
-            "OR (lower(COALESCE(title,'')) LIKE '%mandataire%' AND lower(COALESCE(title,'')) NOT LIKE '%judiciaire%') "
-            "OR lower(COALESCE(title,'')) LIKE '%auto-entrepreneur%' OR lower(COALESCE(title,'')) LIKE '%auto entrepreneur%' "
-            "OR lower(COALESCE(title,'')) LIKE '%indépendant%' OR lower(COALESCE(title,'')) LIKE '%independant%' "
-            "OR lower(COALESCE(title,'')) GLOB '*[ (]vdi[ ).]*' OR lower(COALESCE(title,'')) LIKE '%devenez votre propre patron%' "
-            "OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] indépendant*' "
-            "OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] independant*')"
-        )
-        conn.execute(
-            "UPDATE offers SET company = '' "
-            "WHERE TRIM(COALESCE(company,'')) GLOB '[0-9][0-9]' "
-            "   OR TRIM(COALESCE(company,'')) GLOB '[0-9][0-9][0-9]' "
-            "   OR lower(TRIM(COALESCE(company,''))) IN ('2a','2b') "
-            "   OR lower(TRIM(COALESCE(company,''))) LIKE 'settings_%'"
-        )
-    except Exception:
-        pass
-    try:
-        conn.execute("""
-            CREATE VIRTUAL TABLE IF NOT EXISTS offers_fts USING fts5(
-                title, company, summary, notes, details_snippet, skills_req, education, experience_req,
-                content='offers', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
-            )
-        """)
-        conn.execute("""
-            CREATE TRIGGER IF NOT EXISTS offers_ai AFTER INSERT ON offers BEGIN
-                INSERT INTO offers_fts(rowid, title, company, summary, notes, details_snippet, skills_req, education, experience_req)
-                VALUES (new.id, new.title, new.company, new.summary, new.notes, new.details_snippet, new.skills_req, new.education, new.experience_req);
-            END
-        """)
-        conn.execute("""
-            CREATE TRIGGER IF NOT EXISTS offers_ad AFTER DELETE ON offers BEGIN
-                INSERT INTO offers_fts(offers_fts, rowid, title, company, summary, notes, details_snippet, skills_req, education, experience_req)
-                VALUES ('delete', old.id, old.title, old.company, old.summary, old.notes, old.details_snippet, old.skills_req, old.education, old.experience_req);
-            END
-        """)
-        conn.execute("""
-            CREATE TRIGGER IF NOT EXISTS offers_au AFTER UPDATE ON offers BEGIN
-                INSERT INTO offers_fts(offers_fts, rowid, title, company, summary, notes, details_snippet, skills_req, education, experience_req)
-                VALUES ('delete', old.id, old.title, old.company, old.summary, old.notes, old.details_snippet, old.skills_req, old.education, old.experience_req);
-                INSERT INTO offers_fts(rowid, title, company, summary, notes, details_snippet, skills_req, education, experience_req)
-                VALUES (new.id, new.title, new.company, new.summary, new.notes, new.details_snippet, new.skills_req, new.education, new.experience_req);
-            END
-        """)
-        has_offers = conn.execute("SELECT 1 FROM offers LIMIT 1").fetchone()
-        has_fts = conn.execute("SELECT 1 FROM offers_fts_docsize LIMIT 1").fetchone()
-        if has_offers and not has_fts:
-            conn.execute("INSERT INTO offers_fts(offers_fts) VALUES('rebuild')")
-            conn.commit()
-    except sqlite3.OperationalError:
-        pass
-    if db_key:
-        with _ENSURED_OFFER_DBS_LOCK:
-            _ENSURED_OFFER_DBS.add(db_key)
 
 
 def ensure_indexes():
@@ -485,6 +486,9 @@ def ensure_indexes():
             conn.execute("CREATE INDEX IF NOT EXISTS idx_prospects_status ON prospects(status)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_prospects_city ON prospects(city)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_prospects_dept ON prospects(departement)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_prospects_siren ON prospects(siren)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_prospects_name ON prospects(name)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_prospects_name_lower ON prospects(LOWER(name))")
         except Exception:
             pass
         finally:
@@ -781,6 +785,89 @@ def _notify_expired_favorites(expired_favorites: List[dict]) -> None:
                 print(f"Alerte e-mail favoris expirés non envoyée : {mail_result.get('error')}")
         except Exception as exc:
             print(f"Échec d'envoi e-mail (favoris expirés) : {exc}")
+
+
+def get_company_detail(name: str = "", siren: str = "") -> dict:
+    """Charge rapidement la fiche entreprise et ses offres via requêtes indexées."""
+    if not storage.db_exists(PROSPECTS_DB):
+        return {"prospect": None, "offers": []}
+    cname = (name or "").strip()
+    csiren = (siren or "").strip()
+    conn = get_db(PROSPECTS_DB)
+    try:
+        ensure_offers_table(conn)
+        prospect = None
+        if csiren:
+            row = conn.execute("SELECT * FROM prospects WHERE siren = ? LIMIT 1", (csiren,)).fetchone()
+            if row:
+                prospect = dict(row)
+        if prospect is None and cname:
+            row = conn.execute("SELECT * FROM prospects WHERE LOWER(name) = LOWER(?) LIMIT 1", (cname,)).fetchone()
+            if row:
+                prospect = dict(row)
+            else:
+                brand = normalize_brand(cname)
+                probe = brand if len(brand) >= 3 else cname.lower()
+                row = conn.execute("SELECT * FROM prospects WHERE LOWER(name) LIKE ? ORDER BY score DESC LIMIT 1", (f"%{probe}%",)).fetchone()
+                if row:
+                    prospect = dict(row)
+
+        match_obj = None
+        if prospect:
+            raw_locs = prospect.get("locations")
+            try:
+                parsed_locs = json.loads(raw_locs) if isinstance(raw_locs, str) and raw_locs.strip().startswith("[") else (raw_locs if isinstance(raw_locs, list) else [])
+            except Exception:
+                parsed_locs = []
+            prospect["locations"] = parsed_locs
+            match_obj = {
+                "siren": prospect.get("siren") or "",
+                "name": prospect.get("name") or "",
+                "status": prospect.get("status") or "",
+                "website": prospect.get("website") or "",
+                "score": prospect.get("score") or 0,
+                "address": prospect.get("address") or "",
+                "city": prospect.get("city") or "",
+            }
+            if prospect.get("hq_address"):
+                match_obj["hq_address"] = prospect["hq_address"]
+            if parsed_locs:
+                match_obj["locations"] = parsed_locs
+            if prospect.get("sector"):
+                match_obj["sector"] = prospect["sector"]
+            if prospect.get("size"):
+                match_obj["size"] = prospect["size"]
+            if prospect.get("decision_makers"):
+                match_obj["decision_makers"] = prospect["decision_makers"]
+
+        terms = []
+        for raw_t in (cname, (prospect or {}).get("name") or ""):
+            t = raw_t.strip()
+            if t and t.lower() not in [x.lower() for x in terms]:
+                terms.append(t)
+            b = normalize_brand(t)
+            if b and len(b) >= 4 and b not in [x.lower() for x in terms]:
+                terms.append(b)
+
+        offers = []
+        if terms:
+            cols = [r[1] for r in conn.execute("PRAGMA table_info(offers)").fetchall()]
+            select_exprs = ["'' AS details_snippet" if c == "details_snippet" else c for c in cols]
+            like_clauses = ["LOWER(company) LIKE ?" for _ in terms]
+            params = [f"%{t.lower()}%" for t in terms]
+            sql = (
+                f"SELECT {', '.join(select_exprs)} FROM offers "
+                f"WHERE status NOT IN ('expiré', 'rejeté') AND ({' OR '.join(like_clauses)}) "
+                "ORDER BY score DESC, last_seen_at DESC LIMIT 250"
+            )
+            for r in conn.execute(sql, params).fetchall():
+                o = dict(r)
+                if match_obj:
+                    o["prospect_match"] = match_obj
+                offers.append(o)
+        return {"prospect": prospect, "offers": offers}
+    finally:
+        conn.close()
 
 
 def get_stored_offers(
@@ -1535,6 +1622,16 @@ class Handler(BaseHTTPRequestHandler):
             self._cached_json(
                 f"network:{q}:{loc}:{radius}:{status}",
                 lambda: {"network": get_network(q, loc, radius, status=status)},
+            )
+        elif url.path == "/api/company":
+            cname = params.get("name", "").strip()
+            csiren = params.get("siren", "").strip()
+            if not cname and not csiren:
+                self._json({"error": "name ou siren requis"}, 400)
+                return
+            self._cached_json(
+                f"company:{cname.lower()}:{csiren}",
+                lambda: get_company_detail(cname, csiren),
             )
         elif url.path == "/api/offers/detail":
             offer_id = int(params.get("id") or 0) if str(params.get("id") or "").isdigit() else 0

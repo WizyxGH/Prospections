@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Briefcase, Building2, ExternalLink, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { CrmCard, type CrmItem } from "@/components/CrmCard";
 import { EntityAvatar } from "@/components/EntityAvatar";
 import { OfferCard } from "@/components/OfferCard";
+import { fetchCompanyDetail } from "@/lib/api";
 import { cleanCompanyName, getCompanyGroupInfo, isOfferHiddenFromActive } from "@/lib/radar";
 import type { Offer, Prospect } from "@/types";
 
@@ -73,28 +74,57 @@ export function CompanyDetailView({
   onCrmMarkSent,
 }: CompanyDetailViewProps) {
   const [companyQuery, setCompanyQuery] = useState("");
+  const [fastData, setFastData] = useState<{ prospect: Prospect | null; offers: Offer[]; loaded: boolean }>({
+    prospect: null,
+    offers: [],
+    loaded: false,
+  });
   const cleanedCompany = useMemo(() => cleanCompanyName(companyName), [companyName]);
   const targetKey = useMemo(() => normalizeName(cleanedCompany), [cleanedCompany]);
+
+  useEffect(() => {
+    if (!companyName && !siren) return;
+    const ctrl = new AbortController();
+    setFastData((prev) => ({ ...prev, loaded: false }));
+    fetchCompanyDetail(companyName, siren, ctrl.signal)
+      .then((res) => {
+        setFastData({
+          prospect: res.prospect || null,
+          offers: Array.isArray(res.offers) ? res.offers : [],
+          loaded: true,
+        });
+      })
+      .catch(() => {
+        setFastData((prev) => ({ ...prev, loaded: true }));
+      });
+    return () => ctrl.abort();
+  }, [companyName, siren]);
 
   const matchedProspect = useMemo(() => {
     if (siren) {
       const bySiren = prospects.find((p) => p.siren === siren);
       if (bySiren) return bySiren;
     }
-    if (!targetKey) return null;
-    return (
-      prospects.find((p) => companiesMatch(p.name || "", cleanedCompany)) || null
-    );
-  }, [prospects, siren, targetKey, cleanedCompany]);
+    if (targetKey) {
+      const byName = prospects.find((p) => companiesMatch(p.name || "", cleanedCompany));
+      if (byName) return byName;
+    }
+    return fastData.prospect;
+  }, [prospects, siren, targetKey, cleanedCompany, fastData.prospect]);
 
   const displayCompany = matchedProspect?.name || cleanedCompany || "Entreprise non précisée";
 
   const targetGroup = useMemo(() => getCompanyGroupInfo(cleanedCompany || companyName), [cleanedCompany, companyName]);
 
+  const sourceOffers = useMemo(() => {
+    if (offers.length > 0) return offers;
+    return fastData.offers;
+  }, [offers, fastData.offers]);
+
   const companyOffers = useMemo(() => {
     const seen = new Set<string>();
     const list: Offer[] = [];
-    for (const o of offers) {
+    for (const o of sourceOffers) {
       if (!o.url || seen.has(o.url)) continue;
       if (isOfferHiddenFromActive(o)) continue;
 
@@ -114,7 +144,7 @@ export function CompanyDetailView({
       }
     }
     return list.sort((a, b) => (b.score || 0) - (a.score || 0));
-  }, [offers, siren, targetKey, targetGroup, cleanedCompany]);
+  }, [sourceOffers, siren, targetKey, targetGroup, cleanedCompany]);
 
   const filteredCompanyOffers = useMemo(() => {
     const q = companyQuery.trim().toLowerCase();
@@ -141,7 +171,7 @@ export function CompanyDetailView({
         Retour
       </Button>
 
-      {loading && !crmItem ? (
+      {loading && !fastData.loaded && !crmItem ? (
         <Card className="p-5 sm:p-6 animate-pulse">
           <div className="flex items-center gap-3.5">
             <div className="h-12 w-12 rounded-xl bg-muted" />
@@ -266,7 +296,7 @@ export function CompanyDetailView({
           )}
         </div>
 
-        {loading && filteredCompanyOffers.length === 0 ? (
+        {loading && !fastData.loaded && filteredCompanyOffers.length === 0 ? (
           <div className="grid gap-3 md:grid-cols-2 animate-pulse">
             {[0, 1, 2, 3].map((idx) => (
               <Card key={idx} className="p-4 space-y-3">

@@ -2498,15 +2498,33 @@ export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: 
     return (patterns[radiusSelect] || patterns.exact).test(geoTarget);
   }
   if (cityInput === "pons" || cityInput === "17800") {
-    if (radiusSelect === "exact" && /villars[- ]en[- ]pons/i.test(geoTarget)) return false;
-    const patterns: Record<string, RegExp> = {
-      exact: /\bpons\b|17800/i,
-      "10": /\bpons\b|17800|villars[- ]en[- ]pons|jazennes|bougneau|biron|marignac|mosnac|saint[- ]l[eé]ger|fl[eé]ac/i,
-      "25": /\bpons\b|17800|villars[- ]en[- ]pons|saintes|17100|cognac|16100|jonzac|17500|g[eé]mozac|17260|p[eé]rignac|archiac|ch[aâ]teaubernard/i,
-      "50": /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|barbezieux|saujon|17\d{3}|16\d{3}/i,
-      "100": /\bpons\b|saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|la rochelle|niort|bordeaux|17\d{3}|16\d{3}|33\d{3}|79\d{3}|charente/i,
+    const ponsStandaloneRe =
+      /(?<![a-zàâäéèêëïîôöùûüç-])(?<!\b(?:saint|sainte|st|ste|villars[- ]en|en|sur|sous|de|du|des|le|la|les|l[eè]s)\s+)pons(?![a-zàâäéèêëïîôöùûüç]|-(?![0-9]{2}\b))/i;
+    if (radiusSelect === "exact") {
+      const addrZips = rawAddr.match(/\b\d{5}\b/g);
+      if (addrZips && addrZips.length > 0 && !addrZips.some((z) => z === "17800")) {
+        return false;
+      }
+      if (/\b(?!17800\b)\d{5}\b/.test(rawLoc)) {
+        return false;
+      }
+      const locDeptM = rawLoc.match(/[-–(]\s*(\d{2})\s*\)?\s*$/);
+      if (locDeptM && locDeptM[1] !== "17") {
+        return false;
+      }
+      if (/villars[- ]en[- ]pons|\b(?:saint|sainte|st|ste)[- ]+pons\b/i.test(geoTarget)) {
+        return false;
+      }
+      return ponsStandaloneRe.test(geoTarget) || /\b17800\b/.test(geoTarget);
+    }
+    const radiusPatterns: Record<string, RegExp> = {
+      "10": /17800|villars[- ]en[- ]pons|jazennes|bougneau|biron|marignac|mosnac|saint[- ]l[eé]ger|fl[eé]ac/i,
+      "25": /17800|villars[- ]en[- ]pons|saintes|17100|cognac|16100|jonzac|17500|g[eé]mozac|17260|p[eé]rignac|archiac|ch[aâ]teaubernard/i,
+      "50": /saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|barbezieux|saujon|17\d{3}|16\d{3}/i,
+      "100": /saintes|cognac|jonzac|royan|angoul[eê]me|rochefort|la rochelle|niort|bordeaux|17\d{3}|16\d{3}|33\d{3}|79\d{3}|charente/i,
     };
-    return (patterns[radiusSelect] || patterns.exact).test(geoTarget);
+    const rPat = radiusPatterns[radiusSelect];
+    return rPat ? (ponsStandaloneRe.test(geoTarget) || rPat.test(geoTarget)) : ponsStandaloneRe.test(geoTarget);
   }
 
   if (geoTarget.includes(cityInput)) return true;
