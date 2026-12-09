@@ -110,6 +110,7 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
   const [mode, setMode] = useState<"list" | "form">("list");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<AlertFormState>(EMPTY_FORM);
+  const [excludeJobDraft, setExcludeJobDraft] = useState("");
   const availableCities = useMemo(() => extractAvailableCities(offers), [offers]);
 
   const toggleList = (key: "contracts" | "modes" | "metiers" | "company_types" | "lang" | "license" | "diploma" | "certifications", val: string) => {
@@ -157,8 +158,14 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
     const cleanCity = form.city.trim();
     const cleanQuery = form.query.trim();
     const cleanName = form.name.trim() || `${cleanQuery || "Toutes offres"} · ${cleanCity || "Partout"}`;
+    const draftTerms = excludeJobDraft
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const mergedExcluded = Array.from(new Set([...form.excluded_jobs, ...draftTerms]));
     const payload = {
       ...form,
+      excluded_jobs: mergedExcluded,
       name: cleanName,
       query: cleanQuery,
       city: cleanCity,
@@ -167,6 +174,7 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
       lang: form.lang.length ? form.lang : ("all" as const),
       license: form.license.length ? form.license : ("all" as const),
     };
+    setExcludeJobDraft("");
 
     const next = editingId
       ? alerts.map((a) => (a.id === editingId ? { ...a, ...payload } : a))
@@ -689,19 +697,37 @@ export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsC
               <div className="flex gap-2">
                 <Input
                   list="alert-excluded-jobs-suggestions"
+                  value={excludeJobDraft}
+                  onChange={(e) => setExcludeJobDraft(e.target.value)}
                   placeholder="Ex: Plongeur / Plongeuse en restauration (G1605), hôte de caisse…"
-                  className="h-8 text-xs"
+                  className="h-9 flex-1 text-xs"
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
-                      const val = e.currentTarget.value.trim();
+                      const val = excludeJobDraft.trim();
                       if (val && !form.excluded_jobs.includes(val)) {
                         setForm((f) => ({ ...f, excluded_jobs: [...f.excluded_jobs, val] }));
                       }
-                      e.currentTarget.value = "";
+                      setExcludeJobDraft("");
                     }
                   }}
                 />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 shrink-0 gap-1 px-2.5 text-xs"
+                  onClick={() => {
+                    const val = excludeJobDraft.trim();
+                    if (val && !form.excluded_jobs.includes(val)) {
+                      setForm((f) => ({ ...f, excluded_jobs: [...f.excluded_jobs, val] }));
+                    }
+                    setExcludeJobDraft("");
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Ajouter
+                </Button>
                 <datalist id="alert-excluded-jobs-suggestions">
                   {extractExcludedJobSuggestions(offers).map((s) => (
                     <option key={s} value={s} />
