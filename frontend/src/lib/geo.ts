@@ -145,8 +145,11 @@ export function resolveOfferCoordinates(offer: Offer): readonly [number, number]
       return [pm.latitude, pm.longitude];
     }
   }
-  const combined = [offer.location, offer.city, pm?.address, pm?.city, offer.title].filter(Boolean).join(" ");
-  return resolveTextCoordinates(combined);
+  const offerPrimary = [offer.location, offer.city, offer.title].filter(Boolean).join(" ");
+  const fromOffer = resolveTextCoordinates(offerPrimary);
+  if (fromOffer) return fromOffer;
+  const fromPm = [pm?.address, pm?.city].filter(Boolean).join(" ");
+  return fromPm ? resolveTextCoordinates(fromPm) : null;
 }
 
 export function resolveCrmCoordinates(item: CrmItem): readonly [number, number] | null {

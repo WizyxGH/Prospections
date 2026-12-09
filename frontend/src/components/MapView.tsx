@@ -97,13 +97,24 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
-    const map = L.map(containerRef.current, { scrollWheelZoom: true }).setView(
+    const el = containerRef.current;
+    const map = L.map(el, { scrollWheelZoom: true }).setView(
       [DEFAULT_MAP_CENTER[0], DEFAULT_MAP_CENTER[1]],
       12
     );
     mapRef.current = map;
     layerRef.current = L.layerGroup().addTo(map);
+    const t0 = setTimeout(() => map.invalidateSize(), 60);
+    const t1 = setTimeout(() => map.invalidateSize(), 260);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => map.invalidateSize());
+      ro.observe(el);
+    }
     return () => {
+      clearTimeout(t0);
+      clearTimeout(t1);
+      ro?.disconnect();
       map.stop();
       map.remove();
       mapRef.current = null;
@@ -117,12 +128,21 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
     if (!map) return;
     if (tilesRef.current) tilesRef.current.remove();
     const cfg = tileConfig(mapStyle);
-    tilesRef.current = L.tileLayer(cfg.url, {
+    const layer = L.tileLayer(cfg.url, {
       attribution: cfg.attribution,
       maxZoom: cfg.maxZoom,
-      updateWhenIdle: true,
+      updateWhenIdle: false,
       keepBuffer: 2,
-    }).addTo(map);
+    });
+    if (mapStyle === "plan") {
+      let switchedFallback = false;
+      layer.on("tileerror", () => {
+        if (switchedFallback) return;
+        switchedFallback = true;
+        layer.setUrl("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png");
+      });
+    }
+    tilesRef.current = layer.addTo(map);
   }, [mapStyle]);
 
   useEffect(() => {
@@ -327,7 +347,7 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
         )}
         <div
           ref={containerRef}
-          className={fullscreen ? "h-[calc(100vh-44px)] flex-1" : "h-[520px] flex-1"}
+          className={fullscreen ? "h-[calc(100vh-44px)] min-h-0 w-full flex-1" : "h-[520px] min-h-[520px] w-full md:flex-1"}
         />
 
         {selectedCluster && selectedCluster.length > 0 && (

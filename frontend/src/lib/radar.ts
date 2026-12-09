@@ -2821,35 +2821,58 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
     return list;
   };
 
-  const mergeOffers = (winner: Offer, loser: Offer): Offer => ({
-    ...winner,
-    alt_sources: collectAltSources(winner, loser),
-    company:
-      !isOpaqueDedupeCompany(winner.company) || isOpaqueDedupeCompany(loser.company)
-        ? winner.company
-        : loser.company,
-    location: winner.location || loser.location,
-    rate: winner.rate || loser.rate,
-    remote: winner.remote || loser.remote,
-    published: winner.published || loser.published,
-    education: winner.education || loser.education,
-    certifications: winner.certifications || loser.certifications,
-    experience_req: winner.experience_req || loser.experience_req,
-    skills_req: winner.skills_req || loser.skills_req,
-    summary: (loser.summary || "").length > (winner.summary || "").length ? loser.summary : winner.summary,
-    details_snippet:
-      (loser.details_snippet || "").length > (winner.details_snippet || "").length
-        ? loser.details_snippet
-        : winner.details_snippet,
-    prospect_match: winner.prospect_match || loser.prospect_match,
-    score: Math.max(winner.score || 0, loser.score || 0),
-    first_seen_at:
-      winner.first_seen_at && loser.first_seen_at
-        ? winner.first_seen_at < loser.first_seen_at
-          ? winner.first_seen_at
-          : loser.first_seen_at
-        : winner.first_seen_at || loser.first_seen_at,
-  });
+  const addressPrecision = (raw?: string): number => {
+    const s = (raw || "").trim();
+    if (!s) return 0;
+    let score = 1;
+    if (/\b\d{5}\b/.test(s)) score += 2;
+    if (/\b(?:rue|avenue|av\.?|boulevard|bd\.?|place|all[eé]e|impasse|chemin|route|cours|quai|promenade|traverse|square|esplanade)\b/i.test(s)) {
+      score += 3;
+      if (/\b\d{1,4}\b/.test(s)) score += 2;
+    }
+    if (s.length >= 16) score += 1;
+    return score;
+  };
+
+  const mergeOffers = (winner: Offer, loser: Offer): Offer => {
+    const wLocPrec = addressPrecision(winner.location);
+    const lLocPrec = addressPrecision(loser.location);
+    const preferLoserLoc = lLocPrec > wLocPrec;
+    const hasWinnerCoords = typeof winner.latitude === "number" && typeof winner.longitude === "number";
+    const hasLoserCoords = typeof loser.latitude === "number" && typeof loser.longitude === "number";
+    const useLoserCoords = hasLoserCoords && (!hasWinnerCoords || preferLoserLoc);
+    return {
+      ...winner,
+      alt_sources: collectAltSources(winner, loser),
+      company:
+        !isOpaqueDedupeCompany(winner.company) || isOpaqueDedupeCompany(loser.company)
+          ? winner.company
+          : loser.company,
+      location: preferLoserLoc ? loser.location : (winner.location || loser.location),
+      latitude: useLoserCoords ? loser.latitude : winner.latitude,
+      longitude: useLoserCoords ? loser.longitude : winner.longitude,
+      rate: winner.rate || loser.rate,
+      remote: winner.remote || loser.remote,
+      published: winner.published || loser.published,
+      education: winner.education || loser.education,
+      certifications: winner.certifications || loser.certifications,
+      experience_req: winner.experience_req || loser.experience_req,
+      skills_req: winner.skills_req || loser.skills_req,
+      summary: (loser.summary || "").length > (winner.summary || "").length ? loser.summary : winner.summary,
+      details_snippet:
+        (loser.details_snippet || "").length > (winner.details_snippet || "").length
+          ? loser.details_snippet
+          : winner.details_snippet,
+      prospect_match: winner.prospect_match || loser.prospect_match,
+      score: Math.max(winner.score || 0, loser.score || 0),
+      first_seen_at:
+        winner.first_seen_at && loser.first_seen_at
+          ? winner.first_seen_at < loser.first_seen_at
+            ? winner.first_seen_at
+            : loser.first_seen_at
+          : winner.first_seen_at || loser.first_seen_at,
+    };
+  };
 
   const significantWords = (o: Offer): Set<string> => {
     const raw = normalizeForDedupe(`${o.summary || ""} ${(o.details_snippet || "").slice(0, 1200)}`);
