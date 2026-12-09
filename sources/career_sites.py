@@ -1386,6 +1386,8 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         return _fetch_teamtailor(f"https://{host_low}", name, default_loc, kind)
     if "rejoindre.histoiredor.com" in host_low:
         return _fetch_histoiredor(base, name, default_loc, kind)
+    if "centrakor.com" in host_low:
+        return _fetch_centrakor(base, name, default_loc, kind)
     if host_low.endswith(".recruitee.com"):
         return _fetch_recruitee(host_low.split(".")[0], name, default_loc, kind)
     if "corporate.ciffreobona.fr" in host_low:
@@ -1524,6 +1526,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Heytens", "https://heytens.recruitee.com/", ""),
     ("La Casa de las Carcasas", "https://lacasadelascarcasas.teamtailor.com", ""),
     ("Histoire d'Or", "https://rejoindre.histoiredor.com/offres-emploi/", ""),
+    ("Centrakor", "https://www.centrakor.com/recrutement/", ""),
 ]
 
 
@@ -1582,6 +1585,80 @@ def _fetch_histoiredor(base: str, name: str, default_loc: str, kind: str) -> Lis
                 "url": href,
                 "source": "Carrière · Histoire d'Or",
                 "summary": contract_txt,
+            })
+            added += 1
+        if added == 0:
+            break
+        page += 1
+    return items
+
+
+def _fetch_centrakor(base: str, name: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape le portail recrutement Centrakor (centrakor.com/recrutement/)."""
+    items: List[dict] = []
+    seen: set = set()
+    page = 1
+    max_pages = 8
+    while page <= max_pages:
+        page_url = "https://www.centrakor.com/recrutement/" if page == 1 else f"https://www.centrakor.com/recrutement/?page={page}"
+        resp = _get(page_url)
+        if not resp or not resp.ok:
+            break
+        soup = BeautifulSoup(resp.text, "html.parser")
+        if page == 1:
+            nums = [
+                int(m.group(1))
+                for a in soup.find_all("a", href=True)
+                for m in [re.search(r"[?&]page=(\d+)", a["href"])]
+                if m
+            ]
+            if nums:
+                max_pages = min(20, max(nums))
+        added = 0
+        for a in soup.find_all("a", href=True):
+            href = a["href"].strip()
+            if "/recrutement/offre/" not in href:
+                continue
+            full_url = urljoin("https://www.centrakor.com", href)
+            if full_url in seen:
+                continue
+            seen.add(full_url)
+            card = a.find_parent(["article", "li", "div"])
+            if card and len(card.get_text(strip=True)) < 30:
+                card = card.parent
+            parts = [p.strip() for p in card.get_text(" | ", strip=True).split(" | ") if p.strip()] if card else []
+            title = parts[0] if parts else a.get_text(" ", strip=True)
+            contract_txt = ""
+            loc = default_loc or "France"
+            start_txt = ""
+            for idx, part in enumerate(parts):
+                low = part.lower()
+                nxt = parts[idx + 1] if idx + 1 < len(parts) else ""
+                if "type de contrat" in low and nxt:
+                    contract_txt = nxt
+                elif low == "lieu" and nxt:
+                    loc = nxt
+                elif "date de début" in low and nxt:
+                    start_txt = nxt
+            c_low = f"{title} {contract_txt}".lower()
+            if "alternance" in c_low or "apprentissage" in c_low:
+                contract = "alternance"
+            elif "stage" in c_low:
+                contract = "stage"
+            elif "cdd" in c_low or "durée déterminée" in c_low:
+                contract = "cdd"
+            else:
+                contract = "cdi"
+            summary = " · ".join(p for p in [contract_txt, f"Début : {start_txt}" if start_txt else ""] if p)
+            items.append({
+                "title": title,
+                "company": name or "Centrakor",
+                "location": loc,
+                "remote": "no",
+                "contract": contract,
+                "url": full_url,
+                "source": "Carrière · Centrakor",
+                "summary": summary,
             })
             added += 1
         if added == 0:
