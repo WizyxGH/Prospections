@@ -169,6 +169,7 @@ export function App() {
 
   // Market state (hydrated synchronously from cache for instant display)
   const [offers, setOffers] = useState<Offer[]>(() => readStorageCache("p_cache_offers", []));
+  const [marketLoading, setMarketLoading] = useState<boolean>(() => readStorageCache("p_cache_offers", []).length === 0);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [totalOffersCount, setTotalOffersCount] = useState<number>(() => readStorageCache("p_cache_offers", []).length);
   const [marketSortBy, setMarketSortBy] = useState<MarketSortBy>(() => {
@@ -441,6 +442,8 @@ export function App() {
       }
     } catch (e) {
       console.warn("Impossible de charger les offres:", e);
+    } finally {
+      setMarketLoading(false);
     }
   }, []);
 
@@ -689,7 +692,30 @@ export function App() {
 
         <Suspense
           fallback={
-            <div className="py-12 text-center text-sm text-muted-foreground">Chargement...</div>
+            <div className="space-y-5 animate-pulse">
+              <div className="h-8 w-24 rounded-md bg-muted" />
+              <div className="rounded-xl border bg-card p-6 space-y-3">
+                <div className="flex items-center gap-3.5">
+                  <div className="h-12 w-12 rounded-xl bg-muted" />
+                  <div className="space-y-2 flex-1">
+                    <div className="h-5 w-48 rounded bg-muted" />
+                    <div className="h-3.5 w-72 rounded bg-muted" />
+                  </div>
+                </div>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="h-36 rounded-xl border bg-card p-4 space-y-3">
+                  <div className="h-4 w-3/4 rounded bg-muted" />
+                  <div className="h-3 w-1/2 rounded bg-muted" />
+                  <div className="h-3 w-2/3 rounded bg-muted" />
+                </div>
+                <div className="h-36 rounded-xl border bg-card p-4 space-y-3">
+                  <div className="h-4 w-3/4 rounded bg-muted" />
+                  <div className="h-3 w-1/2 rounded bg-muted" />
+                  <div className="h-3 w-2/3 rounded bg-muted" />
+                </div>
+              </div>
+            </div>
           }
         >
           {activeView === "offer" && (
@@ -717,6 +743,7 @@ export function App() {
               siren={resolvedCompany.siren}
               prospects={prospects}
               offers={scoredOffers}
+              loading={marketLoading}
               onBack={() => window.history.back()}
               isOfferViewed={isOfferViewed}
               onSelectOffer={handleOpenOffer}

@@ -15,6 +15,7 @@ interface CompanyDetailViewProps {
   siren?: string;
   prospects: Prospect[];
   offers: Offer[];
+  loading?: boolean;
   onBack: () => void;
   isOfferViewed?: (offerOrUrl: Offer | string) => boolean;
   onSelectOffer: (offer: Offer) => void;
@@ -59,6 +60,7 @@ export function CompanyDetailView({
   siren,
   prospects,
   offers,
+  loading = false,
   onBack,
   isOfferViewed,
   onSelectOffer,
@@ -139,7 +141,17 @@ export function CompanyDetailView({
         Retour
       </Button>
 
-      {crmItem ? (
+      {loading && !crmItem ? (
+        <Card className="p-5 sm:p-6 animate-pulse">
+          <div className="flex items-center gap-3.5">
+            <div className="h-12 w-12 rounded-xl bg-muted" />
+            <div className="flex-1 space-y-2">
+              <div className="h-5 w-52 rounded bg-muted" />
+              <div className="h-3.5 w-80 max-w-full rounded bg-muted" />
+            </div>
+          </div>
+        </Card>
+      ) : crmItem ? (
         <>
           <CrmCard
             item={crmItem}
@@ -243,7 +255,26 @@ export function CompanyDetailView({
           )}
         </div>
 
-        {filteredCompanyOffers.length === 0 ? (
+        {loading && filteredCompanyOffers.length === 0 ? (
+          <div className="grid gap-3 md:grid-cols-2 animate-pulse">
+            {[0, 1, 2, 3].map((idx) => (
+              <Card key={idx} className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-2 flex-1">
+                    <div className="h-4 w-3/4 rounded bg-muted" />
+                    <div className="h-3 w-1/2 rounded bg-muted" />
+                  </div>
+                  <div className="h-6 w-12 rounded-full bg-muted" />
+                </div>
+                <div className="h-3 w-5/6 rounded bg-muted" />
+                <div className="flex gap-2 pt-1">
+                  <div className="h-5 w-16 rounded-full bg-muted" />
+                  <div className="h-5 w-20 rounded-full bg-muted" />
+                </div>
+              </Card>
+            ))}
+          </div>
+        ) : filteredCompanyOffers.length === 0 ? (
           <Card className="p-6 text-center text-xs text-muted-foreground">
             {companyQuery.trim()
               ? "Aucune annonce de cette entreprise ne correspond à votre recherche."
