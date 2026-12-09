@@ -1384,6 +1384,8 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         return _fetch_nous_recrutons(base, name, default_loc, kind)
     if "carrieres.jott.com" in host_low or "nous-rejoindre.panorama.group" in host_low or "carrieres.groupegalerieslafayette.com" in host_low:
         return _fetch_teamtailor(f"https://{host_low}", name, default_loc, kind)
+    if "rejoindre.histoiredor.com" in host_low:
+        return _fetch_histoiredor(base, name, default_loc, kind)
     if host_low.endswith(".recruitee.com"):
         return _fetch_recruitee(host_low.split(".")[0], name, default_loc, kind)
     if "corporate.ciffreobona.fr" in host_low:
@@ -1521,7 +1523,71 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("MSC Cruises", "https://careers.msccruises.com/sitemap.xml", ""),
     ("Heytens", "https://heytens.recruitee.com/", ""),
     ("La Casa de las Carcasas", "https://lacasadelascarcasas.teamtailor.com", ""),
+    ("Histoire d'Or", "https://rejoindre.histoiredor.com/offres-emploi/", ""),
 ]
+
+
+def _fetch_histoiredor(base: str, name: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape le portail WordPress Histoire d'Or (rejoindre.histoiredor.com/offres-emploi/)."""
+    items: List[dict] = []
+    seen: set = set()
+    page = 1
+    max_pages = 8
+    while page <= max_pages:
+        page_url = "https://rejoindre.histoiredor.com/offres-emploi/" if page == 1 else f"https://rejoindre.histoiredor.com/offres-emploi/page/{page}/"
+        resp = _get(page_url)
+        if not resp or not resp.ok:
+            break
+        soup = BeautifulSoup(resp.text, "html.parser")
+        if page == 1:
+            nums = [
+                int(m.group(1))
+                for a in soup.find_all("a", href=True)
+                for m in [re.search(r"/page/(\d+)/", a["href"])]
+                if m
+            ]
+            if nums:
+                max_pages = min(20, max(nums))
+        added = 0
+        for a in soup.find_all("a", href=True):
+            href = a["href"].strip()
+            if "/offre-demploi/" not in href or href in seen:
+                continue
+            seen.add(href)
+            card = a.find_parent("article") or a.parent.parent.parent
+            raw_parts = [p.strip() for p in card.get_text(" | ", strip=True).split(" | ") if p.strip()] if card else []
+            title = raw_parts[0] if raw_parts else a.get_text(" ", strip=True)
+            loc = default_loc or "France"
+            contract_txt = ""
+            for part in raw_parts[1:]:
+                if re.search(r"histoire\s*d['’]or\s*[–\-]", part, re.I):
+                    loc = re.sub(r"^.*?histoire\s*d['’]or\s*[–\-]\s*", "", part, flags=re.I).strip() or loc
+                elif re.search(r"\b(?:cdi|cdd|stage|alternance|int[eé]rim)\b", part, re.I):
+                    contract_txt = part
+            c_low = f"{title} {contract_txt}".lower()
+            if "alternance" in c_low or "apprentissage" in c_low:
+                contract = "alternance"
+            elif "stage" in c_low:
+                contract = "stage"
+            elif "cdd" in c_low:
+                contract = "cdd"
+            else:
+                contract = "cdi"
+            items.append({
+                "title": title,
+                "company": name or "Histoire d'Or",
+                "location": loc,
+                "remote": "no",
+                "contract": contract,
+                "url": href,
+                "source": "Carrière · Histoire d'Or",
+                "summary": contract_txt,
+            })
+            added += 1
+        if added == 0:
+            break
+        page += 1
+    return items
 
 
 def career_sites_jobs(kind: str, city: str, max_sites: int = 0) -> List[dict]:
