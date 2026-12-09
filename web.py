@@ -151,12 +151,19 @@ def ensure_offers_table(conn: sqlite3.Connection):
             skills_req TEXT DEFAULT '',
             details_snippet TEXT DEFAULT '',
             details_fetched INTEGER DEFAULT 0,
+            latitude REAL,
+            longitude REAL,
             offer_flags TEXT DEFAULT ''
         )
     """)
     for col in ("education", "certifications", "experience_req", "skills_req", "details_snippet", "offer_flags"):
         try:
             conn.execute(f"ALTER TABLE offers ADD COLUMN {col} TEXT DEFAULT ''")
+        except Exception:
+            pass
+    for col in ("latitude", "longitude"):
+        try:
+            conn.execute(f"ALTER TABLE offers ADD COLUMN {col} REAL")
         except Exception:
             pass
     try:

@@ -751,17 +751,83 @@ def _boulangerie_loc_matches_city(loc_text: str, city: str) -> bool:
     return False
 
 
+def _decode_js_str(raw_quoted: str) -> str:
+    """Décode une chaîne JS entre guillemets doubles sans évaluer de code."""
+    try:
+        return str(json.loads(raw_quoted))
+    except Exception:
+        return raw_quoted.strip('"').replace('\\n', '\n').replace('\\"', '"')
+
+
+def _parse_emploiboulangerie_ssr(html_txt: str, kind: str, city: str) -> List[dict]:
+    """Extrait les annonces depuis le payload SSR TanStack de emploiboulangerie.fr/annonces."""
+    idx = html_txt.find("listings:")
+    if idx < 0:
+        return []
+    chunk = html_txt[idx:]
+    results: List[dict] = []
+    seen_urls = set()
+    # Chaque objet annonce contient slug:"...",title:"...",...,location:"...",...,description:"..."
+    for m in re.finditer(
+        r'slug:("(?:[^"\\]|\\.)+"),title:("(?:[^"\\]|\\.)+").{0,500}?location:("(?:[^"\\]|\\.)+")',
+        chunk,
+        re.S,
+    ):
+        slug = _decode_js_str(m.group(1)).strip()
+        title = _decode_js_str(m.group(2)).strip()
+        loc = _decode_js_str(m.group(3)).strip()
+        if not slug or not title or not loc or loc.lower() == "france":
+            continue
+        if city and not _boulangerie_loc_matches_city(loc, city):
+            continue
+        href = f"https://emploiboulangerie.fr/annonces/{slug}"
+        if href in seen_urls:
+            continue
+        seen_urls.add(href)
+        tail = chunk[m.end():m.end() + 2500]
+        desc_m = re.search(r'description:("(?:[^"\\]|\\.)*")', tail)
+        desc = _decode_js_str(desc_m.group(1)).strip() if desc_m else ""
+        comp_m = re.search(r'company(?:Name)?:("(?:[^"\\]|\\.)*")', tail)
+        company = _decode_js_str(comp_m.group(1)).strip() if comp_m else ""
+        low = f"{title} {desc}".lower()
+        detected = detect_contract(title, low, "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd") and detected != kind:
+            continue
+        item = _mission(
+            title,
+            href,
+            "EmploiBoulangerie",
+            company=company,
+            location=loc,
+            contract=detected,
+        )
+        item["details"] = low[:2000]
+        item["details_snippet"] = (desc or f"{title} · {loc}")[:6000]
+        results.append(item)
+    return results
+
+
 def emploi_boulangerie(kind: str, city: str) -> List[dict]:
     """Récupère les offres boulangerie & pâtisserie depuis emploiboulangerie.fr."""
     if kind not in ("cdi", "cdd", "local"):
         return []
+    results: List[dict] = []
+    seen_urls = set()
+    target_url = f"https://emploiboulangerie.fr/annonces?q={quote(city)}" if city else "https://emploiboulangerie.fr/annonces"
+    annonces_resp = _get(target_url)
+    if annonces_resp:
+        annonces_resp.encoding = "utf-8"
+        for item in _parse_emploiboulangerie_ssr(annonces_resp.text, kind, city):
+            if item["url"] not in seen_urls:
+                seen_urls.add(item["url"])
+                results.append(item)
+    if results:
+        return results
     resp = _get("https://www.emploiboulangerie.fr/")
     if not resp:
         return []
     resp.encoding = "utf-8"
     soup = BeautifulSoup(resp.text, "html.parser")
-    results: List[dict] = []
-    seen_urls = set()
     for a in soup.select("a[href*='/annonces/']"):
         href = urljoin("https://www.emploiboulangerie.fr", a.get("href") or "")
         txt = _text(a)
@@ -1858,6 +1924,48 @@ def cap3000(kind: str, city: str) -> List[dict]:
     if (city or "").strip().lower() != "nice":
         return []
     return _scrape_mall_recrutement("https://www.cap3000.com", "Cap 3000", "Saint-Laurent-du-Var", kind)
+
+
+def avenue_83(kind: str, city: str) -> List[dict]:
+    """Offres des enseignes du centre commercial L'Avenue 83 (La Valette-du-Var / Toulon)."""
+    if (city or "").strip().lower() != "toulon":
+        return []
+    return _scrape_mall_recrutement("https://www.lavenue-83.com", "L'Avenue 83", "La Valette-du-Var", kind)
+
+
+def centre_mayol(kind: str, city: str) -> List[dict]:
+    """Offres des enseignes du centre commercial Centre Mayol (Toulon)."""
+    if (city or "").strip().lower() != "toulon" or kind not in ("cdi", "cdd", "local"):
+        return []
+    resp = _get("https://centremayol.com/nous-rejoindre")
+    if not resp:
+        return []
+    resp.encoding = "utf-8"
+    soup = BeautifulSoup(resp.text, "html.parser")
+    results: List[dict] = []
+    seen: set = set()
+    for a in soup.select("a[href*='/nous-rejoindre/'], a[href*='/recrutement/'], a[href*='/emploi/']"):
+        href = urljoin("https://centremayol.com", a.get("href") or "")
+        raw_txt = _text(a)
+        if not href or href.rstrip("/").endswith(("/nous-rejoindre", "/recrutement", "/emploi")) or not raw_txt or href in seen:
+            continue
+        seen.add(href)
+        detected_c = detect_contract(raw_txt, raw_txt.lower(), "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd") and detected_c != kind:
+            continue
+        title = re.sub(r"^(?:CDI|CDD|Alternance|Stage|Int[ée]rim)\s+", "", raw_txt, flags=re.I).strip() or raw_txt
+        m = _mission(
+            title[:140],
+            href,
+            "Centre Mayol",
+            company="Centre Mayol",
+            location="Toulon",
+            contract=detected_c,
+        )
+        m["details"] = raw_txt.lower()
+        m["details_snippet"] = f"Centre Mayol · {raw_txt}"
+        results.append(m)
+    return results
 
 
 _CULTURA_CITY_HINTS = {

@@ -51,6 +51,8 @@ from sources.regional_boards import (
     nice_metropole,
     nice_etoile,
     cap3000,
+    avenue_83,
+    centre_mayol,
     cultura,
     major_brand_portals,
     profilculture,
@@ -1259,7 +1261,7 @@ def product_jobs_anywhere(kind: str, city: str) -> List[dict]:
 SOURCES: List[Callable[[str, str], List[dict]]] = [
     free_work, collective, welcome_to_the_jungle, lehibou, works_404, codeur, meteojob, apec,
     hellowork, france_travail, linkedin, linkedin_posts, product_jobs_anywhere, indeed, glassdoor, shakebiz,
-    talent_com, edrh_sud, hosco, nice_metropole, nice_etoile, cap3000, cultura, major_brand_portals,
+    talent_com, edrh_sud, hosco, nice_metropole, nice_etoile, cap3000, avenue_83, centre_mayol, cultura, major_brand_portals,
     crit_job, emploi_boulangerie, sportyjob, profilculture, elan_hugodecrypte, career_sites_jobs, aggregator_jobs, interim_direct_jobs,
 ]
 
@@ -1954,6 +1956,8 @@ _LOCAL_SOURCE_SPECS = [
     ("nice_metropole", lambda q, city, _f: nice_metropole("local", city), 1, False),
     ("nice_etoile", lambda q, city, _f: nice_etoile("local", city), 1, False),
     ("cap3000", lambda q, city, _f: cap3000("local", city), 1, False),
+    ("avenue_83", lambda q, city, _f: avenue_83("local", city), 1, False),
+    ("centre_mayol", lambda q, city, _f: centre_mayol("local", city), 1, False),
     ("cultura", lambda q, city, _f: cultura("local", city), 1, False),
     ("major_brand_portals", lambda q, city, _f: major_brand_portals("local", city), 1, False),
     ("jobspy_local", lambda q, city, _f: jobspy_local(q, city), 1, True),
