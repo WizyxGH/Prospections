@@ -20,6 +20,7 @@ import {
   fetchViewedOffersApi,
   initServiceWorker,
   markProspectSentApi,
+  restoreOfferApi,
   saveViewedOffersApi,
   updateNetworkApi,
   updateOfferStatusApi,
@@ -576,7 +577,18 @@ export function App() {
 
   const [pendingDismissOffer, setPendingDismissOffer] = useState<Offer | null>(null);
 
-  const handleDismissOffer = (offer: Offer) => {
+  const handleDismissOffer = async (offer: Offer) => {
+    const isDismissed = offer.status === "rejeté" || offer.status === "refusé";
+    if (isDismissed) {
+      setOffers((prev) => prev.map((o) => (o.url === offer.url ? { ...o, status: "nouveau" } : o)));
+      toast.success("Annonce rétablie.");
+      try {
+        await restoreOfferApi(offer.url);
+      } catch {
+        toast.error("Erreur lors du rétablissement de l'offre");
+      }
+      return;
+    }
     setPendingDismissOffer(offer);
   };
 

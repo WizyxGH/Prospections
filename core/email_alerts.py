@@ -162,3 +162,31 @@ def send_expired_favorites_email(to: str, offers: List[dict], site_url: str = ""
         '</div>'
     )
     return send_email(to=to, subject=subject, html_body=html_body, text_body="\n".join(text_lines))
+
+
+def dispatch_alerts_for_all_users(conn, offers: List[dict], site_url: str = "") -> List[Dict[str, object]]:
+    """Évalue et envoie les alertes e-mail indépendamment pour chaque utilisateur actif."""
+    from core import push_alerts, users
+
+    results: List[Dict[str, object]] = []
+    if not offers:
+        return results
+
+    for account in users.get_all_active_user_alerts(conn):
+        email = (account.get("email") or "").strip()
+        alerts = account.get("alerts") or []
+        if not email or "@" not in email or email.endswith(".local") or not alerts:
+            continue
+        states = users.get_user_offer_states(conn, account["user_id"])
+        # Exclure les offres déjà écartées/archivées par cet utilisateur précis
+        eligible = [
+            o for o in offers
+            if (states.get(o.get("url") or "", {}).get("status") or "nouveau") not in ("rejeté", "refusé", "archivé", "expiré")
+        ]
+        matched = push_alerts.filter_offers_python(eligible, alerts)
+        if not matched:
+            continue
+        alert_names = ", ".join(a.get("name") or a.get("query") or "Alerte" for a in alerts[:2] if (a.get("name") or a.get("query")))
+        res = send_new_offers_email(to=email, offers=matched, site_url=site_url, alert_name=alert_names)
+        results.append({"user_id": account["user_id"], "email": email, "matched": len(matched), **res})
+    return results

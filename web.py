@@ -50,6 +50,7 @@ import recherche
 import recommendations
 import storage
 import email_alerts
+import users
 import web_push
 from geo import build_geo_condition
 from scraper_guard import quota_guard
@@ -285,7 +286,7 @@ def _compute_offer_flags_json(o: dict) -> str:
         elif re.search(r"justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:r[eé]ussie|significative|solide|confirm[eé]e|exig[eé]e|demand[eé]e|requise|similaire)", exp_text):
             flags["exp"] = 1
     lic_source = re.sub(
-        r"\b(?:sans|pas\s+de|aucun)\s+permis\b|\bpermis(?:\s+de\s+conduire)?\s+non\s+(?:exige|requis|obligatoire)\b",
+        r"\b(?:sans|pas\s+de|aucun)\s+permis\b|\bpermis(?:\s+de\s+conduire)?\s+non\s+(?:exige|requis|obligatoire)\b|\bpermis(?:\s+[a-z0-9]{1,3})?\s+(?:apprecie|souhaite|serait\s+un\s+plus|est\s+un\s+plus|un\s+atout)\b",
         " ",
         f"{certs} {norm}",
     )
@@ -298,7 +299,7 @@ def _compute_offer_flags_json(o: dict) -> str:
         (r"\bpermis\s*(?:be|eb)\b", "be"),
         (r"\bpermis\s*am\b|\bbsr\b|\bbrevet\s+de\s+securite\s+routiere\b", "am"),
         (r"\bpermis\s*a[12]?\b|\bpermis\s*moto\b", "a"),
-        (r"\bpermis\s*b\b|(?:permis\s+(?:de\s+conduire|obligatoire|exige|requis|indispensable|valide)|titulaire\s+du\s+permis)(?!\s*(?:am|a[12]?|c[e1]?|d[e1]?)\b)|vehicule\s+(?:de\s+(?:fonction|service|societe)|fourni)", "b"),
+        (r"\bpermis\s*b\b|(?:permis\s+(?:de\s+conduire\s+)?(?:obligatoire|exige|requis|indispensable|valide|en\s+cours\s+de\s+validite)|(?:titulaire|disposer|avoir)\s+(?:du|le)\s+permis|etre\s+vehicule)(?!\s*(?:am|a[12]?|c[e1]?|d[e1]?)\b)|vehicule\s+(?:personnel|individuel|indispensable|exige|requis|de\s+(?:fonction|service|societe)|fourni)", "b"),
         (r"\bcaces\b", "caces"),
         (r"\bfimo\b|\bfco\b", "fimo"),
     ):
@@ -1659,17 +1660,50 @@ class Handler(BaseHTTPRequestHandler):
             if storage.db_exists(PROSPECTS_DB):
                 c = get_db(PROSPECTS_DB)
                 try:
-                    c.execute("CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)")
-                    row = c.execute("SELECT value FROM app_state WHERE key = 'viewed_offers'").fetchone()
-                    if row and row[0]:
-                        parsed = json.loads(row[0])
-                        if isinstance(parsed, list):
-                            urls = [u for u in parsed if isinstance(u, str) and u]
+                    uid = users.resolve_user_id(c, self.headers, params)
+                    urls = users.get_user_viewed_urls(c, uid)
+                    if not urls and uid == 1:
+                        c.execute("CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)")
+                        row = c.execute("SELECT value FROM app_state WHERE key = 'viewed_offers'").fetchone()
+                        if row and row[0]:
+                            parsed = json.loads(row[0])
+                            if isinstance(parsed, list):
+                                urls = [u for u in parsed if isinstance(u, str) and u]
                 except Exception:
                     pass
                 finally:
                     c.close()
             self._json({"urls": urls})
+        elif url.path == "/api/users":
+            if not storage.db_exists(PROSPECTS_DB):
+                self._json({"users": []})
+                return
+            c = get_db(PROSPECTS_DB)
+            try:
+                include_inactive = str(params.get("include_inactive") or "").lower() in ("1", "true")
+                self._json({"users": users.list_users(c, include_inactive=include_inactive)})
+            finally:
+                c.close()
+        elif url.path == "/api/users/alerts":
+            if not storage.db_exists(PROSPECTS_DB):
+                self._json({"alerts": []})
+                return
+            c = get_db(PROSPECTS_DB)
+            try:
+                uid = users.resolve_user_id(c, self.headers, params)
+                self._json({"user_id": uid, "alerts": users.get_user_alerts(c, uid)})
+            finally:
+                c.close()
+        elif url.path == "/api/users/offer-states":
+            if not storage.db_exists(PROSPECTS_DB):
+                self._json({"states": {}})
+                return
+            c = get_db(PROSPECTS_DB)
+            try:
+                uid = users.resolve_user_id(c, self.headers, params)
+                self._json({"user_id": uid, "states": users.get_user_offer_states(c, uid)})
+            finally:
+                c.close()
         elif url.path == "/api/push/public-key":
             try:
                 self._json({"publicKey": web_push.get_public_key()})
@@ -1744,26 +1778,41 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "url requise"}, 400)
                 return
             ok = update_offer(offer_url, status=data.get("status"), notes=data.get("notes"))
+            if storage.db_exists(PROSPECTS_DB):
+                c = get_db(PROSPECTS_DB)
+                try:
+                    uid = users.resolve_user_id(c, self.headers, data)
+                    users.set_user_offer_status(
+                        c, uid, offer_url,
+                        str(data.get("status") or "nouveau"),
+                        notes=data.get("notes"),
+                    )
+                finally:
+                    c.close()
             _bump_db_version()
             self._json({"ok": ok})
         elif url.path == "/api/viewed":
             incoming = data.get("urls") if isinstance(data.get("urls"), list) else ([data.get("url")] if isinstance(data.get("url"), str) else [])
             incoming = [u for u in incoming if isinstance(u, str) and u]
+            viewed_flag = bool(data.get("viewed", True))
             merged = []
             if storage.db_exists(PROSPECTS_DB):
                 c = get_db(PROSPECTS_DB)
                 try:
-                    c.execute("CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)")
-                    row = c.execute("SELECT value FROM app_state WHERE key = 'viewed_offers'").fetchone()
-                    current = json.loads(row[0]) if row and row[0] else []
-                    if not isinstance(current, list):
-                        current = []
-                    merged = list(dict.fromkeys([*[u for u in current if isinstance(u, str) and u], *incoming]))[-5000:]
-                    c.execute(
-                        "INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
-                        ("viewed_offers", json.dumps(merged, ensure_ascii=False), datetime.now().isoformat(timespec="seconds")),
-                    )
-                    c.commit()
+                    uid = users.resolve_user_id(c, self.headers, data)
+                    merged = users.mark_user_offers_viewed(c, uid, incoming, viewed=viewed_flag)
+                    if uid == 1 and viewed_flag:
+                        c.execute("CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)")
+                        row = c.execute("SELECT value FROM app_state WHERE key = 'viewed_offers'").fetchone()
+                        current = json.loads(row[0]) if row and row[0] else []
+                        if not isinstance(current, list):
+                            current = []
+                        merged_legacy = list(dict.fromkeys([*[u for u in current if isinstance(u, str) and u], *incoming]))[-5000:]
+                        c.execute(
+                            "INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                            ("viewed_offers", json.dumps(merged_legacy, ensure_ascii=False), datetime.now().isoformat(timespec="seconds")),
+                        )
+                        c.commit()
                 finally:
                     c.close()
             self._json({"ok": True, "urls": merged})
@@ -1776,6 +1825,8 @@ class Handler(BaseHTTPRequestHandler):
             company = data.get("company", "")
             category = data.get("category", "")
             keyword = data.get("keyword", "")
+            reason = str(data.get("reason") or "")
+            reason_detail = str(data.get("reason_detail") or "")
             ok = recommendations.dismiss_offer(
                 url_str,
                 title=title,
@@ -1783,16 +1834,97 @@ class Handler(BaseHTTPRequestHandler):
                 category=category,
                 keyword=keyword,
                 block_company=bool(data.get("block_company", False)),
-                reason=str(data.get("reason") or ""),
-                reason_detail=str(data.get("reason_detail") or ""),
+                reason=reason,
+                reason_detail=reason_detail,
             )
+            if storage.db_exists(PROSPECTS_DB):
+                c = get_db(PROSPECTS_DB)
+                try:
+                    uid = users.resolve_user_id(c, self.headers, data)
+                    users.set_user_offer_status(
+                        c, uid, url_str, "rejeté",
+                        dismissed_reason=reason, dismissed_detail=reason_detail,
+                    )
+                finally:
+                    c.close()
             _bump_db_version()
             self._json({"ok": ok})
         elif url.path == "/api/recommendations/restore":
             url_str = data.get("url")
             ok = recommendations.restore_offer(url_str)
+            if url_str and storage.db_exists(PROSPECTS_DB):
+                c = get_db(PROSPECTS_DB)
+                try:
+                    uid = users.resolve_user_id(c, self.headers, data)
+                    users.set_user_offer_status(c, uid, url_str, "nouveau")
+                finally:
+                    c.close()
             _bump_db_version()
             self._json({"ok": ok})
+        elif url.path == "/api/users":
+            if not storage.db_exists(PROSPECTS_DB):
+                self._json({"error": "Base indisponible"}, 500)
+                return
+            c = get_db(PROSPECTS_DB)
+            try:
+                user_obj = users.upsert_user(
+                    c,
+                    email=str(data.get("email") or ""),
+                    name=str(data.get("name") or ""),
+                    profile=data.get("profile") if isinstance(data.get("profile"), dict) else None,
+                    notifications=data.get("notifications") if isinstance(data.get("notifications"), dict) else None,
+                )
+                self._json({"ok": True, "user": user_obj})
+            except ValueError as exc:
+                self._json({"error": str(exc)}, 400)
+            finally:
+                c.close()
+        elif url.path == "/api/users/update":
+            if not storage.db_exists(PROSPECTS_DB):
+                self._json({"error": "Base indisponible"}, 500)
+                return
+            c = get_db(PROSPECTS_DB)
+            try:
+                uid = int(data.get("id") or users.resolve_user_id(c, self.headers, data))
+                user_obj = users.update_user(
+                    c, uid,
+                    email=data.get("email"),
+                    name=data.get("name"),
+                    active=data.get("active"),
+                    profile=data.get("profile") if isinstance(data.get("profile"), dict) else None,
+                    notifications=data.get("notifications") if isinstance(data.get("notifications"), dict) else None,
+                )
+                if not user_obj:
+                    self._json({"error": "Utilisateur introuvable"}, 404)
+                    return
+                self._json({"ok": True, "user": user_obj})
+            finally:
+                c.close()
+        elif url.path == "/api/users/alerts":
+            if not storage.db_exists(PROSPECTS_DB):
+                self._json({"error": "Base indisponible"}, 500)
+                return
+            c = get_db(PROSPECTS_DB)
+            try:
+                uid = users.resolve_user_id(c, self.headers, data)
+                saved = users.save_user_alerts(c, uid, data.get("alerts") or [])
+                self._json({"ok": True, "user_id": uid, "alerts": saved})
+            finally:
+                c.close()
+        elif url.path == "/api/users/offer-states":
+            if not storage.db_exists(PROSPECTS_DB):
+                self._json({"error": "Base indisponible"}, 500)
+                return
+            c = get_db(PROSPECTS_DB)
+            try:
+                uid = users.resolve_user_id(c, self.headers, data)
+                if data.get("viewed") is not None and data.get("url"):
+                    users.mark_user_offers_viewed(c, uid, [str(data["url"])], viewed=bool(data["viewed"]))
+                if data.get("status") and data.get("url"):
+                    users.set_user_offer_status(c, uid, str(data["url"]), str(data["status"]), notes=data.get("notes"))
+                self._json({"ok": True, "user_id": uid, "states": users.get_user_offer_states(c, uid)})
+            finally:
+                c.close()
         elif url.path == "/api/recommendations/unblock-company":
             company = data.get("company", "")
             ok = recommendations.unblock_company(company)

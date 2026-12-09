@@ -123,6 +123,18 @@ def extract_requirements(mission: dict) -> dict:
     for pat, label in _EDU_PATTERNS:
         if pat.search(edu_text) and label not in education:
             education.append(label)
+    if not education:
+        m_form = re.search(
+            r"(?:avoir\s+une\s+formation|formation\s+(?:initiale|sp[eé]cialis[eé]e|professionnelle)?\s*(?:exig[eé]e|requise|indispensable)?|dipl[oô]me\s+(?:exig[eé]|requis|indispensable)?)\s+(?:en|dans\s+le\s+domaine\s+(?:de\s+|du\s+|des\s+)?)\s*([a-zà-ÿ0-9'’\-\s,/]{3,45}?)(?=[.;!\n]|$|\b(?:ou\s+exp[eé]rience|et\s+exp[eé]rience|avoir\s+une\s+exp[eé]rience))",
+            edu_text,
+            re.I,
+        )
+        if m_form:
+            dom = re.sub(r"\s+", " ", m_form.group(1)).strip(" -–:,.")
+            if dom and not re.search(r"interne|assur[eé]e|th[eé]orique|pratique|poste|entreprise", dom, re.I):
+                education.append(f"Formation ({dom[:35]})")
+            else:
+                education.append("Formation requise")
 
     _OPTIONAL_LICENSE_RE = re.compile(
         r"\b(?:sans|pas\s+de|aucun)\s+permis\b|"
@@ -254,9 +266,35 @@ def extract_requirements(mission: dict) -> dict:
         "education": ", ".join(education[:2]),
         "certifications": ", ".join(certifications[:4]),
         "experience_req": experience_req,
-        "skills_req": ", ".join(skills[:8]),
+        "skills_req": _normalize_skills_list(skills),
         "details_snippet": snippet,
     }
+
+
+def _normalize_skills_list(raw_items: list, fallback_text: str = "", limit: int = 8) -> str:
+    """Nettoie et déduplique les compétences/outils pour éviter les découpages sur virgule et le bruit ROME."""
+    out: list[str] = []
+    seen: set[str] = set()
+    if fallback_text:
+        clean_fb = re.sub(r"https?://\S+|www\.\S+", " ", fallback_text.lower())
+        for sk, pat in _SKILL_PATTERNS:
+            if pat.search(clean_fb) and sk.lower() not in seen:
+                seen.add(sk.lower())
+                out.append(sk)
+    for item in raw_items:
+        s = re.sub(r"\s+", " ", str(item or "")).strip(" -–·,;.")
+        if not s or len(s) < 2:
+            continue
+        # Éviter les phrases ROME génériques trop longues ou contenant des virgules internes qui cassent split(",")
+        s = re.sub(r"\s*,\s*", " / ", s)
+        if len(s) > 48:
+            continue
+        if s.lower() not in seen:
+            seen.add(s.lower())
+            out.append(s)
+        if len(out) >= limit:
+            break
+    return ", ".join(out[:limit])
 
 
 def _extract_jsonld_job(soup: BeautifulSoup) -> dict:
@@ -428,10 +466,12 @@ def _fetch_france_travail_details(
         if edus:
             reqs["education"] = ", ".join(edus[:2])
 
-    if not reqs.get("skills_req") and isinstance(data.get("listeCompetence"), list):
+    if isinstance(data.get("listeCompetence"), list):
         comps = [c.get("libelleCompetence") or c.get("libelle") for c in data["listeCompetence"] if isinstance(c, dict) and (c.get("libelleCompetence") or c.get("libelle"))]
-        if comps:
-            reqs["skills_req"] = ", ".join(str(c).strip() for c in comps[:8])
+        existing = [s.strip() for s in (reqs.get("skills_req") or "").split(",") if s.strip()]
+        merged_sk = _normalize_skills_list(existing + comps)
+        if merged_sk:
+            reqs["skills_req"] = merged_sk
 
     if isinstance(data.get("listePermis"), list) and data["listePermis"]:
         permis = [

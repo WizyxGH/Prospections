@@ -132,23 +132,23 @@ function FilterSection({
     );
   }
   return (
-    <div className={cn("rounded-lg border bg-muted/30 text-xs", className)}>
+    <div className={cn("rounded-lg border bg-muted/30 text-sm", className)}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left font-semibold text-foreground"
+        className="flex min-h-[48px] w-full items-center justify-between gap-2 px-3.5 py-3 text-left font-semibold text-foreground"
       >
         <span className="flex items-center gap-2">
           <span>{title}</span>
           {badge !== undefined && badge !== 0 && badge !== "" && (
-            <Badge variant="secondary" className="text-[10px] font-medium">
+            <Badge variant="secondary" className="text-xs font-medium">
               {badge}
             </Badge>
           )}
         </span>
         <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
-      {open && <div className="space-y-3 border-t px-3 py-3">{children}</div>}
+      {open && <div className="space-y-3.5 border-t px-3.5 py-3.5">{children}</div>}
     </div>
   );
 }
@@ -222,23 +222,26 @@ function MultiSelectDropdown({
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "flex w-full items-center justify-between gap-2 rounded-md border bg-background px-2.5 text-left text-xs transition-colors hover:bg-accent/40",
-          isMobile ? "h-9" : "h-8",
+          "flex w-full items-center justify-between gap-2 rounded-md border bg-background text-left transition-colors hover:bg-accent/40",
+          isMobile ? "h-11 px-3 text-sm" : "h-8 px-2.5 text-xs",
           selected.length > 0 && "border-primary/50 font-medium text-foreground"
         )}
       >
         <span className="truncate">{summary}</span>
-        <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+        <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
       {open && (
-        <div className="absolute left-0 right-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-md border bg-popover p-2 text-xs shadow-md">
-          <div className="mb-1.5 flex items-center justify-between border-b pb-1">
+        <div className={cn(
+          "absolute left-0 right-0 z-30 mt-1 max-h-64 overflow-y-auto rounded-md border bg-popover p-2 shadow-md",
+          isMobile ? "text-sm" : "text-xs"
+        )}>
+          <div className="mb-1.5 flex items-center justify-between border-b pb-1.5">
             <span className="font-semibold text-foreground">{label}</span>
             {selected.length > 0 && (
               <button
                 type="button"
                 onClick={() => setSelected([])}
-                className="text-[11px] font-medium text-primary hover:underline"
+                className={cn("font-medium text-primary hover:underline", isMobile ? "px-2 py-1 text-xs" : "text-[11px]")}
               >
                 {emptyLabel}
               </button>
@@ -246,8 +249,15 @@ function MultiSelectDropdown({
           </div>
           <div className="space-y-1">
             {options.map((opt) => (
-              <label key={opt.key} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 hover:bg-accent/50">
+              <label
+                key={opt.key}
+                className={cn(
+                  "flex cursor-pointer items-center gap-2.5 rounded hover:bg-accent/50",
+                  isMobile ? "min-h-[44px] px-2.5 py-2" : "px-1.5 py-1"
+                )}
+              >
                 <Checkbox
+                  className={isMobile ? "h-5 w-5" : undefined}
                   checked={selected.includes(opt.key)}
                   onCheckedChange={() => toggleArrayItem(selected, opt.key, setSelected)}
                 />
@@ -352,8 +362,8 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
   };
   const isMobile = p.layout === "mobile";
   const selectCls = cn(
-    "w-full min-w-0 rounded-md border bg-background px-2 text-xs",
-    isMobile ? "h-9" : "h-8"
+    "w-full min-w-0 rounded-md border bg-background",
+    isMobile ? "h-11 px-3 text-sm" : "h-8 px-2 text-xs"
   );
 
   const [hoursLo, hoursHi] = parseWeeklyHoursRange(p.marketWeeklyHours);
@@ -413,10 +423,17 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
   return (
     <div className={cn("grid gap-3", !isMobile && "border-t pt-4 md:grid-cols-2 xl:grid-cols-3")}>
       <FilterSection title="Contrats, Présence & Expérience" badge={contractCount} isMobile={isMobile} defaultOpen={!isMobile}>
-        <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+        <div className={cn("flex flex-wrap", isMobile ? "gap-2" : "gap-x-3 gap-y-1.5")}>
           {p.allContracts.map((ct) => (
-            <label key={ct} className="flex cursor-pointer items-center gap-1.5">
+            <label
+              key={ct}
+              className={cn(
+                "flex cursor-pointer items-center gap-2",
+                isMobile && "min-h-[44px] rounded-lg border bg-background px-3 py-2 text-sm"
+              )}
+            >
               <Checkbox
+                className={isMobile ? "h-5 w-5" : undefined}
                 checked={p.marketContracts.includes(ct)}
                 onCheckedChange={() => p.toggleArrayItem(p.marketContracts, ct, p.setMarketContracts)}
               />

@@ -204,19 +204,33 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
 
           {/* Top Actions */}
           <div className="flex shrink-0 items-center gap-1.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="h-9 w-9 text-muted-foreground hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-              title="Je ne suis pas intéressé (écarter l'offre et pénaliser ce profil dans le scoring)"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDismiss(offer);
-              }}
-            >
-              <EyeOff className="h-4 w-4" />
-            </Button>
+            {(() => {
+              const isDismissed = offer.status === "rejeté" || offer.status === "refusé";
+              return (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className={cn(
+                    "h-9 w-9",
+                    isDismissed
+                      ? "border-red-300 bg-red-50 text-red-600 hover:bg-red-100"
+                      : "text-muted-foreground hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                  )}
+                  title={
+                    isDismissed
+                      ? "Rétablir cette annonce (annuler l'écartement)"
+                      : "Je ne suis pas intéressé (écarter l'offre et pénaliser ce profil dans le scoring)"
+                  }
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDismiss(offer);
+                  }}
+                >
+                  <EyeOff className="h-4 w-4" />
+                </Button>
+              );
+            })()}
 
             <Button
               type="button"

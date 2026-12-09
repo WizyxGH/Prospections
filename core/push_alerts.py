@@ -29,7 +29,36 @@ _CITY_PATTERNS = {
 }
 
 _EXP_RE = re.compile(r"\b(\d{1,2})\s*(?:\+?\s*ans?|à\s*\d+\s*ans?)", re.I)
-_LICENSE_RE = re.compile(r"\bpermis\s*b\b|permis\s*obligatoire", re.I)
+_LICENSE_NEG_OR_OPT_RE = re.compile(
+    r"\b(?:sans|pas\s+de|aucun)\s+permis\b|"
+    r"\bpermis(?:\s+de\s+conduire)?\s+non\s+(?:exig[eé]|requis|obligatoire)\b|"
+    r"\bpermis(?:\s+[a-z0-9]{1,3})?\s+(?:appr[eé]ci[eé]|souhait[eé]|serait\s+un\s+plus|est\s+un\s+plus|un\s+atout)\b",
+    re.I,
+)
+_LICENSE_RE = re.compile(
+    r"\bpermis\s*(?:b|a[12]?|be|c1?|ce|d1?|de|am|pl|moto|poids\s*lourds?)\b|"
+    r"\bpermis\s+(?:de\s+conduire\s+)?(?:obligatoire|exig[eé]|requis|indispensable|valide|en\s+cours\s+de\s+validit[eé])\b|"
+    r"\b(?:titulaire\s+du\s+permis|disposer\s+du\s+permis|avoir\s+le\s+permis|[eê]tre\s+v[eé]hicul[eé])\b|"
+    r"\bv[eé]hicule\s+(?:personnel|individuel|indispensable|exig[eé]|requis|de\s+(?:fonction|service|soci[eé]t[eé])|fourni)\b|"
+    r"\bmoyen\s+de\s+(?:locomotion|transport)\s+(?:personnel|individuel)?\s*(?:obligatoire|exig[eé]|requis|indispensable)\b|"
+    r"\bcaces\b|\bfimo\b|\bfco\b",
+    re.I,
+)
+
+
+def _offer_requires_license(offer: dict, hay: str) -> bool:
+    """Retourne True si l'offre exige un permis de conduire / véhicule."""
+    raw_flags = offer.get("offer_flags")
+    if raw_flags:
+        try:
+            flags = json.loads(raw_flags) if isinstance(raw_flags, str) else raw_flags
+            if isinstance(flags, dict) and flags.get("lic"):
+                return True
+        except Exception:
+            pass
+    certs = str(offer.get("certifications") or "")
+    cleaned = _LICENSE_NEG_OR_OPT_RE.sub(" ", f"{certs} {hay}")
+    return bool(_LICENSE_RE.search(cleaned))
 
 
 def offer_matches_location(offer: dict, city_input: str, radius: str) -> bool:
@@ -111,7 +140,7 @@ def filter_offers_python(offers: list, active_alerts: list) -> list:
                     if max_exp is not None and int(max_exp) < 10 and yrs > int(max_exp):
                         continue
 
-            if license_pref == "no" and _LICENSE_RE.search(hay):
+            if license_pref == "no" and _offer_requires_license(o, hay):
                 continue
 
             if excluded_jobs:

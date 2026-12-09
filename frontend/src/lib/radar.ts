@@ -1491,7 +1491,7 @@ const LICENSE_RULES: [RegExp, string, string, string][] = [
   [/\bpermis\s*(?:be|eb)\b/i, "license_be", "be", "Permis BE requis"],
   [/\bpermis\s*am\b|\bbsr\b|\bbrevet\s+de\s+s[eé]curit[eé]\s+routi[eè]re\b/i, "license_am", "am", "Permis AM (BSR) requis"],
   [/\bpermis\s*a[12]?\b|\bpermis\s*moto\b/i, "license_a", "a", "Permis A requis"],
-  [/\bpermis\s*b\b|permis\s+(?:de\s+conduire|obligatoire|exig[eé]|requis|indispensable|valide)|moyen\s+de\s+(?:locomotion|transport)\s+(?:personnel|individuel)?\s*(?:est\s+)?(?:obligatoire|exig[eé]|requis|indispensable|n[eé]cessaire)|v[eé]hicule\s+(?:personnel|individuel)\s*(?:est\s+)?(?:obligatoire|exig[eé]|requis|indispensable|n[eé]cessaire)|titulaire\s+du\s+permis|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|avantages\s*:[^\n]*\bv[eé]hicule\b/i, "license_b", "b", "Permis B requis"],
+  [/\bpermis\s*b\b|permis\s+(?:de\s+conduire\s+)?(?:obligatoire|exig[eé]|requis|indispensable|valide|en\s+cours\s+de\s+validit[eé])|moyen\s+de\s+(?:locomotion|transport)\s+(?:personnel|individuel)?\s*(?:est\s+)?(?:obligatoire|exig[eé]|requis|indispensable|n[eé]cessaire)|v[eé]hicule\s+(?:personnel|individuel)\s*(?:est\s+)?(?:obligatoire|exig[eé]|requis|indispensable|n[eé]cessaire)|v[eé]hicule\s+(?:indispensable|exig[eé]|requis)|(?:titulaire|disposer|avoir)\s+(?:du|le)\s+permis|[eê]tre\s+v[eé]hicul[eé]|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|avantages\s*:[^\n]*\bv[eé]hicule\b/i, "license_b", "b", "Permis B requis"],
   [/\bcaces\b/i, "license_caces", "caces", "CACES requis"],
   [/\bfimo\b|\bfco\b/i, "license_fimo", "fimo", "FIMO / FCO"],
 ];
@@ -2688,7 +2688,7 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
         const cleanParts = normComp.split(/\s*[\/|]\s*/).filter((p) => p && !/^(?:h|f|nb|x)$/i.test(p.trim()));
         const targetPart = cleanParts.length > 1 ? cleanParts[cleanParts.length - 1] : normComp;
         let words = (targetPart.match(/[a-z0-9]+/g) || []).filter(
-          (w) => !DEDUPE_COMPANY_NOISE.has(w)
+          (w) => !DEDUPE_COMPANY_NOISE.has(w) && !/^\d{2,3}$/.test(w)
         );
         if (words.length >= 2 && words[0].length === 1 && words[1].length >= 3) words = words.slice(1);
         if (words.length >= 3 && DEDUPE_INSTITUTION_PREFIXES.has(words[0])) {

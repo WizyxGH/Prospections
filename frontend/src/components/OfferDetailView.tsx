@@ -381,7 +381,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
   const skillList = (offer.skills_req || "")
     .split(",")
     .map((s) => s.trim())
-    .filter((s) => s && !BENEFIT_LABELS.has(s.toLowerCase()));
+    .filter((s) => s.length >= 2 && !BENEFIT_LABELS.has(s.toLowerCase()) && !/^(?:un\s+lieu|un\s+local|une?\s+[eé]quipe)$/i.test(s));
   const benefitsList = extractOfferBenefits(offer);
 
   return (
@@ -490,19 +490,31 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
 
           <div className="flex shrink-0 items-center gap-2">
             <ScoreBadge score={offer.score} title={`Pertinence offre : ${offer.score || 0}/100`} />
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="h-9 w-9 text-muted-foreground hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-              title="Je ne suis pas intéressé"
-              onClick={() => {
-                onDismiss(offer);
-                onBack();
-              }}
-            >
-              <EyeOff className="h-4 w-4" />
-            </Button>
+            {(() => {
+              const isDismissed = offer.status === "rejeté" || offer.status === "refusé";
+              return (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className={cn(
+                    "h-9 w-9",
+                    isDismissed
+                      ? "border-red-300 bg-red-50 text-red-600 hover:bg-red-100"
+                      : "text-muted-foreground hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                  )}
+                  title={isDismissed ? "Rétablir cette annonce" : "Je ne suis pas intéressé"}
+                  onClick={() => {
+                    onDismiss(offer);
+                    if (!isDismissed) {
+                      onBack();
+                    }
+                  }}
+                >
+                  <EyeOff className="h-4 w-4" />
+                </Button>
+              );
+            })()}
             <Button
               type="button"
               variant="outline"
