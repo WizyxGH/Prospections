@@ -1519,6 +1519,8 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Mango", "https://mango.wd3.myworkdayjobs.com/fr-FR/Mango_Work_Your_Passion", ""),
     ("Boulangerie Ange", "https://boulangerie-ange.recruitee.com/", ""),
     ("MSC Cruises", "https://careers.msccruises.com/sitemap.xml", ""),
+    ("Heytens", "https://heytens.recruitee.com/", ""),
+    ("La Casa de las Carcasas", "https://lacasadelascarcasas.teamtailor.com", ""),
 ]
 
 
