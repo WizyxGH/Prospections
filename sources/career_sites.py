@@ -429,7 +429,7 @@ def _match_ats_in_html(html_txt: str, name: str, default_loc: str, kind: str, pa
 
 def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
     out = []
-    scripts = soup.css("script[type='application/ld+json']") if hasattr(soup, "css") else soup.select("script[type='application/ld+json']")
+    scripts = soup.select("script[type='application/ld+json']")
     for script in scripts:
         raw = (script.text() if hasattr(script, "text") and not hasattr(script, "stripped_strings") else (script.string or script.get_text() or "")).strip()
         if not raw or "JobPosting" not in raw:
@@ -1527,6 +1527,9 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("La Casa de las Carcasas", "https://lacasadelascarcasas.teamtailor.com", ""),
     ("Histoire d'Or", "https://rejoindre.histoiredor.com/offres-emploi/", ""),
     ("Centrakor", "https://www.centrakor.com/recrutement/", ""),
+    ("Basic-Fit", "https://basicfit.wd103.myworkdayjobs.com/BasicFit_Career_Site_france", ""),
+    ("Groupe Bertrand (Au Bureau / Hippopotamus / Léon / Volfoni)", "https://recrutement.bertrand-franchise.com", ""),
+    ("Biocoop Jardin d'Eden", "https://www.biocoopjardindeden.fr/offres-d-emploi", "Nice"),
 ]
 
 
