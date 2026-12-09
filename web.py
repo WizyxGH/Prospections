@@ -2424,7 +2424,7 @@ def _run_post_collect() -> None:
         try:
             cand_rows = conn.execute(
                 """
-                SELECT id, url, title, company, location, rate, education, experience_req, certifications, skills_req, details_snippet, published
+                SELECT id, url, title, company, location, rate, education, experience_req, certifications, skills_req, details_snippet, published, contract
                 FROM offers
                 WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
                   AND (
@@ -2443,7 +2443,7 @@ def _run_post_collect() -> None:
             def _enrich_row(r):
                 if time.monotonic() >= deadline:
                     return None
-                oid, url, title, comp, loc, rate, edu, exp_req, certs, skills, snip, pub = r
+                oid, url, title, comp, loc, rate, edu, exp_req, certs, skills, snip, pub, cur_contract = r
                 res = offer_enrichment.fetch_offer_details(url, title or "")
                 return (r, res) if res else None
             with ThreadPoolExecutor(max_workers=8) as pool:
@@ -2451,7 +2451,7 @@ def _run_post_collect() -> None:
             det_updates = []
             exp_ids = []
             for r, res in enriched_items:
-                oid, url, title, comp, loc, rate, edu, exp_req, certs, skills, snip, pub = r
+                oid, url, title, comp, loc, rate, edu, exp_req, certs, skills, snip, pub, cur_contract = r
                 if res.get("expired"):
                     exp_ids.append((oid,))
                     continue
@@ -2473,10 +2473,15 @@ def _run_post_collect() -> None:
                 if res.get("location") and (not new_loc.strip() or len(new_loc) > 65 or "ajouter l" in new_loc.lower()):
                     new_loc = res["location"]
                 new_pub = pub or res.get("published") or ""
+                new_contract = cur_contract or ""
+                if new_snip:
+                    detected_c = missions.detect_contract(title or "", new_snip, new_contract or "cdi")
+                    if detected_c and detected_c != new_contract and (detected_c != "cdi" or not new_contract):
+                        new_contract = detected_c
                 if (new_snip != (snip or "") or new_comp != (comp or "") or new_loc != (loc or "") or new_rate != (rate or "")
                         or new_edu != (edu or "") or new_exp != (exp_req or "") or new_certs != (certs or "")
-                        or new_skills != (skills or "") or new_pub != (pub or "")):
-                    det_updates.append((new_snip, new_comp, new_loc, new_rate, new_edu, new_exp, new_certs, new_skills, new_pub, oid))
+                        or new_skills != (skills or "") or new_pub != (pub or "") or new_contract != (cur_contract or "")):
+                    det_updates.append((new_snip, new_comp, new_loc, new_rate, new_edu, new_exp, new_certs, new_skills, new_pub, new_contract, new_contract, oid))
             if det_updates or exp_ids:
                 conn = storage.connect(PROSPECTS_DB)
                 try:
@@ -2485,7 +2490,8 @@ def _run_post_collect() -> None:
                             """
                             UPDATE offers
                                SET details_snippet = ?, company = ?, location = ?, rate = ?, education = ?,
-                                   experience_req = ?, certifications = ?, skills_req = ?, published = ?
+                                   experience_req = ?, certifications = ?, skills_req = ?, published = ?,
+                                   contract = ?, offer_type = ?
                              WHERE id = ?
                             """,
                             det_updates,
@@ -2618,6 +2624,14 @@ def _run_post_collect() -> None:
 
 
 def _run_auto_scrape(force: bool = False, cities_override: Optional[List[str]] = None, run_post: bool = True) -> dict:
+    if not force:
+        try:
+            from zoneinfo import ZoneInfo
+            paris_hour = datetime.now(ZoneInfo("Europe/Paris")).hour
+        except Exception:
+            paris_hour = datetime.now().hour
+        if 0 <= paris_hour < 7:
+            return {"skipped": True, "offers_processed": 0}
     state_file = storage.DATA_DIR / "last_auto_scrape.json"
     cities = [c.strip() for c in (cities_override or ["Nice", "Toulon", "Saintes"]) if c.strip()]
     now = time.time()

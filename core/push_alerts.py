@@ -79,7 +79,10 @@ def filter_offers_python(offers: list, active_alerts: list) -> list:
                 str(o.get(k) or "")
                 for k in ("title", "company", "summary", "metier", "details_snippet", "skills_req", "education", "experience_req", "certifications", "notes")
             ).lower()
-            if terms and not any(t in hay for t in terms):
+            if terms and not any(
+                bool(re.search(rf"\b{re.escape(t)}\b", hay)) if len(t) <= 4 else (t in hay)
+                for t in terms
+            ):
                 continue
 
             raw_c = (o.get("contract") or o.get("offer_type") or "").lower()

@@ -1359,6 +1359,7 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         or "recrute.leroymerlin.fr" in host_low
         or "b-hive.group" in host_low
         or "careers.lacoste.com" in host_low
+        or "careers.msccruises.com" in host_low
         or "fr.action.jobs" in host_low
         or "careers.oniverse.it" in host_low
     ):
@@ -1516,6 +1517,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Courir", "https://jobs.smartrecruiters.com/Courir", ""),
     ("Mango", "https://mango.wd3.myworkdayjobs.com/fr-FR/Mango_Work_Your_Passion", ""),
     ("Boulangerie Ange", "https://boulangerie-ange.recruitee.com/", ""),
+    ("MSC Cruises", "https://careers.msccruises.com/sitemap.xml", ""),
 ]
 
 

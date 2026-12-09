@@ -780,7 +780,19 @@ export function getOfferScheduleInfo(offer: Offer): {
   const text = `${offer.title || ""} ${offer.summary || ""} ${(offer.details_snippet || "").slice(0, 3500)}`;
   const low = text.toLowerCase();
 
+  let hoursRange = "";
   let hours = typeof flags.hrs === "number" && flags.hrs >= 5 && flags.hrs <= 60 ? flags.hrs : undefined;
+  if (!hours) {
+    const hrRangeM = low.match(/\b([1-9]|[12]\d|3[0-5])\s*(?:à|a|-|–)\s*([1-9]|[12]\d|3[0-9])\s*(?:h|heures?)(?:\s*(?:\/|\s*par\s*)?\s*sem(?:aine)?|\s*hebdo)?\b/);
+    if (hrRangeM) {
+      const h1 = parseInt(hrRangeM[1], 10);
+      const h2 = parseInt(hrRangeM[2], 10);
+      if (h1 < h2 && (h2 <= 20 || /sem|hebdo/.test(hrRangeM[0]))) {
+        hours = Math.round((h1 + h2) / 2);
+        hoursRange = `${h1}–${h2}h / sem.`;
+      }
+    }
+  }
   if (!hours) {
     const hm =
       low.match(/\b(\d{1,2})\s*(?:h|heures?)\s*(?:hebdo(?:madaire)?|(?:\/|\s*par\s*)?sem(?:aine)?)\b/) ||
@@ -843,8 +855,9 @@ export function getOfferScheduleInfo(offer: Offer): {
   }
 
   const parts: string[] = [];
-  if (workTime === "parttime") parts.push(hours ? `Temps partiel · ${hours}h` : "Temps partiel");
-  else if (workTime === "fulltime") parts.push(hours ? `Temps plein · ${hours}h` : "Temps plein");
+  if (workTime === "parttime") parts.push(hoursRange ? `Temps partiel · ${hoursRange}` : (hours ? `Temps partiel · ${hours}h` : "Temps partiel"));
+  else if (workTime === "fulltime") parts.push(hoursRange ? `Temps plein · ${hoursRange}` : (hours ? `Temps plein · ${hours}h` : "Temps plein"));
+  else if (hoursRange) parts.push(hoursRange);
   else if (hours) parts.push(`${hours}h / sem.`);
   if (slot) parts.push(slot);
   if (days === "lun_sam") parts.push("Lun–Sam");
@@ -1004,7 +1017,33 @@ export function getOfferAddress(offer: Offer): string {
   if (directStreet && /\b\d{5}\b/.test(directStreet)) {
     return formatFrenchAddress(directStreet);
   }
-  const cpHit = findPostalMatch(loc) || (pmSameCity ? findPostalMatch(pmAddr) : null) || findPostalMatch(primaryGeo) || findPostalMatch(snippetGeo, true);
+  const CITY_TO_CP: Record<string, string> = {
+    "nice": "06000",
+    "cannes": "06400",
+    "valbonne": "06560",
+    "grasse": "06130",
+    "antibes": "06600",
+    "cagnes-sur-mer": "06800",
+    "saint-laurent-du-var": "06700",
+    "menton": "06500",
+    "villeneuve-loubet": "06270",
+    "saint-jean-cap-ferrat": "06230",
+    "villefranche-sur-mer": "06230",
+    "beaulieu-sur-mer": "06310",
+    "toulon": "83000",
+    "saintes": "17100",
+    "pons": "17800",
+  };
+  const cleanLocCityKey = loc.toLowerCase().replace(/\s*[-–(]\s*\d{2,5}\s*\)?\s*$/, "").trim();
+  const explicitLocCp = CITY_TO_CP[cleanLocCityKey];
+  const cpHit = findPostalMatch(loc) || (pmSameCity ? findPostalMatch(pmAddr) : null) || (!explicitLocCp ? (findPostalMatch(primaryGeo) || findPostalMatch(snippetGeo, true)) : null);
+  if (explicitLocCp && !cpHit) {
+    const fmtCity = formatCity(cleanLocCityKey);
+    if (directStreet) {
+      return formatFrenchAddress(`${directStreet}, ${explicitLocCp} ${fmtCity}`);
+    }
+    return `${explicitLocCp} ${fmtCity}`;
+  }
   if (cpHit) {
     const inseeMapped = INSEE_TO_CP[cpHit.cp];
     const cp = inseeMapped ? inseeMapped.cp : cpHit.cp;
@@ -1187,6 +1226,7 @@ export const CERT_OPTIONS = [
   { key: "carte_pro", label: "Carte pro" },
   { key: "stcw", label: "STCW / ENG1" },
   { key: "haccp", label: "HACCP" },
+  { key: "pack_office", label: "Pack Office" },
   { key: "aipr", label: "AIPR" },
   { key: "other", label: "Autre certification" },
 ] as const;
@@ -1399,7 +1439,7 @@ const REQUIRED_DIPLOMA_PATTERNS: [RegExp, string][] = [
   [/\bbts\s+sio\b/i, "bts sio"],
   [/\bbut\s+mmi\b/i, "but mmi"],
   [/\bbts\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
-  [/\bcap\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
+  [/\bcap\s+(?!3000\b|sud\b|nord\b|est\b|ouest\b|d['’]|ferrat\b|martin\b|vert\b|esterel\b|croisette\b|emploi\b|antibes\b|sur\b|de\b|du\b|des\b|et\b|en\b|pour\b|[àa]\b)[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
   [/\bbep\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
   [/\bbaccalaur[eé]at\s+professionnel\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
   [/\bdipl[oô]me\s+d['’][eé]tat\s+[a-z0-9àâäéèêëïîôöùûüç]{2,20}\b/i, ""],
@@ -1737,27 +1777,45 @@ export function formatExpRangeLabel(minExp: number, maxExp: number): string {
 
 export function getOfferMinExperienceYears(o: Offer): number | null {
   const req = (o.experience_req || "").toLowerCase();
-  const text = `${req} ${o.title || ""} ${o.summary || ""} ${o.details_snippet || ""}`
-    .toLowerCase()
-    .replace(/(?:depuis(?:\s+plus\s+de)?|fond[eé]e?\s+(?:il\s+y\s+a|depuis)|il\s+y\s+a)\s+\d{1,3}\s*ans?\b|\b\d{1,3}\s*ans?\s+d['’](?:existence|histoire|savoir[- ]faire)\b/gi, " ");
+  const wordNums: Record<string, string> = {
+    un: "1", une: "1", deux: "2", trois: "3", quatre: "4",
+    cinq: "5", six: "6", sept: "7", huit: "8", neuf: "9", dix: "10",
+  };
+  const normExpText = (raw: string) =>
+    raw
+      .toLowerCase()
+      .replace(/(?:depuis(?:\s+plus\s+de)?|fond[eé]e?\s+(?:il\s+y\s+a|depuis)|il\s+y\s+a)\s+\d{1,3}\s*ans?\b|\b\d{1,3}\s*ans?\s+d['’](?:existence|histoire|savoir[- ]faire|anciennet[eé])\b|\b(?:avoir(?:\s+au\s+moins)?|[aâ]g[eé](?:e)?\s+de|minimum)\s*(?:1[6-9]|2[01])\s*ans\b/gi, " ")
+      .replace(/\b(?:d['’]\s*)?(un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+(?=ans?\b|ann[eé]es?\b)/gi, (_, w: string) => `${wordNums[w.toLowerCase()] || w} `);
+
+  const bodyText = normExpText(`${o.title || ""} ${o.summary || ""} ${o.details_snippet || ""}`);
+  const text = `${req} ${bodyText}`;
+
+  let reqVal: number | null = null;
   const reqDirectM = req.match(
     /(?:^|\b)(>|plus\s+de|sup[eé]rieur(?:e)?\s+[àa]|>=|≥|au\s+moins|minimum|exp[eé]rience\s+(?:exig[eé]e|demand[eé]e|requise)\s+de)?\s*(\d{1,2})\s*\+?\s*an(?:\(s\)|s)?(?=\s|$|[.,;:/-])/i
   );
   if (reqDirectM) {
     const val = parseInt(reqDirectM[2], 10);
-    return reqDirectM[1] && /^(?:>|plus\s+de|sup[eé]rieur)/i.test(reqDirectM[1]) ? val + 1 : val;
+    reqVal = reqDirectM[1] && /^(?:>|plus\s+de|sup[eé]rieur)/i.test(reqDirectM[1]) ? val + 1 : val;
   }
-  const rangeM = text.match(/(\d{1,2})\s*(?:à|a|–|-|\/)\s*(\d{1,2})\s*an(?:\(s\)|s)?(?=\s|$|[.,;:/-])/i);
+
+  let bodyVal: number | null = null;
+  const rangeM = bodyText.match(/(\d{1,2})\s*(?:à|a|–|-|\/)\s*(\d{1,2})\s*an(?:\(s\)|s)?(?=\s|$|[.,;:/-])/i);
   if (rangeM) {
-    return parseInt(rangeM[1], 10);
+    bodyVal = parseInt(rangeM[1], 10);
   }
-  const gtM = text.match(/(?:>|plus\s+de|sup[eé]rieur(?:e)?\s+[àa])\s*(\d{1,2})\s*an(?:\(s\)|s)?\s*(?:d['’]exp)?/i);
+  const gtM = bodyText.match(/(?:>|plus\s+de|sup[eé]rieur(?:e)?\s+[àa])\s*(\d{1,2})\s*an(?:\(s\)|s)?\s*(?:d['’]exp)?/i);
   if (gtM) {
-    return parseInt(gtM[1], 10) + 1;
+    const v = parseInt(gtM[1], 10) + 1;
+    bodyVal = bodyVal === null ? v : Math.max(bodyVal, v);
   }
-  const singleM = text.match(/(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+|>=|≥\s*)(\d{1,2})\s*\+?\s*an(?:\(s\)|s)?|\b(\d{1,2})\s*\+?\s*an(?:\(s\)|s)?\s*(?:et\s+plus|minimum|mini|d['’]exp|\(?\s*(?:requis[e]?|exig[eé]e?|souhait[eé]e?|obligatoire|indispensable|appr[eé]ci[eé]e?)\s*\)?)/i);
+  const singleM = bodyText.match(/(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+|>=|≥\s*)(\d{1,2})\s*\+?\s*an(?:\(s\)|s)?|\b(\d{1,2})\s*\+?\s*an(?:\(s\)|s)?\s*(?:et\s+plus|minimum|mini|d['’]exp|\(?\s*(?:requis[e]?|exig[eé]e?|souhait[eé]e?|obligatoire|indispensable|appr[eé]ci[eé]e?)\s*\)?)/i);
   if (singleM) {
-    return parseInt(singleM[1] || singleM[2], 10);
+    const v = parseInt(singleM[1] || singleM[2], 10);
+    bodyVal = bodyVal === null ? v : Math.max(bodyVal, v);
+  }
+  if (reqVal !== null || bodyVal !== null) {
+    return reqVal !== null && bodyVal !== null ? Math.max(reqVal, bodyVal) : (reqVal ?? bodyVal);
   }
   const reqMonthM = req.match(/\b(\d{1,2})\s*mois\b/i);
   if (reqMonthM) {
@@ -2067,7 +2125,13 @@ export function matchesSmartSearch(haystack: string, query: string): boolean {
 
   return orBranches.some((branch) => {
     const normBranch = normalizeSearchStr(branch);
-    if (normBranch && hayNorm.includes(normBranch)) return true;
+    if (normBranch) {
+      if (normBranch.length <= 4 && !normBranch.includes(" ")) {
+        if (new RegExp(`\\b${normBranch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(hayNorm)) return true;
+      } else if (hayNorm.includes(normBranch)) {
+        return true;
+      }
+    }
 
     const romeMatch = branch.match(/^(.*?)\s*\(([A-Z]\d{4})\)\s*$/);
     if (romeMatch) {
@@ -2330,7 +2394,7 @@ export function offerMatchesLocation(o: Offer, cityInput: string, radiusSelect: 
       if (addrZips && addrZips.length > 0 && !addrZips.some((z) => /^06[0-3]00$/.test(z))) {
         return false;
       }
-      const otherCitiesRe = /\b(cannes|antibes|valbonne|sophia[- ]antipolis|cagnes(?:-sur-mer)?|saint[- ]laurent(?:-du-var)?|monaco|monte[- ]carlo|menton|grasse|carros|villefranche(?:-sur-mer)?|beaulieu(?:-sur-mer)?|eze|la trinit[eé]|vence|vallauris|golfe[- ]juan|biot|mougins|mandelieu|villeneuve[- ]loubet|sainte[- ]maxime|fr[eé]jus|saint[- ]rapha[eë]l|hy[eè]res|draguignan|toulon|cassis|aix[- ]en[- ]provence|marseille|paris|lyon)\b/i;
+      const otherCitiesRe = /\b(cannes|antibes|valbonne|sophia[- ]antipolis|cagnes(?:-sur-mer)?|saint[- ]laurent(?:-du-var)?|monaco|monte[- ]carlo|menton|grasse|carros|villefranche(?:-sur-mer)?|beaulieu(?:-sur-mer)?|saint[- ]?jean[- ]?cap[- ]?ferrat|cap[- ]?ferrat|cap[- ]?d['’]ail|falicon|saint[- ]?andr[eé](?:[- ]?de[- ]?la[- ]?roche)?|contes|drap|colomars|gatti[eè]res|aspremont|castagniers|tourrette[- ]?levens|eze|la trinit[eé]|vence|vallauris|golfe[- ]juan|biot|mougins|mandelieu|villeneuve[- ]loubet|sainte[- ]maxime|fr[eé]jus|saint[- ]rapha[eë]l|hy[eè]res|draguignan|toulon|cassis|aix[- ]en[- ]provence|marseille|paris|lyon)\b/i;
       if (/\b(?:06[4-9]\d{2}|(?:0[1-57-9]|[1-9]\d)\d{3})\b/.test(rawLoc)) {
         return false;
       }
