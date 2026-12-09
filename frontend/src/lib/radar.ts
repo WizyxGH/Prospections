@@ -3248,10 +3248,15 @@ export function offerPassesExcludedJobs(o: Pick<Offer, "title" | "metier" | "edu
   const hay = normalizeForDedupe(`${o.title || ""} ${o.metier || ""} ${o.education || ""}`);
   if (!hay) return true;
   return !excludedJobs.some((term) => {
-    const clean = normalizeForDedupe(term).trim();
-    if (!clean) return false;
-    const stem = clean.length >= 5 && clean.endsWith("s") ? clean.slice(0, -1) : clean;
-    return hay.includes(clean) || (stem.length >= 4 && hay.includes(stem));
+    const rawNoRome = term.replace(/\([A-Z]\d{4}\)/gi, " ").trim();
+    const variants = rawNoRome.split(/\s*\/\s*/).map((v) => v.trim()).filter(Boolean);
+    const candidates = [term, rawNoRome, ...variants];
+    return candidates.some((cand) => {
+      const clean = normalizeForDedupe(cand).trim();
+      if (!clean || clean.length < 3) return false;
+      const stem = clean.length >= 5 && clean.endsWith("s") ? clean.slice(0, -1) : clean;
+      return hay.includes(clean) || (stem.length >= 4 && hay.includes(stem));
+    });
   });
 }
 
