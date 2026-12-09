@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Expand, Layers, LocateFixed, MapPin, Minimize2, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { Expand, Layers, MapPin, Minimize2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { clusterByPixelGrid, type MapCluster } from "@/lib/map-clusters";
@@ -85,7 +85,7 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
   const tilesRef = useRef<L.TileLayer | null>(null);
   const [mapStyle, setMapStyle] = useState<MapStyle>("plan");
   const [fullscreen, setFullscreen] = useState(false);
-  const [showSidebar, setShowSidebar] = useState(true);
+  const showSidebar = false;
   const [visibleItems, setVisibleItems] = useState<MapMarkerItem<T>[]>(items);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [selectedCluster, setSelectedCluster] = useState<MapMarkerItem<T>[] | null>(null);
@@ -237,33 +237,6 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            type="button"
-            variant={showSidebar ? "secondary" : "ghost"}
-            size="sm"
-            className="h-7 px-2 text-xs"
-            onClick={() => setShowSidebar((s) => !s)}
-            title="Afficher / masquer la liste synchronisée à la carte"
-          >
-            {showSidebar ? <PanelLeftClose className="mr-1 h-3.5 w-3.5" /> : <PanelLeftOpen className="mr-1 h-3.5 w-3.5" />}
-            Liste ({visibleItems.length})
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-xs"
-            onClick={() => {
-              const map = mapRef.current;
-              if (!map || items.length === 0) return;
-              const bounds = L.latLngBounds(items.map((i) => [i.latitude, i.longitude] as [number, number]));
-              if (bounds.isValid()) map.fitBounds(bounds, { padding: [36, 36], maxZoom: 13, animate: true });
-            }}
-            title="Recentrer sur toutes les annonces"
-          >
-            <LocateFixed className="mr-1 h-3.5 w-3.5" />
-            Recentrer
-          </Button>
           <Button
             type="button"
             variant={mapStyle === "plan" ? "secondary" : "ghost"}

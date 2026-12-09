@@ -79,6 +79,8 @@ export interface MarketFiltersPanelProps {
   setMarketWorkTime: (v: string) => void;
   marketRqth: string;
   setMarketRqth: (v: string) => void;
+  marketReplacement: string;
+  setMarketReplacement: (v: string) => void;
   marketShiftType: string;
   setMarketShiftType: (v: string) => void;
   marketMaxTransit: string;
@@ -400,6 +402,7 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
     (p.marketScreenType !== "all" ? 1 : 0) +
     (p.marketDatePosted !== "all" ? 1 : 0) +
     (p.marketRqth !== "all" ? 1 : 0) +
+    (p.marketReplacement !== "all" ? 1 : 0) +
     (p.marketMaxTransit !== "all" ? 1 : 0) +
     (p.marketScoreMin > 0 ? 1 : 0) +
     (p.marketSalaryMin > 0 ? 1 : 0) +
@@ -827,7 +830,7 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
             <option value="7">7 derniers jours</option>
             <option value="30">30 derniers jours</option>
           </select>
-          <div className="inline-flex h-8 w-full items-center rounded-md border bg-background p-0.5 text-xs">
+          <div className={cn("inline-flex w-full items-center rounded-md border bg-background p-0.5", isMobile ? "h-11 text-sm" : "h-8 text-xs")}>
             {(
               [
                 { value: "all", label: "Écran : Tous" },
@@ -839,17 +842,19 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
                 key={opt.value}
                 type="button"
                 onClick={() => p.setMarketScreenType(p.marketScreenType === opt.value && opt.value !== "all" ? "all" : opt.value)}
-                className={`flex-1 rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                className={cn(
+                  "flex-1 rounded font-medium transition-colors",
+                  isMobile ? "py-2 text-xs" : "px-2 py-1 text-[11px]",
                   p.marketScreenType === opt.value
                     ? "bg-primary text-primary-foreground shadow-xs"
                     : "text-muted-foreground hover:text-foreground"
-                }`}
+                )}
               >
                 {opt.label}
               </button>
             ))}
           </div>
-          <div className="inline-flex h-8 w-full items-center rounded-md border bg-background p-0.5 text-xs">
+          <div className={cn("inline-flex w-full items-center rounded-md border bg-background p-0.5", isMobile ? "h-11 text-sm" : "h-8 text-xs")}>
             {(
               [
                 { value: "all", label: "RQTH : Tous" },
@@ -861,11 +866,37 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
                 key={opt.value}
                 type="button"
                 onClick={() => p.setMarketRqth(p.marketRqth === opt.value && opt.value !== "all" ? "all" : opt.value)}
-                className={`flex-1 rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                className={cn(
+                  "flex-1 rounded font-medium transition-colors",
+                  isMobile ? "py-2 text-xs" : "px-2 py-1 text-[11px]",
                   p.marketRqth === opt.value
                     ? "bg-primary text-primary-foreground shadow-xs"
                     : "text-muted-foreground hover:text-foreground"
-                }`}
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <div className={cn("inline-flex w-full items-center rounded-md border bg-background p-0.5", isMobile ? "h-11 text-sm" : "h-8 text-xs")}>
+            {(
+              [
+                { value: "all", label: "Rempl. : Tous" },
+                { value: "exclude", label: "Hors rempl." },
+                { value: "only", label: "Remplacement" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => p.setMarketReplacement(p.marketReplacement === opt.value && opt.value !== "all" ? "all" : opt.value)}
+                className={cn(
+                  "flex-1 rounded font-medium transition-colors",
+                  isMobile ? "py-2 text-xs" : "px-2 py-1 text-[11px]",
+                  p.marketReplacement === opt.value
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
               >
                 {opt.label}
               </button>

@@ -662,12 +662,15 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
 
         {(offer.details_snippet || cleanedSummary) && (() => {
           const rawOrig = offer.details_snippet || cleanedSummary || "";
+          const noiseLineRe = /^(?:salaires?\s+pour\b.*|.+\bjob\s+types\s+in\b.*|comment\s+(?:devenir|faire)\b.*\?|que\s+fait\s+un(?:e)?\b.*\?|formation\s+en\b.*:\s*le\s+guide|les\s+m[eé]tiers\s+du\b.*:\s*\d+\s*r[oô]les?\s+[àa]\s+d[eé]couvrir|.+,\s*[a-zà-ÿ'\-\s]+\(\d{2,3}\)\s*:\s*emplois?)$/i;
           const seenParas = new Set<string>();
           const rawText = rawOrig
             .split(/\n+/)
             .filter((line) => {
-              const norm = line.trim().toLowerCase().replace(/\s+/g, " ");
-              if (!norm) return true;
+              const trimmed = line.trim();
+              if (!trimmed) return true;
+              if (noiseLineRe.test(trimmed)) return false;
+              const norm = trimmed.toLowerCase().replace(/\s+/g, " ");
               if (norm.length >= 45 && seenParas.has(norm)) return false;
               if (norm.length >= 45) seenParas.add(norm);
               return true;

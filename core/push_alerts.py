@@ -144,8 +144,8 @@ def filter_offers_python(offers: list, active_alerts: list) -> list:
                 continue
 
             if excluded_jobs:
-                tm_hay = f"{o.get('title') or ''} {o.get('metier') or ''}".lower()
-                if any(ex in tm_hay for ex in excluded_jobs):
+                tm_hay = f"{o.get('title') or ''} {o.get('metier') or ''} {o.get('education') or ''}".lower()
+                if any(ex in tm_hay or ex.rstrip("s") in tm_hay for ex in excluded_jobs):
                     continue
 
             matched_urls.add(url)

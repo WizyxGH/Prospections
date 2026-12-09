@@ -243,6 +243,7 @@ export interface SearchAlert {
   duration?: string;
   excluded_jobs?: string[];
   shift_type?: "all" | "day" | "night";
+  replacement?: "all" | "only" | "exclude";
   weekend_work?: "all" | "no_weekend" | "weekend_only";
   start_date_min?: string;
   max_transit_min?: number;

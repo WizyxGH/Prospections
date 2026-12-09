@@ -352,6 +352,9 @@ export function SearchView(props: SearchViewProps) {
   const [marketRqth, setMarketRqth] = useState<string>(
     () => urlParams?.get("rqth") ?? (typeof savedFilters.marketRqth === "string" ? savedFilters.marketRqth : "all")
   );
+  const [marketReplacement, setMarketReplacement] = useState<string>(
+    () => urlParams?.get("replacement") ?? (typeof savedFilters.marketReplacement === "string" ? savedFilters.marketReplacement : "all")
+  );
   const [marketWeeklyHours, setMarketWeeklyHours] = useState<string>(
     () => urlParams?.get("hours") ?? (typeof savedFilters.marketWeeklyHours === "string" ? savedFilters.marketWeeklyHours : "all")
   );
@@ -397,6 +400,7 @@ export function SearchView(props: SearchViewProps) {
           marketDatePosted,
           marketWorkTime,
           marketRqth,
+          marketReplacement,
           marketWeeklyHours,
           marketDuration,
         })
@@ -434,6 +438,7 @@ export function SearchView(props: SearchViewProps) {
     marketDatePosted,
     marketWorkTime,
     marketRqth,
+    marketReplacement,
     marketWeeklyHours,
     marketDuration,
   ]);
@@ -474,6 +479,7 @@ export function SearchView(props: SearchViewProps) {
               { key: "date", value: marketDatePosted, isDefault: marketDatePosted === "all" },
               { key: "work_time", value: marketWorkTime, isDefault: marketWorkTime === "all" },
               { key: "rqth", value: marketRqth, isDefault: marketRqth === "all" },
+              { key: "replacement", value: marketReplacement, isDefault: marketReplacement === "all" },
               { key: "hours", value: marketWeeklyHours, isDefault: marketWeeklyHours === "all" },
               { key: "duration", value: marketDuration, isDefault: marketDuration === "all" || !showDurationFilter },
             ]
@@ -509,6 +515,7 @@ export function SearchView(props: SearchViewProps) {
     marketDatePosted,
     marketWorkTime,
     marketRqth,
+    marketReplacement,
     marketWeeklyHours,
     marketDuration,
     showDurationFilter,
@@ -533,6 +540,7 @@ export function SearchView(props: SearchViewProps) {
     setMarketScreenType(al.screen_type || "all");
     setMarketWorkTime(al.work_time || "all");
     setMarketRqth(al.rqth || "all");
+    setMarketReplacement(al.replacement || "all");
     setMarketWeeklyHours(al.weekly_hours || "all");
     setMarketDuration(al.duration || "all");
     setMarketShiftType(al.shift_type || "all");
@@ -569,6 +577,7 @@ export function SearchView(props: SearchViewProps) {
       screen_type: marketScreenType as SearchAlert["screen_type"],
       work_time: marketWorkTime as SearchAlert["work_time"],
       rqth: marketRqth as SearchAlert["rqth"],
+      replacement: marketReplacement as SearchAlert["replacement"],
       weekly_hours: marketWeeklyHours,
       duration: showDurationFilter ? marketDuration : "all",
       shift_type: marketShiftType as SearchAlert["shift_type"],
@@ -923,6 +932,8 @@ export function SearchView(props: SearchViewProps) {
       if (marketWorkTime !== "all" && getOfferWorkTime(o) !== marketWorkTime) return false;
       if (marketRqth === "exclude" && isRqthReserved(o)) return false;
       if (marketRqth === "only" && !isRqthReserved(o)) return false;
+      if (marketReplacement === "exclude" && tagsInfo.isReplacement) return false;
+      if (marketReplacement === "only" && !tagsInfo.isReplacement) return false;
       if (marketWeeklyHours !== "all") {
         const [minH, maxH] = parseWeeklyHoursRange(marketWeeklyHours);
         if (minH > WEEKLY_HOURS_MIN || maxH < WEEKLY_HOURS_MAX) {
@@ -1077,6 +1088,7 @@ export function SearchView(props: SearchViewProps) {
     marketDatePosted,
     marketWorkTime,
     marketRqth,
+    marketReplacement,
     marketWeeklyHours,
     marketDuration,
   ]);
@@ -1200,6 +1212,7 @@ export function SearchView(props: SearchViewProps) {
     marketDatePosted,
     marketWorkTime,
     marketRqth,
+    marketReplacement,
     marketWeeklyHours,
     marketDuration,
     showDurationFilter,
@@ -1241,6 +1254,7 @@ export function SearchView(props: SearchViewProps) {
     if (marketDatePosted !== "all") c++;
     if (marketWorkTime !== "all") c++;
     if (marketRqth !== "all") c++;
+    if (marketReplacement !== "all") c++;
     if (marketWeeklyHours !== "all") c++;
     if (showDurationFilter && marketDuration !== "all") c++;
     if (marketExcludedJobs.length > 0) c++;
@@ -1269,6 +1283,7 @@ export function SearchView(props: SearchViewProps) {
     marketDatePosted,
     marketWorkTime,
     marketRqth,
+    marketReplacement,
     marketWeeklyHours,
     marketDuration,
   ]);
@@ -1337,6 +1352,7 @@ export function SearchView(props: SearchViewProps) {
     marketDatePosted,
     marketWorkTime,
     marketRqth,
+    marketReplacement,
     marketWeeklyHours,
     marketDuration,
     showDurationFilter,
@@ -1379,6 +1395,7 @@ export function SearchView(props: SearchViewProps) {
       setMarketDatePosted("all");
       setMarketWorkTime("all");
       setMarketRqth("all");
+      setMarketReplacement("all");
       setMarketWeeklyHours("all");
       setMarketDuration("all");
       props.onMarketSortByChange("score");
@@ -1443,6 +1460,8 @@ export function SearchView(props: SearchViewProps) {
     setMarketWorkTime,
     marketRqth,
     setMarketRqth,
+    marketReplacement,
+    setMarketReplacement,
     marketShiftType,
     setMarketShiftType,
     marketMaxTransit,

@@ -261,7 +261,23 @@ def extract_requirements(mission: dict) -> dict:
         if caces_lbl not in certifications:
             certifications.append(caces_lbl)
 
-    snippet = re.sub(r"\s+", " ", details).strip()[:6000]
+    _JOBBOARD_NOISE_LINE_RE = re.compile(
+        r"^(?:"
+        r"salaires?\s+pour\b.*|"
+        r".+\bjob\s+types\s+in\b.*|"
+        r"comment\s+(?:devenir|faire)\b.*\?|"
+        r"que\s+fait\s+un(?:e)?\b.*\?|"
+        r"formation\s+en\b.*:\s*le\s+guide|"
+        r"les\s+m[eé]tiers\s+du\b.*:\s*\d+\s*r[oô]les?\s+[àa]\s+d[eé]couvrir|"
+        r".+,\s*[A-Za-zÀ-ÿ'\-\s]+\(\d{2,3}\)\s*:\s*emplois?"
+        r")$",
+        re.I,
+    )
+    cleaned_lines = [
+        ln for ln in details.splitlines()
+        if not _JOBBOARD_NOISE_LINE_RE.match(ln.strip())
+    ]
+    snippet = re.sub(r"\s+", " ", "\n".join(cleaned_lines)).strip()[:6000]
     return {
         "education": ", ".join(education[:2]),
         "certifications": ", ".join(certifications[:4]),
@@ -472,6 +488,27 @@ def _fetch_france_travail_details(
         merged_sk = _normalize_skills_list(existing + comps)
         if merged_sk:
             reqs["skills_req"] = merged_sk
+
+    if isinstance(data.get("listeLangues"), list) and data["listeLangues"]:
+        langs_ft = []
+        for lg in data["listeLangues"]:
+            if not isinstance(lg, dict):
+                continue
+            lib = str(lg.get("libelle") or "").strip()
+            if not lib:
+                continue
+            niv = str(lg.get("niveau") or "").strip()
+            exig = str(lg.get("libelleExigence") or "").strip()
+            ex_code = str(lg.get("exigence") or "").strip().upper()
+            part = f"{lib} ({niv})" if niv else lib
+            if ex_code == "E" or "exig" in exig.lower():
+                part += " [exigé]"
+            langs_ft.append(part)
+        if langs_ft:
+            existing_sk = [s.strip() for s in (reqs.get("skills_req") or "").split(",") if s.strip()]
+            merged_lg = _normalize_skills_list(existing_sk + langs_ft)
+            if merged_lg:
+                reqs["skills_req"] = merged_lg
 
     if isinstance(data.get("listePermis"), list) and data["listePermis"]:
         permis = [

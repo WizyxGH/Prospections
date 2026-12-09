@@ -61,7 +61,7 @@
   },
   "systemeu": {
     "label": "Coopérative U",
-    "aliases": ["Coopérative U", "Cooperative U", "U Commerçants", "Système U", "Systeme U", "Super U", "Hyper U", "U Express", "Magasin U"]
+    "aliases": ["Coopérative U", "Cooperative U", "U Commerçants", "U Les Commerçants", "Les Commerçants U", "Système U", "Systeme U", "Super U", "Hyper U", "U Express", "Magasin U"]
   },
   "prosol": {
     "label": "Prosol / Grand Frais",
@@ -117,6 +117,6 @@
   },
   "carrefour": {
     "label": "Carrefour",
-    "aliases": ["Carrefour", "Carrefour Market", "Carrefour City", "Carrefour Contact", "Carrefour Express", "Carrefour Proximité", "Carrefour Proximite", "Carrefour Voyages"]
+    "aliases": ["Carrefour", "Carrefour Market", "Carrefour City", "Carrefour Contact", "Carrefour Express", "Carrefour Proximité", "Carrefour Proximite", "Carrefour Voyages", "Carrefour Montel", "Carrefour Nice Montel"]
   }
 }

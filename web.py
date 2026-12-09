@@ -216,13 +216,25 @@ def _compute_offer_flags_json(o: dict) -> str:
         flags["hrs"] = 18
 
     slot_m = re.search(
-        r"(?:\bde\s+)?\b([01]?\d|2[0-3])\s*h\s*([0-5]\d)?\s*(?:à|a|-|–|au|jusqu['’]?[àa])\s*([01]?\d|2[0-3])\s*h\s*([0-5]\d)?\b",
+        r"(?:\bde\s+)?(?:(\d{1,2})\s*h\s*([0-5]\d)?|(minuit(?:\s+et\s+demi)?|midi(?:\s+et\s+demi)?))\s*(?:à|a|-|–|au|jusqu['’]?[àa])\s*(?:(\d{1,2})\s*h\s*([0-5]\d)?|(minuit(?:\s+et\s+demi)?|midi(?:\s+et\s+demi)?))\b",
         hrs_text,
+        re.I,
     )
     if slot_m:
-        h1, m1, h2, m2 = int(slot_m.group(1)), slot_m.group(2) or "", int(slot_m.group(3)), slot_m.group(4) or ""
-        if h1 != h2 and abs(h2 - h1) >= 2:
-            flags["slot"] = f"{h1}h{m1}–{h2}h{m2}"
+        def _parse_slot_part(h_g, m_g, word_g):
+            if word_g:
+                w = word_g.lower()
+                h_val = 0 if "minuit" in w else 12
+                m_val = "30" if "demi" in w else "00"
+                return h_val, m_val
+            return int(h_g), (m_g or "")
+        h1, m1 = _parse_slot_part(slot_m.group(1), slot_m.group(2), slot_m.group(3))
+        h2, m2 = _parse_slot_part(slot_m.group(4), slot_m.group(5), slot_m.group(6))
+        if 0 <= h1 <= 23 and 0 <= h2 <= 23 and h1 != h2:
+            flags["slot"] = f"{h1}h{m1}–{h2:02d}h{m2}" if h2 == 0 else f"{h1}h{m1}–{h2}h{m2}"
+            if h2 <= 5 or h2 >= 22:
+                flags["night"] = 1
+                flags.setdefault("shift", "soir" if h1 >= 16 else "nuit")
 
     if re.search(r"\b(?:travail\s+de\s+nuit|poste\s+de\s+nuit|horaires?\s+de\s+nuit|nocturne|nocturnes|veilleur\s+de\s+nuit)\b", raw, re.I):
         flags["shift"] = "nuit"
@@ -343,6 +355,25 @@ def _compute_offer_flags_json(o: dict) -> str:
             cert_codes.append(ckey)
     if cert_codes:
         flags["cert"] = cert_codes
+    if re.search(
+        r"\b(?:dans\s+le\s+cadre\s+d['’]un\s+remplacement|remplacement\s+(?:de\s+(?:cong[eé]|maternit[eé]|parental|maladie|arr[eê]t|absence|salari[eé]|collaborateur|coll[eè]gue|poste)|temporaire|d['’]un\s+cong[eé]|d['’]une\s+personne)|pour\s+pallier\s+une\s+absence)\b",
+        raw,
+        re.I,
+    ):
+        flags["repl"] = 1
+    m_multi = re.search(
+        r"\b([2-9]|[1-9]\d)\s+postes?\s*(?:[àa]\s+pourvoir|disponibles?|ouverts?|recherch[eé]s?)\b|\bnombre\s+de\s+postes?\s*[:\-]?\s*([2-9]|[1-9]\d)\b|\brecrut(?:e|ons)\s+([2-9]|[1-9]\d)\s+(?:personnes?|candidats?|vendeurs?|employ[eé]s?|collaborateurs?|conseillers?)\b",
+        raw,
+        re.I,
+    )
+    if m_multi:
+        flags["multi"] = int(next(g for g in m_multi.groups() if g))
+    elif re.search(
+        r"\bplusieurs\s+(?:postes?\s*(?:[àa]\s+pourvoir)?|candidats?|personnes?|recrutements?|profils?\s+(?:recherch[eé]s?|similaires?))\b|\bmultiple\s+(?:positions?|openings?)\b",
+        raw,
+        re.I,
+    ):
+        flags["multi"] = 2
     logo_url = str(o.get("logo_url") or "").strip()
     if logo_url.startswith("http"):
         flags["logo"] = logo_url

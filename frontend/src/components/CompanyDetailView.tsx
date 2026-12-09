@@ -207,6 +207,17 @@ export function CompanyDetailView({
                       Groupe : {targetGroup.label}
                     </Badge>
                   )}
+                  {(() => {
+                    const sec =
+                      matchedProspect?.sector ||
+                      companyOffers.find((o) => o.metier && !/^(?:emploi local|autre(?:\s+m[eé]tier)?)$/i.test(o.metier.trim()))?.metier ||
+                      "";
+                    return sec ? (
+                      <Badge variant="outline" className="text-xs">
+                        Secteur : {sec}
+                      </Badge>
+                    ) : null;
+                  })()}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Fiche CRM complète non encore rattachée — retrouvez ci-dessous toutes ses annonces actives.

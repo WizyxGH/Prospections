@@ -841,15 +841,20 @@ export function getOfferScheduleInfo(offer: Offer): {
   let slot = flags.slot || "";
   if (!slot) {
     const sm = low.match(
-      /(?:\bde\s+)?\b([01]?\d|2[0-3])\s*h\s*([0-5]\d)?\s*(?:à|a|-|–|au|jusqu['’]?[àa])\s*([01]?\d|2[0-3])\s*h\s*([0-5]\d)?\b/
+      /(?:\bde\s+)?(?:([01]?\d|2[0-3])\s*h\s*([0-5]\d)?|(minuit(?:\s+et\s+demi)?|midi(?:\s+et\s+demi)?))\s*(?:à|a|-|–|au|jusqu['’]?[àa])\s*(?:([01]?\d|2[0-3])\s*h\s*([0-5]\d)?|(minuit(?:\s+et\s+demi)?|midi(?:\s+et\s+demi)?))\b/i
     );
     if (sm) {
-      const h1 = parseInt(sm[1], 10);
-      const m1 = sm[2] ? sm[2] : "";
-      const h2 = parseInt(sm[3], 10);
-      const m2 = sm[4] ? sm[4] : "";
-      if (h1 !== h2 && Math.abs(h2 - h1) >= 2) {
-        slot = `${h1}h${m1}–${h2}h${m2}`;
+      const parsePart = (hg?: string, mg?: string, wg?: string): [number, string] => {
+        if (wg) {
+          const wl = wg.toLowerCase();
+          return [wl.includes("minuit") ? 0 : 12, wl.includes("demi") ? "30" : "00"];
+        }
+        return [parseInt(hg || "0", 10), mg || ""];
+      };
+      const [h1, m1] = parsePart(sm[1], sm[2], sm[3]);
+      const [h2, m2] = parsePart(sm[4], sm[5], sm[6]);
+      if (h1 !== h2 && (h2 === 0 || Math.abs(h2 - h1) >= 2)) {
+        slot = `${h1}h${m1}–${h2 === 0 ? "00" : h2}h${m2}`;
       }
     }
   }
@@ -1227,6 +1232,8 @@ export interface OfferTagsInfo {
   licenseKeys: string[];
   isNight: boolean;
   isWeekendOrHoliday: boolean;
+  isReplacement: boolean;
+  multiHireCount: number;
 }
 
 export const DIPLOMA_OPTIONS = [
@@ -1679,14 +1686,17 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     if (m) {
       langKeys.push(lKey);
       const idx = m.index ?? 0;
-      const ctx = langText.slice(Math.max(0, idx - 50), Math.min(langText.length, idx + m[0].length + 50));
+      const ctx = langText.slice(Math.max(0, idx - 50), Math.min(langText.length, idx + m[0].length + 60));
+      const afterCtx = langText.slice(idx + m[0].length, Math.min(langText.length, idx + m[0].length + 55));
+      const lvlMatch = afterCtx.match(/^\s*[:\-–(]?\s*(notions?|scolaire|interm[eé]diaire|courant|bilingue|tr[eè]s\s+bon|bon\s+niveau|[abc][12])\b/i);
+      const lvlStr = lvlMatch ? ` (${lvlMatch[1].replace(/\b\w/g, (ch) => ch.toUpperCase())})` : "";
       const isOptional = OPTIONAL_LANG_RE.test(ctx) && !STRONG_MANDATORY_LANG_RE.test(ctx);
       if (isOptional) {
         optionalLangKeys.push(lKey);
-        reqTags.push({ key: `lang_${lKey}`, label: lLabel.replace(" requis", " apprécié") });
+        reqTags.push({ key: `lang_${lKey}`, label: `${lLabel.replace(" requis", "")}${lvlStr} apprécié` });
       } else {
         requiredLangKeys.push(lKey);
-        reqTags.push({ key: `lang_${lKey}`, label: lLabel });
+        reqTags.push({ key: `lang_${lKey}`, label: `${lLabel.replace(" requis", "")}${lvlStr} requis` });
       }
     }
   }
@@ -1761,6 +1771,30 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   const isWeekendOrHoliday = isWeekendOrHolidayWork(o);
   if (isWeekendOrHoliday) reqTags.push({ key: "weekend", label: "Week-end / Fériés" });
 
+  const fullTagText = `${text} ${snippetLow}`;
+  const isReplacement =
+    Boolean((offerFlags as { repl?: number }).repl) ||
+    /\b(?:dans\s+le\s+cadre\s+d['’]un\s+remplacement|remplacement\s+(?:de\s+(?:cong[eé]|maternit[eé]|parental|maladie|arr[eê]t|absence|salari[eé]|collaborateur|coll[eè]gue|poste)|temporaire|d['’]un\s+cong[eé]|d['’]une\s+personne)|pour\s+pallier\s+une\s+absence)\b/i.test(fullTagText);
+  if (isReplacement) reqTags.push({ key: "replacement", label: "Remplacement temporaire" });
+
+  let multiHireCount = Number((offerFlags as { multi?: number }).multi || 0);
+  if (!multiHireCount) {
+    const mm = fullTagText.match(
+      /\b([2-9]|[1-9]\d)\s+postes?\s*(?:[àa]\s+pourvoir|disponibles?|ouverts?|recherch[eé]s?)\b|\bnombre\s+de\s+postes?\s*[:\-]?\s*([2-9]|[1-9]\d)\b|\brecrut(?:e|ons)\s+([2-9]|[1-9]\d)\s+(?:personnes?|candidats?|vendeurs?|employ[eé]s?|collaborateurs?|conseillers?)\b/i
+    );
+    if (mm) {
+      multiHireCount = parseInt(mm[1] || mm[2] || mm[3] || "2", 10);
+    } else if (/\bplusieurs\s+(?:postes?\s*(?:[àa]\s+pourvoir)?|candidats?|personnes?|recrutements?|profils?\s+(?:recherch[eé]s?|similaires?))\b|\bmultiple\s+(?:positions?|openings?)\b/i.test(fullTagText)) {
+      multiHireCount = 2;
+    }
+  }
+  if (multiHireCount >= 2) {
+    reqTags.push({
+      key: "multi_hire",
+      label: multiHireCount > 2 ? `${multiHireCount} postes` : "Plusieurs postes",
+    });
+  }
+
   const result = {
     metierTags: matchedSubs,
     primaryMetierTag: matchedSubs[0] || null,
@@ -1778,6 +1812,8 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     licenseKeys,
     isNight,
     isWeekendOrHoliday,
+    isReplacement,
+    multiHireCount,
   };
   _offerTagsCache.set(o, result);
   return result;
@@ -3207,13 +3243,15 @@ export function extractExcludedJobSuggestions(offers: Pick<Offer, "title" | "met
   return Array.from(new Set([...topRome, ...topTitles]));
 }
 
-export function offerPassesExcludedJobs(o: Pick<Offer, "title" | "metier">, excludedJobs?: string[]): boolean {
+export function offerPassesExcludedJobs(o: Pick<Offer, "title" | "metier" | "education">, excludedJobs?: string[]): boolean {
   if (!excludedJobs || excludedJobs.length === 0) return true;
-  const hay = normalizeForDedupe(`${o.title || ""} ${o.metier || ""}`);
+  const hay = normalizeForDedupe(`${o.title || ""} ${o.metier || ""} ${o.education || ""}`);
   if (!hay) return true;
   return !excludedJobs.some((term) => {
     const clean = normalizeForDedupe(term).trim();
-    return Boolean(clean && hay.includes(clean));
+    if (!clean) return false;
+    const stem = clean.length >= 5 && clean.endsWith("s") ? clean.slice(0, -1) : clean;
+    return hay.includes(clean) || (stem.length >= 4 && hay.includes(stem));
   });
 }
 
