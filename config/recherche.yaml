@@ -128,4 +128,11 @@ metiers:
     exclure: []
     recherches: [principale, locale]
     actif: true
+
+  - nom: Photographie
+    points: 20
+    requetes: ['photographe', 'photographie', 'retoucheur photo', 'assistant photo']
+    titres: ['photograph', 'retoucheu(?:r|se)\s*photo', 'tirage\s*photo', 'op[eé]rat(?:eur|rice)\s*photo', 'assistant(?:e)?\s*photo', 'packshot', 'shooting']
+    exclure: []
+    recherches: [principale, locale]
     actif: true

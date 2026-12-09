@@ -868,6 +868,7 @@ def profilculture(kind: str, city: str) -> List[dict]:
         "https://www.profilculture.com/annonce/Emplois-Spectacle-Vivant",
         "https://www.profilculture.com/annonce/Emplois-Evenementiel",
         "https://www.profilculture.com/annonce/Emplois-Audiovisuel",
+        "https://www.profilculture.com/annonce/search?search=photographe",
     ]
     for url in urls:
         resp = _get(url)

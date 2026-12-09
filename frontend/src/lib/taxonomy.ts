@@ -17,7 +17,7 @@ export const JOB_TAXONOMY: JobCategory[] = [
     subs: [
       { key: "uiux", label: "UI/UX & Product Design", test: (t: string) => /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product design|service.*designer|business designer|designer produit|design system|figma|wireframe|ergonom|maquett/i.test(t) },
       { key: "da", label: "Direction Artistique & Graphisme", test: (t: string) => /direction artistique|directeur artistique|directrice artistique|\bda\b|\bgraphi|brand design|identit[eé] visuelle|\b3d\b|infograph|illustrat|webdesign|(?<!\brtl\s+)\bdesigner\b(?!\s*(?:rtl|hardware|asic))/i.test(t) },
-      { key: "video", label: "Vidéo, Montage & Motion", test: (t: string) => /monteur\s*(?:vid[eé]o|audiovisuel|cin[eé]ma|trucage)|monteur-?cadreur|montage vid[eé]o|motion design|audiovisuel|cadreur|vid[eé]aste|after effects|premiere pro|photographe|technicien(?:ne)?\s+(?:du\s+)?son\s+(?:et\s+)?vid[eé]o/i.test(t) },
+      { key: "video", label: "Vidéo, Montage & Motion", test: (t: string) => /monteur\s*(?:vid[eé]o|audiovisuel|cin[eé]ma|trucage)|monteur-?cadreur|montage vid[eé]o|motion design|audiovisuel|cadreur|vid[eé]aste|after effects|premiere pro|photographe|photographie|retoucheu(?:r|se)\s*photo|tirage\s*photo|op[eé]rat(?:eur|rice)\s*photo|assistant(?:e)?\s*photo|packshot|shooting|technicien(?:ne)?\s+(?:du\s+)?son\s+(?:et\s+)?vid[eé]o/i.test(t) },
     ],
   },
   {
