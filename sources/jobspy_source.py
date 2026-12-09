@@ -102,7 +102,7 @@ def jobspy_local(query: str, city: str, results_wanted: int = 80) -> List[dict]:
     sites = ("indeed", "glassdoor", "linkedin")
     for site in sites:
         loc_arg = city if site == "glassdoor" else f"{city}, France"
-        rw = 300 if (not query and site == "glassdoor") else (120 if (not query and site == "linkedin") else (min(results_wanted, 40) if query else results_wanted))
+        rw = 300 if (not query and site in ("glassdoor", "linkedin")) else (min(results_wanted, 100) if (query and site == "linkedin") else results_wanted)
         kwargs = {
             "site_name": [site],
             "search_term": query or ("emploi" if site == "glassdoor" else ""),

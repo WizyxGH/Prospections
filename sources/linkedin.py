@@ -85,7 +85,18 @@ def _enrich_linkedin_detail(mission: dict, job_id: str, default_contract: str = 
             detail.select(".description__job-criteria-text"),
         )
     }
-    employment = criteria.get("Type d’emploi") or criteria.get("Type d'emploi") or ""
+    employment = criteria.get("Type d’emploi") or criteria.get("Type d'emploi") or criteria.get("Employment type") or ""
+    seniority = criteria.get("Niveau hiérarchique") or criteria.get("Seniority level") or ""
+    if seniority and not mission.get("experience_req"):
+        sen_low = seniority.lower()
+        if any(k in sen_low for k in ("premier", "entry", "stagiaire", "internship")):
+            mission["experience_req"] = "Junior / Débutant accepté"
+        elif "associate" in sen_low or "premier niveau" in sen_low:
+            mission["experience_req"] = "1–2 ans"
+        elif "confirmé" in sen_low or "mid-senior" in sen_low:
+            mission["experience_req"] = "3–5 ans"
+        elif "directeur" in sen_low or "director" in sen_low or "executive" in sen_low:
+            mission["experience_req"] = "5+ ans"
     desc_el = detail.select_one(".show-more-less-html__markup")
     raw_desc = "\n".join(desc_el.stripped_strings) if desc_el else ""
     description = raw_desc.lower()
@@ -117,13 +128,13 @@ def linkedin_local(
     query: str,
     city: str,
     max_start: Optional[int] = None,
-    detail_limit: int = 80,
+    detail_limit: int = 300,
 ) -> List[dict]:
-    """Collecte les offres locales LinkedIn autour de `city` avec pagination étendue."""
+    """Collecte les offres locales LinkedIn autour de `city` avec pagination étendue (jusqu'au plafond public 1000)."""
     results: List[dict] = []
     job_ids: List[tuple[str, dict]] = []
     seen_urls = set()
-    limit_start = max_start if max_start is not None else (450 if not query else 75)
+    limit_start = max_start if max_start is not None else (1000 if not query else 250)
     for start in range(0, limit_start, 25):
         params = {
             "keywords": query,
@@ -159,6 +170,11 @@ def linkedin_local(
                 published=date_tag.get("datetime") if date_tag else None,
                 contract=detect_contract(title, "", "cdi"),
             )
+            img_el = card.select_one("img.artdeco-entity-image, img")
+            if img_el:
+                l_src = (img_el.get("data-delayed-url") or img_el.get("src") or "").strip()
+                if l_src.startswith("http") and "ghost" not in l_src.lower():
+                    mission["logo_url"] = l_src
             results.append(mission)
             jid = _extract_job_id(card, href)
             if jid:
@@ -166,11 +182,12 @@ def linkedin_local(
         if added == 0 or len(cards) < 20:
             break
 
-    # Enrichit les offres les plus récentes (en parallèle sur le flux général)
-    if not query and detail_limit > 0 and job_ids:
+    # Enrichit les offres les plus récentes (en parallèle)
+    eff_detail_limit = detail_limit if not query else min(detail_limit, 40)
+    if eff_detail_limit > 0 and job_ids:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=4) as pool:
-            list(pool.map(lambda pair: _enrich_linkedin_detail(pair[1], pair[0], default_contract="cdi"), job_ids[:detail_limit]))
+            list(pool.map(lambda pair: _enrich_linkedin_detail(pair[1], pair[0], default_contract="cdi"), job_ids[:eff_detail_limit]))
     return results
 
 
