@@ -465,8 +465,11 @@ class WebLogicTest(unittest.TestCase):
             return [missions._mission("Product Designer H/F", "https://example.com/pd-1", "TestSrc", company="Acme", location="Nice", remote="full")]
 
         with tempfile.TemporaryDirectory() as tmp:
+            import scraper_guard
             old_data_dir = missions.storage.DATA_DIR
+            old_guard = missions.source_health_guard
             missions.storage.DATA_DIR = Path(tmp)
+            missions.source_health_guard = scraper_guard.SourceHealthGuard(health_file=Path(tmp) / "source_health.json")
             missions._SOURCES_HEALTH.clear()
             try:
                 old_sources = missions.SOURCES
@@ -483,6 +486,7 @@ class WebLogicTest(unittest.TestCase):
                 self.assertEqual(health["ok_source"]["offers_count"], 1)
             finally:
                 missions.storage.DATA_DIR = old_data_dir
+                missions.source_health_guard = old_guard
 
     def test_hellowork_jsonld_and_indeed_taxonomy_enrichment(self):
         import json
