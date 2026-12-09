@@ -118,5 +118,9 @@
   "carrefour": {
     "label": "Carrefour",
     "aliases": ["Carrefour", "Carrefour Market", "Carrefour City", "Carrefour Contact", "Carrefour Express", "Carrefour Proximité", "Carrefour Proximite", "Carrefour Voyages", "Carrefour Montel", "Carrefour Nice Montel"]
+  },
+  "areas": {
+    "label": "Areas",
+    "aliases": ["Areas", "Leo Bistrot", "Léo Bistrot", "Leo Resto", "Léo Resto"]
   }
 }

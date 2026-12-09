@@ -2718,6 +2718,7 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
       p2.length <= p3.length ? `${p1}${p2}` : `${p1}${p3}`
     )
     .replace(/\b(?:cdi|cdd|interim|freelance|stage|alternance|urgent|nouveau)\b/g, " ")
+    .replace(/\b\d+[a-z]\s*[-–]\s*\d+\b/g, " ")
     .replace(/\b(?:en|de|du|des|la|le|les|l|d|a|au|aux)\b/g, " ")
     .replace(/\b([a-z]{3,})s\b/g, "$1")
     .replace(/[^a-z0-9]+/g, "")
