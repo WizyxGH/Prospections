@@ -41,6 +41,7 @@ def _strip_html(raw_html: str) -> str:
     txt = html.unescape(txt)
     if "<" in txt and ">" in txt:
         txt = re.sub(r"<[^>]{1,120}>", " ", txt)
+    txt = re.sub(r"<[a-zA-Z!/][^>]{0,60}$", "", txt)
     lines = [re.sub(r"\s+", " ", l).strip() for l in txt.splitlines()]
     return "\n".join(l for l in lines if l)
 

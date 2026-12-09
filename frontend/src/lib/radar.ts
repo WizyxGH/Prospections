@@ -537,6 +537,29 @@ export function formatFrenchDate(dateStr?: string): string {
   }
 }
 
+export function decodeAndStripHtml(raw: string): string {
+  if (!raw) return "";
+  let s = raw;
+  for (let pass = 0; pass < 2; pass++) {
+    s = s
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/&nbsp;/gi, " ");
+  }
+  s = s.replace(/<\s*(script|style|noscript|svg|template)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, " ");
+  if (/<[a-z!/][^>]*>/i.test(s)) {
+    s = s
+      .replace(/<\s*br\s*\/?>/gi, "\n")
+      .replace(/<\/\s*(?:p|div|li|ul|ol|h[1-6]|tr|section|article)\s*>/gi, "\n")
+      .replace(/<\s*li\b[^>]*>/gi, "• ")
+      .replace(/<[^>]+>/g, " ");
+  }
+  return s.replace(/<[a-z!/][^>]*$/i, "").replace(/[ \t]{2,}/g, " ").trim();
+}
+
 export function cleanOfferSummary(
   text?: string,
   dedupe?: { company?: string; location?: string; city?: string; rate?: string; metier?: string }

@@ -28,6 +28,7 @@ import {
   APPLICATION_STATUS_OPTIONS,
   cleanCompanyName,
   cleanOfferSummary,
+  decodeAndStripHtml,
   extractOfferBenefits,
   BENEFIT_LABELS,
   formatFrenchDate,
@@ -60,29 +61,6 @@ interface OfferSection {
 
 const HELLOWORK_ALERT_BLOCK_RE =
   /Cr[eé]ez\s+votre\s+compte\s+Hellowork\s+et\s+activez\s+votre\s+alerte[\s\S]*?(?:Stage\s+de\s+lyc[eé]e(?:\s+Postuler)?|Postuler)\b/gi;
-
-function decodeAndStripHtml(raw: string): string {
-  if (!raw) return "";
-  let s = raw;
-  for (let pass = 0; pass < 2; pass++) {
-    s = s
-      .replace(/&amp;/gi, "&")
-      .replace(/&lt;/gi, "<")
-      .replace(/&gt;/gi, ">")
-      .replace(/&quot;/gi, '"')
-      .replace(/&#39;|&apos;/gi, "'")
-      .replace(/&nbsp;/gi, " ");
-  }
-  s = s.replace(/<\s*(script|style|noscript|svg|template)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, " ");
-  if (/<[a-z!/][^>]*>/i.test(s)) {
-    s = s
-      .replace(/<\s*br\s*\/?>/gi, "\n")
-      .replace(/<\/\s*(?:p|div|li|ul|ol|h[1-6]|tr|section|article)\s*>/gi, "\n")
-      .replace(/<\s*li\b[^>]*>/gi, "• ")
-      .replace(/<[^>]+>/g, " ");
-  }
-  return s.replace(/<[a-z!/][^>]*$/i, "").trim();
-}
 
 function stripOfferBoilerplate(raw: string): string {
   const cleaned = decodeAndStripHtml(raw || "")

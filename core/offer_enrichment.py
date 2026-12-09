@@ -304,6 +304,7 @@ def _clean_html_description(raw_html: str) -> str:
     txt = html.unescape(frag.get_text(" "))
     if "<" in txt and ">" in txt:
         txt = re.sub(r"<[^>]{1,120}>", " ", txt)
+    txt = re.sub(r"<[a-zA-Z!/][^>]{0,60}$", "", txt)
     lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in txt.splitlines()]
     return "\n".join(ln for ln in lines if ln)
 

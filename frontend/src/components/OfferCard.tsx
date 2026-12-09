@@ -7,6 +7,7 @@ import { EntityAvatar } from "@/components/EntityAvatar";
 import {
   cleanCompanyName,
   cleanOfferSummary,
+  decodeAndStripHtml,
   formatOfferExperience,
   formatSectorLabel,
   formatTimeAgo,
@@ -72,7 +73,7 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
     rate: offer.rate,
     metier: offer.metier,
   });
-  const descriptionText = offer.details_snippet || cleanedSummary;
+  const descriptionText = decodeAndStripHtml(offer.details_snippet || "") || cleanedSummary;
 
   const isExpired = offer.status === "expiré";
   const eduText = (offer.education || "").trim();
