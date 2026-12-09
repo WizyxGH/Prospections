@@ -174,58 +174,66 @@ def ensure_offers_table(conn: sqlite3.Connection):
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_source ON offers(source)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_city ON offers(city)")
     try:
-        conn.execute(
-            "UPDATE offers SET skills_req = '' "
-            "WHERE skills_req = 'HTML' AND url LIKE '%.html%' "
-            "AND lower(COALESCE(details_snippet, '')) NOT LIKE '%html%'"
-        )
-        conn.execute(
-            "UPDATE offers SET contract = 'franchise' "
-            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance','independant') "
-            "AND (lower(COALESCE(title,'')) LIKE '%franchis%' OR lower(COALESCE(company,'')) LIKE '%franchis%' OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] franchis*')"
-        )
-        conn.execute(
-            "UPDATE offers SET contract = 'associe' "
-            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance') "
-            "AND lower(COALESCE(title,'')) GLOB '*associ[ée]*' AND lower(COALESCE(title,'')) NOT LIKE '%associé au%' AND lower(COALESCE(title,'')) NOT LIKE '%associé à %'"
-        )
-        conn.execute(
-            "UPDATE offers SET contract = 'fonctionnaire' "
-            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) = 'cdi' "
-            "AND (lower(COALESCE(title,'')) LIKE '%fonctionnaire%' OR lower(COALESCE(title,'')) LIKE '%fonction publique%')"
-        )
-        conn.execute(
-            "UPDATE offers SET contract = 'service_civique' "
-            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','cdd','stage','freelance','independant') "
-            "AND (lower(COALESCE(title,'')) LIKE '%service civique%' OR lower(COALESCE(summary,'')) LIKE '%service civique%')"
-        )
-        conn.execute(
-            "UPDATE offers SET contract = 'benevolat' "
-            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','cdd','stage','freelance','independant') "
-            "AND (lower(COALESCE(title,'')) LIKE '%bénévolat%' OR lower(COALESCE(title,'')) LIKE '%benevolat%' "
-            "OR lower(COALESCE(title,'')) LIKE '%bénévole%' OR lower(COALESCE(title,'')) LIKE '%benevole%' "
-            "OR lower(COALESCE(summary,'')) LIKE '%bénévolat%' OR lower(COALESCE(summary,'')) LIKE '%benevolat%')"
-        )
-        conn.execute(
-            "UPDATE offers SET contract = 'independant' "
-            "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance') "
-            "AND (lower(COALESCE(company,'')) IN ('onestaff','brigad','capifrance','optimhome','iad','iad france','safti','efficity','bsk immobilier','megagence') "
-            "OR (lower(COALESCE(title,'')) LIKE '%mandataire%' AND lower(COALESCE(title,'')) NOT LIKE '%judiciaire%') "
-            "OR lower(COALESCE(title,'')) LIKE '%auto-entrepreneur%' OR lower(COALESCE(title,'')) LIKE '%auto entrepreneur%' "
-            "OR lower(COALESCE(title,'')) LIKE '%indépendant%' OR lower(COALESCE(title,'')) LIKE '%independant%' "
-            "OR lower(COALESCE(title,'')) GLOB '*[ (]vdi[ ).]*' OR lower(COALESCE(title,'')) LIKE '%devenez votre propre patron%' "
-            "OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] indépendant*' "
-            "OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] independant*')"
-        )
-        conn.execute(
-            "UPDATE offers SET company = '' "
-            "WHERE TRIM(COALESCE(company,'')) GLOB '[0-9][0-9]' "
-            "   OR TRIM(COALESCE(company,'')) GLOB '[0-9][0-9][0-9]' "
-            "   OR lower(TRIM(COALESCE(company,''))) IN ('2a','2b') "
-            "   OR lower(TRIM(COALESCE(company,''))) LIKE 'settings_%'"
-        )
+        uv_row = conn.execute("PRAGMA user_version").fetchone()
+        uv = int(uv_row[0]) if uv_row else 0
     except Exception:
-        pass
+        uv = 0
+    if uv < 1:
+        try:
+            conn.execute(
+                "UPDATE offers SET skills_req = '' "
+                "WHERE skills_req = 'HTML' AND url LIKE '%.html%' "
+                "AND lower(COALESCE(details_snippet, '')) NOT LIKE '%html%'"
+            )
+            conn.execute(
+                "UPDATE offers SET contract = 'franchise' "
+                "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance','independant') "
+                "AND (lower(COALESCE(title,'')) LIKE '%franchis%' OR lower(COALESCE(company,'')) LIKE '%franchis%' OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] franchis*')"
+            )
+            conn.execute(
+                "UPDATE offers SET contract = 'associe' "
+                "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance') "
+                "AND lower(COALESCE(title,'')) GLOB '*associ[ée]*' AND lower(COALESCE(title,'')) NOT LIKE '%associé au%' AND lower(COALESCE(title,'')) NOT LIKE '%associé à %'"
+            )
+            conn.execute(
+                "UPDATE offers SET contract = 'fonctionnaire' "
+                "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) = 'cdi' "
+                "AND (lower(COALESCE(title,'')) LIKE '%fonctionnaire%' OR lower(COALESCE(title,'')) LIKE '%fonction publique%')"
+            )
+            conn.execute(
+                "UPDATE offers SET contract = 'service_civique' "
+                "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','cdd','stage','freelance','independant') "
+                "AND (lower(COALESCE(title,'')) LIKE '%service civique%' OR lower(COALESCE(summary,'')) LIKE '%service civique%')"
+            )
+            conn.execute(
+                "UPDATE offers SET contract = 'benevolat' "
+                "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','cdd','stage','freelance','independant') "
+                "AND (lower(COALESCE(title,'')) LIKE '%bénévolat%' OR lower(COALESCE(title,'')) LIKE '%benevolat%' "
+                "OR lower(COALESCE(title,'')) LIKE '%bénévole%' OR lower(COALESCE(title,'')) LIKE '%benevole%' "
+                "OR lower(COALESCE(summary,'')) LIKE '%bénévolat%' OR lower(COALESCE(summary,'')) LIKE '%benevolat%')"
+            )
+            conn.execute(
+                "UPDATE offers SET contract = 'independant' "
+                "WHERE status NOT IN ('expiré','rejeté') AND LOWER(COALESCE(contract,'')) IN ('cdi','freelance') "
+                "AND (lower(COALESCE(company,'')) IN ('onestaff','brigad','capifrance','optimhome','iad','iad france','safti','efficity','bsk immobilier','megagence') "
+                "OR (lower(COALESCE(title,'')) LIKE '%mandataire%' AND lower(COALESCE(title,'')) NOT LIKE '%judiciaire%') "
+                "OR lower(COALESCE(title,'')) LIKE '%auto-entrepreneur%' OR lower(COALESCE(title,'')) LIKE '%auto entrepreneur%' "
+                "OR lower(COALESCE(title,'')) LIKE '%indépendant%' OR lower(COALESCE(title,'')) LIKE '%independant%' "
+                "OR lower(COALESCE(title,'')) GLOB '*[ (]vdi[ ).]*' OR lower(COALESCE(title,'')) LIKE '%devenez votre propre patron%' "
+                "OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] indépendant*' "
+                "OR lower(COALESCE(details_snippet,'')) GLOB '*[0-9][0-9] independant*')"
+            )
+            conn.execute(
+                "UPDATE offers SET company = '' "
+                "WHERE TRIM(COALESCE(company,'')) GLOB '[0-9][0-9]' "
+                "   OR TRIM(COALESCE(company,'')) GLOB '[0-9][0-9][0-9]' "
+                "   OR lower(TRIM(COALESCE(company,''))) IN ('2a','2b') "
+                "   OR lower(TRIM(COALESCE(company,''))) LIKE 'settings_%'"
+            )
+            conn.execute("PRAGMA user_version = 1")
+            conn.commit()
+        except Exception:
+            pass
     try:
         conn.execute("""
             CREATE VIRTUAL TABLE IF NOT EXISTS offers_fts USING fts5(

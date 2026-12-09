@@ -25,24 +25,24 @@ FULL_REMOTE_WORDS = (
 PARTIAL_REMOTE_WORDS = ("télétravail", "hybride", "hybrid", "remote")
 
 _LINKEDIN_LOCK = threading.Lock()
-_LAST_REQUEST_AT = 0.0
+_NEXT_REQUEST_AT = 0.0
 _MIN_INTERVAL_S = 1.1
 
 
 def _linkedin_get(url: str, params: Optional[dict] = None, max_retries: int = 3):
-    """Requête GET cadencée vers LinkedIn pour éviter les rafales 429 entre threads."""
-    global _LAST_REQUEST_AT
+    """Requête GET cadencée vers LinkedIn sans bloquer les autres threads pendant l'I/O."""
+    global _NEXT_REQUEST_AT
     for attempt in range(max_retries + 1):
         with _LINKEDIN_LOCK:
-            wait = _MIN_INTERVAL_S - (time.monotonic() - _LAST_REQUEST_AT)
-            if wait > 0:
-                time.sleep(wait)
-            try:
-                resp = _http_session().get(url, params=params, headers=HEADERS, timeout=15)
-            except Exception:
-                _LAST_REQUEST_AT = time.monotonic()
-                return None
-            _LAST_REQUEST_AT = time.monotonic()
+            now = time.monotonic()
+            slot = max(now, _NEXT_REQUEST_AT)
+            _NEXT_REQUEST_AT = slot + _MIN_INTERVAL_S
+        if slot > now:
+            time.sleep(slot - now)
+        try:
+            resp = _http_session().get(url, params=params, headers=HEADERS, timeout=15)
+        except Exception:
+            return None
         if resp.status_code == 429:
             if attempt < max_retries:
                 time.sleep(3.0 * (attempt + 1))

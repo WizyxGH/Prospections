@@ -1251,6 +1251,10 @@ def _fetch_canda_rss(name: str, default_loc: str, kind: str) -> List[dict]:
     return out
 
 
+_CAREER_INFLIGHT_LOCK = threading.Lock()
+_CAREER_INFLIGHT: Dict[tuple, threading.Event] = {}
+
+
 def _scrape_company_career(name: str, website: str, default_loc: str, kind: str) -> List[dict]:
     base = website.strip()
     if not base:
@@ -1261,9 +1265,31 @@ def _scrape_company_career(name: str, website: str, default_loc: str, kind: str)
     cached_portal = _cache_get(_CAREER_PORTAL_CACHE, cache_key)
     if cached_portal is not None:
         return [dict(item) for item in cached_portal]
-    res = _scrape_company_career_uncached(name, base, default_loc, kind)
-    _cache_set(_CAREER_PORTAL_CACHE, cache_key, [dict(item) for item in res])
-    return res
+
+    is_owner = False
+    with _CAREER_INFLIGHT_LOCK:
+        cached_portal = _cache_get(_CAREER_PORTAL_CACHE, cache_key)
+        if cached_portal is not None:
+            return [dict(item) for item in cached_portal]
+        ev = _CAREER_INFLIGHT.get(cache_key)
+        if ev is None:
+            ev = threading.Event()
+            _CAREER_INFLIGHT[cache_key] = ev
+            is_owner = True
+
+    if not is_owner:
+        ev.wait(timeout=60.0)
+        cached_portal = _cache_get(_CAREER_PORTAL_CACHE, cache_key)
+        return [dict(item) for item in cached_portal] if cached_portal is not None else []
+
+    try:
+        res = _scrape_company_career_uncached(name, base, default_loc, kind)
+        _cache_set(_CAREER_PORTAL_CACHE, cache_key, [dict(item) for item in res])
+        return res
+    finally:
+        with _CAREER_INFLIGHT_LOCK:
+            _CAREER_INFLIGHT.pop(cache_key, None)
+            ev.set()
 
 
 def _fetch_wp_posts(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 40, post_type: str = "posts") -> List[dict]:
@@ -1860,40 +1886,6 @@ def _fetch_wp_job_manager(base_url: str, company: str, default_loc: str, kind: s
             items.append(item)
         page += 1
     return items
-
-
-def _fetch_cleverconnect_sitemap(base_url: str, company: str, default_loc: str, kind: str, max_urls: int = 250) -> List[dict]:
-    """Scrape générique des portails CleverConnect (Next.js) via /sitemap-jobs.xml + JobPosting JSON-LD."""
-    parsed = urlparse(base_url)
-    origin = f"{parsed.scheme}://{parsed.netloc}"
-    sm_resp = _get(f"{origin}/sitemap-jobs.xml")
-    if not sm_resp or not sm_resp.ok:
-        return []
-    urls = re.findall(r"<loc>([^<]+)</loc>", sm_resp.text)
-    if not urls:
-        return []
-    urls = urls[:max_urls]
-    out: List[dict] = []
-    seen: set = set()
-
-    def _one(u: str) -> List[dict]:
-        r = _get(u)
-        if not r or not r.ok:
-            return []
-        return _extract_jsonld_jobs(BeautifulSoup(r.text, "html.parser"), r.url, company, default_loc, kind)
-
-    with ThreadPoolExecutor(max_workers=24) as pool:
-        futs = [pool.submit(_one, u) for u in urls]
-        for f in as_completed(futs):
-            try:
-                for it in f.result() or []:
-                    u = it.get("url")
-                    if u and u not in seen:
-                        seen.add(u)
-                        out.append(it)
-            except Exception:
-                continue
-    return out
 
 
 def _fetch_marriott_sitemap(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 80) -> List[dict]:

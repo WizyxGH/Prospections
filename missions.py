@@ -304,8 +304,9 @@ def hellowork(kind: str, city: str) -> List[dict]:
     contract = "Freelance" if kind == "freelance" else ("CDD" if kind == "cdd" else "CDI")
     results = []
     seen_urls = set()
+    locations = (city,) if kind == "local" else ("", city)
     for query in QUERIES:
-        for location in ("", city):
+        for location in locations:
             results.extend(
                 _fetch_hellowork_paginated({"k": query, "c": contract, "l": location}, kind, city, seen_urls)
             )
@@ -1992,7 +1993,7 @@ def search_local_jobs(city: str = "Nice", limit: Optional[int] = None, fast_mode
         for query in (local_queries if supports_query else [""])
     ]
     tasks.sort(key=lambda t: source_health_guard.priority_key(f"local:{t[0]}"))
-    with ThreadPoolExecutor(max_workers=12) as pool:
+    with ThreadPoolExecutor(max_workers=24) as pool:
         batches = pool.map(
             lambda task: _safe_run_source(
                 f"local:{task[0]}",
