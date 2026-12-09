@@ -552,6 +552,15 @@ def store_offers(offers: list) -> int:
                 o.get("contract") or o.get("offer_type") or ""
             )
             score = int(o.get("score") or 0)
+            raw_metier = str(o.get("metier") or "")
+            if not re.search(r"\([A-Z]\d{4}\)\s*$", raw_metier):
+                try:
+                    from sources.france_travail_apis import infer_local_rome
+                    inferred = infer_local_rome(title, raw_metier)
+                    if inferred:
+                        raw_metier = inferred
+                except Exception:
+                    pass
             rows.append((
                 url,
                 title,
@@ -563,7 +572,7 @@ def store_offers(offers: list) -> int:
                 o.get("rate") or "",
                 score,
                 o.get("summary") or "",
-                o.get("metier") or "",
+                raw_metier,
                 city,
                 o.get("published") or "",
                 now,
