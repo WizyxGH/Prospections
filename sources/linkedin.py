@@ -26,10 +26,10 @@ PARTIAL_REMOTE_WORDS = ("télétravail", "hybride", "hybrid", "remote")
 
 _LINKEDIN_LOCK = threading.Lock()
 _LAST_REQUEST_AT = 0.0
-_MIN_INTERVAL_S = 0.65
+_MIN_INTERVAL_S = 1.1
 
 
-def _linkedin_get(url: str, params: Optional[dict] = None, max_retries: int = 2):
+def _linkedin_get(url: str, params: Optional[dict] = None, max_retries: int = 3):
     """Requête GET cadencée vers LinkedIn pour éviter les rafales 429 entre threads."""
     global _LAST_REQUEST_AT
     for attempt in range(max_retries + 1):
@@ -45,7 +45,7 @@ def _linkedin_get(url: str, params: Optional[dict] = None, max_retries: int = 2)
             _LAST_REQUEST_AT = time.monotonic()
         if resp.status_code == 429:
             if attempt < max_retries:
-                time.sleep(2.0 * (attempt + 1))
+                time.sleep(3.0 * (attempt + 1))
                 continue
             return None
         if not resp.ok:
@@ -128,14 +128,14 @@ def linkedin_local(
     query: str,
     city: str,
     max_start: Optional[int] = None,
-    detail_limit: int = 300,
+    detail_limit: int = 150,
 ) -> List[dict]:
-    """Collecte les offres locales LinkedIn autour de `city` avec pagination étendue (jusqu'au plafond public 1000)."""
+    """Collecte les offres locales LinkedIn autour de `city` (pas de 10, pagination réelle seeMoreJobPostings)."""
     results: List[dict] = []
     job_ids: List[tuple[str, dict]] = []
     seen_urls = set()
-    limit_start = max_start if max_start is not None else (1000 if not query else 250)
-    for start in range(0, limit_start, 25):
+    limit_start = max_start if max_start is not None else (500 if not query else 60)
+    for start in range(0, limit_start, 10):
         params = {
             "keywords": query,
             "location": f"{city}, France",
@@ -179,11 +179,11 @@ def linkedin_local(
             jid = _extract_job_id(card, href)
             if jid:
                 job_ids.append((jid, mission))
-        if added == 0 or len(cards) < 20:
+        if added == 0:
             break
 
     # Enrichit les offres les plus récentes (en parallèle)
-    eff_detail_limit = detail_limit if not query else min(detail_limit, 40)
+    eff_detail_limit = detail_limit if not query else min(detail_limit, 25)
     if eff_detail_limit > 0 and job_ids:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=4) as pool:
