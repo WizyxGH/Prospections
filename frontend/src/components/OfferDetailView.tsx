@@ -871,9 +871,18 @@ export function OfferDetailView({ offer: initialOffer, allOffers = [], prospects
                   <p className="min-w-0 whitespace-pre-line break-words text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{rawText}</p>
                 </div>
               )}
-              {cleanedSummary && offer.details_snippet && cleanedSummary !== offer.details_snippet && (
-                <p className="min-w-0 break-words px-1 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{cleanedSummary}</p>
-              )}
+              {(() => {
+                if (!cleanedSummary || !offer.details_snippet || cleanedSummary === offer.details_snippet) return null;
+                const footerSummary = cleanedSummary
+                  .split(/\s*[·•|]\s*/)
+                  .filter((part) => !/^(?:publi[eé]e?\s+(?:le\s+)?|mise?\s+[àa]\s+jour\s+(?:le\s+)?|il\s+y\s+a\s+|d[eé]couverte?\s+)/i.test(part.trim()))
+                  .join(" · ")
+                  .trim();
+                if (!footerSummary) return null;
+                return (
+                  <p className="min-w-0 break-words px-1 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{footerSummary}</p>
+                );
+              })()}
             </div>
           );
         })()}
