@@ -1134,13 +1134,22 @@ def run_search(
 
     started = time.time()
     offers, errors = [], []
-    with ThreadPoolExecutor(max_workers=min(len(types), 8)) as pool:
-        futures = {kind: pool.submit(SEARCH_TYPES[kind], city, remote) for kind in types}
+    pool = ThreadPoolExecutor(max_workers=min(len(types), 8))
+    futures = {kind: pool.submit(SEARCH_TYPES[kind], city, remote) for kind in types}
+    try:
+        from concurrent.futures import wait as _futures_wait
+        done, not_done = _futures_wait(futures.values(), timeout=180.0)
         for kind, future in futures.items():
-            try:
-                offers.extend(asdict(offer) for offer in future.result())
-            except Exception as error:  # une recherche en échec ne doit pas masquer les autres
-                errors.append(f"{kind} : {error}")
+            if future in done:
+                try:
+                    offers.extend(asdict(offer) for offer in future.result())
+                except Exception as error:  # une recherche en échec ne doit pas masquer les autres
+                    errors.append(f"{kind} : {error}")
+            else:
+                future.cancel()
+                errors.append(f"{kind} : timeout >180s")
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
     new_count = 0
     new_offers = []

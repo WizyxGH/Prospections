@@ -10,7 +10,7 @@ import re
 import threading
 import time
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait as _futures_wait
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from functools import lru_cache
@@ -1597,6 +1597,27 @@ def _safe_run_source(name: str, fn) -> List[dict]:
         return []
 
 
+def _collect_pool_bounded(pool: ThreadPoolExecutor, futs: dict, timeout_s: float) -> List[dict]:
+    """Collecte les résultats d'un pool sans bloquer indéfiniment sur une source lente."""
+    out: List[dict] = []
+    try:
+        done, not_done = _futures_wait(futs.keys(), timeout=timeout_s)
+        for fut in done:
+            try:
+                batch = fut.result()
+                if batch:
+                    out.extend(batch)
+            except Exception:
+                pass
+        for fut in not_done:
+            fut.cancel()
+            name = futs[fut]
+            _record_source_health(name, 0, timeout_s, error=f"timeout >{int(timeout_s)}s")
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    return out
+
+
 def search_missions(kind: str, city: str = "Nice", limit: int = 10, full_remote_only: bool = False) -> List[Offer]:
     """Agrège et filtre les offres depuis toutes les sources.
 
@@ -1610,12 +1631,16 @@ def search_missions(kind: str, city: str = "Nice", limit: int = 10, full_remote_
         SOURCES,
         key=lambda s: source_health_guard.priority_key(getattr(s, "__name__", "source")),
     )
-    with ThreadPoolExecutor(max_workers=max(1, len(ordered_sources))) as pool:
-        batches = pool.map(
-            lambda source: _safe_run_source(getattr(source, "__name__", "source"), lambda s=source: s(kind, search_city)),
-            ordered_sources,
-        )
-        missions = [mission for batch in batches for mission in batch]
+    pool = ThreadPoolExecutor(max_workers=max(1, len(ordered_sources)))
+    futs = {
+        pool.submit(
+            _safe_run_source,
+            getattr(source, "__name__", "source"),
+            lambda s=source: s(kind, search_city),
+        ): getattr(source, "__name__", "source")
+        for source in ordered_sources
+    }
+    missions = _collect_pool_bounded(pool, futs, timeout_s=120.0)
 
     unique = {}
     for mission in missions:
@@ -1999,15 +2024,16 @@ def search_local_jobs(city: str = "Nice", limit: Optional[int] = None, fast_mode
         for query in (local_queries if supports_query else [""])
     ]
     tasks.sort(key=lambda t: source_health_guard.priority_key(f"local:{t[0]}"))
-    with ThreadPoolExecutor(max_workers=24) as pool:
-        batches = pool.map(
-            lambda task: _safe_run_source(
-                f"local:{task[0]}",
-                lambda t=task: t[1](t[2], city, fast),
-            ),
-            tasks,
-        )
-        jobs = [job for batch in batches for job in batch]
+    pool = ThreadPoolExecutor(max_workers=24)
+    futs = {
+        pool.submit(
+            _safe_run_source,
+            f"local:{task[0]}",
+            lambda t=task: t[1](t[2], city, fast),
+        ): f"local:{task[0]}"
+        for task in tasks
+    }
+    jobs = _collect_pool_bounded(pool, futs, timeout_s=150.0)
 
     unique = {}
     for job in jobs:
