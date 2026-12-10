@@ -2066,6 +2066,9 @@ def plany_jobs(kind: str, city: str) -> List[dict]:
                     published=str(obj.get("datePosted") or "")[:10] or None,
                     contract=detected,
                 )
+                logo_el = dsoup.select_one("img[src*='api.plany.jobs/agencies/']")
+                if logo_el and logo_el.get("src"):
+                    m["logo_url"] = str(logo_el.get("src") or "").strip()
                 m["details"] = f"{title} {loc} {desc}".lower()[:2000]
                 if desc:
                     m["details_snippet"] = desc[:6000]

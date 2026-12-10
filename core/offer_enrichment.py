@@ -787,9 +787,15 @@ def fetch_offer_details(
             raw_logo = raw_logo.get("url") or raw_logo.get("contentUrl")
         if isinstance(raw_logo, str) and raw_logo.strip():
             from urllib.parse import urljoin
-            ld_logo = urljoin(url, raw_logo.strip())
+            cand_logo = urljoin(url, raw_logo.strip())
+            if not re.search(r"plany\.fr/logo\.png", cand_logo, re.I):
+                ld_logo = cand_logo
     elif isinstance(hiring_org, str):
         ld_comp = _clean_real_company(hiring_org)
+    if not ld_logo and "plany.jobs" in url.lower():
+        plany_img = soup.select_one("img[src*='api.plany.jobs/agencies/']")
+        if plany_img and plany_img.get("src"):
+            ld_logo = str(plany_img.get("src") or "").strip()
     real_comp = ld_comp or _extract_client_company_from_text(flat_check)
     if real_comp:
         reqs["company"] = real_comp
