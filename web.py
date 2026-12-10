@@ -2536,7 +2536,7 @@ def _deduplicate_offers_in_db(conn) -> int:
         "hellowork", "indeed", "glassdoor", "meteojob", "francetravail", "poleemploi",
         "linkedin", "welcometothejungle", "wttj", "apec", "cadremploi", "regionsjob",
         "regionjob", "monster", "keljob", "talent", "jooble", "adzuna", "optioncarriere",
-        "directemploi",
+        "directemploi", "ideuzo",
     }
 
     def norm(s: str) -> str:

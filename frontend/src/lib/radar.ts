@@ -2705,7 +2705,7 @@ const DEDUPE_INSTITUTION_PREFIXES = new Set([
 const DEDUPE_JOBBOARD_COMPANIES = new Set([
   "hellowork", "indeed", "glassdoor", "meteojob", "francetravail", "poleemploi", "linkedin",
   "welcometothejungle", "wttj", "apec", "cadremploi", "regionsjob", "regionjob", "monster",
-  "keljob", "talent", "jooble", "adzuna", "optioncarriere", "directemploi",
+  "keljob", "talent", "jooble", "adzuna", "optioncarriere", "directemploi", "ideuzo",
 ]);
 
 function normalizeForDedupe(s: string): string {
