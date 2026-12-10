@@ -126,5 +126,81 @@
   "vivalto_sante": {
     "label": "Vivalto Santé",
     "aliases": ["Vivalto Santé", "Vivalto Sante", "Vivalto", "Clinique Saint-François", "Clinique Saint François"]
+  },
+  "sncf": {
+    "label": "Groupe SNCF",
+    "aliases": ["SNCF", "Société Nationale SNCF", "Societe Nationale SNCF", "SNCF Voyageurs", "SNCF Réseau", "SNCF Reseau", "SNCF Gares & Connexions", "SNCF Connect", "Keolis", "Geodis"]
+  },
+  "auchan": {
+    "label": "Auchan Retail",
+    "aliases": ["Auchan", "Auchan Retail", "Auchan Supermarché", "Auchan Hypermarché", "Auchan Carburant"]
+  },
+  "decathlon": {
+    "label": "Decathlon",
+    "aliases": ["Decathlon", "Decathlon France", "Decathlon Pro"]
+  },
+  "ikea": {
+    "label": "IKEA",
+    "aliases": ["IKEA", "Meubles IKEA France", "IKEA France"]
+  },
+  "la_poste": {
+    "label": "Groupe La Poste",
+    "aliases": ["La Poste", "Groupe La Poste", "Chronopost", "DPD France", "Colissimo"]
+  },
+  "edf": {
+    "label": "Groupe EDF",
+    "aliases": ["EDF", "Electricité de France", "Enedis", "Dalkia", "Framatome"]
+  },
+  "engie": {
+    "label": "Groupe ENGIE",
+    "aliases": ["ENGIE", "ENGIE Solutions", "ENGIE Home Services", "GRDF"]
+  },
+  "orange": {
+    "label": "Orange",
+    "aliases": ["Orange", "Orange Business", "Orange France"]
+  },
+  "bouygues": {
+    "label": "Groupe Bouygues",
+    "aliases": ["Bouygues", "Bouygues Telecom", "Bouygues Construction", "Bouygues Immobilier", "Colas", "Equans"]
+  },
+  "lidl": {
+    "label": "Lidl",
+    "aliases": ["Lidl", "Lidl France", "Lidl SNC"]
+  },
+  "leclerc": {
+    "label": "E.Leclerc",
+    "aliases": ["Leclerc", "E.Leclerc", "E Leclerc", "Leclerc Drive"]
+  },
+  "air_france": {
+    "label": "Air France-KLM",
+    "aliases": ["Air France", "Air France-KLM", "Servair"]
+  },
+  "thales": {
+    "label": "Thales",
+    "aliases": ["Thales", "Thales Alenia Space", "Thales Services", "Thales Six"]
+  },
+  "amadeus": {
+    "label": "Amadeus",
+    "aliases": ["Amadeus", "Amadeus SAS"]
+  },
+  "capgemini": {
+    "label": "Capgemini",
+    "aliases": ["Capgemini", "Capgemini France", "Capgemini Engineering", "Sogeti"]
+  },
+  "sopra_steria": {
+    "label": "Sopra Steria",
+    "aliases": ["Sopra Steria", "Sopra Banking"]
+  },
+  "lvmh_sephora": {
+    "label": "LVMH / Sephora",
+    "aliases": ["Sephora", "LVMH", "Louis Vuitton", "Christian Dior", "Guerlain", "Le Bon Marché"]
+  },
+  "sodexo": {
+    "label": "Sodexo",
+    "aliases": ["Sodexo", "Sodexo France", "Sodexo Santé", "Sodexo Education"]
+  },
+  "elior": {
+    "label": "Elior",
+    "aliases": ["Elior", "Elior France", "Elior Restauration"]
   }
 }

@@ -3018,7 +3018,7 @@ def _run_post_collect() -> None:
 
     try:
         profile_updates = company_profiles.enrich_missing_companies(
-            PROSPECTS_DB, max_companies=80, max_workers=4
+            PROSPECTS_DB, max_companies=200, max_workers=8
         )
         if profile_updates["websites_added"] or profile_updates["linkedin_added"]:
             _bump_db_version()

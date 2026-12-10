@@ -1116,6 +1116,17 @@ export default {
                     const grp = findGroupForCompany(exact);
                     if (grp) matched = byGroup.get(grp.id) ?? null;
                   }
+                  if (!matched) {
+                    const nk = normGroupToken(exact);
+                    if (nk.length >= 4) {
+                      for (const [pNorm, cand] of byNorm.entries()) {
+                        if (pNorm.startsWith(nk) || (pNorm.length >= 4 && nk.startsWith(pNorm))) {
+                          matched = cand;
+                          break;
+                        }
+                      }
+                    }
+                  }
                   if (!matched && /[\/|]/.test(exact)) {
                     for (const part of exact.split(/[\/|]+/)) {
                       const pClean = part.trim();
