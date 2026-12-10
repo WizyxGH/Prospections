@@ -191,6 +191,34 @@ for (const [id, info] of Object.entries(companyGroups as Record<string, { label:
 
 const _COMPANY_GROUP_ENTRIES = Array.from(_COMPANY_GROUP_BY_ALIAS.entries());
 const _GROUP_INFO_CACHE = new Map<string, CompanyGroupInfo | null>();
+const _LEARNED_COMPANY_ALIASES = new Map<string, string>();
+
+const _normLearnedAliasKey = (raw?: string): string =>
+  (raw || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|inc|ltd|corp|group|groupe|france|recrutement)\b/g, " ")
+    .replace(/[^a-z0-9]+/g, "");
+
+export function setLearnedCompanyAliases(aliases: Record<string, string>) {
+  _LEARNED_COMPANY_ALIASES.clear();
+  for (const [k, v] of Object.entries(aliases || {})) {
+    const ak = _normLearnedAliasKey(k);
+    const ck = _normLearnedAliasKey(v);
+    if (ak.length >= 3 && ck.length >= 3 && ak !== ck) {
+      _LEARNED_COMPANY_ALIASES.set(ak, ck);
+    }
+  }
+}
+
+export function registerLearnedCompanyAlias(aliasRaw?: string, canonicalRaw?: string) {
+  const ak = _normLearnedAliasKey(aliasRaw);
+  const ck = _normLearnedAliasKey(canonicalRaw);
+  if (ak.length >= 3 && ck.length >= 3 && ak !== ck) {
+    _LEARNED_COMPANY_ALIASES.set(ak, ck);
+  }
+}
 
 export function getCompanyGroupInfo(name?: string): CompanyGroupInfo | null {
   const key = (name || "").trim().toLowerCase();
@@ -1787,7 +1815,11 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     );
     if (mm) {
       multiHireCount = parseInt(mm[1] || mm[2] || mm[3] || "2", 10);
-    } else if (/\bplusieurs\s+(?:postes?\s*(?:[àa]\s+pourvoir)?|candidats?|personnes?|recrutements?|profils?\s+(?:recherch[eé]s?|similaires?))\b|\bmultiple\s+(?:positions?|openings?)\b/i.test(fullTagText)) {
+    } else if (
+      /\b(?:recherch(?:e|ons)|recrut(?:e|ons)|embauch(?:e|ons))\s+plusieurs\b|\bplusieurs\s+(?:postes?\s*(?:[àa]\s+pourvoir)?|candidats?|personnes?|recrutements?|profils?|employ[eé](?:\(?e\)?s?)?|vendeur(?:\(?se\)?s?)?|conseill(?:er|ère)(?:\(?s\)?)?|serveu(?:r|se)s?|cuisinier(?:\(?e\)?s?)?|[eé]quipi(?:er|ère)(?:\(?s\)?)?|collaborat(?:eur|rice)(?:\(?s\)?)?|h[oô]te(?:sse)?s?|agents?|op[eé]rateurs?)\b|\bmultiple\s+(?:positions?|openings?)\b/i.test(
+        fullTagText
+      )
+    ) {
       multiHireCount = 2;
     }
   }
@@ -2758,6 +2790,13 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
         }
       }
     }
+  }
+  const learnedFullKey = _normLearnedAliasKey(compSource);
+  const learnedCanonical =
+    (learnedFullKey && _LEARNED_COMPANY_ALIASES.get(learnedFullKey)) ||
+    (compWord && _LEARNED_COMPANY_ALIASES.get(compWord));
+  if (learnedCanonical) {
+    compWord = learnedCanonical;
   }
   return { titleKey, compWord, locKey, cityKey: cityKey || locKey };
 }

@@ -1994,32 +1994,53 @@ def career_sites_jobs(kind: str, city: str, max_sites: int = 0) -> List[dict]:
     finally:
         conn.close()
 
-    targets: List[Tuple[str, str, str]] = list(_CURATED_CAREER_SITES) + [
+    curated_targets: List[Tuple[str, str, str]] = list(_CURATED_CAREER_SITES)
+    prospect_targets: List[Tuple[str, str, str]] = [
         (r[0] or "", r[1] or "", r[2] or city) for r in rows if (r[0] or "").strip() and (r[1] or "").strip()
     ]
-    if not targets:
+    if not curated_targets and not prospect_targets:
         return []
 
+    from concurrent.futures import wait as _futures_wait
     results: List[dict] = []
     seen_urls = set()
-    with ThreadPoolExecutor(max_workers=24) as pool:
+    city_hints = (
+        "myworkdayjobs.com", "smartrecruiters.com", "recrutement.leclerc", "o2recrute.fr",
+        "recrute.bricodepot.fr", "recrutement.grandfrais.com", "recrutement.intersport.fr",
+        "careers.pandoragroup.com", "careers.lacoste.com", "joinus.decathlon.fr",
+        "jobs.sephora.com", "recrute.carrefour.fr", "jobs.ikea.com", "emploi.sncf.com",
+        "fr.action.jobs", "careers.oniverse.it", "b-hive.group", "jobs.ef.com",
+    )
+
+    def _run_batch(batch: List[Tuple[str, str, str]], timeout_s: float) -> None:
+        if not batch or timeout_s <= 0:
+            return
+        pool = ThreadPoolExecutor(max_workers=24)
         futs = [
             pool.submit(
                 _scrape_company_career,
                 name,
                 web,
-                pcity or (city if any(h in web.lower() for h in ("myworkdayjobs.com", "smartrecruiters.com", "recrutement.leclerc", "o2recrute.fr", "recrute.bricodepot.fr", "recrutement.grandfrais.com", "recrutement.intersport.fr", "careers.pandoragroup.com", "careers.lacoste.com", "joinus.decathlon.fr", "jobs.sephora.com", "recrute.carrefour.fr", "jobs.ikea.com", "emploi.sncf.com", "fr.action.jobs", "careers.oniverse.it", "b-hive.group")) else ""),
+                pcity or (city if any(h in web.lower() for h in city_hints) else ""),
                 kind,
             )
-            for name, web, pcity in targets
+            for name, web, pcity in batch
         ]
-        for fut in as_completed(futs):
-            try:
-                for item in fut.result() or []:
-                    u = item.get("url")
-                    if u and u not in seen_urls:
-                        seen_urls.add(u)
-                        results.append(item)
-            except Exception:
-                continue
+        try:
+            done, _ = _futures_wait(futs, timeout=timeout_s)
+            for fut in done:
+                try:
+                    for item in fut.result() or []:
+                        u = item.get("url")
+                        if u and u not in seen_urls:
+                            seen_urls.add(u)
+                            results.append(item)
+                except Exception:
+                    continue
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+
+    deadline = time.monotonic() + 85.0
+    _run_batch(curated_targets, timeout_s=50.0)
+    _run_batch(prospect_targets, timeout_s=max(0.0, deadline - time.monotonic()))
     return results

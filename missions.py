@@ -48,6 +48,7 @@ from sources.regional_boards import (
     fashionjobs_jobs,
     hosco,
     lhotellerie_restauration,
+    plany_jobs,
     nice_metropole,
     nice_etoile,
     cap3000,
@@ -262,19 +263,23 @@ def _hellowork_card_to_mission(link, kind: str, city: str, seen_urls: Optional[s
     return m
 
 
-def _fetch_hellowork_paginated(base_params: dict, kind: str, city: str, seen_urls: set, max_pages: int = 500) -> List[dict]:
+def _fetch_hellowork_paginated(base_params: dict, kind: str, city: str, seen_urls: set, max_pages: int = 500, deadline: Optional[float] = None) -> List[dict]:
     """Récupère les pages HelloWork par salves parallèles (asyncio + httpx + selectolax)."""
     results: List[dict] = []
     page = 1
-    batch_size = 5
+    batch_size = 8
+    empty_batches = 0
     while page <= max_pages:
+        if deadline and time.monotonic() >= deadline:
+            break
         batch_pages = list(range(page, min(page + batch_size, max_pages + 1)))
         urls = []
         for p in batch_pages:
             qs = "&".join(f"{k}={quote(str(v))}" for k, v in {**base_params, "p": p}.items())
             urls.append(f"https://www.hellowork.com/fr-fr/emploi/recherche.html?{qs}")
-        fetched = fetch_many_sync(urls, concurrency=batch_size, timeout=15.0, headers=HEADERS)
+        fetched = fetch_many_sync(urls, concurrency=batch_size, timeout=12.0, headers=HEADERS)
         stop = False
+        batch_added = 0
         for u in urls:
             item = fetched.get(u)
             if not item:
@@ -293,9 +298,16 @@ def _fetch_hellowork_paginated(base_params: dict, kind: str, city: str, seen_url
                 m = _hellowork_card_to_mission(link, kind, city, seen_urls)
                 if m:
                     results.append(m)
+                    batch_added += 1
             if len(links) < 15:
                 stop = True
                 break
+        if batch_added == 0:
+            empty_batches += 1
+            if empty_batches >= 2:
+                break
+        else:
+            empty_batches = 0
         if stop:
             break
         page += batch_size
@@ -306,12 +318,34 @@ def hellowork(kind: str, city: str) -> List[dict]:
     contract = "Freelance" if kind == "freelance" else ("CDD" if kind == "cdd" else "CDI")
     results = []
     seen_urls = set()
+    seen_lock = threading.Lock()
     locations = (city,) if kind == "local" else ("", city)
-    for query in QUERIES:
-        for location in locations:
-            results.extend(
-                _fetch_hellowork_paginated({"k": query, "c": contract, "l": location}, kind, city, seen_urls)
-            )
+    deadline = time.monotonic() + 75.0
+    pairs = [(q, loc) for q in QUERIES for loc in locations]
+
+    def _run_pair(q: str, loc: str) -> List[dict]:
+        local_seen: set = set()
+        batch = _fetch_hellowork_paginated({"k": q, "c": contract, "l": loc}, kind, city, local_seen, deadline=deadline)
+        out: List[dict] = []
+        with seen_lock:
+            for m in batch:
+                u = m.get("url")
+                if u and u not in seen_urls:
+                    seen_urls.add(u)
+                    out.append(m)
+        return out
+
+    pool = ThreadPoolExecutor(max_workers=6)
+    futs = [pool.submit(_run_pair, q, loc) for q, loc in pairs]
+    try:
+        done, _ = _futures_wait(futs, timeout=max(5.0, deadline - time.monotonic()))
+        for f in done:
+            try:
+                results.extend(f.result() or [])
+            except Exception:
+                pass
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     return results
 
 
@@ -1262,7 +1296,7 @@ SOURCES: List[Callable[[str, str], List[dict]]] = [
     free_work, collective, welcome_to_the_jungle, lehibou, works_404, codeur, meteojob, apec,
     hellowork, france_travail, linkedin, linkedin_posts, product_jobs_anywhere, indeed, glassdoor, shakebiz,
     talent_com, edrh_sud, hosco, nice_metropole, nice_etoile, cap3000, avenue_83, centre_mayol, cultura, major_brand_portals,
-    crit_job, emploi_boulangerie, sportyjob, profilculture, elan_hugodecrypte, career_sites_jobs, aggregator_jobs, interim_direct_jobs,
+    crit_job, emploi_boulangerie, plany_jobs, sportyjob, profilculture, elan_hugodecrypte, career_sites_jobs, aggregator_jobs, interim_direct_jobs,
 ]
 
 FRENCH_WORDS = re.compile(
@@ -1990,6 +2024,7 @@ _LOCAL_SOURCE_SPECS = [
     ("jobspy_local", lambda q, city, _f: jobspy_local(q, city), 1, True),
     ("crit_job", lambda q, city, _f: crit_job("local", city), 1, False),
     ("emploi_boulangerie", lambda q, city, _f: emploi_boulangerie("local", city), 1, False),
+    ("plany_jobs", lambda q, city, _f: plany_jobs("local", city), 1, False),
     ("extracadabra", lambda q, city, _f: extracadabra("local", city), 1, False),
     ("aeroport_nice", lambda q, city, _f: aeroport_nice("local", city), 1, False),
     ("armonia_evenementiel", lambda q, city, _f: armonia_evenementiel("local", city), 1, False),

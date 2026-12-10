@@ -13,6 +13,7 @@ const CompanyDetailView = lazy(() => import("@/components/CompanyDetailView").th
 const SettingsView = lazy(() => import("@/components/SettingsView").then((m) => ({ default: m.SettingsView })));
 import {
   dismissOfferApi,
+  fetchCompanyAliasesApi,
   fetchNetwork,
   fetchOffers,
   fetchProspects,
@@ -26,7 +27,7 @@ import {
   updateOfferStatusApi,
   updateProspectApi,
 } from "@/lib/api";
-import { applyConsultationScoring, applyProfileExclusions, deduplicateOffers, isProspectStarred, toggleStarProspectInStorage } from "@/lib/radar";
+import { applyConsultationScoring, applyProfileExclusions, deduplicateOffers, isProspectStarred, registerLearnedCompanyAlias, setLearnedCompanyAliases, toggleStarProspectInStorage } from "@/lib/radar";
 import { syncUrlSearchParams } from "@/lib/url-params";
 import type {
   CrmSortBy,
@@ -392,7 +393,11 @@ export function App() {
 
   const loadOffers = useCallback(async () => {
     try {
-      const res = await fetchOffers(1200);
+      const [aliases, res] = await Promise.all([
+        fetchCompanyAliasesApi(),
+        fetchOffers(1200),
+      ]);
+      setLearnedCompanyAliases(aliases);
       if (res && res.offers) {
         const mapped = deduplicateOffers(
           res.offers.map((o) => ({
@@ -739,12 +744,23 @@ export function App() {
           {activeView === "offer" && (
             <OfferDetailView
               offer={resolvedOffer}
+              allOffers={offers}
               prospects={prospects}
               onBack={() => navigateView("search")}
               onDismiss={handleDismissOffer}
               onToggleStatus={handleToggleOfferStatus}
               onSelectCompany={handleOpenCompany}
               onMarkViewed={markOfferViewed}
+              onOfferMerged={(_keepUrl, dropUrl, keepCompany, dropCompany) => {
+                if (dropCompany && keepCompany) {
+                  registerLearnedCompanyAlias(dropCompany, keepCompany);
+                }
+                setOffers((prev) => {
+                  const next = deduplicateOffers(prev.filter((o) => o.url !== dropUrl));
+                  writeStorageCache("p_cache_offers", next);
+                  return next;
+                });
+              }}
               onOfferExpired={(url) => {
                 setOffers((prev) => {
                   const next = prev.filter((o) => o.url !== url);

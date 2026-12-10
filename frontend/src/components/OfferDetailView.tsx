@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { apiUrl } from "@/lib/api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { apiUrl, mergeOffersApi } from "@/lib/api";
 import {
   ArrowLeft,
   Award,
@@ -10,6 +10,7 @@ import {
   ExternalLink,
   EyeOff,
   FileText,
+  GitMerge,
   GraduationCap,
   Mail,
   MapPin,
@@ -128,7 +129,7 @@ function extractRecruitmentSteps(lines: string[]): string[] {
         .replace(/^(?:[EÉeé]tape\s*\d+\s*[:\-–]\s*|\d+[.)]\s*)/, "")
         .trim()
     )
-    .filter((ln) => ln.length >= 3);
+    .filter((ln) => ln.length >= 3 && !/(?:les\s+[eé]tapes\s+de\s+recrutement\s+peuvent\s+varier|peuvent\s+varier\s+selon\s+l['’]offre|selon\s+l['’]offre\s+[àa]\s+laquelle\s+vous\s+postulez)/i.test(ln));
 }
 
 function parseOfferSections(raw: string): OfferSection[] {
@@ -204,19 +205,25 @@ function SectionIcon({ kind }: { kind: OfferSectionKind }) {
 
 interface OfferDetailViewProps {
   offer: Offer | null;
+  allOffers?: Offer[];
   prospects?: Prospect[];
   onBack: () => void;
   onDismiss: (offer: Offer) => void;
   onToggleStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé" | string) => void;
   onOfferExpired?: (url: string) => void;
+  onOfferMerged?: (keepUrl: string, dropUrl: string, keepCompany?: string, dropCompany?: string) => void;
   onMarkViewed?: (offer: Offer) => void;
   onSelectCompany?: (companyName: string, siren?: string) => void;
 }
 
-export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, onDismiss, onToggleStatus, onOfferExpired, onMarkViewed, onSelectCompany }: OfferDetailViewProps) {
+export function OfferDetailView({ offer: initialOffer, allOffers = [], prospects = [], onBack, onDismiss, onToggleStatus, onOfferExpired, onOfferMerged, onMarkViewed, onSelectCompany }: OfferDetailViewProps) {
   const [enriched, setEnriched] = useState<Offer | null>(initialOffer);
   const [isExpired, setIsExpired] = useState(false);
   const [loading, setLoading] = useState(!initialOffer);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeSearch, setMergeSearch] = useState("");
+  const [mergingUrl, setMergingUrl] = useState<string | null>(null);
+  const [mergeFeedback, setMergeFeedback] = useState<string>("");
   const onOfferExpiredRef = useRef(onOfferExpired);
   onOfferExpiredRef.current = onOfferExpired;
   const onMarkViewedRef = useRef(onMarkViewed);
@@ -248,6 +255,8 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
     }
 
     let cancelled = false;
+    setEnriched(null);
+    setIsExpired(false);
     setLoading(!initialOffer);
     fetch(apiUrl(`/api/offers/detail?${queryParam}`))
       .then((r) => (r.ok ? r.json() : null))
@@ -260,7 +269,7 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
           }
         }
         if (data?.offer) {
-          setEnriched((prev) => (prev ? { ...prev, ...data.offer } : data.offer));
+          setEnriched((prev) => (prev && prev.url === data.offer.url ? { ...prev, ...data.offer } : data.offer));
           onMarkViewedRef.current?.(data.offer);
         }
       })
@@ -271,9 +280,20 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
     return () => {
       cancelled = true;
     };
-  }, [initialOffer]);
+  }, [initialOffer?.url, initialOffer?.id]);
 
-  const offer = enriched || initialOffer;
+  const offer = useMemo(() => {
+    if (enriched && (!initialOffer || enriched.url === initialOffer.url)) {
+      if (!initialOffer) return enriched;
+      return {
+        ...enriched,
+        status: initialOffer.status ?? enriched.status,
+        notes: initialOffer.notes ?? enriched.notes,
+        score: initialOffer.score ?? enriched.score,
+      };
+    }
+    return initialOffer;
+  }, [enriched, initialOffer]);
   const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
 
   useEffect(() => {
@@ -530,8 +550,123 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
             >
               <Star className={cn("h-4 w-4", isFav && "fill-amber-500 text-amber-500")} />
             </Button>
+            {allOffers.length > 1 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className={cn(
+                  "h-9 w-9",
+                  mergeOpen
+                    ? "border-primary/40 bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:border-primary/30 hover:bg-primary/5 hover:text-primary"
+                )}
+                title="Fusionner un doublon avec cette annonce"
+                onClick={() => {
+                  setMergeOpen((v) => !v);
+                  setMergeFeedback("");
+                }}
+              >
+                <GitMerge className="h-4 w-4" />
+              </Button>
+            )}
           </div>
         </div>
+
+        {mergeOpen && (
+          <div className="rounded-lg border bg-muted/30 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-medium text-foreground">
+                Fusionner un doublon dans cette annonce (l&apos;autre offre sera masquée et le système apprendra l&apos;alias)
+              </div>
+              <Button type="button" variant="ghost" size="icon" className="h-6 w-6" onClick={() => setMergeOpen(false)}>
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+            <input
+              type="text"
+              value={mergeSearch}
+              onChange={(e) => setMergeSearch(e.target.value)}
+              placeholder="Rechercher par titre, entreprise ou ID (ex: 43204)..."
+              className="w-full rounded-md border bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
+            />
+            {mergeFeedback && <div className="text-xs text-emerald-700">{mergeFeedback}</div>}
+            <div className="max-h-52 overflow-y-auto space-y-1.5">
+              {(() => {
+                const q = mergeSearch.trim().toLowerCase();
+                const titleWords = new Set((offer.title || "").toLowerCase().split(/\W+/).filter((w) => w.length >= 4));
+                const candidates = allOffers
+                  .filter((cand) => cand.url && cand.url !== offer.url && cand.status !== "expiré" && cand.status !== "rejeté")
+                  .filter((cand) => {
+                    if (!q) return true;
+                    return (
+                      (cand.title || "").toLowerCase().includes(q) ||
+                      (cand.company || "").toLowerCase().includes(q) ||
+                      String(cand.id || "").includes(q) ||
+                      (cand.url || "").toLowerCase().includes(q)
+                    );
+                  })
+                  .sort((a, b) => {
+                    const simScore = (x: Offer) => {
+                      let s = 0;
+                      for (const w of (x.title || "").toLowerCase().split(/\W+/)) {
+                        if (w.length >= 4 && titleWords.has(w)) s += 2;
+                      }
+                      if (x.location && offer.location && x.location.toLowerCase().includes(offer.location.split(",")[0].toLowerCase())) s += 1;
+                      return s;
+                    };
+                    return simScore(b) - simScore(a);
+                  })
+                  .slice(0, 12);
+                if (candidates.length === 0) {
+                  return <div className="text-xs text-muted-foreground py-2 text-center">Aucune autre offre correspondante.</div>;
+                }
+                return candidates.map((cand) => (
+                  <div key={cand.url} className="flex items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5 text-xs">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium text-foreground">{cand.title}</div>
+                      <div className="truncate text-[11px] text-muted-foreground">
+                        {cand.company || "Entreprise non précisée"} · {cand.location || "Lieu N/C"} · {cand.source || "Annonce"}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="h-7 shrink-0 text-[11px]"
+                      disabled={mergingUrl === cand.url}
+                      onClick={async () => {
+                        setMergingUrl(cand.url);
+                        try {
+                          const res = await mergeOffersApi({
+                            keep_url: offer.url,
+                            drop_url: cand.url,
+                            keep_company: offer.company,
+                            drop_company: cand.company,
+                            keep_title: offer.title,
+                            drop_title: cand.title,
+                          });
+                          onOfferMerged?.(offer.url, cand.url, offer.company, cand.company);
+                          setMergeFeedback(
+                            res.learned_alias
+                              ? `Fusionné ! Alias appris : ${res.learned_alias.alias} -> ${res.learned_alias.canonical}`
+                              : "Doublon fusionné et masqué."
+                          );
+                        } catch {
+                          setMergeFeedback("Erreur lors de la fusion.");
+                        } finally {
+                          setMergingUrl(null);
+                        }
+                      }}
+                    >
+                      {mergingUrl === cand.url ? "Fusion..." : "Fusionner"}
+                    </Button>
+                  </div>
+                ));
+              })()}
+            </div>
+          </div>
+        )}
 
         <div className="grid gap-4 md:grid-cols-2">
           <Card className="bg-muted/20 shadow-none">
@@ -636,12 +771,20 @@ export function OfferDetailView({ offer: initialOffer, prospects = [], onBack, o
                   Entreprise non encore répertoriée dans votre CRM local.
                 </p>
               )}
-              {offer.metier && (
-                <div className="flex items-center gap-1.5 pt-1 text-muted-foreground">
-                  <Briefcase className="h-3.5 w-3.5" />
-                  Métier détecté : <span className="font-medium text-foreground">{offer.metier}</span>
-                </div>
-              )}
+              {(() => {
+                const rawM = (offer.metier || "").trim();
+                const isGenericLocal = /^emploi\s+local$/i.test(rawM);
+                const resolvedM = isGenericLocal
+                  ? tagsInfo.metierTags.filter((m) => m.key !== "autre").map((m) => m.label).join(", ")
+                  : rawM;
+                if (!resolvedM) return null;
+                return (
+                  <div className="flex items-center gap-1.5 pt-1 text-muted-foreground">
+                    <Briefcase className="h-3.5 w-3.5" />
+                    Métier détecté : <span className="font-medium text-foreground">{resolvedM}</span>
+                  </div>
+                );
+              })()}
               {applyEmail && (
                 <div className="flex items-center gap-1.5 pt-1 text-muted-foreground">
                   <Mail className="h-3.5 w-3.5 shrink-0" />

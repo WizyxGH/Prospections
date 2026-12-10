@@ -113,6 +113,28 @@ export async function updateOfferStatusApi(url: string, status: string, notes?: 
   return postJson<{ ok?: boolean }>("/api/offers/update", { url, status, notes });
 }
 
+export async function fetchCompanyAliasesApi(): Promise<Record<string, string>> {
+  try {
+    const res = await fetch(apiUrl("/api/company-aliases"));
+    if (!res.ok) return {};
+    const data = (await res.json()) as { aliases?: Record<string, string> };
+    return data.aliases || {};
+  } catch {
+    return {};
+  }
+}
+
+export async function mergeOffersApi(payload: {
+  keep_url: string;
+  drop_url: string;
+  keep_company?: string;
+  drop_company?: string;
+  keep_title?: string;
+  drop_title?: string;
+}) {
+  return postJson<{ ok?: boolean; learned_alias?: { alias: string; canonical: string } | null }>("/api/offers/merge", payload);
+}
+
 export async function dismissOfferApi(payload: {
   url: string;
   title?: string;

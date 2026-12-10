@@ -135,7 +135,10 @@ def linkedin_local(
     job_ids: List[tuple[str, dict]] = []
     seen_urls = set()
     limit_start = max_start if max_start is not None else (500 if not query else 60)
+    page_deadline = time.monotonic() + 45.0
     for start in range(0, limit_start, 10):
+        if time.monotonic() >= page_deadline:
+            break
         params = {
             "keywords": query,
             "location": f"{city}, France",
@@ -182,12 +185,16 @@ def linkedin_local(
         if added == 0:
             break
 
-    # Enrichit les offres les plus récentes (en parallèle)
+    # Enrichit les offres les plus récentes (en parallèle avec budget temps)
     eff_detail_limit = detail_limit if not query else min(detail_limit, 25)
     if eff_detail_limit > 0 and job_ids:
-        from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            list(pool.map(lambda pair: _enrich_linkedin_detail(pair[1], pair[0], default_contract="cdi"), job_ids[:eff_detail_limit]))
+        from concurrent.futures import ThreadPoolExecutor, wait as _futures_wait
+        pool = ThreadPoolExecutor(max_workers=4)
+        futs = [pool.submit(_enrich_linkedin_detail, pair[1], pair[0], "cdi") for pair in job_ids[:eff_detail_limit]]
+        try:
+            _futures_wait(futs, timeout=40.0)
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
     return results
 
 

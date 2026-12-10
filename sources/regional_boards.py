@@ -1968,6 +1968,117 @@ def centre_mayol(kind: str, city: str) -> List[dict]:
     return results
 
 
+def plany_jobs(kind: str, city: str) -> List[dict]:
+    """Récupère les offres hôtellerie, restauration & événementiel depuis plany.jobs."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    city_key = (city or "").strip().lower()
+    _plany_city_res = {
+        "nice": re.compile(r"\b(?:nice|cannes|antibes|cagnes|saint[- ]laurent|villeneuve|valbonne|sophia|grasse|menton|monaco|06\d{3})\b", re.I),
+        "toulon": re.compile(r"\b(?:toulon|hy[eè]res|la\s+seyne|la\s+garde|la\s+valette|six[- ]fours|fr[eé]jus|83\d{3})\b", re.I),
+        "saintes": re.compile(r"\b(?:saintes|pons|royan|rochefort|la\s+rochelle|cognac|17\d{3})\b", re.I),
+        "pons": re.compile(r"\b(?:pons|saintes|cognac|jonzac|17\d{3})\b", re.I),
+    }
+    loc_re = _plany_city_res.get(city_key)
+    detail_urls: List[str] = []
+    seen_u: set = set()
+    for page in (1, 2):
+        url = "https://www.plany.jobs/offres-emploi" if page == 1 else f"https://www.plany.jobs/offres-emploi?page={page}"
+        resp = _get(url)
+        if not resp or not resp.ok:
+            break
+        resp.encoding = "utf-8"
+        soup = BeautifulSoup(resp.text, "html.parser")
+        for a in soup.select("a[href*='/offres-emploi/']"):
+            raw_href = (a.get("href") or "").strip()
+            slug_part = raw_href.split("/offres-emploi/")[-1]
+            if not slug_part or not slug_part[0].isdigit():
+                continue
+            href = urljoin("https://www.plany.jobs", raw_href)
+            if href in seen_u:
+                continue
+            card = a.find_parent("article") or a.find_parent("div")
+            card_txt = _text(card) if card else _text(a)
+            if city_key and city_key != "france":
+                hay = f"{href} {card_txt}".lower()
+                if loc_re:
+                    if not loc_re.search(hay):
+                        continue
+                elif city_key not in hay:
+                    continue
+            seen_u.add(href)
+            detail_urls.append(href)
+    if not detail_urls:
+        return []
+
+    results: List[dict] = []
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _fetch_detail(u: str):
+        dr = _get(u)
+        if not dr or not dr.ok:
+            return None
+        dr.encoding = "utf-8"
+        dsoup = BeautifulSoup(dr.text, "html.parser")
+        for sc in dsoup.find_all("script", attrs={"type": "application/ld+json"}):
+            try:
+                raw_json = json.loads(sc.string or "")
+            except Exception:
+                continue
+            objs = raw_json if isinstance(raw_json, list) else [raw_json]
+            for obj in objs:
+                if not isinstance(obj, dict) or obj.get("@type") != "JobPosting":
+                    continue
+                title = str(obj.get("title") or "").strip()
+                if not title:
+                    continue
+                org = obj.get("hiringOrganization")
+                comp = str(org.get("name") or "").strip() if isinstance(org, dict) else ""
+                jloc = obj.get("jobLocation")
+                if isinstance(jloc, list):
+                    jloc = jloc[0] if jloc else {}
+                addr = jloc.get("address") if isinstance(jloc, dict) else {}
+                loc_parts = []
+                if isinstance(addr, dict):
+                    for k in ("streetAddress", "postalCode", "addressLocality"):
+                        v = str(addr.get(k) or "").strip()
+                        if v:
+                            loc_parts.append(v)
+                loc = ", ".join(loc_parts) or city
+                if city_key and city_key != "france":
+                    if loc_re:
+                        if not loc_re.search(loc):
+                            return None
+                    elif city_key not in loc.lower():
+                        return None
+                desc_html = str(obj.get("description") or "")
+                desc = _text(BeautifulSoup(desc_html, "html.parser")) if desc_html else ""
+                emp = str(obj.get("employmentType") or "")
+                detected = detect_contract(title, f"{emp} {desc}".lower(), "cdi" if kind == "local" else kind)
+                if kind in ("cdi", "cdd") and detected != kind:
+                    continue
+                m = _mission(
+                    title,
+                    u,
+                    "Plany.jobs",
+                    company=comp,
+                    location=loc,
+                    published=str(obj.get("datePosted") or "")[:10] or None,
+                    contract=detected,
+                )
+                m["details"] = f"{title} {loc} {desc}".lower()[:2000]
+                if desc:
+                    m["details_snippet"] = desc[:6000]
+                return m
+        return None
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for item in pool.map(_fetch_detail, detail_urls[:40]):
+            if item:
+                results.append(item)
+    return results
+
+
 _CULTURA_CITY_HINTS = {
     "nice": ("nice", "saint-laurent", "st-laurent", "cagnes", "antibes", "villeneuve", "carros", "mandelieu", "cannes", "grasse", "menton", "monaco"),
     "toulon": ("toulon", "la garde", "la valette", "la seyne", "ollioules", "hyeres", "hyères", "six-fours", "aubagne", "marseille"),

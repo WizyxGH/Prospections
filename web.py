@@ -180,6 +180,27 @@ def ensure_offers_table(conn: sqlite3.Connection):
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_last_seen ON offers(last_seen_at DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_source ON offers(source)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_city ON offers(city)")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS offer_merges (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            keep_url TEXT NOT NULL,
+            drop_url TEXT UNIQUE NOT NULL,
+            keep_company TEXT DEFAULT '',
+            drop_company TEXT DEFAULT '',
+            keep_title TEXT DEFAULT '',
+            drop_title TEXT DEFAULT '',
+            created_at TEXT
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS learned_company_aliases (
+            alias_key TEXT PRIMARY KEY,
+            canonical_key TEXT NOT NULL,
+            alias_raw TEXT DEFAULT '',
+            canonical_raw TEXT DEFAULT '',
+            created_at TEXT
+        )
+    """)
     try:
         uv_row = conn.execute("PRAGMA user_version").fetchone()
         uv = int(uv_row[0]) if uv_row else 0
@@ -480,7 +501,7 @@ def _compute_offer_flags_json(o: dict) -> str:
     if m_multi:
         flags["multi"] = int(next(g for g in m_multi.groups() if g))
     elif re.search(
-        r"\bplusieurs\s+(?:postes?\s*(?:[àa]\s+pourvoir)?|candidats?|personnes?|recrutements?|profils?\s+(?:recherch[eé]s?|similaires?))\b|\bmultiple\s+(?:positions?|openings?)\b",
+        r"\b(?:recherch(?:e|ons)|recrut(?:e|ons)|embauch(?:e|ons))\s+plusieurs\b|\bplusieurs\s+(?:postes?\s*(?:[àa]\s+pourvoir)?|candidats?|personnes?|recrutements?|profils?|employ[eé](?:\(?e\)?s?)?|vendeur(?:\(?se\)?s?)?|conseill(?:er|ère)(?:\(?s\)?)?|serveu(?:r|se)s?|cuisinier(?:\(?e\)?s?)?|[eé]quipi(?:er|ère)(?:\(?s\)?)?|collaborat(?:eur|rice)(?:\(?s\)?)?|h[oô]te(?:sse)?s?|agents?|op[eé]rateurs?)\b|\bmultiple\s+(?:positions?|openings?)\b",
         raw,
         re.I,
     ):
@@ -915,6 +936,7 @@ def get_stored_offers(
             params.append(status)
         else:
             clauses.append("status NOT IN ('expiré', 'rejeté')")
+        clauses.append("url NOT IN (SELECT drop_url FROM offer_merges)")
         if metier:
             clauses.append("metier LIKE ?")
             params.append(f"%{metier}%")
@@ -1812,6 +1834,20 @@ class Handler(BaseHTTPRequestHandler):
                 f"offers:{q}:{contract}:{remote}:{status}:{metier}:{min_score}:{limit}",
                 _build_offers,
             )
+        elif url.path == "/api/company-aliases":
+            aliases = {}
+            if storage.db_exists(PROSPECTS_DB):
+                c = get_db(PROSPECTS_DB)
+                try:
+                    ensure_offers_table(c)
+                    for r in c.execute("SELECT alias_key, canonical_key FROM learned_company_aliases").fetchall():
+                        if r[0] and r[1]:
+                            aliases[r[0]] = r[1]
+                except Exception:
+                    pass
+                finally:
+                    c.close()
+            self._json({"aliases": aliases})
         elif url.path == "/api/recommendations":
             self._json(recommendations.get_recommendations())
         elif url.path == "/api/settings":
@@ -2010,6 +2046,76 @@ class Handler(BaseHTTPRequestHandler):
                     c.close()
             _bump_db_version()
             self._json({"ok": ok})
+        elif url.path == "/api/offers/merge":
+            keep_url = str(data.get("keep_url") or "").strip()
+            drop_url = str(data.get("drop_url") or "").strip()
+            if not keep_url or not drop_url or keep_url == drop_url:
+                self._json({"error": "keep_url et drop_url distincts requis"}, 400)
+                return
+            if not storage.db_exists(PROSPECTS_DB):
+                self._json({"error": "Base indisponible"}, 500)
+                return
+            import unicodedata
+            def _norm_alias_key(raw_comp: str) -> str:
+                s = unicodedata.normalize("NFKD", str(raw_comp or "")).encode("ascii", "ignore").decode("ascii").lower()
+                s = re.sub(r"\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|inc|ltd|corp|group|groupe|france|recrutement)\b", " ", s)
+                return re.sub(r"[^a-z0-9]+", "", s)
+            c = get_db(PROSPECTS_DB)
+            learned_alias = None
+            try:
+                ensure_offers_table(c)
+                keep_row = c.execute("SELECT url, title, company, notes, details_snippet, rate, location FROM offers WHERE url = ?", (keep_url,)).fetchone()
+                drop_row = c.execute("SELECT url, title, company, notes, details_snippet, rate, location FROM offers WHERE url = ?", (drop_url,)).fetchone()
+                now_iso = datetime.now().isoformat(timespec="seconds")
+                keep_comp = (keep_row["company"] if keep_row else str(data.get("keep_company") or "")).strip()
+                drop_comp = (drop_row["company"] if drop_row else str(data.get("drop_company") or "")).strip()
+                keep_title = (keep_row["title"] if keep_row else str(data.get("keep_title") or "")).strip()
+                drop_title = (drop_row["title"] if drop_row else str(data.get("drop_title") or "")).strip()
+                c.execute(
+                    """
+                    INSERT INTO offer_merges (keep_url, drop_url, keep_company, drop_company, keep_title, drop_title, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(drop_url) DO UPDATE SET
+                        keep_url = excluded.keep_url,
+                        keep_company = excluded.keep_company,
+                        drop_company = excluded.drop_company,
+                        keep_title = excluded.keep_title,
+                        drop_title = excluded.drop_title,
+                        created_at = excluded.created_at
+                    """,
+                    (keep_url, drop_url, keep_comp, drop_comp, keep_title, drop_title, now_iso),
+                )
+                if keep_row and drop_row:
+                    merged_notes = "\n".join(x for x in [(keep_row["notes"] or "").strip(), (drop_row["notes"] or "").strip()] if x)
+                    merged_snippet = keep_row["details_snippet"] or drop_row["details_snippet"] or ""
+                    merged_rate = keep_row["rate"] or drop_row["rate"] or ""
+                    merged_loc = keep_row["location"] if len(keep_row["location"] or "") >= len(drop_row["location"] or "") else drop_row["location"]
+                    c.execute(
+                        "UPDATE offers SET notes = ?, details_snippet = ?, rate = ?, location = ? WHERE url = ?",
+                        (merged_notes, merged_snippet, merged_rate, merged_loc, keep_url),
+                    )
+                c.execute("UPDATE offers SET status = 'rejeté' WHERE url = ?", (drop_url,))
+                alias_k = _norm_alias_key(drop_comp)
+                canon_k = _norm_alias_key(keep_comp)
+                if len(alias_k) >= 3 and len(canon_k) >= 3 and alias_k != canon_k:
+                    c.execute(
+                        """
+                        INSERT INTO learned_company_aliases (alias_key, canonical_key, alias_raw, canonical_raw, created_at)
+                        VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT(alias_key) DO UPDATE SET
+                            canonical_key = excluded.canonical_key,
+                            alias_raw = excluded.alias_raw,
+                            canonical_raw = excluded.canonical_raw,
+                            created_at = excluded.created_at
+                        """,
+                        (alias_k, canon_k, drop_comp, keep_comp, now_iso),
+                    )
+                    learned_alias = {"alias": alias_k, "canonical": canon_k}
+                c.commit()
+            finally:
+                c.close()
+            _bump_db_version()
+            self._json({"ok": True, "learned_alias": learned_alias})
         elif url.path == "/api/recommendations/restore":
             url_str = data.get("url")
             ok = recommendations.restore_offer(url_str)
@@ -2403,8 +2509,8 @@ def get_local_ip() -> str:
         return "127.0.0.1"
 
 
-AUTO_SCRAPE_INTERVAL_SECONDS = 8 * 60 * 60
-AUTO_SCRAPE_MONTHLY_LIMIT = 93
+AUTO_SCRAPE_INTERVAL_SECONDS = 3 * 60 * 60
+AUTO_SCRAPE_MONTHLY_LIMIT = 186
 
 
 def _auto_scrape_due(last_run_ts: float, now: float) -> bool:
@@ -2923,7 +3029,7 @@ def _run_auto_scrape(force: bool = False, cities_override: Optional[List[str]] =
             paris_hour = datetime.now(ZoneInfo("Europe/Paris")).hour
         except Exception:
             paris_hour = datetime.now().hour
-        if 0 <= paris_hour < 7:
+        if 1 <= paris_hour < 7:
             return {"skipped": True, "offers_processed": 0}
     state_file = storage.DATA_DIR / "last_auto_scrape.json"
     cities = [c.strip() for c in (cities_override or ["Nice", "Toulon", "Saintes"]) if c.strip()]

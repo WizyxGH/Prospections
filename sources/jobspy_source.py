@@ -92,15 +92,16 @@ def _row_to_mission(row, default_contract: str, default_city: str) -> Optional[d
 
 
 def jobspy_local(query: str, city: str, results_wanted: int = 80) -> List[dict]:
-    """Collecte Indeed / Glassdoor / LinkedIn autour de `city` via python-jobspy."""
+    """Collecte Indeed / Glassdoor / LinkedIn autour de `city` via python-jobspy en parallèle."""
     try:
         from jobspy import scrape_jobs
     except ImportError:
         return []
-    results: List[dict] = []
-    seen = set()
+    from concurrent.futures import ThreadPoolExecutor, wait as _futures_wait
+
     sites = ("indeed", "glassdoor", "linkedin")
-    for site in sites:
+
+    def _run_site(site: str) -> List[dict]:
         loc_arg = city if site == "glassdoor" else f"{city}, France"
         rw = 300 if (not query and site in ("glassdoor", "linkedin")) else (min(results_wanted, 100) if (query and site == "linkedin") else results_wanted)
         kwargs = {
@@ -118,49 +119,89 @@ def jobspy_local(query: str, city: str, results_wanted: int = 80) -> List[dict]:
         try:
             df = scrape_jobs(**kwargs)
         except Exception:
-            continue
+            return []
         if df is None or len(df) == 0:
-            continue
+            return []
+        out: List[dict] = []
         for _, row in df.iterrows():
             m = _row_to_mission(row.to_dict(), "cdi", city)
-            if m and m["url"] not in seen:
-                seen.add(m["url"])
-                results.append(m)
+            if m:
+                out.append(m)
+        return out
+
+    results: List[dict] = []
+    seen = set()
+    pool = ThreadPoolExecutor(max_workers=len(sites))
+    futs = [pool.submit(_run_site, s) for s in sites]
+    try:
+        done, _ = _futures_wait(futs, timeout=60.0)
+        for fut in done:
+            try:
+                for m in fut.result() or []:
+                    if m["url"] not in seen:
+                        seen.add(m["url"])
+                        results.append(m)
+            except Exception:
+                continue
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     return results
 
 
 def jobspy_search(kind: str, city: str, queries: Sequence[str], results_wanted: int = 25) -> List[dict]:
-    """Recherche ciblée via python-jobspy (Indeed / Glassdoor)."""
+    """Recherche ciblée via python-jobspy (Indeed / Glassdoor) en parallèle."""
     try:
         from jobspy import scrape_jobs
     except ImportError:
         return []
+    from concurrent.futures import ThreadPoolExecutor, wait as _futures_wait
+
     job_type = "contract" if kind == "freelance" else ("temporary" if kind == "cdd" else "fulltime")
+    tasks = [
+        (q, site, loc)
+        for q in queries[:6]
+        for site in ("indeed", "glassdoor")
+        for loc in (("France", city) if site == "glassdoor" else ("France", f"{city}, France"))
+    ]
+
+    def _run_task(q: str, site: str, loc: str) -> List[dict]:
+        try:
+            df = scrape_jobs(
+                site_name=[site],
+                search_term=q,
+                location=loc,
+                distance=25,
+                results_wanted=results_wanted,
+                job_type=job_type,
+                hours_old=336,
+                country_indeed="France",
+                verbose=0,
+            )
+        except Exception:
+            return []
+        if df is None or len(df) == 0:
+            return []
+        out: List[dict] = []
+        for _, row in df.iterrows():
+            m = _row_to_mission(row.to_dict(), kind, city)
+            if m:
+                out.append(m)
+        return out
+
     results: List[dict] = []
     seen = set()
-    for q in queries[:6]:
-        for site in ("indeed", "glassdoor"):
-            locs = ("France", city) if site == "glassdoor" else ("France", f"{city}, France")
-            for loc in locs:
-                try:
-                    df = scrape_jobs(
-                        site_name=[site],
-                        search_term=q,
-                        location=loc,
-                        distance=25,
-                        results_wanted=results_wanted,
-                        job_type=job_type,
-                        hours_old=336,
-                        country_indeed="France",
-                        verbose=0,
-                    )
-                except Exception:
-                    continue
-                if df is None or len(df) == 0:
-                    continue
-                for _, row in df.iterrows():
-                    m = _row_to_mission(row.to_dict(), kind, city)
-                    if m and m["url"] not in seen:
+    pool = ThreadPoolExecutor(max_workers=6)
+    futs = [pool.submit(_run_task, q, s, loc) for q, s, loc in tasks]
+    try:
+        done, _ = _futures_wait(futs, timeout=75.0)
+        for fut in done:
+            try:
+                for m in fut.result() or []:
+                    if m["url"] not in seen:
                         seen.add(m["url"])
                         results.append(m)
+            except Exception:
+                continue
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     return results
