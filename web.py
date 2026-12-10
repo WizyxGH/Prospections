@@ -739,11 +739,16 @@ def expire_stale_offers(
         if time.monotonic() >= deadline:
             return (row["url"], "skipped")
         url = row["url"]
-        res = offer_enrichment.fetch_offer_details(
-            url,
-            row["title"] or "",
-            headers={"User-Agent": app.USER_AGENT},
-        )
+        try:
+            res = offer_enrichment.fetch_offer_details(
+                url,
+                row["title"] or "",
+                headers={"User-Agent": app.USER_AGENT},
+            )
+        except Exception:
+            return (url, "unknown")
+        if not isinstance(res, dict):
+            return (url, "unknown")
         if res.get("expired"):
             return (url, "expired")
         if res.get("details_snippet"):
@@ -1158,9 +1163,10 @@ def run_search(
     offers, errors = [], []
     pool = ThreadPoolExecutor(max_workers=min(len(types), 8))
     futures = {kind: pool.submit(SEARCH_TYPES[kind], city, remote) for kind in types}
+    search_timeout = 360.0 if force else 240.0
     try:
         from concurrent.futures import wait as _futures_wait
-        done, not_done = _futures_wait(futures.values(), timeout=180.0)
+        done, not_done = _futures_wait(futures.values(), timeout=search_timeout)
         for kind, future in futures.items():
             if future in done:
                 try:
@@ -1169,7 +1175,7 @@ def run_search(
                     errors.append(f"{kind} : {error}")
             else:
                 future.cancel()
-                errors.append(f"{kind} : timeout >180s")
+                errors.append(f"{kind} : timeout >{int(search_timeout)}s")
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
@@ -2880,7 +2886,7 @@ def _run_post_collect() -> None:
                 if (new_snip != (snip or "") or new_comp != (comp or "") or new_loc != (loc or "") or new_rate != (rate or "")
                         or new_edu != (edu or "") or new_exp != (exp_req or "") or new_certs != (certs or "")
                         or new_skills != (skills or "") or new_pub != (pub or "") or new_contract != (cur_contract or "")):
-                    det_updates.append((new_snip, new_comp, new_loc, new_rate, new_edu, new_exp, new_certs, new_skills, new_pub, new_contract, new_contract, oid))
+                    det_updates.append((new_snip, new_comp, new_loc, new_rate, new_edu, new_exp, new_certs, new_skills, new_pub, new_contract, oid))
             if det_updates or exp_ids:
                 conn = storage.connect(PROSPECTS_DB)
                 try:
@@ -2890,7 +2896,7 @@ def _run_post_collect() -> None:
                             UPDATE offers
                                SET details_snippet = ?, company = ?, location = ?, rate = ?, education = ?,
                                    experience_req = ?, certifications = ?, skills_req = ?, published = ?,
-                                   contract = ?, offer_type = ?
+                                   contract = ?
                              WHERE id = ?
                             """,
                             det_updates,

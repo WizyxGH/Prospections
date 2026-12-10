@@ -1674,7 +1674,8 @@ def search_missions(kind: str, city: str = "Nice", limit: int = 10, full_remote_
         ): getattr(source, "__name__", "source")
         for source in ordered_sources
     }
-    missions = _collect_pool_bounded(pool, futs, timeout_s=120.0)
+    pool_timeout = 95.0 if is_fast_mode() else 120.0
+    missions = _collect_pool_bounded(pool, futs, timeout_s=pool_timeout)
 
     unique = {}
     for mission in missions:
@@ -2068,7 +2069,8 @@ def search_local_jobs(city: str = "Nice", limit: Optional[int] = None, fast_mode
         ): f"local:{task[0]}"
         for task in tasks
     }
-    jobs = _collect_pool_bounded(pool, futs, timeout_s=150.0)
+    pool_timeout = 110.0 if fast else 140.0
+    jobs = _collect_pool_bounded(pool, futs, timeout_s=pool_timeout)
 
     unique = {}
     for job in jobs:

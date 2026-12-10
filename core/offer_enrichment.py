@@ -350,9 +350,13 @@ def _extract_jsonld_job(soup: BeautifulSoup) -> dict:
     return {}
 
 
-def _clean_html_description(raw_html: str) -> str:
+def _clean_html_description(raw_html) -> str:
     if not raw_html:
         return ""
+    if isinstance(raw_html, dict):
+        raw_html = raw_html.get("@value") or raw_html.get("value") or ""
+    if not isinstance(raw_html, str):
+        raw_html = str(raw_html)
     normalized = raw_html.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", " ")
     unescaped = html.unescape(html.unescape(normalized))
     frag = BeautifulSoup(unescaped, "html.parser")
@@ -826,8 +830,12 @@ def fetch_offer_details(
             reqs["skills_req"] = ld_skills.strip()[:200]
 
     ld_org = job_ld.get("hiringOrganization")
-    if isinstance(ld_org, dict) and isinstance(ld_org.get("logo"), str) and ld_org["logo"].startswith("http"):
-        reqs["logo_url"] = ld_org["logo"].strip()
+    if isinstance(ld_org, dict):
+        raw_ld_logo = ld_org.get("logo")
+        if isinstance(raw_ld_logo, dict):
+            raw_ld_logo = raw_ld_logo.get("url") or raw_ld_logo.get("contentUrl")
+        if isinstance(raw_ld_logo, str) and raw_ld_logo.startswith("http"):
+            reqs["logo_url"] = raw_ld_logo.strip()
 
     ld_exp = job_ld.get("experienceRequirements")
     if ld_exp and not reqs.get("experience_req"):
