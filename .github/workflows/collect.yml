@@ -5,7 +5,7 @@ name: Collecte
 
 on:
   schedule:
-    - cron: '17 7,11,15,19 * * *'
+    - cron: '17 6,9,12,15,18,21,0 * * *'
   workflow_dispatch:
     inputs:
       finalize_only:
@@ -61,7 +61,7 @@ jobs:
         run: |
           FAST_FLAG="--fast"
           UTC_HOUR=$(date -u +%H)
-          if [ "${{ inputs.full_scrape }}" = "true" ] || { [ "${{ github.event_name }}" = "schedule" ] && { [ "$UTC_HOUR" = "01" ] || [ "$UTC_HOUR" = "13" ]; }; }; then
+          if [ "${{ inputs.full_scrape }}" = "true" ] || { [ "${{ github.event_name }}" = "schedule" ] && { [ "$UTC_HOUR" = "00" ] || [ "$UTC_HOUR" = "12" ]; }; }; then
             FAST_FLAG=""
           fi
           python web.py --auto-scrape-once --city "${{ matrix.city }}" --skip-post $FAST_FLAG

@@ -1045,7 +1045,7 @@ export default {
             const colsNoGeo =
               "id, url, title, company, location, remote, contract, source, rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes, education, certifications, experience_req, skills_req, details_fetched, '' AS details_snippet";
 
-            const [cntRows, offerRows, pRows] = await Promise.all([
+            const [cntRows, offerRows, pRows, mergedRows] = await Promise.all([
               db.execute("SELECT COALESCE(status, 'nouveau') AS st, COUNT(*) AS cnt FROM offers GROUP BY st"),
               db.execute(`SELECT ${colsWithGeo} ${orderClause}`, args).catch(() => db.execute(`SELECT ${colsNoGeo} ${orderClause}`, args)),
               statusParam
@@ -1053,13 +1053,15 @@ export default {
                 : db
                     .execute("SELECT siren, name, status, website, score, decision_makers, address, city, departement, latitude, longitude FROM prospects")
                     .catch(() => [] as Record<string, SqlValue>[]),
+              db.execute("SELECT drop_url FROM offer_merges").catch(() => [] as Record<string, SqlValue>[]),
             ]);
 
+            const mergedDropUrls = new Set(mergedRows.map((r) => String(r.drop_url || "")).filter(Boolean));
             for (const r of cntRows) {
               const st = String(r.st || "nouveau");
               if (st in counts) counts[st] = Number(r.cnt || 0);
             }
-            offers = offerRows;
+            offers = mergedDropUrls.size ? offerRows.filter((o) => !mergedDropUrls.has(String(o.url || ""))) : offerRows;
 
             if (pRows.length > 0) {
               const byExact = new Map<string, Record<string, SqlValue>>();
@@ -1315,6 +1317,19 @@ export default {
           return jsonResp({ network }, env, req);
         }
 
+        if (path === "/api/company-aliases") {
+          const aliases: Record<string, string> = {};
+          const rows = await db
+            .execute("SELECT alias_key, canonical_key FROM learned_company_aliases")
+            .catch(() => [] as Record<string, SqlValue>[]);
+          for (const r of rows) {
+            const ak = String(r.alias_key || "");
+            const ck = String(r.canonical_key || "");
+            if (ak && ck) aliases[ak] = ck;
+          }
+          return jsonResp({ aliases }, env, req);
+        }
+
         if (path === "/api/recommendations") {
           return jsonResp(await getState(db, "recommendations", DEFAULT_RECS), env, req);
         }
@@ -1346,6 +1361,97 @@ export default {
 
       if (req.method === "POST") {
         const body = await readJsonBody(req);
+
+        if (path === "/api/offers/merge") {
+          const keepUrl = String(body.keep_url || "").trim();
+          const dropUrl = String(body.drop_url || "").trim();
+          if (!keepUrl || !dropUrl || keepUrl === dropUrl) {
+            return jsonResp({ error: "keep_url et drop_url distincts requis" }, env, req, 400);
+          }
+          await Promise.all([
+            db.execute(`
+              CREATE TABLE IF NOT EXISTS offer_merges (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                keep_url TEXT NOT NULL,
+                drop_url TEXT UNIQUE NOT NULL,
+                keep_company TEXT DEFAULT '',
+                drop_company TEXT DEFAULT '',
+                keep_title TEXT DEFAULT '',
+                drop_title TEXT DEFAULT '',
+                created_at TEXT
+              )
+            `),
+            db.execute(`
+              CREATE TABLE IF NOT EXISTS learned_company_aliases (
+                alias_key TEXT PRIMARY KEY,
+                canonical_key TEXT NOT NULL,
+                alias_raw TEXT DEFAULT '',
+                canonical_raw TEXT DEFAULT '',
+                created_at TEXT
+              )
+            `),
+          ]);
+          const [keepRows, dropRows] = await Promise.all([
+            db.execute("SELECT url, title, company, notes, details_snippet, rate, location FROM offers WHERE url = ? LIMIT 1", [keepUrl]),
+            db.execute("SELECT url, title, company, notes, details_snippet, rate, location FROM offers WHERE url = ? LIMIT 1", [dropUrl]),
+          ]);
+          const keepRow = keepRows[0];
+          const dropRow = dropRows[0];
+          const nowIso = new Date().toISOString().slice(0, 19);
+          const keepComp = String(keepRow?.company || body.keep_company || "").trim();
+          const dropComp = String(dropRow?.company || body.drop_company || "").trim();
+          const keepTitle = String(keepRow?.title || body.keep_title || "").trim();
+          const dropTitle = String(dropRow?.title || body.drop_title || "").trim();
+          await db.execute(
+            `INSERT INTO offer_merges (keep_url, drop_url, keep_company, drop_company, keep_title, drop_title, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(drop_url) DO UPDATE SET
+               keep_url = excluded.keep_url,
+               keep_company = excluded.keep_company,
+               drop_company = excluded.drop_company,
+               keep_title = excluded.keep_title,
+               drop_title = excluded.drop_title,
+               created_at = excluded.created_at`,
+            [keepUrl, dropUrl, keepComp, dropComp, keepTitle, dropTitle, nowIso],
+          );
+          if (keepRow && dropRow) {
+            const mergedNotes = [String(keepRow.notes || "").trim(), String(dropRow.notes || "").trim()].filter(Boolean).join("\n");
+            const mergedSnippet = String(keepRow.details_snippet || dropRow.details_snippet || "");
+            const mergedRate = String(keepRow.rate || dropRow.rate || "");
+            const kLoc = String(keepRow.location || "");
+            const dLoc = String(dropRow.location || "");
+            const mergedLoc = kLoc.length >= dLoc.length ? kLoc : dLoc;
+            await db.execute(
+              "UPDATE offers SET notes = ?, details_snippet = ?, rate = ?, location = ? WHERE url = ?",
+              [mergedNotes, mergedSnippet, mergedRate, mergedLoc, keepUrl],
+            );
+          }
+          await db.execute("UPDATE offers SET status = 'rejeté' WHERE url = ?", [dropUrl]);
+          const normAliasKey = (raw: string) =>
+            raw
+              .normalize("NFKD")
+              .replace(/[\u0300-\u036f]/g, "")
+              .toLowerCase()
+              .replace(/\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|inc|ltd|corp|group|groupe|france|recrutement)\b/g, " ")
+              .replace(/[^a-z0-9]+/g, "");
+          const aliasK = normAliasKey(dropComp);
+          const canonK = normAliasKey(keepComp);
+          let learnedAlias: { alias: string; canonical: string } | null = null;
+          if (aliasK.length >= 3 && canonK.length >= 3 && aliasK !== canonK) {
+            await db.execute(
+              `INSERT INTO learned_company_aliases (alias_key, canonical_key, alias_raw, canonical_raw, created_at)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(alias_key) DO UPDATE SET
+                 canonical_key = excluded.canonical_key,
+                 alias_raw = excluded.alias_raw,
+                 canonical_raw = excluded.canonical_raw,
+                 created_at = excluded.created_at`,
+              [aliasK, canonK, dropComp, keepComp, nowIso],
+            );
+            learnedAlias = { alias: aliasK, canonical: canonK };
+          }
+          return jsonResp({ ok: true, learned_alias: learnedAlias }, env, req);
+        }
 
         if (path === "/api/offers/update") {
           const offerUrl = String(body.url || "");
