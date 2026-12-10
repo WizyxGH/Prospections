@@ -3217,6 +3217,20 @@ export function getOfferDurationLabel(o: Offer): string | null {
     }
   }
 
+  const dateListM = normDateTxt.match(
+    /(?:\bdates?\s*:\s*|\bles?\s+)((?:\d{1,2}\s*(?:,|et|&)\s*){1,30}\d{1,2})\s+(janvier|janv|fevrier|mars|avril|avr|mai|juin|juillet|juil|aout|septembre|sept|octobre|oct|novembre|nov|decembre)\b/
+  );
+  if (dateListM) {
+    const daysSet = new Set(
+      (dateListM[1].match(/\d{1,2}/g) || [])
+        .map((n) => parseInt(n, 10))
+        .filter((d) => d >= 1 && d <= 31)
+    );
+    if (daysSet.size >= 2) {
+      return `${daysSet.size} jours`;
+    }
+  }
+
   const d = getOfferDurationMonths(o);
   if (!d) return null;
   const fmt = (m: number) => (m < 1 ? `${Math.max(1, Math.round(m * 30))} j` : `${Number.isInteger(m) ? m : m.toFixed(1).replace(".", ",")} mois`);
