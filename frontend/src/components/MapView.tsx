@@ -351,33 +351,40 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
         />
 
         {selectedCluster && selectedCluster.length > 0 && (
-          <div className="absolute right-3 bottom-3 left-3 z-[450] max-h-64 overflow-y-auto rounded-xl border bg-background/95 p-3 shadow-xl backdrop-blur-md sm:left-auto sm:w-96">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-foreground">
-                {selectedCluster.length > 1
-                  ? `${selectedCluster.length} ${entityLabel} à cet endroit`
-                  : selectedCluster[0].title}
-              </span>
+          <div className="absolute inset-x-0 bottom-0 top-[42%] z-[450] flex flex-col border-t bg-background/95 shadow-2xl backdrop-blur-md sm:inset-x-auto sm:top-0 sm:bottom-0 sm:left-0 sm:w-88 sm:border-t-0 sm:border-r">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3.5 py-2.5">
+              <div className="min-w-0">
+                <div className="truncate text-xs font-semibold text-foreground">
+                  {selectedCluster.length > 1
+                    ? `${selectedCluster.length} ${entityLabel} à cet endroit`
+                    : selectedCluster[0].title}
+                </div>
+                {selectedCluster.length > 1 && (
+                  <div className="text-[11px] text-muted-foreground">
+                    Faites défiler pour parcourir toutes les annonces
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setSelectedCluster(null)}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                aria-label="Fermer l'aperçu"
+                className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                aria-label="Fermer le panneau"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="space-y-1.5">
-              {selectedCluster.slice(0, 30).map((item) => (
+            <div className="flex-1 overflow-y-auto p-2.5 space-y-2 overscroll-contain">
+              {selectedCluster.slice(0, 150).map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => onOpenItem(item.data)}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg border bg-card p-2 text-left text-xs transition-colors hover:bg-accent"
+                  className="flex w-full items-start justify-between gap-2 rounded-lg border bg-card p-2.5 text-left text-xs transition-colors hover:border-primary/40 hover:bg-accent/60"
                 >
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="truncate font-semibold text-foreground">{item.title}</div>
-                    <div className="truncate text-[11px] text-muted-foreground">{item.subtitle}</div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="line-clamp-2 font-semibold text-foreground">{item.title}</div>
+                    <div className="line-clamp-1 text-[11px] text-muted-foreground">{item.subtitle}</div>
                     {item.badge && (
                       <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
                         {item.badge}
@@ -386,9 +393,9 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
                   </div>
                 </button>
               ))}
-              {selectedCluster.length > 30 && (
-                <p className="pt-1 text-center text-[11px] text-muted-foreground">
-                  Affichage des 30 premières sur {selectedCluster.length} — filtrez pour affiner.
+              {selectedCluster.length > 150 && (
+                <p className="py-2 text-center text-[11px] text-muted-foreground">
+                  150 premières affichées sur {selectedCluster.length} — filtrez pour affiner.
                 </p>
               )}
             </div>

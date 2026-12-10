@@ -134,10 +134,18 @@ export function resolveTextCoordinates(text: string): readonly [number, number] 
 }
 
 export function resolveOfferCoordinates(offer: Offer): readonly [number, number] | null {
+  const hasStreetInLoc = /\b\d{1,4}\s+(?:rue|avenue|av\.?|boulevard|bd|all[eé]e|impasse|chemin|route|place|cours|quai|promenade|passage|square|traverse)\b/i.test(offer.location || "");
+  const pm = offer.prospect_match;
+  if (!hasStreetInLoc && pm && typeof pm.latitude === "number" && typeof pm.longitude === "number") {
+    const offerLoc = normGeo(`${offer.location || ""} ${offer.city || ""}`);
+    const pmCity = normGeo(pm.city || "");
+    if (!offerLoc || !pmCity || cityWordMatch(offerLoc, pmCity) || cityWordMatch(pmCity, offerLoc)) {
+      return [pm.latitude, pm.longitude];
+    }
+  }
   if (typeof offer.latitude === "number" && typeof offer.longitude === "number") {
     return [offer.latitude, offer.longitude];
   }
-  const pm = offer.prospect_match;
   if (pm && typeof pm.latitude === "number" && typeof pm.longitude === "number") {
     const offerLoc = normGeo(`${offer.location || ""} ${offer.city || ""}`);
     const pmCity = normGeo(pm.city || "");
