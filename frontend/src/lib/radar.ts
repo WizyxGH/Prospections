@@ -1199,7 +1199,13 @@ export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: strin
       )
     );
     if (!otherCityMismatch) {
-      return { address: formatFrenchAddress(`${streetM[1].trim()}${baseAddress ? `, ${baseAddress}` : ""}`), isSirene: false };
+      const cleanStreet = streetM[1]
+        .replace(/\s+(?:ville|cp|code\s*postal|commune|d[eé]partement|secteur|t[eé]l(?:[eé]phone)?|e?-?mail|horaires?|contrat|salaire|r[eé]f(?:[eé]rence)?)\s*:[\s\S]*$/i, "")
+        .replace(/[\s,;:.-]+$/, "")
+        .trim();
+      if (cleanStreet.length >= 6) {
+        return { address: formatFrenchAddress(`${cleanStreet}${baseAddress ? `, ${baseAddress}` : ""}`), isSirene: false };
+      }
     }
   }
   const termM = desc.match(/\b(terminal\s*[12](?:\s+de\s+l['’]a[eé]roport[^,\n.;]{0,30})?)/i);

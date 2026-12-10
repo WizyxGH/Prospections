@@ -2875,7 +2875,12 @@ def _run_post_collect() -> None:
                 new_certs = certs or res.get("certifications") or ""
                 new_skills = skills or res.get("skills_req") or ""
                 new_loc = loc or ""
-                if res.get("location") and (not new_loc.strip() or len(new_loc) > 65 or "ajouter l" in new_loc.lower()):
+                if res.get("location") and (
+                    not new_loc.strip()
+                    or len(new_loc) > 65
+                    or "ajouter l" in new_loc.lower()
+                    or (not re.search(r"\d", new_loc) and re.search(r"\d", res["location"]))
+                ):
                     new_loc = res["location"]
                 new_pub = pub or res.get("published") or ""
                 new_contract = cur_contract or ""
