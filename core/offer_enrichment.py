@@ -146,7 +146,12 @@ def extract_requirements(mission: dict) -> dict:
         r"(?:tr[eè]s\s+|vivement\s+|fortement\s+)?(?:appr[eé]ci[eé]e?s?|souhait[eé]e?s?|souhaitable|recommand[eé]e?s?|facultatife?s?|facultative?s?|optionnel(?:le)?s?|pr[eé]f[eé]rables?|bienvenue?s?|un\s+(?:plus|atout|avantage)|non\s+(?:exig[eé]e?|requis(?:e)?|obligatoire))(?:\s*\))?",
         re.I,
     )
-    license_text = _OPTIONAL_LICENSE_RE.sub(" ", text)
+    license_text = re.sub(
+        r"\bpermis\s+de\s+(?:construire|d[eé]molir|am[eé]nager|lotir|s[eé]jour|travail|chasse|p[eê]che)\b",
+        " ",
+        _OPTIONAL_LICENSE_RE.sub(" ", text),
+        flags=re.I,
+    )
 
     certifications = []
     has_specific_license = False

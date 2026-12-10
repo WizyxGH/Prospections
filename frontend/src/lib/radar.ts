@@ -275,7 +275,7 @@ export function getEntityDomain(item: { website?: string; company?: string; name
     ["bricomarché", "bricomarche.com"], ["super u", "magasins-u.com"], ["systeme u", "magasins-u.com"],
     ["système u", "magasins-u.com"], ["cooperative u", "magasins-u.com"], ["grand frais", "grandfrais.com"],
     ["ikea", "ikea.com"], ["c&a", "c-and-a.com"], ["zara", "zara.com"], ["h&m", "hm.com"],
-    ["primark", "primark.com"], ["kiabi", "kiabi.com"], ["action", "action.com"],
+    ["primark", "primark.com"], ["kiabi", "kiabi.com"], ["unicil", "unicil.fr"], ["action logement", "actionlogement.fr"], ["action", "action.com"],
     ["brico depot", "bricodepot.fr"], ["brico dépôt", "bricodepot.fr"], ["weldom", "weldom.fr"],
     ["darty", "darty.com"], ["flunch", "flunch.fr"], ["courir", "courir.com"], ["intersport", "intersport.fr"],
     ["nike", "nike.com"], ["salomon", "salomon.com"], ["sandro", "sandro-paris.com"], ["maje", "maje.com"],
@@ -1493,7 +1493,7 @@ const REQUIRED_DIPLOMA_PATTERNS: [RegExp, string][] = [
 const LICENSE_RULES: [RegExp, string, string, string][] = [
   [/\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd/i, "license_ce", "ce", "Permis CE requis"],
   [/\bpermis\s*c1?\b|\bpermis\s*(?:pl|poids\s*lourds?)\b/i, "license_c", "c", "Permis C requis"],
-  [/\b[Pp]ermis\s+DE\b|\bpermis\s+D\.E\.?\b/, "license_de", "de", "Permis DE requis"],
+  [/\b[Pp]ermis\s+DE\b(?!\s+(?:construire|conduire|d[eé]molir|am[eé]nager|lotir|s[eé]jour|travail|chasse|p[eê]che)\b)|\bpermis\s+D\.E\.?\b/, "license_de", "de", "Permis DE requis"],
   [/\bpermis\s*d1?\b/i, "license_d", "d", "Permis D requis"],
   [/\bpermis\s*(?:be|eb)\b/i, "license_be", "be", "Permis BE requis"],
   [/\bpermis\s*am\b|\bbsr\b|\bbrevet\s+de\s+s[eé]curit[eé]\s+routi[eè]re\b/i, "license_am", "am", "Permis AM (BSR) requis"],
@@ -1720,7 +1720,10 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     "gi"
   );
   const optLicenseText = (rawLicenseBody.match(optLicensePhraseRe) || []).join(" ");
-  const cleanedLicenseBody = rawLicenseBody.replace(negLicenseRe, " ").replace(optLicensePhraseRe, " ");
+  const cleanedLicenseBody = rawLicenseBody
+    .replace(/\bpermis\s+de\s+(?:construire|d[eé]molir|am[eé]nager|lotir|s[eé]jour|travail|chasse|p[eê]che)\b/gi, " ")
+    .replace(negLicenseRe, " ")
+    .replace(optLicensePhraseRe, " ");
   let certLicenseStr = String(o.certifications || "");
   if (optLicenseText && !/\bpermis\s*b\b|permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)/i.test(cleanedLicenseBody)) {
     certLicenseStr = certLicenseStr.replace(/\bpermis\s*b\b/gi, " ");

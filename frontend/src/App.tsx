@@ -596,7 +596,11 @@ export function App() {
     const offer = pendingDismissOffer;
     if (!offer) return;
     setPendingDismissOffer(null);
-    setOffers((prev) => prev.map((o) => (o.url === offer.url ? { ...o, status: "rejeté" } : o)));
+    setOffers((prev) => {
+      const next = prev.map((o) => (o.url === offer.url ? { ...o, status: "rejeté" } : o));
+      setTimeout(() => writeStorageCache("p_cache_offers", next), 0);
+      return next;
+    });
 
     toast.success("Annonce écartée.");
 
@@ -621,9 +625,11 @@ export function App() {
     const isToggle = targetStatus === "sauvegardé" || targetStatus === "postulé";
     const nextStatus = isToggle && prevStatus === targetStatus ? "nouveau" : targetStatus;
 
-    setOffers((prev) =>
-      prev.map((o) => (o.url === offer.url ? { ...o, status: nextStatus } : o))
-    );
+    setOffers((prev) => {
+      const next = prev.map((o) => (o.url === offer.url ? { ...o, status: nextStatus } : o));
+      setTimeout(() => writeStorageCache("p_cache_offers", next), 0);
+      return next;
+    });
 
     try {
       const res = await updateOfferStatusApi(offer.url, nextStatus);

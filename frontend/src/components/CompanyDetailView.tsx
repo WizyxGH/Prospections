@@ -85,9 +85,11 @@ export function CompanyDetailView({
   useEffect(() => {
     if (!companyName && !siren) return;
     const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
     setFastData((prev) => ({ ...prev, loaded: false }));
     fetchCompanyDetail(companyName, siren, ctrl.signal)
       .then((res) => {
+        clearTimeout(timer);
         setFastData({
           prospect: res.prospect || null,
           offers: Array.isArray(res.offers) ? res.offers : [],
@@ -95,9 +97,13 @@ export function CompanyDetailView({
         });
       })
       .catch(() => {
+        clearTimeout(timer);
         setFastData((prev) => ({ ...prev, loaded: true }));
       });
-    return () => ctrl.abort();
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
   }, [companyName, siren]);
 
   const matchedProspect = useMemo(() => {
@@ -329,8 +335,22 @@ export function CompanyDetailView({
                 offer={offer}
                 isViewed={isOfferViewed?.(offer)}
                 onSelectOffer={onSelectOffer}
-                onDismiss={onDismissOffer}
-                onToggleStatus={onToggleOfferStatus}
+                onDismiss={(target) => {
+                  setFastData((prev) => ({
+                    ...prev,
+                    offers: prev.offers.map((item) => (item.url === target.url ? { ...item, status: "rejeté" } : item)),
+                  }));
+                  onDismissOffer(target);
+                }}
+                onToggleStatus={(target, targetStatus) => {
+                  const prevSt = target.status || "nouveau";
+                  const nextSt = (targetStatus === "sauvegardé" || targetStatus === "postulé") && prevSt === targetStatus ? "nouveau" : targetStatus;
+                  setFastData((prev) => ({
+                    ...prev,
+                    offers: prev.offers.map((item) => (item.url === target.url ? { ...item, status: nextSt } : item)),
+                  }));
+                  onToggleOfferStatus(target, targetStatus);
+                }}
               />
             ))}
           </div>

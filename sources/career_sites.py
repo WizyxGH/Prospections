@@ -1369,14 +1369,7 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
     parsed_base = urlparse(base)
     host_low = parsed_base.netloc.lower()
     if "jobs.ef.com" in host_low:
-        return _fetch_oracle_recruiting(
-            "fa-evad-saasfaprod1.fa.ocs.oraclecloud.com:443",
-            "CX_1001",
-            "https://jobs.ef.com/en/sites/ef",
-            name,
-            default_loc,
-            kind,
-        )
+        return _fetch_ef_oracle(base, name, default_loc, kind)
     if "groupecentaurus.com" in host_low or "recrutement.monoprix.fr" in host_low or "recrutement.aubureau.fr" in host_low or "careers.am-vintage.com" in host_low:
         return _fetch_digitalrecruiters_sitemap(base, name, default_loc, kind)
     if "careers.marriott.com" in host_low or "jobs.marriott.com" in host_low:
@@ -1582,6 +1575,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Cerba HealthCare", "https://fr.jobs.cerbahealthcare.com/", ""),
     ("American Vintage", "https://careers.am-vintage.com/", ""),
     ("Marriott International", "https://careers.marriott.com/sitemap.xml", ""),
+    ("EF Education First", "https://jobs.ef.com/en/sites/ef/jobs", ""),
 ]
 
 
@@ -1928,6 +1922,52 @@ def _fetch_marriott_sitemap(base_url: str, company: str, default_loc: str, kind:
             if u and u not in seen_out:
                 seen_out.add(u)
                 out.append(it)
+    return out
+
+
+def _fetch_ef_oracle(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 40) -> List[dict]:
+    """Scrape les offres EF Education First (Oracle Recruiting Cloud CX_1001)."""
+    api_url = (
+        "https://fa-evad-saasfaprod1.fa.ocs.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions"
+        "?onlyData=true&expand=requisitionList.secondaryLocations"
+        "&finder=findReqs;siteNumber=CX_1001,limit=50,locationId=100000323110062"
+    )
+    resp = _get(api_url)
+    if not resp or not resp.ok:
+        return []
+    try:
+        data = resp.json()
+    except ValueError:
+        return []
+    reqs = ((data.get("items") or [{}])[0] or {}).get("requisitionList") or []
+    out: List[dict] = []
+    for req in reqs[:max_jobs]:
+        jid = str(req.get("Id") or "").strip()
+        title = str(req.get("Title") or "").strip()
+        if not jid or not title:
+            continue
+        loc = str(req.get("PrimaryLocation") or default_loc or "Nice").strip()
+        if not any(k in loc.lower() for k in ("france", "nice", "toulon", "saintes", "pons", "monaco")):
+            continue
+        loc = re.sub(r",\s*Provence-Alpes-Cote d'Azur,\s*France$", "", loc, flags=re.I).strip() or "Nice"
+        desc = str(req.get("ShortDescriptionStr") or "").strip()
+        pub = str(req.get("PostedDate") or "")[:10]
+        detected = detect_contract(title, f"{title} {desc}".lower(), "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            continue
+        m = _mission(
+            title,
+            f"https://jobs.ef.com/en/sites/ef/job/{jid}",
+            "Site Carrière",
+            company=company or "EF Education First",
+            location=loc,
+            published=pub or None,
+            contract=detected,
+        )
+        m["details"] = f"{title} {loc} {desc}".lower()[:2000]
+        if desc:
+            m["details_snippet"] = desc[:6000]
+        out.append(m)
     return out
 
 
