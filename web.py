@@ -3105,6 +3105,37 @@ def _run_auto_scrape(force: bool = False, cities_override: Optional[List[str]] =
             matching_new_offers = []
             print(f"Impossible de filtrer les offres selon les alertes actives : {exc}")
         if matching_new_offers:
+            try:
+                import offer_enrichment
+                recheck_needed = False
+                for mo in matching_new_offers[:15]:
+                    if mo.get("url") and len(str(mo.get("details_snippet") or "")) < 120:
+                        extra = offer_enrichment.fetch_offer_details(
+                            mo["url"],
+                            mo.get("title") or "",
+                            headers={"User-Agent": app.USER_AGENT},
+                        )
+                        if isinstance(extra, dict):
+                            if extra.get("expired"):
+                                mo["status"] = "expiré"
+                                recheck_needed = True
+                                continue
+                            for fk in ("details_snippet", "education", "certifications", "experience_req", "skills_req", "contract", "location", "rate"):
+                                if extra.get(fk) and not mo.get(fk):
+                                    mo[fk] = extra[fk]
+                            recheck_needed = True
+                if recheck_needed:
+                    matching_new_offers = [
+                        mo for mo in _filter_new_offers_by_active_alerts(
+                            matching_new_offers,
+                            alerts,
+                            profile=user_profile,
+                        )
+                        if mo.get("status") != "expiré"
+                    ]
+            except Exception:
+                pass
+        if matching_new_offers:
             if push_enabled:
                 try:
                     push_result = web_push.send_notification({
