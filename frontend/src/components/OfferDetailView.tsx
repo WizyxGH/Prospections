@@ -398,10 +398,21 @@ export function OfferDetailView({ offer: initialOffer, allOffers = [], prospects
     metier: offer.metier,
   });
 
-  const skillList = (offer.skills_req || "")
+  const rawCerts = (offer.certifications || "")
     .split(",")
     .map((s) => s.trim())
-    .filter((s) => s.length >= 2 && !BENEFIT_LABELS.has(s.toLowerCase()) && !/^(?:un\s+lieu|un\s+local|une?\s+[eé]quipe)$/i.test(s));
+    .filter(Boolean);
+  const movedToolCerts = rawCerts.filter((c) => /^pack\s*office$/i.test(c));
+  const displayCerts = rawCerts.filter((c) => !/^pack\s*office$/i.test(c)).join(", ");
+  const skillList = Array.from(
+    new Set([
+      ...(offer.skills_req || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 2 && !BENEFIT_LABELS.has(s.toLowerCase()) && !/^(?:un\s+lieu|un\s+local|une?\s+[eé]quipe)$/i.test(s)),
+      ...movedToolCerts,
+    ])
+  );
   const benefitsList = extractOfferBenefits(offer);
 
   return (
@@ -688,10 +699,10 @@ export function OfferDetailView({ offer: initialOffer, allOffers = [], prospects
                     Expérience : {expReq}
                   </Badge>
                 )}
-                {offer.certifications && (
+                {displayCerts && (
                   <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">
                     <Award className="mr-1 h-3 w-3" />
-                    {offer.certifications}
+                    {displayCerts}
                   </Badge>
                 )}
                 {tagsInfo.primaryMetierTag && (
@@ -704,7 +715,7 @@ export function OfferDetailView({ offer: initialOffer, allOffers = [], prospects
                 ))}
                 {!offer.education &&
                   !expReq &&
-                  !offer.certifications &&
+                  !displayCerts &&
                   tagsInfo.reqTags.length === 0 && (
                     <span className="text-muted-foreground">Aucun prérequis spécifique détecté dans l&apos;annonce.</span>
                   )}

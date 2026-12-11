@@ -1297,7 +1297,6 @@ export const CERT_OPTIONS = [
   { key: "carte_pro", label: "Carte pro" },
   { key: "stcw", label: "STCW / ENG1" },
   { key: "haccp", label: "HACCP" },
-  { key: "pack_office", label: "Pack Office" },
   { key: "aipr", label: "AIPR" },
   { key: "other", label: "Autre certification" },
 ] as const;

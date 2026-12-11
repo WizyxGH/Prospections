@@ -38,7 +38,6 @@
     { "key": "stcw", "label": "STCW", "pattern": "\\bstcw\\b|\\beng1\\b" },
     { "key": "caces", "label": "CACES", "pattern": "\\bcaces\\b" },
     { "key": "haccp", "label": "HACCP", "pattern": "(?:certificat(?:ion)?|attestation|formation|dipl[oô]me|stage)\\s+(?:en\\s+|d['’]\\s*)?(?:hygi[eè]ne\\s+alimentaire|haccp)|(?:haccp|hygi[eè]ne\\s+alimentaire)\\s*(?:obligatoire|exig[eé]e?|requise?|indispensable|valid[ée]e?)" },
-    { "key": "pack_office", "label": "Pack Office", "pattern": "\\b(?:pack\\s*office|microsoft\\s*office|ms\\s*office|suite\\s*office|bureautique\\s*(?:word|excel)|word\\s*[,/&et\\s]+excel)\\b" },
     { "key": "aipr", "label": "AIPR", "pattern": "\\baipr\\b" },
     { "key": "other", "label": "Autre certification / agrément", "pattern": "\\bcqp\\b(?!\\s*asa)|(?:certificat|attestation|formation)\\s+\\badr\\b|\\badr\\b\\s*(?:citerne|de\\s+base|obligatoire|exig[eé]|requis)|\\bcertiphyto\\b|\\bcertibiocide\\b|\\b(?:capm|pmp|prince2|itil)\\b|(?:habilitation|certification|attestation|formation)\\s+travail\\s+en\\s+hauteur|travail\\s+en\\s+hauteur\\s*(?:obligatoire|exig[eé]|requis)|amiante\\s+ss[34]|casier\\s+judiciaire\\s+vierge|bulletin\\s+n[°o]?\\s*3|(?:inscription|inscrit|inscriptible)\\s+(?:au|à\\s+l['’])?(?:conseil\\s+de\\s+l['’])?ordre|num[eé]ro\\s+rpps|\\badeli\\b" }
   ],
