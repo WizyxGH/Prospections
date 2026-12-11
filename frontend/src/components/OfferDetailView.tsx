@@ -290,6 +290,8 @@ export function OfferDetailView({ offer: initialOffer, allOffers = [], prospects
         status: initialOffer.status ?? enriched.status,
         notes: initialOffer.notes ?? enriched.notes,
         score: initialOffer.score ?? enriched.score,
+        prospect_match: enriched.prospect_match ?? initialOffer.prospect_match,
+        alt_sources: enriched.alt_sources ?? initialOffer.alt_sources,
       };
     }
     return initialOffer;
