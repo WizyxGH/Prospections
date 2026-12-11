@@ -369,6 +369,41 @@ class TaxonomyTest(unittest.TestCase):
         self.assertTrue(data["o2MatchCaces"])
         self.assertTrue(data["o3MatchNone"])
 
+    def test_language_optional_level_and_bilingue(self):
+        import web
+        script = (
+            f'import {{ getOfferTags, matchesLangFilter }} from "{RADAR_TS.as_uri()}";\n'
+            'const optEn = getOfferTags({ title: "Développeur Web H/F", summary: "Anglais technique apprécié (un plus)." });\n'
+            'const preLvl = getOfferTags({ title: "Chef de Projet H/F", summary: "Bon niveau d\'anglais requis." });\n'
+            'const bilIt = getOfferTags({ title: "Vendeur Bilingue Italien / Français H/F", summary: "" });\n'
+            'process.stdout.write(JSON.stringify({\n'
+            '  optEnLangs: optEn.langKeys,\n'
+            '  optEnReq: optEn.requiredLangKeys,\n'
+            '  optEnMatchFrOnly: matchesLangFilter(optEn, ["fr_only"]),\n'
+            '  optEnMatchEn: matchesLangFilter(optEn, ["en"]),\n'
+            '  preLvlTags: preLvl.reqTags.map(t => t.label),\n'
+            '  bilItLangs: bilIt.langKeys,\n'
+            '}));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        data = json.loads(res.stdout)
+        self.assertEqual(data["optEnLangs"], ["en"])
+        self.assertEqual(data["optEnReq"], [])
+        self.assertTrue(data["optEnMatchFrOnly"])
+        self.assertTrue(data["optEnMatchEn"])
+        self.assertTrue(any("Anglais (Bon Niveau)" in lbl for lbl in data["preLvlTags"]), data["preLvlTags"])
+        self.assertEqual(data["bilItLangs"], ["it"])
+
+        flags_opt = json.loads(web._compute_offer_flags_json({"title": "Développeur Web H/F", "summary": "Anglais apprécié (un plus)."}))
+        self.assertEqual(flags_opt.get("lang_opt"), ["en"])
+        self.assertNotIn("lang", flags_opt)
+        flags_req = json.loads(web._compute_offer_flags_json({"title": "Réceptionniste Bilingue Italien / Anglais H/F", "summary": "Permis B souhaité"}))
+        self.assertEqual(sorted(flags_req.get("lang", [])), ["en", "it"])
+        self.assertNotIn("lang_opt", flags_req)
+
     def test_email_alerts_graceful_skip_without_env(self):
         import os
         import email_alerts

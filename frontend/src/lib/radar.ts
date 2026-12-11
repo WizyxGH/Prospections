@@ -1348,13 +1348,16 @@ export function normalizeLicenseFilter(val: unknown): string[] {
   return [];
 }
 
-export function matchesLangFilter(tagsInfo: Pick<OfferTagsInfo, "langKeys">, selectedLangs: string[]): boolean {
+export function matchesLangFilter(
+  tagsInfo: Pick<OfferTagsInfo, "langKeys" | "requiredLangKeys">,
+  selectedLangs: string[]
+): boolean {
   if (!selectedLangs.length) return true;
   const spoken = new Set(selectedLangs);
   if (spoken.has("fr_only")) {
-    return tagsInfo.langKeys.every((k) => spoken.has(k));
+    return tagsInfo.requiredLangKeys.every((k) => spoken.has(k));
   }
-  return tagsInfo.langKeys.length > 0 && tagsInfo.langKeys.every((k) => spoken.has(k));
+  return tagsInfo.langKeys.length > 0 && tagsInfo.requiredLangKeys.every((k) => spoken.has(k));
 }
 
 export function matchesLicenseFilter(
@@ -1692,7 +1695,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
       }
     }
   }
-  const langText = `${text} ${snippetLow}`.replace(
+  const langText = `${text} . ${snippetLow}`.replace(
     /\b(?:restaurant|cuisine|gastronomie|sp[eé]cialit[eé]s?|plats?|menus?|recettes?|buffets?|soins?|massages?|savoir[- ]faire|m[eé]thodes?|style|origine|enseigne|groupe|marque)\s+(?:d['’]inspiration\s+)?(?:japonais|italien|espagnol|chinois|vietnamien|cor[eé]en|russe|turc|portugais|arabe|allemand|polonais|n[eé]erlandais|anglais)(?:e|es|s)?\b/gi,
     " "
   );
@@ -1700,7 +1703,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   const requiredLangKeys: string[] = [];
   const optionalLangKeys: string[] = [];
   const langRules: [RegExp, string, string][] = [
-    [/\b(?:anglais|english|fluent|bilingue|toeic|toefl|us|uk)\b/i, "en", "Anglais requis"],
+    [/\b(?:anglais|english|fluent|toeic|toefl)\b/i, "en", "Anglais requis"],
     [/\b(?:espagnol|spanish|castillan)\b/i, "es", "Espagnol requis"],
     [/\b(?:italien|italian)\b/i, "it", "Italien requis"],
     [/\b(?:allemand|german)\b/i, "de", "Allemand requis"],
@@ -1722,9 +1725,20 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     if (m) {
       langKeys.push(lKey);
       const idx = m.index ?? 0;
-      const ctx = langText.slice(Math.max(0, idx - 50), Math.min(langText.length, idx + m[0].length + 60));
-      const afterCtx = langText.slice(idx + m[0].length, Math.min(langText.length, idx + m[0].length + 55));
-      const lvlMatch = afterCtx.match(/^\s*[:\-–(]?\s*(notions?|scolaire|interm[eé]diaire|courant|bilingue|tr[eè]s\s+bon|bon\s+niveau|[abc][12])\b/i);
+      const winStart = Math.max(0, idx - 50);
+      const winEnd = Math.min(langText.length, idx + m[0].length + 60);
+      const sepBefore = langText.slice(winStart, idx).search(/[.;\n•][^.;\n•]*$/);
+      const clauseStart = sepBefore >= 0 ? winStart + sepBefore + 1 : winStart;
+      const sepAfterRel = langText.slice(idx + m[0].length, winEnd).search(/[.;\n•]/);
+      const clauseEnd = sepAfterRel >= 0 ? idx + m[0].length + sepAfterRel : winEnd;
+      const ctx = langText
+        .slice(clauseStart, clauseEnd)
+        .replace(/\b(?:permis(?:\s+de\s+conduire)?(?:\s+[a-z0-9]{1,3})?|v[eé]hicul[eé](?:\(e\)|e)?s?)\s+[^.;\n•]{0,40}/gi, " ");
+      const beforeCtx = langText.slice(Math.max(clauseStart, idx - 35), idx);
+      const afterCtx = langText.slice(idx + m[0].length, Math.min(clauseEnd, idx + m[0].length + 55));
+      const lvlMatch =
+        afterCtx.match(/^\s*[:\-–(]?\s*(notions?|scolaire|interm[eé]diaire|courant|bilingue|tr[eè]s\s+bon|bon\s+niveau|ma[iî]tris[eé]|lu\s+et\s+[eé]crit|[abc][12])\b/i) ||
+        beforeCtx.match(/\b(notions?|scolaire|interm[eé]diaire|courant|bilingue|tr[eè]s\s+bon|bon\s+niveau|ma[iî]trise)\s+(?:de\s+l['’]?|d['’]?|en\s+)?$/i);
       const lvlStr = lvlMatch ? ` (${lvlMatch[1].replace(/\b\w/g, (ch) => ch.toUpperCase())})` : "";
       const isOptional = OPTIONAL_LANG_RE.test(ctx) && !STRONG_MANDATORY_LANG_RE.test(ctx);
       if (isOptional) {
@@ -1741,6 +1755,15 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
       if (typeof fl === "string" && !langKeys.includes(fl)) {
         langKeys.push(fl);
         requiredLangKeys.push(fl);
+      }
+    }
+  }
+  const optFlags = (offerFlags as { lang_opt?: string[] }).lang_opt;
+  if (Array.isArray(optFlags)) {
+    for (const fl of optFlags) {
+      if (typeof fl === "string" && !langKeys.includes(fl)) {
+        langKeys.push(fl);
+        optionalLangKeys.push(fl);
       }
     }
   }

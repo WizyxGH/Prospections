@@ -451,9 +451,12 @@ def _compute_offer_flags_json(o: dict) -> str:
             lics.append(code)
     if lics:
         flags["lic"] = lics
-    langs = []
+    langs_req = []
+    langs_opt = []
+    opt_lang_re = re.compile(r"\b(?:un\s+plus|serait\s+un\s+plus|atout|apprecie|souhaite|souhaitable|optionnel|bonus|idealement|notions?)\b")
+    strong_lang_re = re.compile(r"\b(?:obligatoire|exigee?|indispensable|imperatif|requis)\b")
     for pat, code in (
-        (r"\b(?:anglais|english|fluent|bilingue|toeic|toefl)\b", "en"),
+        (r"\b(?:anglais|english|fluent|toeic|toefl)\b", "en"),
         (r"\b(?:espagnol|spanish|castillan)\b", "es"),
         (r"\b(?:italien|italian)\b", "it"),
         (r"\b(?:allemand|german)\b", "de"),
@@ -468,10 +471,29 @@ def _compute_offer_flags_json(o: dict) -> str:
         (r"\b(?:polonais|polish)\b", "pl"),
         (r"\b(?:turc|turkish)\b", "tr"),
     ):
-        if re.search(pat, norm):
-            langs.append(code)
-    if langs:
-        flags["lang"] = langs
+        lm = re.search(pat, norm)
+        if lm:
+            win_start = max(0, lm.start() - 50)
+            win_end = min(len(norm), lm.end() + 60)
+            before_seg = norm[win_start : lm.start()]
+            after_seg = norm[lm.end() : win_end]
+            sep_b = max(before_seg.rfind("."), before_seg.rfind(";"), before_seg.rfind("\n"))
+            clause_start = win_start + sep_b + 1 if sep_b >= 0 else win_start
+            after_seps = [p for p in (after_seg.find("."), after_seg.find(";"), after_seg.find("\n")) if p >= 0]
+            clause_end = lm.end() + min(after_seps) if after_seps else win_end
+            ctx = re.sub(
+                r"\b(?:permis(?:\s+de\s+conduire)?(?:\s+[a-z0-9]{1,3})?|vehicule(?:e|s)?)\s+[^.;\n]{0,40}",
+                " ",
+                norm[clause_start:clause_end],
+            )
+            if opt_lang_re.search(ctx) and not strong_lang_re.search(ctx):
+                langs_opt.append(code)
+            else:
+                langs_req.append(code)
+    if langs_req:
+        flags["lang"] = langs_req
+    if langs_opt:
+        flags["lang_opt"] = langs_opt
     cert_raw = re.sub(
         r"\b(?:sans|aucun|pas\s+de)\s+(?:haccp|caces|bafa|bnssa|ssiap|sst|carte\s+pro\w*|habilitation\s+electrique)\b|\b(?:haccp|caces|bafa|bnssa|ssiap|sst)\s+non\s+(?:exigee?|requise?|obligatoire)\b",
         " ",
