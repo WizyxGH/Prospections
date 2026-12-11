@@ -207,14 +207,20 @@ def _fetch_insee_results(query: str, dept_hint: str = "") -> Optional[list]:
 
 def lookup_company_insee(name: str, dept_hint: str = "", city_hint: str = "") -> Optional[dict]:
     """Interroge l'API Annuaire des Entreprises pour enrichir un employeur (avec repli national et établissement local)."""
-    query = _clean_insee_query(name)
-    results = _fetch_insee_results(query, dept_hint)
-    if results is None:
-        return None
-    if not results and dept_hint:
-        results = _fetch_insee_results(query, "")
-        if results is None:
+    candidates = [p.strip() for p in re.split(r"\s*\|\s*", name or "") if p.strip()] or [name]
+    results = None
+    for cand in candidates:
+        query = _clean_insee_query(cand)
+        res = _fetch_insee_results(query, dept_hint)
+        if res is None:
             return None
+        if not res and dept_hint:
+            res = _fetch_insee_results(query, "")
+            if res is None:
+                return None
+        if res:
+            results = res
+            break
     if not results:
         return _build_fallback_prospect(name, dept_hint, city_hint)
 

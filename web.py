@@ -1604,6 +1604,10 @@ _KNOWN_COMPANY_DOMAINS = {
     "ef education first": "ef.fr",
     "ikea": "ikea.com",
     "lacoste": "lacoste.com",
+    "aroma-zone": "aroma-zone.com",
+    "aroma zone": "aroma-zone.com",
+    "aroma zone | hyteck": "aroma-zone.com",
+    "hyteck": "aroma-zone.com",
 }
 
 
