@@ -708,6 +708,19 @@ def fetch_offer_details(
     ensure_response_encoding(resp)
     lower_html = resp.text[:4000].lower()
     if "security | glassdoor" in lower_html or "just a moment..." in lower_html or "cf-browser-verification" in lower_html:
+        if session is None:
+            try:
+                from curl_cffi import requests as cffi_requests
+                c_resp = cffi_requests.get(url, impersonate="chrome", timeout=15, allow_redirects=True)
+                if c_resp is not None and c_resp.ok:
+                    ensure_response_encoding(c_resp)
+                    c_low = c_resp.text[:4000].lower()
+                    if "security | glassdoor" not in c_low and "just a moment..." not in c_low and "cf-browser-verification" not in c_low:
+                        resp = c_resp
+                        lower_html = c_low
+            except Exception:
+                pass
+    if "security | glassdoor" in lower_html or "just a moment..." in lower_html or "cf-browser-verification" in lower_html:
         return {}
     soup = BeautifulSoup(resp.text, "html.parser")
     job_ld = _extract_jsonld_job(soup)

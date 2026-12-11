@@ -705,7 +705,7 @@ def expire_stale_offers(
             conn.commit()
             _bump_db_version()
         sql = """
-            SELECT url, title, company, location, city, contract, rate, score,
+            SELECT url, title, company, location, city, contract, rate, score, last_seen_at,
                    COALESCE(status, 'nouveau') AS status
               FROM offers
              WHERE (
@@ -758,7 +758,18 @@ def expire_stale_offers(
     with ThreadPoolExecutor(max_workers=12) as pool:
         outcomes = list(pool.map(_verify, candidates))
 
-    expired_urls = [(u,) for u, st in outcomes if st == "expired"]
+    cutoff_stale_unknown = (datetime.now() - timedelta(days=14)).isoformat(timespec="seconds")
+    expired_urls = [
+        (u,)
+        for u, st in outcomes
+        if st == "expired"
+        or (
+            st == "unknown"
+            and (cand_by_url.get(u) or {}).get("status") == "nouveau"
+            and bool((cand_by_url.get(u) or {}).get("last_seen_at"))
+            and str((cand_by_url.get(u) or {}).get("last_seen_at")) < cutoff_stale_unknown
+        )
+    ]
     if expired_favorites_out is not None:
         for u, st in outcomes:
             if st == "expired":
