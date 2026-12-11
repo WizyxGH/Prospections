@@ -659,14 +659,19 @@ export function formatOfferRate(raw?: string): string {
 
   // Detect periodicity -> /an, /mois, /h, /jour
   let period = "";
-  if (/(?:\/\s*an\b|\bpar\s+an\b|\bannuel(?:le)?\b|\bk\s*€\s*\/\s*an\b|\bsur\s+1[23](?:[.,]5)?\s+mois\b)/i.test(s)) {
+  if (/(?:\/\s*an\b|\bpar\s+an\b|\bannuel(?:le)?s?\b|\bk\s*€\s*\/\s*an\b|\bsur\s+1[23](?:[.,]5)?\s+mois\b)/i.test(s)) {
     period = "/an";
-  } else if (/(?:\/\s*mois\b|\bpar\s+mois\b|\bmensuel(?:le)?\b)/i.test(s)) {
+  } else if (/(?:\/\s*mois\b|\bpar\s+mois\b|\bmensuel(?:le)?s?\b)/i.test(s)) {
     period = "/mois";
-  } else if (/(?:\/\s*h(?:eure)?\b|\bpar\s+heure\b|\bde\s+l['’]?heure\b|\bhoraire\b)/i.test(s)) {
+  } else if (/(?:\/\s*h(?:eure)?\b|\bpar\s+heure\b|\bde\s+l['’]?heure\b|\bhoraires?\b)/i.test(s)) {
     period = "/h";
-  } else if (/(?:\/\s*j(?:our)?\b|\bpar\s+jour\b|\bjournalier\b|\btjm\b)/i.test(s)) {
+  } else if (/(?:\/\s*j(?:our)?\b|\bpar\s+jour\b|\bjournalier(?:e|s|es)?\b|\btjm\b)/i.test(s)) {
     period = "/jour";
+  }
+  if (period === "/h" && !/\bk\s*€/i.test(s)) {
+    const firstNumM = s.match(/(\d[\d\s.,]*)/);
+    const numVal = firstNumM ? parseFloat(firstNumM[1].replace(/\s/g, "").replace(",", ".")) : 0;
+    if (numVal >= 400) period = numVal >= 8000 ? "/an" : "/mois";
   }
 
   const hasTjm = /\btjm\b/i.test(s);
@@ -833,15 +838,13 @@ export function getOfferScheduleInfo(offer: Offer): {
 
   let hoursRange = "";
   let hours = typeof flags.hrs === "number" && flags.hrs >= 5 && flags.hrs <= 60 ? flags.hrs : undefined;
-  if (!hours) {
-    const hrRangeM = low.match(/\b([1-9]|[12]\d|3[0-5])\s*(?:à|a|-|–)\s*([1-9]|[12]\d|3[0-9])\s*(?:h|heures?)(?:\s*(?:\/|\s*par\s*)?\s*sem(?:aine)?|\s*hebdo)?\b/);
-    if (hrRangeM) {
-      const h1 = parseInt(hrRangeM[1], 10);
-      const h2 = parseInt(hrRangeM[2], 10);
-      if (h1 < h2 && (h2 <= 20 || /sem|hebdo/.test(hrRangeM[0]))) {
-        hours = Math.round((h1 + h2) / 2);
-        hoursRange = `${h1}–${h2}h / sem.`;
-      }
+  const hrRangeM = low.match(/\b([1-9]|[12]\d|3[0-5])\s*h?\s*(?:à|a|-|–)\s*([1-9]|[12]\d|3[0-9]|4[0-2])\s*(?:h|heures?)(?:\s*(?:\/|\s*par\s*)?\s*sem(?:aine)?|\s*hebdo)?\b/);
+  if (hrRangeM) {
+    const h1 = parseInt(hrRangeM[1], 10);
+    const h2 = parseInt(hrRangeM[2], 10);
+    if (h1 < h2 && (h2 <= 20 || /sem|hebdo|h\s*(?:à|a|-|–)/.test(hrRangeM[0]))) {
+      hours = Math.round((h1 + h2) / 2);
+      hoursRange = `${h1}–${h2}h / sem.`;
     }
   }
   if (!hours) {

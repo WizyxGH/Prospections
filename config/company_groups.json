@@ -202,5 +202,9 @@
   "elior": {
     "label": "Elior",
     "aliases": ["Elior", "Elior France", "Elior Restauration"]
+  },
+  "saint_gobain": {
+    "label": "Saint-Gobain",
+    "aliases": ["Saint-Gobain", "Groupe Saint-Gobain", "La Plateforme du Bâtiment", "Point.P", "Cedeo"]
   }
 }

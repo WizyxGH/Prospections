@@ -1064,6 +1064,14 @@ export default {
             offers = mergedDropUrls.size ? offerRows.filter((o) => !mergedDropUrls.has(String(o.url || ""))) : offerRows;
 
             if (pRows.length > 0) {
+              const STOP_WORDS = new Set([
+                "groupe", "group", "societe", "entreprise", "association", "centre", "institut",
+                "fondation", "agence", "cabinet", "atelier", "maison", "compagnie", "union",
+                "federation", "les", "des", "aux", "pour", "avec", "france", "azur", "sud",
+                "nice", "toulon", "saintes", "paris", "lyon", "marseille", "cannes", "antibes",
+              ]);
+              const sigWord = (s: string) =>
+                s.replace(/[^a-z0-9]+/g, " ").trim().split(" ").find((w) => w.length >= 4 && !STOP_WORDS.has(w)) || "";
               const byExact = new Map<string, Record<string, SqlValue>>();
               const byNorm = new Map<string, Record<string, SqlValue>>();
               const byFirstWord = new Map<string, Record<string, SqlValue>>();
@@ -1087,8 +1095,8 @@ export default {
                 if (!byExact.has(exact)) byExact.set(exact, compact);
                 const nk = normGroupToken(exact);
                 if (nk.length >= 3 && !byNorm.has(nk)) byNorm.set(nk, compact);
-                const firstW = exact.replace(/[^a-z0-9]+/g, " ").trim().split(" ")[0] || "";
-                if (firstW.length >= 4 && !byFirstWord.has(firstW)) byFirstWord.set(firstW, compact);
+                const firstW = sigWord(exact);
+                if (firstW && !byFirstWord.has(firstW)) byFirstWord.set(firstW, compact);
                 const grp = findGroupForCompany(exact);
                 if (grp) {
                   compact.parent_group = grp.label;
@@ -1120,8 +1128,8 @@ export default {
                     if (grp) matched = byGroup.get(grp.id) ?? null;
                   }
                   if (!matched) {
-                    const firstW = exact.replace(/[^a-z0-9]+/g, " ").trim().split(" ")[0] || "";
-                    if (firstW.length >= 4) {
+                    const firstW = sigWord(exact);
+                    if (firstW) {
                       matched = byFirstWord.get(firstW) ?? null;
                     }
                   }

@@ -347,13 +347,13 @@ def normalize_rate(raw: str, context_text: str = "") -> str:
     is_from = bool(re.match(r"^(?:[àa]\s+partir\s+de|d[eè]s)\b", s_clean, re.I))
     period_src = f"{s_clean} {context_text[:200]}" if context_text and not re.search(r"(?:/|\bpar\b|\bannuel|\bmensuel|\bhoraire|\btjm\b)", s_clean, re.I) else s_clean
     period = ""
-    if re.search(r"(?:/\s*an\b|\bpar\s+an\b|\bannuel(?:le)?\b|\bk\s*€\s*/\s*an\b|\bsur\s+1[23](?:[.,]5)?\s+mois\b)", period_src, re.I):
+    if re.search(r"(?:/\s*an\b|\bpar\s+an\b|\bannuel(?:le)?s?\b|\bk\s*€\s*/\s*an\b|\bsur\s+1[23](?:[.,]5)?\s+mois\b)", period_src, re.I):
         period = "/an"
-    elif re.search(r"(?:/\s*mois\b|\bpar\s+mois\b|\bmensuel(?:le)?\b)", period_src, re.I):
+    elif re.search(r"(?:/\s*mois\b|\bpar\s+mois\b|\bmensuel(?:le)?s?\b)", period_src, re.I):
         period = "/mois"
-    elif re.search(r"(?:/\s*h(?:eure)?\b|\bpar\s+heure\b|\bde\s+l['’]?heure\b|\bhoraire\b)", period_src, re.I):
+    elif re.search(r"(?:/\s*h(?:eure)?\b|\bpar\s+heure\b|\bde\s+l['’]?heure\b|\bhoraires?\b)", period_src, re.I):
         period = "/h"
-    elif re.search(r"(?:/\s*j(?:our)?\b|\bpar\s+jour\b|\bjournalier\b|\btjm\b)", period_src, re.I):
+    elif re.search(r"(?:/\s*j(?:our)?\b|\bpar\s+jour\b|\bjournalier(?:e|s|es)?\b|\btjm\b)", period_src, re.I):
         period = "/jour"
 
     has_tjm = bool(re.search(r"\btjm\b", s_clean, re.I))
