@@ -772,7 +772,7 @@ export function OfferDetailView({ offer: initialOffer, allOffers = [], prospects
                 </p>
               )}
               {(() => {
-                const rawM = (offer.metier || "").trim();
+                const rawM = (offer.metier || "").trim().replace(/^([A-Z]\d{4})\s*[:\-–]\s*(.+?)\s*\(\1\)$/i, "$2 ($1)");
                 const isGenericLocal = /^emploi\s+local$/i.test(rawM);
                 const resolvedM = isGenericLocal
                   ? tagsInfo.metierTags.filter((m) => m.key !== "autre").map((m) => m.label).join(", ")

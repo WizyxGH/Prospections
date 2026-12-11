@@ -242,13 +242,13 @@ def extract_requirements(mission: dict) -> dict:
         elif re.search(r"(?:d[eé]butant\s+accept[eé]|ouvert\s+aux\s+d[eé]butants|sans\s+exp[eé]rience|aucune\s+exp[eé]rience)(?!\s+non\s+accept[eé])", exp_clean, re.I):
             experience_req = "Débutant accepté"
         elif re.search(r"(?:premi[eè]re\s+exp[eé]rience|1[eè]re\s+exp[eé]rience|\bjunior\b)(?!\s+non\s+accept[eé])", exp_clean, re.I):
-            experience_req = "Junior (0-2 ans)"
+            experience_req = "Junior"
         elif re.search(r"\b(?:senior|s[eé]nior|expert|lead)\b", exp_clean, re.I):
-            experience_req = "Senior (5+ ans)"
+            experience_req = "Senior"
         elif re.search(r"\bexp[eé]riment[eé](?:e|s)?\b", exp_clean, re.I):
-            experience_req = "Expérimenté (3+ ans)"
+            experience_req = "Expérimenté"
         elif re.search(r"\b(?:confirm[eé]e?|interm[eé]diaire)\b", exp_clean, re.I):
-            experience_req = "Confirmé (2-5 ans)"
+            experience_req = "Confirmé"
         elif re.search(
             r"justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:exig[eé]e|requise|indispensable|obligatoire|r[eé]ussie|significative|av[eé]r[eé]e|solide|probante|similaire(?:\s+(?:exig[eé]e|requise))?|(?:sur|dans|[àa])\s+un\s+poste\s+(?:[eé]quivalent|similaire))",
             exp_clean,

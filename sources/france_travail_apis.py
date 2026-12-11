@@ -131,6 +131,10 @@ def predict_rome_batch(titles: Sequence[str], min_score: float = 0.45) -> Dict[s
                         if mets and float(mets[0].get("scorePrediction") or 0) >= min_score:
                             lbl = (mets[0].get("libelleAppellation") or mets[0].get("libelleRome") or "").strip()
                             code = (mets[0].get("codeRome") or "").strip()
+                            if code:
+                                lbl = re.sub(rf"^{re.escape(code)}\s*[:\-–]\s*", "", lbl, flags=re.I).strip()
+                            else:
+                                lbl = re.sub(r"^[A-Z]\d{4}\s*[:\-–]\s*", "", lbl).strip()
                             if lbl:
                                 mapping[chunk[idx]] = f"{lbl} ({code})" if code else lbl
         except Exception:
