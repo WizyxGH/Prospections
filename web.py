@@ -2618,6 +2618,7 @@ def _deduplicate_offers_in_db(conn) -> int:
 
     def parts(title: str, comp: str, loc: str, city: str):
         tk = norm(title)
+        tk = re.sub(r"^(?:[a-z]{2}\s*[-–/]\s*){1,3}", "", tk)
         tk = re.sub(r"\(\s*(?:h/f|f/h|h-f|f-h|m/f|f/m|h/f/x|f/h/x)\s*\)|\b(?:h/f|f/h|h-f|f-h|m/f|f/m|h/f/x|f/h/x)\b", " ", tk)
         tk = re.sub(r"\((?:e|es|s|se|te|le|ere|rice|ne|ve)\)|[·.](?:e\.?s?|rice|se|te|ne|ve)\b", "", tk)
         tk = re.sub(r"\b([a-z]{4,})([a-z]*)\s*/\s*\1[a-z]*\b", r"\1\2", tk)
@@ -2634,6 +2635,8 @@ def _deduplicate_offers_in_db(conn) -> int:
                 cw = "systemeu"
             elif re.search(r"\b(?:armonia|mahola)\b", nc):
                 cw = "armonia"
+            elif re.search(r"\b(?:campanile|louvre\s+hotels?|kyriad|premiere\s+classe|golden\s+tulip)\b", nc):
+                cw = "campanile"
             else:
                 words = [w for w in re.findall(r"[a-z0-9]+", nc) if w not in noise]
                 if len(words) >= 2 and len(words[0]) == 1:

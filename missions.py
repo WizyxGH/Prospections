@@ -1773,6 +1773,7 @@ _DEDUPE_CONTRACT_TAG_RE = re.compile(r"\b(?:cdi|cdd|interim|freelance|stage|alte
 def normalize_title_for_dedupe(title: str) -> str:
     """Normalise un intitulé de poste pour détecter les doublons multi-sources."""
     t = normalize_text(title)
+    t = re.sub(r"^(?:[a-z]{2}\s*[-–/]\s*){1,3}", "", t)
     t = _DEDUPE_GENDER_TAG_RE.sub(" ", t)
     t = _DEDUPE_INCLUSIVE_RE.sub("", t)
     t = _DEDUPE_CONTRACT_TAG_RE.sub(" ", t)

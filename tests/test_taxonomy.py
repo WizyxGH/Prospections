@@ -419,6 +419,23 @@ class TaxonomyTest(unittest.TestCase):
         self.assertIsNone(data["h1"])
         self.assertEqual(data["h2"], 35)
 
+    def test_campanile_smartrecruiters_dedupe(self):
+        script = (
+            f'import {{ deduplicateOffers }} from "{RADAR_TS.as_uri()}";\n'
+            'const res = deduplicateOffers([\n'
+            '  { url: "https://fr.linkedin.com/jobs/view/1", title: "FR - CA - Chargé d\'accueil et de services hôteliers - H/F", company: "Campanile", location: "Nice", source: "LinkedIn" },\n'
+            '  { url: "https://jobs.smartrecruiters.com/LouvreHotelsGroup/2", title: "Chargé d\'accueil et de services hôteliers H/F", company: "Louvre Hotels Group", location: "Nice", source: "Site Carrière" },\n'
+            ']);\n'
+            'process.stdout.write(JSON.stringify({ count: res.length, source: res[0]?.source }));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        data = json.loads(res.stdout)
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["source"], "Site Carrière")
+
     def test_email_alerts_graceful_skip_without_env(self):
         import os
         import email_alerts

@@ -2837,6 +2837,7 @@ function extractDedupeParts(o: Pick<Offer, "title" | "company" | "location" | "c
     }
   }
   const titleKey = rawTitle
+    .replace(/^(?:[a-z]{2}\s*[-–/]\s*){1,3}/i, "")
     .replace(/\(\s*(?:h\/f\/nb|f\/h\/nb|h\/f\/x|f\/h\/x|h-f-x|f-h-x|m\/f\/x|f\/m\/x|h\/f|f\/h|h-f|f-h|m\/f|f\/m)\s*\)|\b(?:h\/f\/nb|f\/h\/nb|h\/f\/x|f\/h\/x|h-f-x|f-h-x|m\/f\/x|f\/m\/x|h\/f|f\/h|h-f|f-h|m\/f|f\/m)\b/g, " ")
     .replace(/\((?:e|es|s|se|te|le|ere|rice|ne|ve)\)|[·.](?:e\.?s?|rice|se|te|ne|ve)\b/g, "")
     .replace(/\b([a-z]{4,})([a-z]*)(?:\s*[\/,\-]\s*|\s+)\1([a-z]*)\b/g, (_, p1: string, p2: string, p3: string) =>
