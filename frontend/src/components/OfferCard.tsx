@@ -81,7 +81,7 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
   const certItems = (offer.certifications || "")
     .split(",")
     .map((s) => s.trim())
-    .filter((s) => Boolean(s) && !s.includes("[object Object]"))
+    .filter((s) => Boolean(s) && !s.includes("[object Object]") && !/^pack\s*office$/i.test(s))
     .filter((s, i, arr) => arr.findIndex((x) => x.toLowerCase() === s.toLowerCase()) === i)
     .filter((s, _, arr) => !(s.toUpperCase() === "CACES" && arr.some((x) => x.toUpperCase() !== "CACES" && x.toUpperCase().startsWith("CACES"))));
   const certLow = certItems.join(", ").toLowerCase();
