@@ -87,6 +87,7 @@ export function EntityAvatar({
           alt={nameStr}
           loading="lazy"
           decoding="async"
+          referrerPolicy="no-referrer"
           onLoad={(e) => {
             const w = e.currentTarget.naturalWidth;
             const isGenericGoogleGlobe = imgSrc.includes("google.com/s2/favicons") && w <= 16;

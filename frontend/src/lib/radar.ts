@@ -2417,6 +2417,10 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
     return { key: "cdd", label: "CDD", className: "bg-sky-50 text-sky-700 border-sky-200" };
   }
   if (raw.includes("cdi") || raw.includes("permanent")) {
+    const snippetStageRe = /\b(?:poste\s*[·:\-–]\s*(?:un\s+poste,\s*)?(?:id[eé]alement\s+)?en\s+stage|type\s+de\s+contrat\s*[:\-–]\s*stage|contrat\s*[:\-–]\s*stage|convention\s+de\s+stage|offre\s+de\s+stage)\b/i;
+    if (!/\bcdi\b/i.test(titleLower) && snippetStageRe.test(`${o.summary || ""} ${(o.details_snippet || "").slice(0, 1500)}`)) {
+      return { key: "stage", label: "Stage", className: "bg-yellow-50 text-yellow-700 border-yellow-200" };
+    }
     return { key: "cdi", label: "CDI", className: "bg-blue-50 text-blue-700 border-blue-200" };
   }
 

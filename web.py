@@ -659,7 +659,7 @@ def store_offers(offers: list) -> int:
                     experience_req = CASE WHEN excluded.experience_req != '' THEN excluded.experience_req ELSE offers.experience_req END,
                     skills_req = CASE WHEN excluded.skills_req != '' THEN excluded.skills_req ELSE offers.skills_req END,
                     details_snippet = CASE WHEN length(excluded.details_snippet) > length(COALESCE(offers.details_snippet, '')) THEN excluded.details_snippet ELSE offers.details_snippet END,
-                    offer_flags = CASE WHEN length(excluded.details_snippet) >= length(COALESCE(offers.details_snippet, '')) OR COALESCE(offers.offer_flags, '') = '' THEN excluded.offer_flags ELSE offers.offer_flags END,
+                    offer_flags = CASE WHEN excluded.offer_flags LIKE '%"logo"%' THEN excluded.offer_flags WHEN offers.offer_flags LIKE '%"logo"%' THEN offers.offer_flags WHEN length(excluded.details_snippet) >= length(COALESCE(offers.details_snippet, '')) OR COALESCE(offers.offer_flags, '') = '' THEN excluded.offer_flags ELSE offers.offer_flags END,
                     status = CASE WHEN offers.status = 'expiré' THEN 'nouveau' ELSE offers.status END,
                     latitude = COALESCE(offers.latitude, excluded.latitude),
                     longitude = COALESCE(offers.longitude, excluded.longitude)
@@ -2969,6 +2969,12 @@ def _run_post_collect() -> None:
                     if reqs.get("skills_req") and not skills_req:
                         cnt_skills += 1
                         skills_req = reqs["skills_req"]
+                old_logo = ""
+                if old_flags:
+                    try:
+                        old_logo = json.loads(old_flags).get("logo") or ""
+                    except Exception:
+                        pass
                 new_flags = _compute_offer_flags_json(
                     {
                         "title": title,
@@ -2978,6 +2984,7 @@ def _run_post_collect() -> None:
                         "rate": rate,
                         "experience_req": exp_req,
                         "certifications": certs,
+                        "logo_url": old_logo,
                     }
                 )
                 if new_flags != (old_flags or ""):

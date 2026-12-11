@@ -916,8 +916,8 @@ def fetch_offer_details(
                 from sources.http import detect_contract as detector
             except Exception:
                 detector = None
-        if detector and (header_hint or emp_type):
-            detected_c = detector(title, f"{emp_type} {header_hint}", "")
+        if detector and (header_hint or emp_type or flat_check):
+            detected_c = detector(title, f"{emp_type} {header_hint} {flat_check[:2500]}", "")
             if detected_c and detected_c != "cdi":
                 reqs["contract"] = detected_c
     return reqs
