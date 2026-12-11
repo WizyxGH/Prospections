@@ -1066,6 +1066,7 @@ export default {
             if (pRows.length > 0) {
               const byExact = new Map<string, Record<string, SqlValue>>();
               const byNorm = new Map<string, Record<string, SqlValue>>();
+              const byFirstWord = new Map<string, Record<string, SqlValue>>();
               const byGroup = new Map<string, Record<string, SqlValue>>();
               for (const p of pRows) {
                 const exact = String(p.name || "").trim().toLowerCase();
@@ -1086,6 +1087,8 @@ export default {
                 if (!byExact.has(exact)) byExact.set(exact, compact);
                 const nk = normGroupToken(exact);
                 if (nk.length >= 3 && !byNorm.has(nk)) byNorm.set(nk, compact);
+                const firstW = exact.replace(/[^a-z0-9]+/g, " ").trim().split(" ")[0] || "";
+                if (firstW.length >= 4 && !byFirstWord.has(firstW)) byFirstWord.set(firstW, compact);
                 const grp = findGroupForCompany(exact);
                 if (grp) {
                   compact.parent_group = grp.label;
@@ -1117,14 +1120,9 @@ export default {
                     if (grp) matched = byGroup.get(grp.id) ?? null;
                   }
                   if (!matched) {
-                    const nk = normGroupToken(exact);
-                    if (nk.length >= 4) {
-                      for (const [pNorm, cand] of byNorm.entries()) {
-                        if (pNorm.startsWith(nk) || (pNorm.length >= 4 && nk.startsWith(pNorm))) {
-                          matched = cand;
-                          break;
-                        }
-                      }
+                    const firstW = exact.replace(/[^a-z0-9]+/g, " ").trim().split(" ")[0] || "";
+                    if (firstW.length >= 4) {
+                      matched = byFirstWord.get(firstW) ?? null;
                     }
                   }
                   if (!matched && /[\/|]/.test(exact)) {
