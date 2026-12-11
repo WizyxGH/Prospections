@@ -66,6 +66,7 @@ import {
   offerMatchesTransit,
   parseStartDateIso,
   getOfferWeeklyHours,
+  inferCompanyFromOffer,
   isRqthReserved,
   LANG_OPTIONS,
   LICENSE_OPTIONS,
@@ -852,7 +853,7 @@ export function SearchView(props: SearchViewProps) {
           if (statusList.length > 0 && !matchesStatusSelection(o, status)) return false;
           if (showDurationFilter && marketDuration !== "all" && !offerMatchesDuration(o, marketDuration)) return false;
           if (q) {
-            const hay = `${o.title || ""} ${o.company || ""} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""} ${o.details_snippet || ""} ${o.skills_req || ""} ${o.education || ""} ${o.experience_req || ""} ${o.certifications || ""} ${o.notes || ""}`;
+            const hay = `${o.title || ""} ${o.company || ""} ${cleanCompanyName(o.company)} ${inferCompanyFromOffer(o)} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""} ${o.details_snippet || ""} ${o.skills_req || ""} ${o.education || ""} ${o.experience_req || ""} ${o.certifications || ""} ${o.notes || ""}`;
             if (!matchesSmartSearch(hay, q)) return false;
           }
           return true;
@@ -943,7 +944,7 @@ export function SearchView(props: SearchViewProps) {
       }
 
       if (q) {
-        const hay = `${o.title || ""} ${o.company || ""} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""} ${o.details_snippet || ""} ${o.skills_req || ""} ${o.education || ""} ${o.experience_req || ""} ${o.certifications || ""} ${o.notes || ""}`;
+        const hay = `${o.title || ""} ${o.company || ""} ${cleanCompanyName(o.company)} ${inferCompanyFromOffer(o)} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""} ${o.details_snippet || ""} ${o.skills_req || ""} ${o.education || ""} ${o.experience_req || ""} ${o.certifications || ""} ${o.notes || ""}`;
         if (!matchesSmartSearch(hay, q)) return false;
       }
 
