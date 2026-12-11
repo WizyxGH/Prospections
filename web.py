@@ -711,7 +711,7 @@ def expire_stale_offers(
     conn = get_db(PROSPECTS_DB)
     try:
         ensure_offers_table(conn)
-        # Fast-path : marque expirées les offres dont le snippet stocké indique déjà l'expiration (ex. Indeed)
+        # Fast-path : marque expirées les offres dont le snippet stocké indique déjà l'expiration (ex. Indeed, Symbiose)
         snippet_expired = conn.execute(
             """
             UPDATE offers SET status = 'expiré', score = 0
@@ -720,9 +720,28 @@ def expire_stale_offers(
                      LOWER(COALESCE(details_snippet, '')) LIKE '%cette offre a expiré sur indeed%'
                   OR LOWER(COALESCE(details_snippet, '')) LIKE '%offre a expiré%'
                   OR LOWER(COALESCE(details_snippet, '')) LIKE '%offre expirée%'
+                  OR LOWER(COALESCE(details_snippet, '')) LIKE '%cette offre est terminée%'
+                  OR LOWER(COALESCE(details_snippet, '')) LIKE '%offre est terminée%'
+                  OR LOWER(COALESCE(details_snippet, '')) LIKE '%offre terminée%'
                )
             """
         ).rowcount or 0
+        deadline_rows = conn.execute(
+            """
+            SELECT id, summary, details_snippet
+              FROM offers
+             WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
+               AND (COALESCE(summary, '') != '' OR COALESCE(details_snippet, '') != '')
+            """
+        ).fetchall()
+        deadline_ids = [
+            (r[0],)
+            for r in deadline_rows
+            if offer_enrichment.is_offer_deadline_passed(f"{r[1] or ''} {(r[2] or '')[:2500]}")
+        ]
+        if deadline_ids:
+            conn.executemany("UPDATE offers SET status = 'expiré', score = 0 WHERE id = ?", deadline_ids)
+            snippet_expired += len(deadline_ids)
         if snippet_expired:
             conn.commit()
             _bump_db_version()
@@ -1579,11 +1598,22 @@ _IGNORED_LOGO_HOSTS = {
 }
 
 
+_KNOWN_COMPANY_DOMAINS = {
+    "ef": "ef.fr",
+    "ef education": "ef.fr",
+    "ef education first": "ef.fr",
+    "ikea": "ikea.com",
+    "lacoste": "lacoste.com",
+}
+
+
 def _resolve_company_domain(company_name: str) -> str:
     """Résout le domaine web probable d'une entreprise avec cache disque."""
     key = re.sub(r"\s+", " ", (company_name or "").strip().lower())
     if not key or key in ("entreprise", "confidentiel", "anonyme", "non précisé", "client final", "—", "-"):
         return ""
+    if key in _KNOWN_COMPANY_DOMAINS:
+        return _KNOWN_COMPANY_DOMAINS[key]
     with _COMPANY_DOMAIN_LOCK:
         if not _COMPANY_DOMAIN_CACHE and _COMPANY_DOMAIN_FILE.exists():
             try:
@@ -2954,18 +2984,21 @@ def _run_post_collect() -> None:
         try:
             rows = conn.execute(
                 """
-                SELECT id, title, company, summary, details_snippet, rate, education, experience_req, certifications, skills_req, offer_flags
+                SELECT id, title, company, summary, details_snippet, rate, education, experience_req, certifications, skills_req, offer_flags, contract
                 FROM offers
                 WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté')
                 """
             ).fetchall()
             batch_updates = []
             cnt_rate = cnt_comp = cnt_edu = cnt_exp = cnt_certs = cnt_skills = cnt_flags = 0
-            for oid, title, company, summary, snip, rate, edu, exp_req, certs, skills_req, old_flags in rows:
-                title, company, summary, snip, rate, edu, exp_req, certs, skills_req = (
-                    title or "", company or "", summary or "", snip or "", rate or "", edu or "", exp_req or "", certs or "", skills_req or ""
+            for oid, title, company, summary, snip, rate, edu, exp_req, certs, skills_req, old_flags, cur_contract in rows:
+                title, company, summary, snip, rate, edu, exp_req, certs, skills_req, cur_contract = (
+                    title or "", company or "", summary or "", snip or "", rate or "", edu or "", exp_req or "", certs or "", skills_req or "", cur_contract or ""
                 )
-                orig = (rate, company, edu, exp_req, certs, skills_req, old_flags or "")
+                orig = (title, rate, company, edu, exp_req, certs, skills_req, old_flags or "", cur_contract)
+                clean_title = re.sub(r"\s*[-–|]+\s*$", "", title).strip()
+                if clean_title and clean_title != title:
+                    title = clean_title
                 rich_text = f"{title} {summary} {snip[:4500]}".strip()
                 new_rate = normalize_rate(rate, f"{summary} {snip[:1500]}") if rate.strip() else ""
                 if not new_rate and rich_text:
@@ -3022,14 +3055,18 @@ def _run_post_collect() -> None:
                 )
                 if new_flags != (old_flags or ""):
                     cnt_flags += 1
-                if (rate, company, edu, exp_req, certs, skills_req, new_flags) != orig:
-                    batch_updates.append((rate, company, edu, exp_req, certs, skills_req, new_flags, oid))
+                if cur_contract in ("", "cdi") and (summary or snip):
+                    det_c = missions.detect_contract(title, f"{summary} {snip[:2000]}", cur_contract or "cdi")
+                    if det_c and det_c != cur_contract and det_c != "cdi":
+                        cur_contract = det_c
+                if (title, rate, company, edu, exp_req, certs, skills_req, new_flags, cur_contract) != orig:
+                    batch_updates.append((title, rate, company, edu, exp_req, certs, skills_req, new_flags, cur_contract, oid))
             for i in range(0, len(batch_updates), 500):
                 conn.executemany(
                     """
                     UPDATE offers
-                       SET rate = ?, company = ?, education = ?, experience_req = ?,
-                           certifications = ?, skills_req = ?, offer_flags = ?
+                       SET title = ?, rate = ?, company = ?, education = ?, experience_req = ?,
+                           certifications = ?, skills_req = ?, offer_flags = ?, contract = ?
                      WHERE id = ?
                     """,
                     batch_updates[i : i + 500],

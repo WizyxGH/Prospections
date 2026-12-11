@@ -360,7 +360,7 @@ def normalize_rate(raw: str, context_text: str = "") -> str:
     prefix = "TJM " if has_tjm else ""
 
     range_m = re.search(
-        r"(\d[\d\s.,]{0,10})\s*(k)?\s*(?:€)?\s*(?:[–\-]|à|a|et)\s*(\d[\d\s.,]{0,10})\s*(k)?\s*€",
+        r"(\d[\d\s.,]{0,10})\s*(k)?\s*(?:€)?\s*(?:[–\-/]|à|a|et)\s*(\d[\d\s.,]{0,10})\s*(?:(k)\s*(?:€|/)|€)",
         s_clean,
         re.I,
     )
@@ -375,7 +375,7 @@ def normalize_rate(raw: str, context_text: str = "") -> str:
         tail = f" {bn}" if bn else ""
         return f"{prefix}{amt} {unit}{tail}{period}".strip()
 
-    single_m = re.search(r"(\d[\d\s.,]{0,10})\s*(k)?\s*€", s_clean, re.I)
+    single_m = re.search(r"(\d[\d\s.,]{0,10})\s*(?:(k)\s*(?:€|/)|€)", s_clean, re.I)
     if single_m:
         is_k = bool(single_m.group(2))
         a = _fmt_fr_amount(single_m.group(1))
@@ -395,7 +395,7 @@ def extract_rate_from_text(text: str) -> str:
     if not flat:
         return ""
     patterns = (
-        r"(?:entre\s+|de\s+)?\d[\d\s.,]{0,10}\s*(?:k\s*)?(?:€|euros?|eur)?\s*(?:[–\-]|à|a|et)\s*\d[\d\s.,]{0,10}\s*(?:k\s*)?(?:€|euros?|eur)(?:\s*(?:brut|net))?(?:\s*(?:/|\s*par\s*|\s*de\s*l['’]?|\s*sur\s*1[23]\s*)\s*(?:an|mois|jour|j|heure|h))?",
+        r"(?:entre\s+|de\s+)?\d[\d\s.,]{0,10}\s*(?:k\s*)?(?:€|euros?|eur)?\s*(?:[–\-/]|à|a|et)\s*\d[\d\s.,]{0,10}\s*(?:k\s*(?:€|euros?|eur)?\s*(?:/|\s*(?:brut|net)\b)|(?:€|euros?|eur))(?:\s*(?:brut|net))?(?:\s*(?:/|\s*par\s*|\s*de\s*l['’]?|\s*sur\s*1[23]\s*)\s*(?:an|mois|jour|j|heure|h))?",
         r"(?:tjm\s*(?:de\s*)?)?\d[\d\s.,]{0,10}\s*(?:k\s*)?(?:€|euros?|eur)(?:\s*(?:brut|net))?(?:\s*(?:/|\s*par\s*|\s*de\s*l['’]?|\s*sur\s*1[23]\s*)\s*(?:an|mois|jour|j|heure|h))",
     )
     for pat in patterns:
@@ -415,7 +415,7 @@ def extract_rate_from_text(text: str) -> str:
 
 
 def _mission(title, url, source, company="", location="", remote="", rate="", published=None, contract="") -> dict:
-    t = re.sub(r"\s+", " ", html.unescape(title or "")).strip()
+    t = re.sub(r"\s+", " ", html.unescape(title or "")).strip().rstrip(" -–|")
     detected_contract = detect_contract(t, "", contract)
     clean_rate = normalize_rate(rate) if rate else ""
     clean_comp = re.sub(r"\s+", " ", company or "").strip()

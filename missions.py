@@ -1978,13 +1978,15 @@ def _local_symbiose(query: str, city: str) -> List[dict]:
                     continue
                 seen_urls.add(full_url)
                 added += 1
+                card_el = a.parent.parent if (a.parent and a.parent.parent) else a.parent
+                card_txt = re.sub(r"\s+", " ", card_el.get_text(" ", strip=True)) if card_el else ""
                 items.append(_mission(
                     title,
                     full_url,
                     "Symbiose Emploi",
                     company="Symbiose Emploi",
                     location="Nice",
-                    contract=detect_contract(title, "", "cdi"),
+                    contract=detect_contract(title, card_txt, "cdi"),
                 ))
             if added == 0:
                 break

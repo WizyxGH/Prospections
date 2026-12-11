@@ -362,9 +362,8 @@ export function SearchView(props: SearchViewProps) {
     () => urlParams?.get("duration") ?? (typeof savedFilters.marketDuration === "string" ? savedFilters.marketDuration : "all")
   );
   const showDurationFilter =
-    marketContracts.length > 0 &&
-    marketContracts.length < ALL_CONTRACTS.length &&
-    marketContracts.some((c) => c !== "cdi");
+    marketContracts.length === 0 ||
+    marketContracts.some((c) => !["cdi", "fonctionnaire", "associe"].includes(c));
 
   useEffect(() => {
     try {

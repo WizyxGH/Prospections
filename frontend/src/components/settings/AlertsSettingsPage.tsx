@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Copy, Pencil, Plus, Save, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { CityAutocompleteInput, extractAvailableCities } from "@/components/CityAutocompleteInput";
@@ -104,10 +104,14 @@ interface AlertsSettingsPageProps {
   userProfile?: UserProfile;
   onAlertsChange: (next: SearchAlert[]) => void;
   onApplyAlert?: (alert: SearchAlert) => void;
+  onModeChange?: (mode: "list" | "form") => void;
 }
 
-export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsChange, onApplyAlert }: AlertsSettingsPageProps) {
+export function AlertsSettingsPage({ alerts, offers = [], userProfile, onAlertsChange, onApplyAlert, onModeChange }: AlertsSettingsPageProps) {
   const [mode, setMode] = useState<"list" | "form">("list");
+  useEffect(() => {
+    onModeChange?.(mode);
+  }, [mode, onModeChange]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<AlertFormState>(EMPTY_FORM);
   const [excludeJobDraft, setExcludeJobDraft] = useState("");

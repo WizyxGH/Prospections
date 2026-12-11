@@ -43,7 +43,12 @@
   ],
   "benefits": [
     { "label": "Tickets restaurant", "pattern": "\\btickets?[- ]?restaurants?\\b|\\btitres?[- ]?restaurants?\\b" },
+    { "label": "Repas / Restauration", "pattern": "\\bplateaux?[- ]?repas\\b|\\bpaniers?[- ]?repas\\b|\\brepas\\s+(?:fournis?|inclus|offerts?|pris\\s+en\\s+charge|[àa]\\s+(?:prix|tarif)\\s+attractif)|\\bcantine\\b|\\brestauration\\s+d['’]entreprise\\b" },
+    { "label": "Transport", "pattern": "\\b(?:abonnement\\s+transport|frais\\s+de\\s+transport|transport\\s+en\\s+commun|pass\\s+navigo|remboursement\\s+transport)\\b|participation\\s+(?:[àa]\\s+l['’])?(?:abonnement\\s+)?transport" },
     { "label": "Mutuelle", "pattern": "\\bmutuelle\\b" },
+    { "label": "Prévoyance", "pattern": "\\bpr[eé]voyance\\b" },
+    { "label": "CE / CSE", "pattern": "\\b(?:comit[eé]\\s+d['’]entreprise|cse|ce\\s+avantages)\\b" },
+    { "label": "Intéressement / Participation", "pattern": "\\b(?:int[eé]ressement|participation\\s+aux\\s+b[eé]n[eé]fices|pee|perco)\\b" },
     { "label": "13e mois", "pattern": "\\b13[eè](?:me)?\\s*mois\\b|\\btreizi[eè]me\\s*mois\\b" },
     { "label": "Véhicule de fonction", "pattern": "v[eé]hicule\\s+de\\s+(?:fonction|service)" },
     { "label": "Primes", "pattern": "\\bprimes?\\b" },

@@ -78,6 +78,9 @@ function stripOfferBoilerplate(raw: string): string {
       if (/^(?:window\.|document\.|dataLayer\.|function\s*\(|(?:var|const|let)\s+[a-zA-Z_$][\w$]*\s*=|@(?:media|keyframes|font-face)\b|\{"@context"|\.[a-z0-9_-]+\s*\{|\/\*[\s\S]*\*\/$)/i.test(t)) {
         return false;
       }
+      if (/(?:nous\s+utilisons\s+des\s+cookies|gestion\s+des\s+cookies|politique\s+(?:de\s+|relative\s+aux\s+)?cookies|g[eé]rer\s+(?:mes\s+)?pr[eé]f[eé]rences|accepter\s+(?:et\s+continuer|tous\s+les\s+cookies)|refuser\s+tous\s+les\s+cookies|param[eè]tres\s+des\s+cookies|consentement\s+aux\s+cookies|didomi|axeptio|onetrust|cookiebot|tarteaucitron)/i.test(t)) {
+        return false;
+      }
       return true;
     })
     .join("\n")
@@ -785,7 +788,11 @@ export function OfferDetailView({ offer: initialOffer, allOffers = [], prospects
                 </p>
               )}
               {(() => {
-                const rawM = (offer.metier || "").trim().replace(/^([A-Z]\d{4})\s*[:\-–]\s*(.+?)\s*\(\1\)$/i, "$2 ($1)");
+                const rawM = (offer.metier || "")
+                  .trim()
+                  .replace(/^([A-Z]\d{4})\s*[:\-–]\s*(.+?)\s*\(\1\)$/i, "$2")
+                  .replace(/\s*\([A-Z]\d{4}\)\s*$/i, "")
+                  .trim();
                 const isGenericLocal = /^emploi\s+local$/i.test(rawM);
                 const resolvedM = isGenericLocal
                   ? tagsInfo.metierTags.filter((m) => m.key !== "autre").map((m) => m.label).join(", ")
@@ -884,18 +891,6 @@ export function OfferDetailView({ offer: initialOffer, allOffers = [], prospects
                   <p className="min-w-0 whitespace-pre-line break-words text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{rawText}</p>
                 </div>
               )}
-              {(() => {
-                if (!cleanedSummary || !offer.details_snippet || cleanedSummary === offer.details_snippet) return null;
-                const footerSummary = cleanedSummary
-                  .split(/\s*[·•|]\s*/)
-                  .filter((part) => !/^(?:publi[eé]e?\s+(?:le\s+)?|mise?\s+[àa]\s+jour\s+(?:le\s+)?|il\s+y\s+a\s+|d[eé]couverte?\s+)/i.test(part.trim()))
-                  .join(" · ")
-                  .trim();
-                if (!footerSummary) return null;
-                return (
-                  <p className="min-w-0 break-words px-1 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{footerSummary}</p>
-                );
-              })()}
             </div>
           );
         })()}

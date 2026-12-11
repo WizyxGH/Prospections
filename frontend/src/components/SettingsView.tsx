@@ -58,6 +58,8 @@ export function SettingsView({ page, offers = [], rawOffers, onOpenOffer, onNavi
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [alerts, setAlerts] = useState<SearchAlert[]>([]);
 
+  const [alertsInFormMode, setAlertsInFormMode] = useState(false);
+
   const loadAll = async () => {
     try {
       const [rData, sData] = await Promise.all([fetchRecommendations(), fetchUserSettings()]);
@@ -87,7 +89,7 @@ export function SettingsView({ page, offers = [], rawOffers, onOpenOffer, onNavi
       className="space-y-5"
     >
       <div className="space-y-1.5">
-        {page !== "settings" && (
+        {page !== "settings" && !(page === "alerts" && alertsInFormMode) && (
           <Button
             type="button"
             variant="ghost"
@@ -187,7 +189,7 @@ export function SettingsView({ page, offers = [], rawOffers, onOpenOffer, onNavi
       )}
 
       {loaded && page === "alerts" && (
-        <AlertsSettingsPage alerts={alerts} offers={offers} userProfile={profile} onAlertsChange={setAlerts} onApplyAlert={onApplyAlert} />
+        <AlertsSettingsPage alerts={alerts} offers={offers} userProfile={profile} onAlertsChange={setAlerts} onApplyAlert={onApplyAlert} onModeChange={(m) => setAlertsInFormMode(m === "form")} />
       )}
 
       {loaded && page === "notifications" && (

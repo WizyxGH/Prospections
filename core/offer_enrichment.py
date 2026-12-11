@@ -46,6 +46,7 @@ _SKILL_PATTERNS = [
 
 EXPIRED_OFFER_RE = re.compile(
     r"n['’]est\s+plus\s+(?:disponible|en\s+ligne|ouverte|publi[eé]e)|"
+    r"(?:cette\s+)?offre\s+est\s+termin[ée]e?|offre\s+termin[ée]e|"
     r"(?:offre|annonce|poste)(?:\s+d['’]emploi)?\s+(?:a\s+[eé]t[eé]\s+pourvue?|expir[ée]e?|a\s+expir[ée]|est\s+pourvue?|pourvue?|cl[oô]tur[eé]e?|supprim[eé]e?)|"
     r"emploi expir[ée]|cette offre n['’]existe plus|ce poste est pourvu|recrutement (?:cl[oô]tur[eé]|termin[eé])|"
     r"(?:ne\s+sont\s+plus|n['’]accepte\s+plus)\s+(?:les\s+)?candidatures|candidatures?\s+(?:cl[oô]tur[ée]es?|ferm[ée]es?)|"
@@ -53,6 +54,60 @@ EXPIRED_OFFER_RE = re.compile(
     r"page introuvable|offre supprim[ée]e",
     re.I,
 )
+
+
+_FR_MONTH_NUMS = {
+    "janvier": 1, "janv": 1, "fevrier": 2, "février": 2, "fevr": 2, "févr": 2,
+    "mars": 3, "avril": 4, "avr": 4, "mai": 5, "juin": 6,
+    "juillet": 7, "juil": 7, "aout": 8, "août": 8,
+    "septembre": 9, "sept": 9, "octobre": 10, "oct": 10,
+    "novembre": 11, "nov": 11, "decembre": 12, "décembre": 12, "dec": 12, "déc": 12,
+}
+
+
+def is_offer_deadline_passed(text: str, today: Optional[datetime] = None) -> bool:
+    """Retourne True si le texte indique une date limite / fin de validité / fin de mission déjà dépassée."""
+    if not text:
+        return False
+    ref = (today or datetime.now()).date()
+    low = re.sub(r"\s+", " ", text).lower()
+
+    def _parse_date(d_str: str) -> Optional[datetime.date]:
+        s = d_str.strip().rstrip(".,;)")
+        m_iso = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", s)
+        if m_iso:
+            try:
+                return datetime(int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))).date()
+            except ValueError:
+                return None
+        m_num = re.match(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})$", s)
+        if m_num:
+            d, mo, y = int(m_num.group(1)), int(m_num.group(2)), int(m_num.group(3))
+            if y < 100:
+                y += 2000
+            try:
+                return datetime(y, mo, d).date()
+            except ValueError:
+                return None
+        m_w = re.match(r"^(\d{1,2})(?:er)?\s+([a-zàâäéèêëïîôöùûüç]+)\.?\s+(\d{4})$", s)
+        if m_w and m_w.group(2) in _FR_MONTH_NUMS:
+            try:
+                return datetime(int(m_w.group(3)), _FR_MONTH_NUMS[m_w.group(2)], int(m_w.group(1))).date()
+            except ValueError:
+                return None
+        return None
+
+    date_tok = r"(\d{4}-\d{2}-\d{2}|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{1,2}(?:er)?\s+[a-zàâäéèêëïîôöùûüç]+\.?\s+\d{4})"
+    deadline_pats = (
+        rf"(?:date\s+limite(?:\s+de\s+candidature)?|offre\s+valable\s+jusqu['’]au|valable\s+jusqu['’]au|cl[oô]ture(?:\s+des\s+candidatures)?\s*:?\s*(?:le\s+)?|postuler\s+avant\s+le|candidatures?\s+(?:jusqu['’]au|avant\s+le)|fin\s+de\s+(?:mission|contrat|validit[eé]|publication)\s*:?\s*(?:le\s+)?)\s*:?\s*{date_tok}",
+        rf"\bdu\s+{date_tok}\s+au\s+{date_tok}\b",
+    )
+    for pat in deadline_pats:
+        for m in re.finditer(pat, low):
+            dt = _parse_date(m.group(m.lastindex or 1))
+            if dt and dt < ref:
+                return True
+    return False
 
 _SOURCE_OR_INTERMEDIARY_RE = re.compile(
     r"^(?:hellowork|indeed|france\s*travail|p[oô]le\s*emploi|meteojob|linkedin|glassdoor|"
@@ -350,6 +405,15 @@ def _extract_jsonld_job(soup: BeautifulSoup) -> dict:
     return {}
 
 
+_COOKIE_LINE_RE = re.compile(
+    r"(?:nous\s+utilisons\s+des\s+cookies|gestion\s+des\s+cookies|politique\s+(?:de\s+|relative\s+aux\s+)?cookies|"
+    r"g[eé]rer\s+(?:mes\s+)?pr[eé]f[eé]rences|accepter\s+(?:et\s+continuer|tous\s+les\s+cookies)|"
+    r"refuser\s+tous\s+les\s+cookies|param[eè]tres\s+des\s+cookies|cookies?\s+n[eé]cessaires|"
+    r"partenaires?\s+utilisent\s+des\s+cookies|consentement\s+aux\s+cookies|didomi|axeptio|onetrust|cookiebot|tarteaucitron)",
+    re.I,
+)
+
+
 def _clean_html_description(raw_html) -> str:
     if not raw_html:
         return ""
@@ -362,14 +426,15 @@ def _clean_html_description(raw_html) -> str:
     frag = BeautifulSoup(unescaped, "html.parser")
     for junk in frag(["script", "style", "noscript", "svg", "template"]):
         junk.decompose()
+    for cookie_el in frag.select("[id*='cookie' i], [class*='cookie' i], [id*='didomi' i], [class*='didomi' i], [id*='axeptio' i], [class*='axeptio' i], [id*='onetrust' i], [class*='onetrust' i], [id*='cookiebot' i], [id*='tarteaucitron' i], [aria-label*='cookie' i]"):
+        cookie_el.decompose()
     for br in frag.find_all(["br", "p", "li", "h2", "h3", "h4"]):
         br.insert_before("\n")
     txt = html.unescape(frag.get_text(" "))
-    if "<" in txt and ">" in txt:
-        txt = re.sub(r"<[^>]{1,120}>", " ", txt)
-    txt = re.sub(r"<[a-zA-Z!/][^>]{0,60}$", "", txt)
+    txt = re.sub(r"<[^>]{1,160}>", " ", txt)
+    txt = re.sub(r"<[a-zA-Z!/][^>]{0,80}$", "", txt)
     lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in txt.splitlines()]
-    return "\n".join(ln for ln in lines if ln)
+    return "\n".join(ln for ln in lines if ln and not _COOKIE_LINE_RE.search(ln))
 
 
 def _fetch_france_travail_details(
@@ -734,8 +799,10 @@ def fetch_offer_details(
         return {"expired": True}
     for tag in soup(["script", "style", "noscript", "svg", "nav", "header", "footer", "figure", "img"]):
         tag.decompose()
+    for cookie_el in soup.select("[id*='cookie' i], [class*='cookie' i], [id*='didomi' i], [class*='didomi' i], [id*='axeptio' i], [class*='axeptio' i], [id*='onetrust' i], [class*='onetrust' i], [id*='cookiebot' i], [id*='tarteaucitron' i], [aria-label*='cookie' i]"):
+        cookie_el.decompose()
     raw_visible_check = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))[:4000]
-    if EXPIRED_OFFER_RE.search(raw_visible_check):
+    if EXPIRED_OFFER_RE.search(raw_visible_check) or is_offer_deadline_passed(raw_visible_check):
         return {"expired": True}
     for gal in soup.select("[data-gallery-target]"):
         gal.decompose()
@@ -809,6 +876,15 @@ def fetch_offer_details(
         plany_img = soup.select_one("img[src*='api.plany.jobs/agencies/']")
         if plany_img and plany_img.get("src"):
             ld_logo = str(plany_img.get("src") or "").strip()
+    if not ld_comp:
+        page_title = soup.title.get_text(" ", strip=True) if soup.title else ""
+        recrut_m = re.search(r"Recrutement\s+par\s+([^|\-–]{2,60}?)\s*(?:\||$)", page_title, re.I)
+        if recrut_m:
+            ld_comp = _clean_real_company(recrut_m.group(1))
+        if not ld_comp and "hellowork.com" in url.lower():
+            hw_comp_m = re.search(r'"Nom-Entreprise"\s*:\s*"([^"]{2,60})"', resp.text[:40000])
+            if hw_comp_m:
+                ld_comp = _clean_real_company(hw_comp_m.group(1).replace("-", " ").title())
     real_comp = ld_comp or _extract_client_company_from_text(flat_check)
     if real_comp:
         reqs["company"] = real_comp

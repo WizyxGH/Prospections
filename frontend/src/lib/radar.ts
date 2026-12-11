@@ -1204,9 +1204,11 @@ export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: strin
     if (!otherCityMismatch) {
       const cleanStreet = streetM[1]
         .replace(/\s+(?:ville|cp|code\s*postal|commune|d[eé]partement|secteur|t[eé]l(?:[eé]phone)?|e?-?mail|horaires?|contrat|salaire|r[eé]f(?:[eé]rence)?)\s*:[\s\S]*$/i, "")
+        .replace(/\s+(?:entre\s+\d{1,2}\s*h(?:\d{2})?\s+et\s+\d{1,2}\s*h(?:\d{2})?|de\s+\d{1,2}\s*h(?:\d{2})?\s+[àa]\s+\d{1,2}\s*h(?:\d{2})?|du\s+lundi\s+au\s+\w+|sur\s+rendez[- ]vous)[\s\S]*$/i, "")
         .replace(/[\s,;:.-]+$/, "")
         .trim();
-      if (cleanStreet.length >= 6) {
+      const isForeignOrNoise = /\b(?:royaume[- ]uni|united\s+kingdom|england|angleterre|espagne|italie|allemagne|suisse|belgique)\b/i.test(cleanStreet);
+      if (cleanStreet.length >= 6 && !isForeignOrNoise) {
         return { address: formatFrenchAddress(`${cleanStreet}${baseAddress ? `, ${baseAddress}` : ""}`), isSirene: false };
       }
     }
@@ -2014,7 +2016,7 @@ export function isRqthReserved(o: Offer): boolean {
 }
 
 export function getOfferStartDate(o: Offer): string | null {
-  const raw = `${o.summary || ""}\n${(o.details_snippet || "").slice(0, 5000)}`;
+  const raw = decodeAndStripHtml(`${o.summary || ""}\n${(o.details_snippet || "").slice(0, 5000)}`);
   const rx =
     /(?:prise\s+de\s+poste(?:\s+pr[eé]vue)?|date\s+de\s+d[eé]but(?:\s+pr[eé]vue)?|d[eé]but\s+du\s+contrat|[àa]\s+pourvoir|[àa]\s+compter\s+du)\s*:?\s*([^\n.;|]{3,42})/i;
   const m = raw.match(rx);
@@ -2110,14 +2112,21 @@ export function formatWeeklyHoursLabel(minH: number, maxH: number): string {
 }
 
 export function getOfferWeeklyHours(o: Offer): number | null {
-  const text = `${o.title || ""} ${o.summary || ""} ${o.rate || ""} ${(o.details_snippet || "").slice(0, 3000)}`.toLowerCase();
+  const text = `${o.title || ""} ${o.summary || ""} ${o.rate || ""} ${(o.details_snippet || "").slice(0, 6000)}`.toLowerCase();
   const explicitMatch =
-    text.match(/\b(\d{1,2})\s*(?:h|heures?)\s*(?:hebdo(?:madaire)?|(?:\/|\s*par\s*)?sem(?:aine)?)\b/i) ||
+    text.match(/\b(\d{1,2})(?:[.,]\d{1,2}|h\d{2})?\s*(?:h|heures?)\s*(?:hebdo(?:madaires?)?|(?:\/|\s*par\s*)?sem(?:aine)?)\b/i) ||
+    text.match(/(?:dur[eé]e\s+hebdomadaire|temps\s+de\s+travail|horaires?)\s*:?\s*(\d{1,2})(?:[.,]\d{1,2}|h\d{2})?\s*h(?:eures?)?\b/i) ||
     text.match(/\bbase\s*(\d{1,2})\s*(?:h|heures?)\b/i) ||
-    text.match(/\b(\d{1,2})\s*h(?:eures?)?\b/i);
+    text.match(/\b(\d{1,2})(?:h\d{2}|\s*h(?:eures?)?)\b/i);
   if (explicitMatch) {
     const h = parseInt(explicitMatch[1], 10);
     if (h >= 5 && h <= 60) return h;
+  }
+  const monthlyM = text.match(/\b(1[0-9]{2}(?:[.,]\d{1,2})?)\s*h(?:eures?)?\s*(?:\/|\s*par\s*)?mois\b|\b151[.,]67\s*h\b/i);
+  if (monthlyM) {
+    if (!monthlyM[1]) return 35;
+    const mh = parseFloat(monthlyM[1].replace(",", "."));
+    if (mh >= 60 && mh <= 200) return Math.round((mh * 12) / 52);
   }
   if (/temps plein|full[- ]?time/i.test(text)) return 35;
   if (/mi-temps|mi temps/i.test(text)) return 18;
@@ -2332,9 +2341,51 @@ export function getOfferAgeDays(o: Offer): number | null {
 
 export const MAX_OFFER_AGE_DAYS = 45;
 
+export function isOfferDeadlinePassed(o: Offer): boolean {
+  const txt = `${o.summary || ""} ${(o.details_snippet || "").slice(0, 2500)}`.toLowerCase().replace(/\s+/g, " ");
+  if (!txt.trim()) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const parseFrDate = (raw: string): Date | null => {
+    const s = raw.trim().replace(/[.,;)]+$/, "");
+    const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (iso) {
+      const d = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+      return isNaN(d.getTime()) ? null : d;
+    }
+    const num = s.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})$/);
+    if (num) {
+      let y = Number(num[3]);
+      if (y < 100) y += 2000;
+      const d = new Date(y, Number(num[2]) - 1, Number(num[1]));
+      return isNaN(d.getTime()) ? null : d;
+    }
+    const word = s.match(/^(\d{1,2})(?:er)?\s+([a-zàâäéèêëïîôöùûüç]+)\.?\s+(\d{4})$/);
+    if (word && FR_MONTHS[word[2]]) {
+      const d = new Date(Number(word[3]), Number(FR_MONTHS[word[2]]) - 1, Number(word[1]));
+      return isNaN(d.getTime()) ? null : d;
+    }
+    return null;
+  };
+  const dTok = "(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/.\\-]\\d{1,2}[/.\\-]\\d{2,4}|\\d{1,2}(?:er)?\\s+[a-zàâäéèêëïîôöùûüç]+\\.?\\s+\\d{4})";
+  const pats = [
+    new RegExp(`(?:date\\s+limite(?:\\s+de\\s+candidature)?|offre\\s+valable\\s+jusqu['’]au|valable\\s+jusqu['’]au|cl[oô]ture(?:\\s+des\\s+candidatures)?\\s*:?\\s*(?:le\\s+)?|postuler\\s+avant\\s+le|candidatures?\\s+(?:jusqu['’]au|avant\\s+le)|fin\\s+de\\s+(?:mission|contrat|validit[eé]|publication)\\s*:?\\s*(?:le\\s+)?)\\s*:?\\s*${dTok}`, "gi"),
+    new RegExp(`\\bdu\\s+${dTok}\\s+au\\s+${dTok}\\b`, "gi"),
+  ];
+  for (const re of pats) {
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(txt)) !== null) {
+      const dt = parseFrDate(m[m.length - 1] || "");
+      if (dt && dt < today) return true;
+    }
+  }
+  return false;
+}
+
 export function isOfferExpired(o: Offer): boolean {
   const status = (o.status || "nouveau").toLowerCase();
   if (status === "expiré") return true;
+  if (isOfferDeadlinePassed(o)) return true;
   const ageDays = getOfferAgeDays(o);
   return ageDays !== null && ageDays > MAX_OFFER_AGE_DAYS;
 }
