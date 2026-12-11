@@ -2112,7 +2112,11 @@ export function formatWeeklyHoursLabel(minH: number, maxH: number): string {
 }
 
 export function getOfferWeeklyHours(o: Offer): number | null {
-  const text = `${o.title || ""} ${o.summary || ""} ${o.rate || ""} ${(o.details_snippet || "").slice(0, 6000)}`.toLowerCase();
+  const raw = `${o.title || ""} ${o.summary || ""} ${(o.details_snippet || "").slice(0, 6000)}`.toLowerCase();
+  const text = raw
+    .replace(/\d+(?:[.,]\d+)?\s*(?:€|euros?|eur)\s*(?:\/\s*|par\s+|de\s+l['’]?)\s*h(?:eures?)?\b/gi, " ")
+    .replace(/(?:^|\s)(?:[àa]|de|entre|jusqu['’]?[àa]|d[eè]s)\s+\d{1,2}\s*h(?:\s*\d{2})?\b/gi, " ")
+    .replace(/\b\d{1,2}\s*h(?:\s*\d{2})?\s*(?:[-–àa]|au)\s*\d{1,2}\s*h(?:\s*\d{2})?\b/gi, " ");
   const explicitMatch =
     text.match(/\b(\d{1,2})(?:[.,]\d{1,2}|h\d{2})?\s*(?:h|heures?)\s*(?:hebdo(?:madaires?)?|(?:\/|\s*par\s*)?sem(?:aine)?)\b/i) ||
     text.match(/(?:dur[eé]e\s+hebdomadaire|temps\s+de\s+travail|horaires?)\s*:?\s*(\d{1,2})(?:[.,]\d{1,2}|h\d{2})?\s*h(?:eures?)?\b/i) ||

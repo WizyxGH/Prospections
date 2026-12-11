@@ -73,7 +73,20 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
     rate: offer.rate,
     metier: offer.metier,
   });
-  const descriptionText = decodeAndStripHtml(offer.details_snippet || "") || cleanedSummary;
+  const summaryParts = cleanedSummary.split(/\s*[·•]\s*/).map((p) => p.trim()).filter(Boolean);
+  const candidateInfoOnly = summaryParts
+    .filter((part) => /\b(?:\d+\s*candidat(?:ure)?s?|premiers?\s+candidats?|candidats?\s+d[eé]j[àa]|postul[eé]s?)\b/i.test(part))
+    .join(" · ");
+  const isPureMetaSummary =
+    !offer.details_snippet &&
+    Boolean(cleanedSummary) &&
+    summaryParts.every(
+      (part) =>
+        part.length <= 45 &&
+        (/^(?:publi[eé]e?\s+le|il\s+y\s+a|emploi\s+local|\d[\d\s.,–-]*€)/i.test(part) ||
+          cleanedSummary.includes("·"))
+    );
+  const descriptionText = decodeAndStripHtml(offer.details_snippet || "") || (isPureMetaSummary ? candidateInfoOnly : cleanedSummary);
 
   const isExpired = offer.status === "expiré";
   const eduText = (offer.education || "").trim();

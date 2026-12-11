@@ -28,15 +28,20 @@ def _vapid():
         return Vapid.from_pem(env_pem.replace("\\n", "\n").encode("utf-8"))
 
     with _key_lock:
-        if not PRIVATE_KEY_FILE.exists():
-            DATA_DIR.mkdir(parents=True, exist_ok=True)
-            vapid = Vapid()
-            vapid.generate_keys()
-            temporary_file = PRIVATE_KEY_FILE.with_suffix(".pem.tmp")
-            temporary_file.write_bytes(vapid.private_pem())
-            temporary_file.replace(PRIVATE_KEY_FILE)
-            return vapid
-        return Vapid.from_file(str(PRIVATE_KEY_FILE))
+        if PRIVATE_KEY_FILE.exists():
+            return Vapid.from_file(str(PRIVATE_KEY_FILE))
+        cloud_pem = storage.get_app_state("vapid_private_pem", "")
+        if isinstance(cloud_pem, str) and "BEGIN " in cloud_pem:
+            return Vapid.from_pem(cloud_pem.encode("utf-8"))
+        vapid = Vapid()
+        vapid.generate_keys()
+        pem_bytes = vapid.private_pem()
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        temporary_file = PRIVATE_KEY_FILE.with_suffix(".pem.tmp")
+        temporary_file.write_bytes(pem_bytes)
+        temporary_file.replace(PRIVATE_KEY_FILE)
+        storage.set_app_state("vapid_private_pem", pem_bytes.decode("utf-8"))
+        return vapid
 
 
 def get_public_key() -> str:
@@ -100,7 +105,7 @@ def send_notification(payload: dict) -> dict:
     vapid = _vapid()
     env_pem = (os.getenv("VAPID_PRIVATE_KEY") or "").strip()
     temp_pem_path = ""
-    if env_pem:
+    if env_pem or not PRIVATE_KEY_FILE.exists():
         tmp = tempfile.NamedTemporaryFile(mode="wb", suffix=".pem", delete=False)
         try:
             tmp.write(vapid.private_pem())
@@ -110,6 +115,7 @@ def send_notification(payload: dict) -> dict:
         private_key = temp_pem_path
     else:
         private_key = str(PRIVATE_KEY_FILE)
+    vapid_subject = (os.getenv("VAPID_SUBJECT") or "mailto:notifications@wizyx.me").strip()
     sent = expired = failed = 0
     errors = []
     remaining = []
@@ -120,14 +126,17 @@ def send_notification(payload: dict) -> dict:
                     subscription_info=subscription,
                     data=json.dumps(payload, ensure_ascii=False),
                     vapid_private_key=private_key,
-                    vapid_claims={"sub": "mailto:notifications@localhost"},
+                    vapid_claims={"sub": vapid_subject},
                 )
                 sent += 1
                 remaining.append(subscription)
             except WebPushException as exc:
                 status = getattr(getattr(exc, "response", None), "status_code", None)
-                if status in (404, 410):
+                if status in (401, 403, 404, 410):
                     expired += 1
+                    if status in (401, 403):
+                        failed += 1
+                        errors.append(f"WebPushException (HTTP {status} - abonnement réinitialisé)")
                 else:
                     failed += 1
                     errors.append(f"WebPushException (HTTP {status or 'inconnu'})")

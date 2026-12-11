@@ -404,6 +404,21 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(sorted(flags_req.get("lang", [])), ["en", "it"])
         self.assertNotIn("lang_opt", flags_req)
 
+    def test_weekly_hours_ignores_hourly_rate_and_clock_times(self):
+        script = (
+            f'import {{ getOfferWeeklyHours }} from "{RADAR_TS.as_uri()}";\n'
+            'const h1 = getOfferWeeklyHours({ title: "Employé polyvalent H/F", summary: "12,71 € de l\'heure · accueil de 9h à 13h", rate: "13 €/h" });\n'
+            'const h2 = getOfferWeeklyHours({ title: "Vendeur 35h H/F", summary: "Durée hebdomadaire : 35h00" });\n'
+            'process.stdout.write(JSON.stringify({ h1, h2 }));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        data = json.loads(res.stdout)
+        self.assertIsNone(data["h1"])
+        self.assertEqual(data["h2"], 35)
+
     def test_email_alerts_graceful_skip_without_env(self):
         import os
         import email_alerts
