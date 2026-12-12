@@ -44,6 +44,18 @@ def send_email(to: str, subject: str, html_body: str, text_body: str) -> Dict[st
     return {"sent": True, "id": data.get("id", "")}
 
 
+def _offer_link(radar_url: str, o: dict, title: str) -> str:
+    from urllib.parse import quote_plus
+    base = radar_url.rstrip("/")
+    oid = o.get("id")
+    if oid:
+        return f"{base}/offer?id={oid}"
+    offer_url = str(o.get("url") or "").strip()
+    if offer_url:
+        return f"{base}/offer?url={quote_plus(offer_url)}"
+    return f"{base}/?q={quote_plus(title)}"
+
+
 def send_new_offers_email(to: str, offers: List[dict], site_url: str = "", alert_name: str = "") -> Dict[str, object]:
     """Envoie un récapitulatif HTML + texte des nouvelles offres correspondant aux alertes."""
     if not offers:
@@ -71,12 +83,7 @@ def send_new_offers_email(to: str, offers: List[dict], site_url: str = "", alert
         contract = str(o.get("contract") or "").upper()
         rate = str(o.get("rate") or "").strip()
         score = o.get("score")
-        from urllib.parse import quote_plus
-        oid = o.get("id")
-        if oid:
-            url = f"{radar_url.rstrip('/')}/offer?id={oid}"
-        else:
-            url = f"{radar_url.rstrip('/')}/?q={quote_plus(title)}"
+        url = _offer_link(radar_url, o, title)
 
         meta_parts = [p for p in [company, location, contract, rate, f"Score {score}" if score is not None else ""] if p]
         meta_txt = " · ".join(meta_parts)
@@ -134,12 +141,7 @@ def send_expired_favorites_email(to: str, offers: List[dict], site_url: str = ""
         company = str(o.get("company") or "Entreprise")
         location = str(o.get("location") or o.get("city") or "France")
         contract = str(o.get("contract") or "").upper()
-        from urllib.parse import quote_plus
-        oid = o.get("id")
-        if oid:
-            url = f"{radar_url.rstrip('/')}/offer?id={oid}"
-        else:
-            url = f"{radar_url.rstrip('/')}/?q={quote_plus(title)}"
+        url = _offer_link(radar_url, o, title)
         meta_txt = " · ".join(p for p in [company, location, contract] if p)
         text_lines.append(f"- {title} ({meta_txt}) : {url}")
         html_items.append(

@@ -1707,6 +1707,20 @@ class Handler(BaseHTTPRequestHandler):
             self._json(config_payload())
         elif url.path == "/api/sources/health":
             self._json({"sources": missions.get_sources_health()})
+        elif url.path == "/api/sources/audit":
+            import source_auditor
+            src = params.get("source", "").strip()
+            city = params.get("city", "Nice").strip() or "Nice"
+            if src:
+                res = source_auditor.audit_all_sources(
+                    city=city,
+                    source_filter=[s.strip() for s in src.split(",") if s.strip()],
+                )
+                self._json(res)
+            elif params.get("db") == "1":
+                self._json(source_auditor.audit_database_by_source(PROSPECTS_DB, city=city))
+            else:
+                self._json(source_auditor.load_last_audit_report())
         elif url.path == "/api/company-logo":
             name = params.get("name", "").strip()
             domain = _resolve_company_domain(name) if name else ""
@@ -2170,7 +2184,13 @@ class Handler(BaseHTTPRequestHandler):
                 c.execute("UPDATE offers SET status = 'rejeté' WHERE url = ?", (drop_url,))
                 alias_k = _norm_alias_key(drop_comp)
                 canon_k = _norm_alias_key(keep_comp)
-                if len(alias_k) >= 3 and len(canon_k) >= 3 and alias_k != canon_k:
+                should_learn = bool(data.get("learn_alias")) or (
+                    len(alias_k) >= 3
+                    and len(canon_k) >= 3
+                    and alias_k != canon_k
+                    and (alias_k in canon_k or canon_k in alias_k)
+                )
+                if should_learn and len(alias_k) >= 3 and len(canon_k) >= 3 and alias_k != canon_k:
                     c.execute(
                         """
                         INSERT INTO learned_company_aliases (alias_key, canonical_key, alias_raw, canonical_raw, created_at)
@@ -2189,6 +2209,25 @@ class Handler(BaseHTTPRequestHandler):
                 c.close()
             _bump_db_version()
             self._json({"ok": True, "learned_alias": learned_alias})
+        elif url.path == "/api/sources/audit":
+            import source_auditor
+            city = str(data.get("city") or "Nice").strip() or "Nice"
+            raw_sources = data.get("sources")
+            source_filter = (
+                [str(s).strip() for s in raw_sources if str(s).strip()]
+                if isinstance(raw_sources, list)
+                else ([str(data.get("source")).strip()] if data.get("source") else None)
+            )
+            report = source_auditor.audit_all_sources(
+                city=city,
+                source_filter=source_filter,
+                repair=bool(data.get("repair")),
+                auto_fix_code=bool(data.get("auto_fix_code")),
+                db_path=PROSPECTS_DB,
+            )
+            if data.get("repair"):
+                _bump_db_version()
+            self._json(report)
         elif url.path == "/api/recommendations/restore":
             url_str = data.get("url")
             ok = recommendations.restore_offer(url_str)
@@ -3245,6 +3284,18 @@ def _run_auto_scrape(force: bool = False, cities_override: Optional[List[str]] =
                     print(f"Échec d'envoi push : {exc}")
             if email_enabled and email_to:
                 try:
+                    missing_id_urls = [u for u, obj in new_offers_by_url.items() if not obj.get("id")]
+                    if missing_id_urls and storage.db_exists(PROSPECTS_DB):
+                        id_conn = storage.connect(PROSPECTS_DB)
+                        try:
+                            for i in range(0, len(missing_id_urls), 200):
+                                chunk = missing_id_urls[i : i + 200]
+                                ph = ",".join("?" for _ in chunk)
+                                for row_id, row_url in id_conn.execute(f"SELECT id, url FROM offers WHERE url IN ({ph})", chunk):
+                                    if row_url in new_offers_by_url:
+                                        new_offers_by_url[row_url]["id"] = row_id
+                        finally:
+                            id_conn.close()
                     alert_groups = push_alerts.group_new_offers_by_alert(
                         list(new_offers_by_url.values()),
                         alerts,

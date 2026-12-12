@@ -445,6 +445,14 @@ class TaxonomyTest(unittest.TestCase):
         try:
             self.assertFalse(email_alerts.mailer_configured())
             res = email_alerts.send_new_offers_email("test@example.com", [{"title": "UI Designer", "url": "https://x"}])
+            self.assertEqual(
+                email_alerts._offer_link("https://work.wizyx.me", {"id": 42, "url": "https://x"}, "UI Designer"),
+                "https://work.wizyx.me/offer?id=42",
+            )
+            self.assertEqual(
+                email_alerts._offer_link("https://work.wizyx.me", {"url": "https://x/job/1"}, "UI Designer"),
+                "https://work.wizyx.me/offer?url=https%3A%2F%2Fx%2Fjob%2F1",
+            )
             self.assertFalse(res["sent"])
         finally:
             if old_key is not None:
