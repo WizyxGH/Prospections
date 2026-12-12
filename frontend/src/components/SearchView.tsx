@@ -62,6 +62,7 @@ import {
   getOfferMode,
   getOfferTags,
   getOfferCompensation,
+  getOfferEffectiveHourlyRate,
   offerMatchesStartDate,
   offerMatchesTransit,
   parseStartDateIso,
@@ -966,10 +967,11 @@ export function SearchView(props: SearchViewProps) {
       });
     } else if (props.marketSortBy === "rate") {
       filtered.sort((a, b) => {
-        const ca = getOfferCompensation(a);
-        const cb = getOfferCompensation(b);
-        const va = ca ? ca.annual || (ca.hourly ? ca.hourly * 1820 : 0) : 0;
-        const vb = cb ? cb.annual || (cb.hourly ? cb.hourly * 1820 : 0) : 0;
+        const ha = getOfferEffectiveHourlyRate(a);
+        const hb = getOfferEffectiveHourlyRate(b);
+        if (hb !== ha) return hb - ha;
+        const va = getOfferCompensation(a)?.annual || 0;
+        const vb = getOfferCompensation(b)?.annual || 0;
         return vb - va;
       });
     } else if (props.marketSortBy === "name") {

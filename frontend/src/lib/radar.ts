@@ -737,45 +737,56 @@ export function parseCompensation(rateStr?: string, weeklyHours?: number, titleH
     const val = parseInt(monthMatch[1].replace(/\s/g, ""), 10);
     const isMedicalHigh = Boolean(titleHint && /m[eé]decin|chirurgien|dentiste|gyn[eé]cologue|dermatologue|p[eé]dodontiste|psychiatre|ophtalmo/i.test(titleHint));
     if (val >= 14000 && val <= 300000 && !isMedicalHigh) {
-      return { type: "annual", annual: val, hourly: Math.round(val / effectiveAnnualHours), tjm: Math.round(val / 218) };
+      return { type: "annual", annual: val, hourly: Number((val / effectiveAnnualHours).toFixed(2)), tjm: Math.round(val / 218) };
     }
     if (val >= 400 && val <= 25000) {
-      return { type: "monthly", monthly: val, annual: val * 12, hourly: Math.round(val / 151.67), tjm: Math.round(val / 21) };
+      return {
+        type: "monthly",
+        monthly: val,
+        annual: val * 12,
+        hourly: Number(((val * 12) / effectiveAnnualHours).toFixed(2)),
+        tjm: Math.round(val / 21),
+      };
     }
   }
   const kanMatch = s.match(/(\d{2,3})\s*(?:k\b)?\s*(?:[–\-àa]\s*(\d{2,3}))?\s*k(?:€|eur)?(?:\s*(?:brut|net))?(?:(?:\s*\/\s*|\s+par\s+|\s+)?an)?\b/i);
   if (kanMatch) {
     const val = parseInt(kanMatch[1], 10) * 1000;
     if (val >= 10000 && val <= 300000) {
-      return { type: "annual", annual: val, hourly: Math.round(val / effectiveAnnualHours), tjm: Math.round(val / 218) };
+      return { type: "annual", annual: val, hourly: Number((val / effectiveAnnualHours).toFixed(2)), tjm: Math.round(val / 218) };
     }
   }
   const anMatch = s.match(/(\d{4,6})\s*(?:€|eur)\s*(?:brut|net)?(?:\s*\/\s*|\s+par\s+|\s+)?an\b/i);
   if (anMatch) {
     const val = parseInt(anMatch[1], 10);
     if (val >= 10000 && val <= 300000) {
-      return { type: "annual", annual: val, hourly: Math.round(val / effectiveAnnualHours), tjm: Math.round(val / 218) };
+      return { type: "annual", annual: val, hourly: Number((val / effectiveAnnualHours).toFixed(2)), tjm: Math.round(val / 218) };
     }
   }
   const genericMatch = s.match(/(\d{2,6})\s*(?:€|eur)/i);
   if (genericMatch) {
     const val = parseInt(genericMatch[1], 10);
     if (val >= 10000 && val <= 300000) {
-      return { type: "annual", annual: val, hourly: Math.round(val / effectiveAnnualHours), tjm: Math.round(val / 218) };
+      return { type: "annual", annual: val, hourly: Number((val / effectiveAnnualHours).toFixed(2)), tjm: Math.round(val / 218) };
     }
     if (val >= 200 && val <= 1800) {
-      return { type: "tjm", tjm: val, hourly: Math.round(val / 7), annual: Math.round(val * 218) };
+      return { type: "tjm", tjm: val, hourly: Number((val / 7).toFixed(2)), annual: Math.round(val * 218) };
     }
   }
   return null;
 }
 
 export function getOfferCompensation(o: Offer) {
-  const schedHours = getOfferScheduleInfo(o).hours;
+  const schedHours = getOfferScheduleInfo(o).hours ?? getOfferWeeklyHours(o) ?? undefined;
   return (
     parseCompensation(o.rate, schedHours, o.title) ||
     parseCompensation(`${o.summary || ""} ${(o.details_snippet || "").slice(0, 4000)}`, schedHours, o.title)
   );
+}
+
+export function getOfferEffectiveHourlyRate(o: Offer): number {
+  const comp = getOfferCompensation(o);
+  return comp?.hourly || 0;
 }
 
 export function getOfferDisplayRate(o: Offer): string {
@@ -1178,8 +1189,33 @@ export function formatFrenchAddress(raw?: string): string {
   return withComma === withComma.toUpperCase() ? titleFrench(withComma) : withComma;
 }
 
+export function sanitizeAddressSegments(raw: string): string {
+  const parts = String(raw || "")
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length <= 1) return String(raw || "").trim();
+
+  const foreignRe = /\b(?:royaume[- ]uni|united\s+kingdom|england|angleterre|londres|london|espagne|italie|allemagne|suisse|belgique)\b/i;
+  const hasFrenchPart = parts.some((p) => !foreignRe.test(p) && (/\b\d{5}\b/.test(p) || /\bnice\b|\btoulon\b|\bsaintes\b|\bfrance\b/i.test(p)));
+  const kept: string[] = [];
+  for (const part of parts) {
+    if (hasFrenchPart && foreignRe.test(part)) continue;
+    const norm = part.toLowerCase().replace(/\s+/g, " ");
+    const onlyCpCity = /^(?:0[1-9]|[1-8]\d|9[0-8])\d{3}\s+[a-zà-ÿ'’\-\s]+$/i.test(part);
+    const cityOnly = part.replace(/^\d{5}\s+/, "").trim().toLowerCase();
+    if (onlyCpCity && cityOnly && kept.some((k) => k.toLowerCase().includes(cityOnly))) {
+      continue;
+    }
+    if (!kept.some((k) => k.toLowerCase().replace(/\s+/g, " ") === norm)) {
+      kept.push(part);
+    }
+  }
+  return (kept.length > 0 ? kept : parts).join(", ");
+}
+
 export function refineOfferAddress(offer: Offer, prospects: Array<{ name?: string; siren?: string; address?: string; city?: string; postal_code?: string; size?: string }> = []): { address: string; isSirene: boolean } {
-  const baseAddress = getOfferAddress(offer);
+  const baseAddress = sanitizeAddressSegments(getOfferAddress(offer));
   const hasExplicitStreet = /\b\d{1,4}(?:\s*(?:bis|ter|quater))?\s+(?:rue|avenue|av\.?|boulevard|bd|all[eé]e|impasse|chemin|route|place|cours|quai|promenade|passage|square|traverse|lotissement|parc|zone)\b/i.test(baseAddress);
   if (hasExplicitStreet) {
     return { address: baseAddress, isSirene: false };
@@ -1629,11 +1665,11 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
     o.remote === "full" ||
     /\b(?:100\s*%?\s*(?:t[eé]l[eé]travail|remote)|full\s*remote|t[eé]l[eé]travail\s*(?:total|complet)|(?:travail|poste|emploi|cours|enseignement|professeur|formation)\s+[àa]\s+distance|cours\s+en\s+ligne|e-?learning)\b/i.test(text);
   const isRemoteWork = isFullRemoteWork || o.remote === "partial";
-  const isPhysicalTitle = /\b(?:terrain|prospection\s*terrain|itin[eé]rant|chantier|atelier|usine|entrep[oô]t|magasin|boutique|showroom|point\s*de\s*vente|rayon|caisse|pr[eé]parat(?:eur|rice)\s*de\s*commandes?|cariste|manutentionnaire|magasini(?:er|[eè]re)|livreu(?:r|se)|chauffeu(?:r|se)|conduct(?:eur|rice)|serveu(?:r|se)|barman|barmaid|barista|plongeu(?:r|se)|cuisini(?:er|[eè]re)|boulang(?:er|[eè]re)|p[aâ]tissi(?:er|[eè]re)|coiffeu(?:r|se)|esth[eé]ticien(?:ne)?|ma[çc]on|plombier|[eé]lectricien(?:ne)?|m[eé]canicien(?:ne)?|infirmi(?:er|[eè]re)|aide[- ]soignant(?:e)?|m[eé]decin|agent\s*d['’]entretien|femme\s*de\s*chambre|valet\s*de\s*chambre|agent\s*de\s*s[eé]curit[eé]|jardini(?:er|[eè]re)|paysagiste|toiletteu(?:r|se)|vendeu(?:r|se)|caissi(?:er|[eè]re)|h[oô]te(?:sse)?\s*(?:d['’]accueil|de\s*caisse)|agent\s*d['’]accueil|r[eé]ceptionniste|concierge|[eé]quipi(?:er|[eè]re)|aide\s*[àa]\s*domicile|auxiliaire\s*de\s*vie|fibre\s*optique|\bftth\b|raccordement|installateur)\b/i.test(titleText);
+  const isPhysicalTitle = /\b(?:terrain|prospection\s*terrain|itin[eé]rant|chantier|atelier|usine|entrep[oô]t|magasin|boutique|showroom|point\s*de\s*vente|rayon|caisse|pr[eé]parat(?:eur|rice)\s*de\s*commandes?|cariste|manutentionnaire|magasini(?:er|[eè]re)|livreu(?:r|se)|chauffeu(?:r|se)|conduct(?:eur|rice)|serveu(?:r|se)|barman|barmaid|barista|plongeu(?:r|se)|cuisini(?:er|[eè]re)|boulang(?:er|[eè]re)|p[aâ]tissi(?:er|[eè]re)|coiffeu(?:r|se)|esth[eé]ticien(?:ne)?|ma[çc]on|plombier|[eé]lectricien(?:ne)?|m[eé]canicien(?:ne)?|infirmi(?:er|[eè]re)|aide[- ]soignant(?:e)?|m[eé]decin|agent\s*d['’]entretien|femme\s*de\s*chambre|valet\s*de\s*chambre|agent\s*de\s*s[eé]curit[eé]|jardini(?:er|[eè]re)|paysagiste|toiletteu(?:r|se)|vendeu(?:r|se)|caissi(?:er|[eè]re)|h[oô]te(?:sse)?\s*(?:d['’]accueil|de\s*caisse)|agent\s*d['’]accueil|r[eé]ceptionniste|concierge|[eé]quipi(?:er|[eè]re)|aide\s*[àa]\s*domicile|auxiliaire\s*de\s*vie|fibre\s*optique|\bftth\b|raccordement|installateur|couvreur|zingueur|charpentier|menuisier|soudeur|chaudronnier|peintre|carrossier|technicien\s+de\s+maintenance|agent\s+d['’]exploitation|pharmacien(?:ne)?|dentiste|chirurgien[- ]dentiste|kinesitherapeute|osteopathe|auxiliaire\s+de\s+puericulture|educat(?:eur|rice)\s+(?:specialis|de\s+jeunes|sportif)|animateur\s+(?:periscolaire|commercial|socio|sportif)|boucher|charcutier|poissonnier|fromager|chocolatier|fleuriste|ambulancier|demenageur|voiturier|gouvernante|employe\s+libre\s+service)\b/i.test(titleText);
   const isPurePhoneScreenTitle =
     !isPhysicalTitle &&
     /\b(?:standardiste|op[eé]rat(?:eur|rice)\s*(?:de\s+)?standard|op[eé]rat(?:eur|rice)\s+t[eé]l[eé]phonique|centre\s+d['’]appels|call\s+center)\b/i.test(titleText);
-  const isScreenTitle = isPurePhoneScreenTitle || /(?<!pas\s+de\s+|sans\s+)\b(?:t[eé]l[eé]travail|remote)\b|\b(?:dessinateur|projeteur|dao|cao|bim|autocad|revit|t[eé]l[eé]surveillance|vid[eé]osurveillance|op[eé]rateur\s+vid[eé]o|t[eé]l[eé]conseil\w*|t[eé]l[eé]op[eé]rateur|t[eé]l[eé]prospect\w*|t[eé]l[eé]vendeur|t[eé]l[eé]commercial\w*|hotline|helpdesk|support\s*(?:client|n[123]|informatique)|community\s*manager|graphiste|motion\s*design\w*|ui[\/\s]?ux|ux[\/\s]?ui|webmaster|d[eé]veloppeur|programmeur|data\s*(?:analyst|scientist|engineer)|comptable|contr[oô]leur\s*de\s*gestion|juriste|secr[eé]taire|assistant(?:e)?\s*(?:administrati\w*|de\s*direction|de\s*gestion|rh|commercial\w*\s*s[eé]dentaire|marketing|communication|juridique|comptable)|commercial\w*\s*s[eé]dentaire|inside\s*sales|sdr|bdr|concepteur\s*p[eé]dagogique|conseiller\w*\s*(?:client[eè]le|bancaire|financier|assurance|en\s*ligne|voyage)|charg[eé]\w*\s*(?:de\s*client[eè]le|de\s*recrutement|d['’]affaires|de\s*projet|de\s*communication|marketing|rh|administratif|de\s*gestion|d['’][eé]tudes|seo|sea)|gestionnaire\s*(?:de\s*paie|administratif|de\s*sinistres|locatif|de\s*copropri[eé]t[eé]|client[eè]le|back[- ]?office)|employ[eé]\w*\s*administratif|back[- ]?office|planificateur|dispatcher|acheteur(?!\s*\/\s*vendeur)|approvisionneur|d[eé]clarant\s*en\s*douane|traducteur|r[eé]dacteur|consultant\w*\s*(?:it|si|erp|sap|crm|bi|data|digital|rh|recrutement)|analyste|auditeur|chef\s*de\s*projet)\b/i.test(titleText);
+  const isScreenTitle = isPurePhoneScreenTitle || /(?<!pas\s+de\s+|sans\s+)\b(?:t[eé]l[eé]travail|remote)\b|\b(?:dessinateur|projeteur|dao|cao|bim|autocad|revit|t[eé]l[eé]surveillance|vid[eé]osurveillance|op[eé]rateur\s+vid[eé]o|t[eé]l[eé]conseil\w*|t[eé]l[eé]op[eé]rateur|t[eé]l[eé]prospect\w*|t[eé]l[eé]vendeur|t[eé]l[eé]commercial\w*|hotline|helpdesk|support\s*(?:client|n[123]|informatique)|community\s*manager|graphiste|motion\s*design\w*|ui[\/\s]?ux|ux[\/\s]?ui|webmaster|d[eé]veloppeur|programmeur|data\s*(?:analyst|scientist|engineer)|comptable|contr[oô]leur\s*de\s*gestion|juriste|secr[eé]taire|assistant(?:e)?\s*(?:administrati\w*|de\s*direction|de\s*gestion|rh|commercial\w*(?!\s*(?:terrain|magasin|boutique))|marketing|communication|juridique|comptable)|commercial\w*\s*s[eé]dentaire|business\s*developer|account\s*manager|talent\s+acquisition|recruteur|inside\s*sales|sdr|bdr|concepteur\s*p[eé]dagogique|conseiller\w*\s*(?:client[eè]le|bancaire|financier|assurance|en\s*ligne|voyage)|charg[eé]\w*\s*(?:de\s*client[eè]le|de\s*recrutement|d['’]affaires|de\s*projet|de\s*communication|marketing|rh|administratif|de\s*gestion|d['’][eé]tudes|seo|sea)|gestionnaire\s*(?:de\s*paie|administratif|de\s*sinistres|locatif|de\s*copropri[eé]t[eé]|client[eè]le|back[- ]?office)|employ[eé]\w*\s*administratif|back[- ]?office|planificateur|dispatcher|acheteur(?!\s*\/\s*vendeur)|approvisionneur|d[eé]clarant\s*en\s*douane|traducteur|r[eé]dacteur|consultant\w*\s*(?:it|si|erp|sap|crm|bi|data|digital|rh|recrutement)|analyste|auditeur|chef\s*de\s*projet)\b/i.test(titleText);
   const isScreenWork = /ui[\/\s]?ux|ux[\/\s]?ui|\bux\b|\bui\b|product\s*(?:design|manager|owner)|designer?|figma|maquette|wireframe|\bweb\b|digital|social\s*media|community|content|ugc|vid[eé]o|motion|graphi|direction artistique|\bda\b|copywrit|r[eé]dac|seo|e-?commerce|shopify|no-?code|\bdev\b|d[eé]velopp|logiciel|saas|front-?end|back-?end|informatique|comptab|juridique|administratif|outil\s*informatique|poste\s*informatique|pack\s*office|bureautique|travail\s*sur\s*[eé]cran|sur\s*ordinateur|saisie\s*(?:de\s*donn[eé]es|informatique)|\bcrm\b|\berp\b|\bsap\b|back[- ]?office|visio(?:conf[eé]rence)?/i.test(text);
 
   let screenKey: "screen" | "noscreen";

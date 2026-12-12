@@ -436,6 +436,22 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(data["count"], 1)
         self.assertEqual(data["source"], "Site Carrière")
 
+    def test_effective_hourly_rate_accounts_for_weekly_hours(self):
+        script = (
+            f'import {{ getOfferEffectiveHourlyRate }} from "{RADAR_TS.as_uri()}";\n'
+            'const h20 = getOfferEffectiveHourlyRate({ title: "Employé 20h H/F", rate: "1 800 €/mois", summary: "20h hebdo" });\n'
+            'const h35 = getOfferEffectiveHourlyRate({ title: "Employé 35h H/F", rate: "2 000 €/mois", summary: "35h hebdo" });\n'
+            'const h42 = getOfferEffectiveHourlyRate({ title: "Employé 42h H/F", rate: "2 200 €/mois", summary: "42h hebdo" });\n'
+            'process.stdout.write(JSON.stringify({ h20, h35, h42 }));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        data = json.loads(res.stdout)
+        self.assertGreater(data["h20"], data["h35"])
+        self.assertGreater(data["h35"], data["h42"])
+
     def test_email_alerts_graceful_skip_without_env(self):
         import os
         import email_alerts
