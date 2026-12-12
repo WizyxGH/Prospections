@@ -1881,6 +1881,8 @@ def local_family(title: str) -> Optional["recherche.Metier"]:
 def _local_hellowork(query: str, city: str) -> List[dict]:
     seen_urls = set()
     params: dict = {"l": city}
+    if "saintes" in (city or "").lower():
+        params["r"] = "35"
     if query:
         params["k"] = query
     return _fetch_hellowork_paginated(params, "local", city, seen_urls)
@@ -2005,7 +2007,7 @@ def is_fast_mode(fast_mode: Optional[bool] = None) -> bool:
 
 # (nom_log, callable(q, city, fast_mode), tier [1=rapide/4h, 2=complet], supports_query)
 _LOCAL_SOURCE_SPECS = [
-    ("france_travail", lambda q, city, _f: _france_travail(q, "cdi", city, radius=20), 1, True),
+    ("france_travail", lambda q, city, _f: _france_travail(q, "cdi", city, radius=35 if "saintes" in (city or "").lower() else 20), 1, True),
     ("hellowork", lambda q, city, _f: _local_hellowork(q, city), 1, True),
     ("meteojob", lambda q, city, _f: _local_meteojob(q, city), 1, True),
     ("wttj", lambda q, city, _f: _local_wttj(q, city), 1, True),

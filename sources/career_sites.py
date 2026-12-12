@@ -8,7 +8,7 @@ import re
 import threading
 import time
 from typing import Dict, List, Optional, Tuple
-from urllib.parse import urljoin, urlparse
+from urllib.parse import quote, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -429,7 +429,9 @@ def _match_ats_in_html(html_txt: str, name: str, default_loc: str, kind: str, pa
 
 def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
     out = []
-    scripts = soup.select("script[type='application/ld+json']")
+    scripts = soup.select("script[type='application/ld+json']") if hasattr(soup, "select") else soup.css("script[type='application/ld+json']")
+    if hasattr(scripts, "matches"):
+        scripts = scripts.matches
     for script in scripts:
         raw = (script.text() if hasattr(script, "text") and not hasattr(script, "stripped_strings") else (script.string or script.get_text() or "")).strip()
         if not raw or "JobPosting" not in raw:
@@ -1395,11 +1397,29 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         or "careers.msccruises.com" in host_low
         or "fr.action.jobs" in host_low
         or "careers.oniverse.it" in host_low
+        or "careers.groupepvcp.com" in host_low
+        or "barriere-recrute.com" in host_low
     ):
         sm_url = base if parsed_base.path.lower().endswith(".xml") else f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml"
         return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind, max_jobs=0)
     if "recrutement.intersport.fr" in host_low:
         return _fetch_wp_posts(base, name, default_loc, kind)
+    if "mcdonalds-recrute.fr" in host_low:
+        return _fetch_mcdonalds(base, name, default_loc, kind)
+    if "talentdetection.com" in host_low:
+        return _fetch_talentdetection(base, name, default_loc, kind)
+    if "devenir-aviateur.gouv.fr" in host_low:
+        return _fetch_devenir_aviateur(base, name, default_loc, kind)
+    if "recrutement.vacancesbleues.fr" in host_low:
+        return _fetch_vacances_bleues(base, name, default_loc, kind)
+    if "emploi.castorama.fr" in host_low:
+        return _fetch_sitemap_jsonld("https://emploi.castorama.fr/job-sitemap.xml", name, default_loc, kind, max_jobs=20)
+    if "recrute.but.fr" in host_low:
+        return _fetch_but(base, name, default_loc, kind)
+    if "recrutement-nocibe.fr" in host_low:
+        return _fetch_nocibe(base, name, default_loc, kind)
+    if "recrutement.picard.fr" in host_low:
+        return _fetch_picard_wp(base, name, default_loc, kind)
     if "recrutement.pokawa.com" in host_low:
         return _fetch_wp_posts(base, name, default_loc, kind, post_type="offre-demploi")
     if "talentview.io" in host_low:
@@ -1538,8 +1558,22 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Sodexo", "https://jobs.smartrecruiters.com/Sodexo", ""),
     ("Accor", "https://jobs.smartrecruiters.com/Accor", ""),
     ("Action", "https://fr.action.jobs/sitemap-vacancies.xml", ""),
+    ("Picard", "https://www.recrutement.picard.fr/", ""),
     ("Provalliance (Franck Provost / JLD)", "https://jobs.smartrecruiters.com/Provalliance", ""),
     ("Sisley", "https://jobs.smartrecruiters.com/Sisley", ""),
+    ("Pierre & Vacances / Center Parcs", "https://careers.groupepvcp.com/fr/sitemap.xml", ""),
+    ("Groupe Barrière", "https://www.barriere-recrute.com/offres-emploi-sitemap1.xml", ""),
+    ("KFC", "https://kfcrecrute.talentview.io/", ""),
+    ("Picard", "https://www.recrutement.picard.fr/", ""),
+    ("Nocibé", "https://recrutement-nocibe.fr/front-jobs.html", ""),
+    ("BUT", "https://recrute.but.fr/", ""),
+    ("Conforama", "https://jobs.smartrecruiters.com/Conforama", ""),
+    ("Maisons du Monde", "https://maisonsdumonde.wd3.myworkdayjobs.com/Site_carriere", ""),
+    ("Castorama", "https://emploi.castorama.fr/job-sitemap.xml", ""),
+    ("Vacances Bleues", "https://recrutement.vacancesbleues.fr/nos-offres-demploi/", ""),
+    ("McDonald's", "https://www.mcdonalds-recrute.fr/offres-emploi-mcdonalds/", ""),
+    ("Banana Moon", "https://www.talentdetection.com/banana-moon/53960-dpCIyhU93a/accueil", ""),
+    ("Armée de l'Air et de l'Espace", "https://devenir-aviateur.gouv.fr/postuler/nos-postes-disponibles", ""),
     ("Fitness Park", "https://fitnesspark.teamtailor.com", ""),
     ("Horace", "https://horace.teamtailor.com", ""),
     ("Bleu Libellule", "https://bleulibellule.teamtailor.com", ""),
@@ -1639,6 +1673,300 @@ def _fetch_histoiredor(base: str, name: str, default_loc: str, kind: str) -> Lis
         if added == 0:
             break
         page += 1
+    return items
+
+
+def _fetch_mcdonalds(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les offres restaurants McDonald's France depuis mcdonalds-recrute.fr."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    queries = [default_loc] if (default_loc and default_loc.lower() not in ("france", "toute la france")) else [""]
+    if default_loc and "saintes" in default_loc.lower():
+        queries.append("Pons")
+    job_urls: List[str] = []
+    seen = set()
+    for q_loc in queries:
+        search_url = (
+            f"https://www.mcdonalds-recrute.fr/offres-emploi-mcdonalds/?s={quote(q_loc)}"
+            if q_loc
+            else "https://www.mcdonalds-recrute.fr/offres-emploi-mcdonalds/"
+        )
+        resp = _get(search_url)
+        if not resp:
+            continue
+        soup = BeautifulSoup(resp.text, "html.parser")
+        for a in soup.select("a[href*='/offres-emploi-mcdonalds/']"):
+            href = urljoin("https://www.mcdonalds-recrute.fr", (a.get("href") or "").strip())
+            if href.rstrip("/") == "https://www.mcdonalds-recrute.fr/offres-emploi-mcdonalds" or href in seen:
+                continue
+            seen.add(href)
+            job_urls.append(href)
+    if not job_urls:
+        return []
+    pages = fetch_many_sync(job_urls[:20], concurrency=6, timeout=10.0)
+    items: List[dict] = []
+    for u in job_urls[:20]:
+        _st, _final_u, html_txt = pages.get(u, (0, "", ""))
+        if not html_txt or not isinstance(html_txt, str):
+            continue
+        js = BeautifulSoup(html_txt, "html.parser")
+        h1 = js.select_one("h1")
+        title = _text(h1) if h1 else ""
+        if not title:
+            continue
+        body_txt = _text(js.select_one("main, article, .entry-content")) or _text(js)
+        loc = default_loc or "France"
+        m_loc = re.search(r"\b(\d{5}\s+[A-ZÀ-Ÿ][A-Za-zÀ-ÿ'’\-\s]{2,30})\b", body_txt)
+        if m_loc:
+            loc = re.sub(r"\s+Voir l['’]itin[eé]raire.*$", "", m_loc.group(1), flags=re.I).strip()
+        detected = detect_contract(title, body_txt[:1500], "cdi")
+        if kind in ("cdi", "cdd") and detected != kind:
+            continue
+        item = _mission(title, u, f"Carrière · {company}", company=company, location=loc, contract=detected)
+        item["details"] = body_txt.lower()[:2000]
+        item["details_snippet"] = body_txt[:6000]
+        items.append(item)
+    return items
+
+
+def _fetch_talentdetection(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les offres d'un portail TalentDetection (ex. Banana Moon)."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    resp = _get(base_url)
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    items: List[dict] = []
+    seen = set()
+    for a in soup.select("a[href*='/fr-fr/emplois/']"):
+        href = urljoin(base_url, (a.get("href") or "").strip())
+        if not href or href in seen:
+            continue
+        title = _text(a)
+        if not title or len(title) < 4:
+            continue
+        seen.add(href)
+        card = a.parent.parent if (a.parent and a.parent.parent) else a.parent
+        card_txt = _text(card) if card else title
+        loc = default_loc or "Monaco / Nice"
+        m_loc = re.search(r"\b(Monaco|Nice|Paris|Lyon|Marseille|Cannes|Antibes|[A-ZÀ-Ÿ][a-zà-ÿ\-]+\s*-\s*\d{2,5})\b", card_txt)
+        if m_loc:
+            loc = m_loc.group(1).strip()
+        detected = detect_contract(title, card_txt, "cdi")
+        if kind in ("cdi", "cdd") and detected != kind:
+            continue
+        item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected)
+        item["details"] = card_txt.lower()[:2000]
+        item["details_snippet"] = card_txt[:2000]
+        items.append(item)
+    return items
+
+
+def _fetch_picard_wp(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les offres Picard Surgelés via l'API WordPress /wp-json/wp/v2/posts."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    resp = _get("https://www.recrutement.picard.fr/wp-json/wp/v2/posts?per_page=30")
+    if not resp:
+        return []
+    try:
+        posts = resp.json()
+    except Exception:
+        return []
+    if not isinstance(posts, list):
+        return []
+    items: List[dict] = []
+    for p in posts:
+        if not isinstance(p, dict):
+            continue
+        title = html.unescape(BeautifulSoup((p.get("title") or {}).get("rendered") or "", "html.parser").get_text(" ", strip=True)).strip()
+        href = (p.get("link") or "").strip()
+        if not title or not href or "candidature spontanée" in title.lower():
+            continue
+        content_html = (p.get("content") or {}).get("rendered") or ""
+        body_txt = BeautifulSoup(content_html, "html.parser").get_text(" ", strip=True)
+        loc = default_loc or "France"
+        m_loc = re.search(r"\b(\d{5}\s+[A-ZÀ-Ÿ][A-Za-zÀ-ÿ'’\-\s]{2,30})\b", body_txt)
+        if m_loc:
+            loc = m_loc.group(1).strip()
+        detected = detect_contract(title, body_txt[:1500], "cdi")
+        if kind in ("cdi", "cdd") and detected != kind:
+            continue
+        item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected, published=(p.get("date") or "")[:10] or None)
+        item["details"] = body_txt.lower()[:2000]
+        item["details_snippet"] = body_txt[:4000]
+        items.append(item)
+    return items
+
+
+def _fetch_nocibe(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les offres Nocibé depuis recrutement-nocibe.fr/front-jobs.html."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    resp = _get("https://recrutement-nocibe.fr/front-jobs.html")
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    items: List[dict] = []
+    seen = set()
+    for a in soup.select("a[href*='front-jobs-detail.html']"):
+        href = urljoin("https://recrutement-nocibe.fr/", (a.get("href") or "").strip())
+        if not href or href in seen:
+            continue
+        card = a.parent.parent if (a.parent and a.parent.parent) else a.parent
+        card_txt = _text(card) if card else _text(a)
+        title_el = card.select_one("h2, h3, h4, .job-title, strong") if card else None
+        title = _text(title_el) if title_el else _text(a)
+        if not title or len(title) < 4 or title.lower() in ("voir l'offre", "postuler", "détails"):
+            title = card_txt.split(" - ")[0].strip()[:100]
+        if not title or len(title) < 4:
+            continue
+        seen.add(href)
+        loc = default_loc or "France"
+        m_loc = re.search(r"\b(\d{2,5}\s+[A-ZÀ-Ÿ][A-Za-zÀ-ÿ'’\-\s]{2,30})\b", card_txt)
+        if m_loc:
+            loc = m_loc.group(1).strip()
+        detected = detect_contract(title, card_txt, "cdi")
+        if kind in ("cdi", "cdd") and detected != kind:
+            continue
+        item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected)
+        item["details"] = card_txt.lower()[:2000]
+        item["details_snippet"] = card_txt[:2000]
+        items.append(item)
+    return items
+
+
+def _fetch_but(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les offres BUT France depuis recrute.but.fr via curl_cffi."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    try:
+        from curl_cffi import requests as cffi_req
+    except ImportError:
+        return []
+
+    def _cffi_get(u: str) -> str:
+        try:
+            r = cffi_req.get(u, impersonate="chrome", timeout=12)
+            return r.text if r.status_code == 200 else ""
+        except Exception:
+            return ""
+
+    city_slug = re.sub(r"[^a-z0-9]+", "-", (default_loc or "").lower()).strip("-")
+    urls_to_try = []
+    if city_slug and city_slug not in ("france", "toute-la-france"):
+        urls_to_try.append(f"https://recrute.but.fr/ville/{city_slug}/")
+        if city_slug == "nice":
+            urls_to_try.append("https://recrute.but.fr/ville/antibes/")
+    urls_to_try.append("https://recrute.but.fr/")
+
+    offer_links: List[str] = []
+    seen_links = set()
+    for page_u in urls_to_try:
+        html_txt = _cffi_get(page_u)
+        if not html_txt:
+            continue
+        soup = BeautifulSoup(html_txt, "html.parser")
+        for a in soup.select("a[href*='/offres/']"):
+            href = urljoin("https://recrute.but.fr", (a.get("href") or "").strip())
+            if href not in seen_links:
+                seen_links.add(href)
+                offer_links.append(href)
+        if offer_links and page_u != "https://recrute.but.fr/":
+            break
+
+    pages: Dict[str, str] = {}
+    if offer_links:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futs = {pool.submit(_cffi_get, u): u for u in offer_links[:15]}
+            for fut in as_completed(futs):
+                u = futs[fut]
+                try:
+                    pages[u] = fut.result() or ""
+                except Exception:
+                    pages[u] = ""
+
+    items: List[dict] = []
+    for u in offer_links[:15]:
+        body = pages.get(u, "")
+        if not body:
+            continue
+        js = BeautifulSoup(body, "html.parser")
+        h1 = js.select_one("h1")
+        title = _text(h1) if h1 else ""
+        if not title:
+            continue
+        txt = _text(js.select_one("main, article")) or _text(js)
+        loc = default_loc or "France"
+        m_loc = re.search(r"\b(\d{5}\s+[A-ZÀ-Ÿ][A-Za-zÀ-ÿ'’\-\s]{2,30})\b", txt)
+        if m_loc:
+            loc = re.sub(r"\s+(?:Pourquoi\s+nous|Voir\s+l['’]itin[eé]raire).*$", "", m_loc.group(1), flags=re.I).strip()
+        detected = detect_contract(title, txt[:1500], "cdi")
+        if kind in ("cdi", "cdd") and detected != kind:
+            continue
+        item = _mission(title, u, f"Carrière · {company}", company=company, location=loc, contract=detected)
+        item["details"] = txt.lower()[:2000]
+        item["details_snippet"] = txt[:6000]
+        items.append(item)
+    return items
+
+
+def _fetch_vacances_bleues(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les offres Vacances Bleues depuis recrutement.vacancesbleues.fr/nos-offres-demploi/."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    resp = _get("https://recrutement.vacancesbleues.fr/nos-offres-demploi/")
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    by_url: Dict[str, List[str]] = {}
+    for a in soup.select("a[href*='/nos-offres-demploi/']"):
+        href = urljoin("https://recrutement.vacancesbleues.fr", (a.get("href") or "").strip())
+        if href.rstrip("/") == "https://recrutement.vacancesbleues.fr/nos-offres-demploi" or "/category" in href:
+            continue
+        txt = _text(a)
+        if txt:
+            by_url.setdefault(href, []).append(txt)
+    items: List[dict] = []
+    for href, parts in by_url.items():
+        title = parts[0] if parts else ""
+        if not title or len(title) < 4:
+            continue
+        loc = parts[1] if len(parts) > 1 else (default_loc or "France")
+        detected = detect_contract(title, " ".join(parts), "cdi")
+        if kind in ("cdi", "cdd") and detected != kind:
+            continue
+        item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected)
+        item["details"] = " ".join(parts).lower()[:2000]
+        item["details_snippet"] = " · ".join(parts)[:2000]
+        items.append(item)
+    return items
+
+
+def _fetch_devenir_aviateur(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les postes disponibles de l'Armée de l'Air et de l'Espace."""
+    if kind not in ("cdi", "local"):
+        return []
+    resp = _get(base_url)
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    items: List[dict] = []
+    seen = set()
+    for a in soup.select("a[href*='/postes/']"):
+        href = urljoin("https://devenir-aviateur.gouv.fr", (a.get("href") or "").strip())
+        if not href or href in seen:
+            continue
+        raw_txt = _text(a)
+        title = re.split(r"\s+Poste\s+n[°o]\s*", raw_txt, maxsplit=1, flags=re.I)[0].strip()
+        if not title or len(title) < 4:
+            continue
+        seen.add(href)
+        item = _mission(title, href, f"Carrière · {company}", company=company, location=default_loc or "France", contract="cdi")
+        item["details"] = raw_txt.lower()[:2000]
+        item["details_snippet"] = raw_txt[:2000]
+        items.append(item)
     return items
 
 
@@ -1813,6 +2141,300 @@ def _fetch_centrakor(base: str, name: str, default_loc: str, kind: str) -> List[
         if added == 0:
             break
         page += 1
+    return items
+
+
+def _fetch_mcdonalds(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les offres restaurants McDonald's France depuis mcdonalds-recrute.fr."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    queries = [default_loc] if (default_loc and default_loc.lower() not in ("france", "toute la france")) else [""]
+    if default_loc and "saintes" in default_loc.lower():
+        queries.append("Pons")
+    job_urls: List[str] = []
+    seen = set()
+    for q_loc in queries:
+        search_url = (
+            f"https://www.mcdonalds-recrute.fr/offres-emploi-mcdonalds/?s={quote(q_loc)}"
+            if q_loc
+            else "https://www.mcdonalds-recrute.fr/offres-emploi-mcdonalds/"
+        )
+        resp = _get(search_url)
+        if not resp:
+            continue
+        soup = BeautifulSoup(resp.text, "html.parser")
+        for a in soup.select("a[href*='/offres-emploi-mcdonalds/']"):
+            href = urljoin("https://www.mcdonalds-recrute.fr", (a.get("href") or "").strip())
+            if href.rstrip("/") == "https://www.mcdonalds-recrute.fr/offres-emploi-mcdonalds" or href in seen:
+                continue
+            seen.add(href)
+            job_urls.append(href)
+    if not job_urls:
+        return []
+    pages = fetch_many_sync(job_urls[:20], concurrency=6, timeout=10.0)
+    items: List[dict] = []
+    for u in job_urls[:20]:
+        _st, _final_u, html_txt = pages.get(u, (0, "", ""))
+        if not html_txt or not isinstance(html_txt, str):
+            continue
+        js = BeautifulSoup(html_txt, "html.parser")
+        h1 = js.select_one("h1")
+        title = _text(h1) if h1 else ""
+        if not title:
+            continue
+        body_txt = _text(js.select_one("main, article, .entry-content")) or _text(js)
+        loc = default_loc or "France"
+        m_loc = re.search(r"\b(\d{5}\s+[A-ZÀ-Ÿ][A-Za-zÀ-ÿ'’\-\s]{2,30})\b", body_txt)
+        if m_loc:
+            loc = re.sub(r"\s+Voir l['’]itin[eé]raire.*$", "", m_loc.group(1), flags=re.I).strip()
+        detected = detect_contract(title, body_txt[:1500], "cdi")
+        if kind in ("cdi", "cdd") and detected != kind:
+            continue
+        item = _mission(title, u, f"Carrière · {company}", company=company, location=loc, contract=detected)
+        item["details"] = body_txt.lower()[:2000]
+        item["details_snippet"] = body_txt[:6000]
+        items.append(item)
+    return items
+
+
+def _fetch_talentdetection(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les offres d'un portail TalentDetection (ex. Banana Moon)."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    resp = _get(base_url)
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    items: List[dict] = []
+    seen = set()
+    for a in soup.select("a[href*='/fr-fr/emplois/']"):
+        href = urljoin(base_url, (a.get("href") or "").strip())
+        if not href or href in seen:
+            continue
+        title = _text(a)
+        if not title or len(title) < 4:
+            continue
+        seen.add(href)
+        card = a.parent.parent if (a.parent and a.parent.parent) else a.parent
+        card_txt = _text(card) if card else title
+        loc = default_loc or "Monaco / Nice"
+        m_loc = re.search(r"\b(Monaco|Nice|Paris|Lyon|Marseille|Cannes|Antibes|[A-ZÀ-Ÿ][a-zà-ÿ\-]+\s*-\s*\d{2,5})\b", card_txt)
+        if m_loc:
+            loc = m_loc.group(1).strip()
+        detected = detect_contract(title, card_txt, "cdi")
+        if kind in ("cdi", "cdd") and detected != kind:
+            continue
+        item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected)
+        item["details"] = card_txt.lower()[:2000]
+        item["details_snippet"] = card_txt[:2000]
+        items.append(item)
+    return items
+
+
+def _fetch_picard_wp(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les offres Picard Surgelés via l'API WordPress /wp-json/wp/v2/posts."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    resp = _get("https://www.recrutement.picard.fr/wp-json/wp/v2/posts?per_page=30")
+    if not resp:
+        return []
+    try:
+        posts = resp.json()
+    except Exception:
+        return []
+    if not isinstance(posts, list):
+        return []
+    items: List[dict] = []
+    for p in posts:
+        if not isinstance(p, dict):
+            continue
+        title = html.unescape(BeautifulSoup((p.get("title") or {}).get("rendered") or "", "html.parser").get_text(" ", strip=True)).strip()
+        href = (p.get("link") or "").strip()
+        if not title or not href or "candidature spontanée" in title.lower():
+            continue
+        content_html = (p.get("content") or {}).get("rendered") or ""
+        body_txt = BeautifulSoup(content_html, "html.parser").get_text(" ", strip=True)
+        loc = default_loc or "France"
+        m_loc = re.search(r"\b(\d{5}\s+[A-ZÀ-Ÿ][A-Za-zÀ-ÿ'’\-\s]{2,30})\b", body_txt)
+        if m_loc:
+            loc = m_loc.group(1).strip()
+        detected = detect_contract(title, body_txt[:1500], "cdi")
+        if kind in ("cdi", "cdd") and detected != kind:
+            continue
+        item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected, published=(p.get("date") or "")[:10] or None)
+        item["details"] = body_txt.lower()[:2000]
+        item["details_snippet"] = body_txt[:4000]
+        items.append(item)
+    return items
+
+
+def _fetch_nocibe(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les offres Nocibé depuis recrutement-nocibe.fr/front-jobs.html."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    resp = _get("https://recrutement-nocibe.fr/front-jobs.html")
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    items: List[dict] = []
+    seen = set()
+    for a in soup.select("a[href*='front-jobs-detail.html']"):
+        href = urljoin("https://recrutement-nocibe.fr/", (a.get("href") or "").strip())
+        if not href or href in seen:
+            continue
+        card = a.parent.parent if (a.parent and a.parent.parent) else a.parent
+        card_txt = _text(card) if card else _text(a)
+        title_el = card.select_one("h2, h3, h4, .job-title, strong") if card else None
+        title = _text(title_el) if title_el else _text(a)
+        if not title or len(title) < 4 or title.lower() in ("voir l'offre", "postuler", "détails"):
+            title = card_txt.split(" - ")[0].strip()[:100]
+        if not title or len(title) < 4:
+            continue
+        seen.add(href)
+        loc = default_loc or "France"
+        m_loc = re.search(r"\b(\d{2,5}\s+[A-ZÀ-Ÿ][A-Za-zÀ-ÿ'’\-\s]{2,30})\b", card_txt)
+        if m_loc:
+            loc = m_loc.group(1).strip()
+        detected = detect_contract(title, card_txt, "cdi")
+        if kind in ("cdi", "cdd") and detected != kind:
+            continue
+        item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected)
+        item["details"] = card_txt.lower()[:2000]
+        item["details_snippet"] = card_txt[:2000]
+        items.append(item)
+    return items
+
+
+def _fetch_but(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les offres BUT France depuis recrute.but.fr via curl_cffi."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    try:
+        from curl_cffi import requests as cffi_req
+    except ImportError:
+        return []
+
+    def _cffi_get(u: str) -> str:
+        try:
+            r = cffi_req.get(u, impersonate="chrome", timeout=12)
+            return r.text if r.status_code == 200 else ""
+        except Exception:
+            return ""
+
+    city_slug = re.sub(r"[^a-z0-9]+", "-", (default_loc or "").lower()).strip("-")
+    urls_to_try = []
+    if city_slug and city_slug not in ("france", "toute-la-france"):
+        urls_to_try.append(f"https://recrute.but.fr/ville/{city_slug}/")
+        if city_slug == "nice":
+            urls_to_try.append("https://recrute.but.fr/ville/antibes/")
+    urls_to_try.append("https://recrute.but.fr/")
+
+    offer_links: List[str] = []
+    seen_links = set()
+    for page_u in urls_to_try:
+        html_txt = _cffi_get(page_u)
+        if not html_txt:
+            continue
+        soup = BeautifulSoup(html_txt, "html.parser")
+        for a in soup.select("a[href*='/offres/']"):
+            href = urljoin("https://recrute.but.fr", (a.get("href") or "").strip())
+            if href not in seen_links:
+                seen_links.add(href)
+                offer_links.append(href)
+        if offer_links and page_u != "https://recrute.but.fr/":
+            break
+
+    pages: Dict[str, str] = {}
+    if offer_links:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futs = {pool.submit(_cffi_get, u): u for u in offer_links[:15]}
+            for fut in as_completed(futs):
+                u = futs[fut]
+                try:
+                    pages[u] = fut.result() or ""
+                except Exception:
+                    pages[u] = ""
+
+    items: List[dict] = []
+    for u in offer_links[:15]:
+        body = pages.get(u, "")
+        if not body:
+            continue
+        js = BeautifulSoup(body, "html.parser")
+        h1 = js.select_one("h1")
+        title = _text(h1) if h1 else ""
+        if not title:
+            continue
+        txt = _text(js.select_one("main, article")) or _text(js)
+        loc = default_loc or "France"
+        m_loc = re.search(r"\b(\d{5}\s+[A-ZÀ-Ÿ][A-Za-zÀ-ÿ'’\-\s]{2,30})\b", txt)
+        if m_loc:
+            loc = re.sub(r"\s+(?:Pourquoi\s+nous|Voir\s+l['’]itin[eé]raire).*$", "", m_loc.group(1), flags=re.I).strip()
+        detected = detect_contract(title, txt[:1500], "cdi")
+        if kind in ("cdi", "cdd") and detected != kind:
+            continue
+        item = _mission(title, u, f"Carrière · {company}", company=company, location=loc, contract=detected)
+        item["details"] = txt.lower()[:2000]
+        item["details_snippet"] = txt[:6000]
+        items.append(item)
+    return items
+
+
+def _fetch_vacances_bleues(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les offres Vacances Bleues depuis recrutement.vacancesbleues.fr/nos-offres-demploi/."""
+    if kind not in ("cdi", "cdd", "local"):
+        return []
+    resp = _get("https://recrutement.vacancesbleues.fr/nos-offres-demploi/")
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    by_url: Dict[str, List[str]] = {}
+    for a in soup.select("a[href*='/nos-offres-demploi/']"):
+        href = urljoin("https://recrutement.vacancesbleues.fr", (a.get("href") or "").strip())
+        if href.rstrip("/") == "https://recrutement.vacancesbleues.fr/nos-offres-demploi" or "/category" in href:
+            continue
+        txt = _text(a)
+        if txt:
+            by_url.setdefault(href, []).append(txt)
+    items: List[dict] = []
+    for href, parts in by_url.items():
+        title = parts[0] if parts else ""
+        if not title or len(title) < 4:
+            continue
+        loc = parts[1] if len(parts) > 1 else (default_loc or "France")
+        detected = detect_contract(title, " ".join(parts), "cdi")
+        if kind in ("cdi", "cdd") and detected != kind:
+            continue
+        item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected)
+        item["details"] = " ".join(parts).lower()[:2000]
+        item["details_snippet"] = " · ".join(parts)[:2000]
+        items.append(item)
+    return items
+
+
+def _fetch_devenir_aviateur(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
+    """Récupère les postes disponibles de l'Armée de l'Air et de l'Espace."""
+    if kind not in ("cdi", "local"):
+        return []
+    resp = _get(base_url)
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    items: List[dict] = []
+    seen = set()
+    for a in soup.select("a[href*='/postes/']"):
+        href = urljoin("https://devenir-aviateur.gouv.fr", (a.get("href") or "").strip())
+        if not href or href in seen:
+            continue
+        raw_txt = _text(a)
+        title = re.split(r"\s+Poste\s+n[°o]\s*", raw_txt, maxsplit=1, flags=re.I)[0].strip()
+        if not title or len(title) < 4:
+            continue
+        seen.add(href)
+        item = _mission(title, href, f"Carrière · {company}", company=company, location=default_loc or "France", contract="cdi")
+        item["details"] = raw_txt.lower()[:2000]
+        item["details_snippet"] = raw_txt[:2000]
+        items.append(item)
     return items
 
 
@@ -2015,7 +2637,7 @@ def career_sites_jobs(kind: str, city: str, max_sites: int = 0) -> List[dict]:
     def _run_batch(batch: List[Tuple[str, str, str]], timeout_s: float) -> None:
         if not batch or timeout_s <= 0:
             return
-        pool = ThreadPoolExecutor(max_workers=24)
+        pool = ThreadPoolExecutor(max_workers=32)
         futs = [
             pool.submit(
                 _scrape_company_career,
