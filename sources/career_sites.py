@@ -1399,6 +1399,7 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         or "careers.oniverse.it" in host_low
         or "careers.groupepvcp.com" in host_low
         or "barriere-recrute.com" in host_low
+        or "emplois.lidl.fr" in host_low
     ):
         sm_url = base if parsed_base.path.lower().endswith(".xml") else f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml"
         return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind, max_jobs=0)
@@ -1558,6 +1559,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Sodexo", "https://jobs.smartrecruiters.com/Sodexo", ""),
     ("Accor", "https://jobs.smartrecruiters.com/Accor", ""),
     ("Action", "https://fr.action.jobs/sitemap-vacancies.xml", ""),
+    ("Lidl", "https://emplois.lidl.fr/sitemap-jobs.xml", ""),
     ("Picard", "https://www.recrutement.picard.fr/", ""),
     ("Provalliance (Franck Provost / JLD)", "https://jobs.smartrecruiters.com/Provalliance", ""),
     ("Sisley", "https://jobs.smartrecruiters.com/Sisley", ""),
