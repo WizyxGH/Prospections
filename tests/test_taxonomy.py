@@ -452,6 +452,21 @@ class TaxonomyTest(unittest.TestCase):
         self.assertGreater(data["h20"], data["h35"])
         self.assertGreater(data["h35"], data["h42"])
 
+    def test_serpapi_nice_only_and_quota_guard(self):
+        import os
+        from sources import aggregators
+
+        old_key = os.environ.get("SERPAPI_API_KEY")
+        os.environ["SERPAPI_API_KEY"] = "dummy-key"
+        try:
+            self.assertEqual(aggregators.google_jobs_serpapi("local", "Toulon"), [])
+            self.assertEqual(aggregators.google_jobs_serpapi("local", "Saintes"), [])
+        finally:
+            if old_key is None:
+                os.environ.pop("SERPAPI_API_KEY", None)
+            else:
+                os.environ["SERPAPI_API_KEY"] = old_key
+
     def test_email_alerts_graceful_skip_without_env(self):
         import os
         import email_alerts

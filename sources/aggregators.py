@@ -84,12 +84,32 @@ def adzuna_jobs(kind: str, city: str, max_pages: int = 2) -> List[dict]:
 
 
 def google_jobs_serpapi(kind: str, city: str) -> List[dict]:
-    """Récupère les offres Google Jobs via SerpApi (agrège Glassdoor, Indeed, sites carrières) si SERPAPI_API_KEY est défini."""
+    """Récupère les offres Google Jobs via SerpApi (focus Nice uniquement, quota mensuel strict <= 220 req/mois)."""
     api_key = os.getenv("SERPAPI_API_KEY", "").strip()
     if not api_key:
         return []
 
     where = _normalize_city(city)
+    if "nice" not in where.lower():
+        return []
+
+    from datetime import datetime, timezone
+    import storage
+
+    now_dt = datetime.now(timezone.utc)
+    month_key = now_dt.strftime("%Y-%m")
+    now_ts = now_dt.timestamp()
+    monthly_cap = int(os.getenv("SERPAPI_MONTHLY_LIMIT", "220") or "220")
+    min_interval_sec = int(os.getenv("SERPAPI_MIN_INTERVAL_SEC", "43200") or "43200")  # max 1 req / 12h (~60/mois)
+
+    quota = storage.get_app_state("serpapi_quota", {}) or {}
+    if not isinstance(quota, dict) or quota.get("month") != month_key:
+        quota = {"month": month_key, "count": 0, "last_ts": 0.0}
+    if int(quota.get("count") or 0) >= monthly_cap:
+        return []
+    if now_ts - float(quota.get("last_ts") or 0.0) < min_interval_sec:
+        return []
+
     q = f"emploi {where}" if kind == "local" else f"emploi {kind} {where}"
     resp = _get(
         "https://serpapi.com/search.json",
@@ -99,9 +119,16 @@ def google_jobs_serpapi(kind: str, city: str) -> List[dict]:
             "location": f"{where}, France",
             "gl": "fr",
             "hl": "fr",
+            "chips": "date_posted:week",
             "api_key": api_key,
         },
     )
+    quota["count"] = int(quota.get("count") or 0) + 1
+    quota["last_ts"] = now_ts
+    try:
+        storage.set_app_state("serpapi_quota", quota)
+    except Exception:
+        pass
     if not resp:
         return []
     try:
