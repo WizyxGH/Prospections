@@ -1445,6 +1445,8 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         return _fetch_galeries_bartoux(base, name, default_loc, kind)
     if "rougier-ple.fr" in host_low:
         return _fetch_rougier_ple(base, name, default_loc, kind)
+    if "recrutement.nicecotedazur.org" in host_low:
+        return _fetch_nice_cotedazur(base, name, default_loc, kind)
     if host_low.endswith(".recruitee.com"):
         return _fetch_recruitee(host_low.split(".")[0], name, default_loc, kind)
     if "corporate.ciffreobona.fr" in host_low:
@@ -1567,6 +1569,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Picard", "https://www.recrutement.picard.fr/", ""),
     ("Galeries Bartoux", "https://www.galeries-bartoux.com/en/jobs/", ""),
     ("Rougier & Plé", "https://www.rougier-ple.fr/content/10-nos-offres-d-emploi", ""),
+    ("Ville & Métropole de Nice", "https://recrutement.nicecotedazur.org/front-jobs.html", "Nice"),
     ("Provalliance (Franck Provost / JLD)", "https://jobs.smartrecruiters.com/Provalliance", ""),
     ("Sisley", "https://jobs.smartrecruiters.com/Sisley", ""),
     ("Pierre & Vacances / Center Parcs", "https://careers.groupepvcp.com/fr/sitemap.xml", ""),
@@ -1749,6 +1752,41 @@ def _fetch_rougier_ple(base_url: str, name: str, default_loc: str, kind: str) ->
             "url": href,
             "source": f"Carrière · {name or 'Rougier & Plé'}",
             "summary": contract_hint,
+        })
+    return items
+
+
+def _fetch_nice_cotedazur(base_url: str, name: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape les offres Ville de Nice / Métropole Nice Côte d'Azur / CCAS."""
+    resp = _get(base_url)
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    items: List[dict] = []
+    seen = set()
+    for a in soup.select("a[href*='front-jobs-detail.html']"):
+        href = urljoin(base_url, (a.get("href") or "").strip())
+        if href in seen:
+            continue
+        title = _text(a)
+        if not title or len(title) < 4:
+            continue
+        seen.add(href)
+        card = a.parent.parent if (a.parent and a.parent.parent) else a.parent
+        card_txt = _text(card) if card else ""
+        c_low = f"{title} {card_txt}".lower()
+        contract = "stage" if "stage" in c_low else ("alternance" if ("alternan" in c_low or "apprenti" in c_low) else ("cdd" if ("cdd" in c_low or "vacataire" in c_low or "contractuel" in c_low) else "fonctionnaire"))
+        dl_m = re.search(r"Date limite\s*:\s*([0-9\-/]{8,10})", card_txt, re.I)
+        summary = f"Date limite : {dl_m.group(1)}" if dl_m else ""
+        items.append({
+            "title": title,
+            "company": name or "Métropole Nice Côte d'Azur",
+            "location": default_loc or "Nice",
+            "remote": "no",
+            "contract": contract,
+            "url": href,
+            "source": "Carrière · Nice Côte d'Azur",
+            "summary": summary,
         })
     return items
 
@@ -2286,6 +2324,41 @@ def _fetch_rougier_ple(base_url: str, name: str, default_loc: str, kind: str) ->
             "url": href,
             "source": f"Carrière · {name or 'Rougier & Plé'}",
             "summary": contract_hint,
+        })
+    return items
+
+
+def _fetch_nice_cotedazur(base_url: str, name: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape les offres Ville de Nice / Métropole Nice Côte d'Azur / CCAS."""
+    resp = _get(base_url)
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    items: List[dict] = []
+    seen = set()
+    for a in soup.select("a[href*='front-jobs-detail.html']"):
+        href = urljoin(base_url, (a.get("href") or "").strip())
+        if href in seen:
+            continue
+        title = _text(a)
+        if not title or len(title) < 4:
+            continue
+        seen.add(href)
+        card = a.parent.parent if (a.parent and a.parent.parent) else a.parent
+        card_txt = _text(card) if card else ""
+        c_low = f"{title} {card_txt}".lower()
+        contract = "stage" if "stage" in c_low else ("alternance" if ("alternan" in c_low or "apprenti" in c_low) else ("cdd" if ("cdd" in c_low or "vacataire" in c_low or "contractuel" in c_low) else "fonctionnaire"))
+        dl_m = re.search(r"Date limite\s*:\s*([0-9\-/]{8,10})", card_txt, re.I)
+        summary = f"Date limite : {dl_m.group(1)}" if dl_m else ""
+        items.append({
+            "title": title,
+            "company": name or "Métropole Nice Côte d'Azur",
+            "location": default_loc or "Nice",
+            "remote": "no",
+            "contract": contract,
+            "url": href,
+            "source": "Carrière · Nice Côte d'Azur",
+            "summary": summary,
         })
     return items
 

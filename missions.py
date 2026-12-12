@@ -1998,6 +1998,45 @@ def _local_symbiose(query: str, city: str) -> List[dict]:
         return []
 
 
+def _local_nice_emplois(query: str, city: str) -> List[dict]:
+    if "nice" not in (city or "").lower() or query:
+        return []
+    try:
+        items = []
+        seen_urls = set()
+        r = _get("https://www.nice-emplois.com/")
+        if not r:
+            return []
+        soup = BeautifulSoup(r.text, "html.parser")
+        for a in soup.select("a[href*='/emplois/']"):
+            href = (a.get("href") or "").strip()
+            if not href:
+                continue
+            full_url = f"https://www.nice-emplois.com{href}" if href.startswith("/") else href
+            if full_url in seen_urls:
+                continue
+            title = a.get_text(" ", strip=True)
+            if not title or len(title) < 4 or "voir l'offre" in title.lower():
+                continue
+            seen_urls.add(full_url)
+            card = a.parent.parent if (a.parent and a.parent.parent) else a.parent
+            parts = [p.strip() for p in card.get_text(" · ", strip=True).split(" · ") if p.strip()] if card else []
+            comp = ""
+            if len(parts) >= 2 and parts[1].lower() not in ("nice", "06", "nouveau", "voir l'offre"):
+                comp = parts[1]
+            items.append(_mission(
+                title,
+                full_url,
+                "Nice Emplois",
+                company=comp or "Nice Emplois",
+                location="Nice",
+                contract=detect_contract(title, " ".join(parts), "cdi"),
+            ))
+        return items
+    except Exception:
+        return []
+
+
 def is_fast_mode(fast_mode: Optional[bool] = None) -> bool:
     """Retourne True en mode rapide (sources cœur uniquement, ex. passages fréquents de 4h)."""
     if fast_mode is not None:
@@ -2015,6 +2054,7 @@ _LOCAL_SOURCE_SPECS = [
     ("indeed", lambda q, city, _f: _local_indeed(q, city), 1, True),
     ("glassdoor", lambda q, city, _f: _local_glassdoor(q, city), 1, True),
     ("symbiose", lambda q, city, _f: _local_symbiose(q, city), 1, True),
+    ("nice_emplois", lambda q, city, _f: _local_nice_emplois(q, city), 1, False),
     ("linkedin_posts", lambda q, city, _f: linkedin_posts("local", city), 1, False),
     ("talent_com", lambda q, city, _f: talent_com("local", city), 1, False),
     ("edrh_sud", lambda q, city, _f: edrh_sud("local", city), 1, False),
