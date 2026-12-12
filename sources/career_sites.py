@@ -1441,6 +1441,10 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         return _fetch_histoiredor(base, name, default_loc, kind)
     if "centrakor.com" in host_low:
         return _fetch_centrakor(base, name, default_loc, kind)
+    if "galeries-bartoux.com" in host_low:
+        return _fetch_galeries_bartoux(base, name, default_loc, kind)
+    if "rougier-ple.fr" in host_low:
+        return _fetch_rougier_ple(base, name, default_loc, kind)
     if host_low.endswith(".recruitee.com"):
         return _fetch_recruitee(host_low.split(".")[0], name, default_loc, kind)
     if "corporate.ciffreobona.fr" in host_low:
@@ -1561,6 +1565,8 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Action", "https://fr.action.jobs/sitemap-vacancies.xml", ""),
     ("Lidl", "https://emplois.lidl.fr/sitemap-jobs.xml", ""),
     ("Picard", "https://www.recrutement.picard.fr/", ""),
+    ("Galeries Bartoux", "https://www.galeries-bartoux.com/en/jobs/", ""),
+    ("Rougier & Plé", "https://www.rougier-ple.fr/content/10-nos-offres-d-emploi", ""),
     ("Provalliance (Franck Provost / JLD)", "https://jobs.smartrecruiters.com/Provalliance", ""),
     ("Sisley", "https://jobs.smartrecruiters.com/Sisley", ""),
     ("Pierre & Vacances / Center Parcs", "https://careers.groupepvcp.com/fr/sitemap.xml", ""),
@@ -1675,6 +1681,75 @@ def _fetch_histoiredor(base: str, name: str, default_loc: str, kind: str) -> Lis
         if added == 0:
             break
         page += 1
+    return items
+
+
+def _fetch_galeries_bartoux(base_url: str, name: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape les offres Galeries Bartoux (/en/jobs/)."""
+    resp = _get(base_url)
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    items: List[dict] = []
+    seen = set()
+    for a in soup.select("a[href*='/en/jobs/'], a[href*='/fr/jobs/']"):
+        href = urljoin(base_url, (a.get("href") or "").strip())
+        if href.rstrip("/").endswith("/jobs") or href in seen:
+            continue
+        title = _text(a)
+        if not title or len(title) < 4:
+            continue
+        seen.add(href)
+        loc = default_loc or "France"
+        loc_m = re.search(r"[–\-]\s*([A-ZÀ-Ÿa-zà-ÿ'’\- ]{2,35})$", title)
+        if loc_m:
+            loc = loc_m.group(1).strip()
+        items.append({
+            "title": title,
+            "company": name or "Galeries Bartoux",
+            "location": loc,
+            "remote": "no",
+            "contract": "cdi",
+            "url": href,
+            "source": f"Carrière · {name or 'Galeries Bartoux'}",
+            "summary": "",
+        })
+    return items
+
+
+def _fetch_rougier_ple(base_url: str, name: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape les offres Rougier & Plé (/content/10-nos-offres-d-emploi)."""
+    resp = _get(base_url)
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    items: List[dict] = []
+    seen = set()
+    for a in soup.select("a[href*='indeed.com/viewjob']"):
+        href = (a.get("href") or "").strip()
+        if not href.startswith("http") or href in seen or "voir" not in _text(a).lower():
+            continue
+        seen.add(href)
+        card = a.parent.parent if (a.parent and a.parent.parent) else a.parent
+        parts = [p.strip() for p in card.get_text(" | ", strip=True).split(" | ") if p.strip()] if card else []
+        parts = [p for p in parts if "voir" not in p.lower()]
+        if not parts:
+            continue
+        title = parts[0]
+        loc = parts[1] if len(parts) >= 2 else (default_loc or "France")
+        contract_hint = parts[2] if len(parts) >= 3 else ""
+        c_low = f"{title} {contract_hint}".lower()
+        contract = "alternance" if "alternan" in c_low else ("stage" if "stage" in c_low else ("cdd" if "cdd" in c_low else "cdi"))
+        items.append({
+            "title": title,
+            "company": name or "Rougier & Plé",
+            "location": loc,
+            "remote": "no",
+            "contract": contract,
+            "url": href,
+            "source": f"Carrière · {name or 'Rougier & Plé'}",
+            "summary": contract_hint,
+        })
     return items
 
 
@@ -2143,6 +2218,75 @@ def _fetch_centrakor(base: str, name: str, default_loc: str, kind: str) -> List[
         if added == 0:
             break
         page += 1
+    return items
+
+
+def _fetch_galeries_bartoux(base_url: str, name: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape les offres Galeries Bartoux (/en/jobs/)."""
+    resp = _get(base_url)
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    items: List[dict] = []
+    seen = set()
+    for a in soup.select("a[href*='/en/jobs/'], a[href*='/fr/jobs/']"):
+        href = urljoin(base_url, (a.get("href") or "").strip())
+        if href.rstrip("/").endswith("/jobs") or href in seen:
+            continue
+        title = _text(a)
+        if not title or len(title) < 4:
+            continue
+        seen.add(href)
+        loc = default_loc or "France"
+        loc_m = re.search(r"[–\-]\s*([A-ZÀ-Ÿa-zà-ÿ'’\- ]{2,35})$", title)
+        if loc_m:
+            loc = loc_m.group(1).strip()
+        items.append({
+            "title": title,
+            "company": name or "Galeries Bartoux",
+            "location": loc,
+            "remote": "no",
+            "contract": "cdi",
+            "url": href,
+            "source": f"Carrière · {name or 'Galeries Bartoux'}",
+            "summary": "",
+        })
+    return items
+
+
+def _fetch_rougier_ple(base_url: str, name: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape les offres Rougier & Plé (/content/10-nos-offres-d-emploi)."""
+    resp = _get(base_url)
+    if not resp:
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    items: List[dict] = []
+    seen = set()
+    for a in soup.select("a[href*='indeed.com/viewjob']"):
+        href = (a.get("href") or "").strip()
+        if not href.startswith("http") or href in seen or "voir" not in _text(a).lower():
+            continue
+        seen.add(href)
+        card = a.parent.parent if (a.parent and a.parent.parent) else a.parent
+        parts = [p.strip() for p in card.get_text(" | ", strip=True).split(" | ") if p.strip()] if card else []
+        parts = [p for p in parts if "voir" not in p.lower()]
+        if not parts:
+            continue
+        title = parts[0]
+        loc = parts[1] if len(parts) >= 2 else (default_loc or "France")
+        contract_hint = parts[2] if len(parts) >= 3 else ""
+        c_low = f"{title} {contract_hint}".lower()
+        contract = "alternance" if "alternan" in c_low else ("stage" if "stage" in c_low else ("cdd" if "cdd" in c_low else "cdi"))
+        items.append({
+            "title": title,
+            "company": name or "Rougier & Plé",
+            "location": loc,
+            "remote": "no",
+            "contract": contract,
+            "url": href,
+            "source": f"Carrière · {name or 'Rougier & Plé'}",
+            "summary": contract_hint,
+        })
     return items
 
 
