@@ -100,7 +100,8 @@ def google_jobs_serpapi(kind: str, city: str) -> List[dict]:
     month_key = now_dt.strftime("%Y-%m")
     now_ts = now_dt.timestamp()
     monthly_cap = int(os.getenv("SERPAPI_MONTHLY_LIMIT", "220") or "220")
-    min_interval_sec = int(os.getenv("SERPAPI_MIN_INTERVAL_SEC", "43200") or "43200")  # max 1 req / 12h (~60/mois)
+    min_interval_sec = int(os.getenv("SERPAPI_MIN_INTERVAL_SEC", "86400") or "86400")  # max 1 passage / 24h
+    max_pages = max(1, min(5, int(os.getenv("SERPAPI_MAX_PAGES", "4") or "4")))  # 4 pages = ~40 offres/jour (~120/mois)
 
     quota = storage.get_app_state("serpapi_quota", {}) or {}
     if not isinstance(quota, dict) or quota.get("month") != month_key:
@@ -111,33 +112,44 @@ def google_jobs_serpapi(kind: str, city: str) -> List[dict]:
         return []
 
     q = f"emploi {where}" if kind == "local" else f"emploi {kind} {where}"
-    resp = _get(
-        "https://serpapi.com/search.json",
-        params={
+    all_items: List[dict] = []
+    next_token = ""
+    quota["last_ts"] = now_ts
+    for _page in range(max_pages):
+        if int(quota.get("count") or 0) >= monthly_cap:
+            break
+        params = {
             "engine": "google_jobs",
             "q": q,
             "location": f"{where}, France",
             "gl": "fr",
             "hl": "fr",
-            "chips": "date_posted:week",
+            "chips": "date_posted:3days",
             "api_key": api_key,
-        },
-    )
-    quota["count"] = int(quota.get("count") or 0) + 1
-    quota["last_ts"] = now_ts
+        }
+        if next_token:
+            params["next_page_token"] = next_token
+        resp = _get("https://serpapi.com/search.json", params=params)
+        quota["count"] = int(quota.get("count") or 0) + 1
+        if not resp:
+            break
+        try:
+            payload = resp.json()
+        except ValueError:
+            break
+        page_items = payload.get("jobs_results") if isinstance(payload, dict) else None
+        if not isinstance(page_items, list) or not page_items:
+            break
+        all_items.extend(page_items)
+        pag = payload.get("serpapi_pagination") if isinstance(payload, dict) else None
+        next_token = str((pag or {}).get("next_page_token") or "").strip()
+        if not next_token:
+            break
     try:
         storage.set_app_state("serpapi_quota", quota)
     except Exception:
         pass
-    if not resp:
-        return []
-    try:
-        payload = resp.json()
-    except ValueError:
-        return []
-    items = payload.get("jobs_results") if isinstance(payload, dict) else None
-    if not isinstance(items, list):
-        return []
+    items = all_items
 
     results: List[dict] = []
     for item in items:

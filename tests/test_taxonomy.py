@@ -454,6 +454,7 @@ class TaxonomyTest(unittest.TestCase):
 
     def test_serpapi_nice_only_and_quota_guard(self):
         import os
+        from unittest.mock import patch
         from sources import aggregators
 
         old_key = os.environ.get("SERPAPI_API_KEY")
@@ -461,6 +462,37 @@ class TaxonomyTest(unittest.TestCase):
         try:
             self.assertEqual(aggregators.google_jobs_serpapi("local", "Toulon"), [])
             self.assertEqual(aggregators.google_jobs_serpapi("local", "Saintes"), [])
+
+            class _Resp:
+                def __init__(self, payload):
+                    self._p = payload
+                def json(self):
+                    return self._p
+
+            calls = []
+            def _fake_get(url, params=None, **kw):
+                calls.append(dict(params or {}))
+                if len(calls) == 1:
+                    return _Resp({
+                        "jobs_results": [{"title": "Vendeur H/F", "company_name": "A", "share_link": "https://a/1"}],
+                        "serpapi_pagination": {"next_page_token": "tok2"},
+                    })
+                return _Resp({
+                    "jobs_results": [{"title": "Caissier H/F", "company_name": "B", "share_link": "https://b/2"}],
+                })
+
+            state_box = {}
+            with patch("sources.aggregators._get", side_effect=_fake_get), \
+                 patch("storage.get_app_state", side_effect=lambda k, d=None: state_box.get(k, d)), \
+                 patch("storage.set_app_state", side_effect=lambda k, v: state_box.__setitem__(k, v)):
+                out = aggregators.google_jobs_serpapi("local", "Nice")
+                self.assertEqual(len(out), 2)
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(calls[1].get("next_page_token"), "tok2")
+                self.assertEqual(state_box["serpapi_quota"]["count"], 2)
+                # Second call within 24h must be skipped
+                self.assertEqual(aggregators.google_jobs_serpapi("local", "Nice"), [])
+                self.assertEqual(len(calls), 2)
         finally:
             if old_key is None:
                 os.environ.pop("SERPAPI_API_KEY", None)
