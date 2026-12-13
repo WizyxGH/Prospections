@@ -192,13 +192,15 @@ def extract_requirements(mission: dict) -> dict:
                 education.append("Formation requise")
 
     _OPTIONAL_LICENSE_RE = re.compile(
-        r"\b(?:sans|pas\s+de|aucun)\s+permis\b|"
+        r"\b(?:sans|pas\s+de|aucun)\s+(?:permis|caces)\b|"
         r"\b(?:titulaire\s+du\s+)?permis(?:\s+de\s+conduire)?(?:\s+(?:am|a[12]?|be?|eb|c1?|ce|ec|d1?|de|pl|spl|moto))?"
         r"(?:\s*[:\-–]\s*|\s+(?:est|serait|sont|seraient)\s+|\s*\(\s*|\s+)"
-        r"(?:tr[eè]s\s+|vivement\s+|fortement\s+)?(?:appr[eé]ci[eé]e?s?|souhait[eé]e?s?|souhaitable|recommand[eé]e?s?|facultatife?s?|facultative?s?|optionnel(?:le)?s?|pr[eé]f[eé]rables?|bienvenue?s?|un\s+(?:plus|atout|avantage)|non\s+(?:exig[eé]e?|requis(?:e)?|obligatoire))(?:\s*\))?|"
+        r"(?:tr[eè]s\s+|vivement\s+|fortement\s+)?(?:appr[eé]ci[eé]e?s?|souhait[eé]e?s?|souhaitable|recommand[eé]e?s?|facultatife?s?|facultative?s?|optionnel(?:le)?s?|pr[eé]f[eé]rables?|bienvenue?s?|un\s+(?:\+|plus|atout|avantage)|non\s+(?:exig[eé]e?|requis(?:e)?|obligatoire))(?:\s*\))?|"
+        r"\bcaces(?:\s+(?:r\s*\d{1,4}|\d{1,2})(?:\s*[,/&+\- ]\s*(?:r\s*\d{1,4}|\d{1,2}))*)?(?:\s*[:\-–]\s*|\s+(?:est|serait|sont|seraient)\s+|\s*\(\s*|\s+)"
+        r"(?:tr[eè]s\s+|vivement\s+|fortement\s+)?(?:appr[eé]ci[eé]e?s?|souhait[eé]e?s?|souhaitable|recommand[eé]e?s?|facultatife?s?|facultative?s?|optionnel(?:le)?s?|pr[eé]f[eé]rables?|bienvenue?s?|un\s+(?:\+|plus|atout|avantage)|non\s+(?:exig[eé]e?|requis(?:e)?|obligatoire))(?:\s*\))?|"
         r"\b(?:[eê]tre\s+)?v[eé]hicul[eé](?:\(e\)|e)?s?"
         r"(?:\s*[:\-–]\s*|\s+(?:est|serait)\s+|\s*\(\s*|\s+)"
-        r"(?:tr[eè]s\s+|vivement\s+|fortement\s+)?(?:appr[eé]ci[eé]e?s?|souhait[eé]e?s?|souhaitable|recommand[eé]e?s?|facultatife?s?|facultative?s?|optionnel(?:le)?s?|pr[eé]f[eé]rables?|bienvenue?s?|un\s+(?:plus|atout|avantage)|non\s+(?:exig[eé]e?|requis(?:e)?|obligatoire))(?:\s*\))?",
+        r"(?:tr[eè]s\s+|vivement\s+|fortement\s+)?(?:appr[eé]ci[eé]e?s?|souhait[eé]e?s?|souhaitable|recommand[eé]e?s?|facultatife?s?|facultative?s?|optionnel(?:le)?s?|pr[eé]f[eé]rables?|bienvenue?s?|un\s+(?:\+|plus|atout|avantage)|non\s+(?:exig[eé]e?|requis(?:e)?|obligatoire))(?:\s*\))?",
         re.I,
     )
     license_text = re.sub(
@@ -226,8 +228,17 @@ def extract_requirements(mission: dict) -> dict:
         re.I,
     ):
         certifications.append("Permis B")
+    cert_text = re.sub(
+        r"\b(?:caces(?:\s+[a-z0-9,+/\- ]{1,14})?|sst|haccp|bafa|ssiap(?:\s*[123])?|aipr|stcw|carte\s+pro(?:fessionnelle)?|habilitation\s+[eé]lectrique)"
+        r"(?:\s*[:\-–]\s*|\s+(?:est|serait|sont|seraient)\s+|\s*\(\s*|\s+)"
+        r"(?:tr[eè]s\s+|vivement\s+|fortement\s+)?(?:appr[eé]ci[eé]e?s?|souhait[eé]e?s?|souhaitable|recommand[eé]e?s?|facultatife?s?|facultative?s?|optionnel(?:le)?s?|pr[eé]f[eé]rables?|bienvenue?s?|un\s+(?:\+|plus|atout|avantage)|non\s+(?:exig[eé]e?|requis(?:e)?|obligatoire))(?:\s*\))?",
+        " ",
+        text,
+        flags=re.I,
+    )
     for pat, label in _CERT_PATTERNS:
-        if pat.search(text) and label not in certifications:
+        target_txt = license_text if label == "CACES" else cert_text
+        if pat.search(target_txt) and label not in certifications:
             certifications.append(label)
 
     exp_clean = re.sub(
@@ -316,7 +327,7 @@ def extract_requirements(mission: dict) -> dict:
         sk for sk, pat in _SKILL_PATTERNS
         if pat.search(skills_text)
     ]
-    for cm in re.finditer(r"\bcaces\s*(?:r\s*\d{3}|[1-9](?:\s*[,/&]\s*[1-9])*)", text, re.I):
+    for cm in re.finditer(r"\bcaces\s*(?:r\s*\d{3}|[1-9](?:\s*[,/&]\s*[1-9])*)", license_text, re.I):
         caces_lbl = re.sub(r"\s+", " ", cm.group(0).upper()).strip()
         if caces_lbl not in certifications:
             certifications.append(caces_lbl)

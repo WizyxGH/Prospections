@@ -430,15 +430,21 @@ def _compute_offer_flags_json(o: dict) -> str:
         elif re.search(r"justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:r[eé]ussie|significative|solide|confirm[eé]e|exig[eé]e|demand[eé]e|requise|similaire)", exp_text):
             flags["exp"] = 1
     lic_source = re.sub(
-        r"\b(?:sans|pas\s+de|aucun)\s+permis\b|\bpermis(?:\s+de\s+conduire)?\s+non\s+(?:exige|requis|obligatoire)\b|\bpermis(?:\s+[a-z0-9]{1,3})?\s+(?:apprecie|souhaite|serait\s+un\s+plus|est\s+un\s+plus|un\s+atout)\b",
+        r"\b(?:sans|pas\s+de|aucun)\s+(?:permis|caces)\b|\bpermis\s+de\s+(?:construire|demolir|amenager|lotir|sejour|travail|chasse|peche)\b|\bpermis(?:\s+de\s+conduire)?\s+non\s+(?:exige|requis|obligatoire)\b|\b(?:permis(?:\s+[a-z0-9]{1,3})?|caces(?:\s+(?:r\s*\d{1,4}|\d{1,2})(?:\s*[,/&+\- ]\s*(?:r\s*\d{1,4}|\d{1,2}))*)?)\s+(?:(?:est|serait)\s+un\s+(?:\+|(?:plus|atout|avantage)\b)|(?:apprecie|souhaite|recommande|facultatif|optionnel)\b|un\s+(?:\+|(?:plus|atout)\b))",
         " ",
         f"{certs} {norm}",
+    )
+    raw_lic_cs = re.sub(
+        r"\b(?:sans|pas\s+de|aucun)\s+permis\b",
+        " ",
+        f"{certs} {raw}",
+        flags=re.I,
     )
     lics = []
     for pat, code in (
         (r"\bpermis\s*(?:ce|ec)\b|super\s*poids\s*lourd", "ce"),
         (r"\bpermis\s*c1?\b|\bpermis\s*(?:pl|poids\s*lourds?)\b", "c"),
-        (r"\bpermis\s*de\b", "de"),
+        (r"\b[Pp]ermis\s+DE\b|\bpermis\s+D\.E\.?\b", "de"),
         (r"\bpermis\s*d1?\b", "d"),
         (r"\bpermis\s*(?:be|eb)\b", "be"),
         (r"\bpermis\s*am\b|\bbsr\b|\bbrevet\s+de\s+securite\s+routiere\b", "am"),
@@ -447,7 +453,10 @@ def _compute_offer_flags_json(o: dict) -> str:
         (r"\bcaces\b", "caces"),
         (r"\bfimo\b|\bfco\b", "fimo"),
     ):
-        if re.search(pat, lic_source):
+        if code == "de":
+            if re.search(pat, raw_lic_cs):
+                lics.append(code)
+        elif re.search(pat, lic_source):
             lics.append(code)
     if lics:
         flags["lic"] = lics

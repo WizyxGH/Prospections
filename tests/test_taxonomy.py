@@ -499,6 +499,35 @@ class TaxonomyTest(unittest.TestCase):
             else:
                 os.environ["SERPAPI_API_KEY"] = old_key
 
+    def test_permis_de_construire_not_permis_de(self):
+        import web
+        from core import offer_enrichment
+        flags = json.loads(web._compute_offer_flags_json({
+            "title": "Conseiller de vente H/F",
+            "company": "Brico Dépôt",
+            "details_snippet": "Chez Brico Dépôt, vous avez le permis de construire ! Le CACES est un +.",
+        }))
+        self.assertNotIn("de", flags.get("lic", []))
+        self.assertNotIn("caces", flags.get("lic", []))
+        reqs = offer_enrichment.extract_requirements({
+            "title": "Equipier Logistique H/F",
+            "details": "Le CACES 1 3 5 est un + pour ce poste.",
+        })
+        self.assertNotIn("CACES", reqs.get("certifications", ""))
+
+        script = (
+            f'import {{ getOfferTags }} from "{RADAR_TS.as_uri()}";\n'
+            'const tags = getOfferTags({ title: "Equipier Logistique H/F", certifications: "CACES", details_snippet: "Le CACES est un + pour ce poste." });\n'
+            'process.stdout.write(JSON.stringify({ licenseKey: tags.licenseKey, reqTags: tags.reqTags }));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        data = json.loads(res.stdout)
+        self.assertEqual(data["licenseKey"], "no")
+        self.assertFalse(any("CACES" in t.get("label", "") for t in data["reqTags"]))
+
     def test_email_alerts_graceful_skip_without_env(self):
         import os
         import email_alerts

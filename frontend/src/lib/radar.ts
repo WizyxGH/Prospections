@@ -1810,10 +1810,10 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   let licenseKey = "no";
   const licenseKeys: string[] = [];
   const rawLicenseBody = `${text} ${snippetLow}`;
-  const optionalQualRe = "(?:tr[eè]s\\s+|vivement\\s+|fortement\\s+)?(?:appr[eé]ci[eé]e?s?|souhait[eé]e?s?|souhaitable|recommand[eé]e?s?|facultatife?s?|facultative?s?|optionnel(?:le)?s?|pr[eé]f[eé]rables?|bienvenue?s?|un\\s+(?:plus|atout|avantage))";
-  const negLicenseRe = /\b(?:sans|pas\s+de|aucun)\s+permis\b|\bpermis(?:\s+de\s+conduire)?(?:\s+(?:am|a[12]?|be?|eb|c1?|ce|ec|d1?|de|pl|spl|moto))?(?:\s*[:\-–]\s*|\s+(?:est|serait|sont|seraient)\s+|\s*\(\s*|\s+)non\s+(?:exig[eé]e?|requis(?:e)?|obligatoire)(?:\s*\))?/gi;
+  const optionalQualRe = "(?:tr[eè]s\\s+|vivement\\s+|fortement\\s+)?(?:appr[eé]ci[eé]e?s?|souhait[eé]e?s?|souhaitable|recommand[eé]e?s?|facultatife?s?|facultative?s?|optionnel(?:le)?s?|pr[eé]f[eé]rables?|bienvenue?s?|un\\s+(?:\\+|plus|atout|avantage))";
+  const negLicenseRe = /\b(?:sans|pas\s+de|aucun)\s+(?:permis|caces)\b|\b(?:permis(?:\s+de\s+conduire)?(?:\s+(?:am|a[12]?|be?|eb|c1?|ce|ec|d1?|de|pl|spl|moto))?|caces(?:\s+[a-z0-9,+/ -]{1,12})?)(?:\s*[:\-–]\s*|\s+(?:est|serait|sont|seraient)\s+|\s*\(\s*|\s+)non\s+(?:exig[eé]e?|requis(?:e)?|obligatoire)(?:\s*\))?/gi;
   const optLicensePhraseRe = new RegExp(
-    `\\b(?:titulaire\\s+du\\s+)?permis(?:\\s+de\\s+conduire)?(?:\\s+(?:am|a[12]?|be?|eb|c1?|ce|ec|d1?|de|pl|spl|moto))?(?:\\s*[:\\-–]\\s*|\\s+(?:est|serait|sont|seraient)\\s+|\\s*\\(\\s*|\\s+)${optionalQualRe}(?:\\s*\\))?|\\b(?:[eê]tre\\s+)?v[eé]hicul[eé](?:\\(e\\)|e)?s?(?:\\s*[:\\-–]\\s*|\\s+(?:est|serait)\\s+|\\s*\\(\\s*|\\s+)${optionalQualRe}(?:\\s*\\))?`,
+    `\\b(?:titulaire\\s+du\\s+)?permis(?:\\s+de\\s+conduire)?(?:\\s+(?:am|a[12]?|be?|eb|c1?|ce|ec|d1?|de|pl|spl|moto))?(?:\\s*[:\\-–]\\s*|\\s+(?:est|serait|sont|seraient)\\s+|\\s*\\(\\s*|\\s+)${optionalQualRe}(?:\\s*\\))?|\\bcaces(?:\\s+(?:r\\s*\\d{1,4}|\\d{1,2})(?:\\s*[,/&+\\-]\\s*(?:r\\s*\\d{1,4}|\\d{1,2}))*)?(?:\\s*[:\\-–]\\s*|\\s+(?:est|serait|sont|seraient)\\s+|\\s*\\(\\s*|\\s+)${optionalQualRe}(?:\\s*\\))?|\\b(?:[eê]tre\\s+)?v[eé]hicul[eé](?:\\(e\\)|e)?s?(?:\\s*[:\\-–]\\s*|\\s+(?:est|serait)\\s+|\\s*\\(\\s*|\\s+)${optionalQualRe}(?:\\s*\\))?`,
     "gi"
   );
   const optLicenseText = (rawLicenseBody.match(optLicensePhraseRe) || []).join(" ");
@@ -1824,6 +1824,9 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   let certLicenseStr = String(o.certifications || "");
   if (optLicenseText && !/\bpermis\s*b\b|permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)/i.test(cleanedLicenseBody)) {
     certLicenseStr = certLicenseStr.replace(/\bpermis\s*b\b/gi, " ");
+  }
+  if (optLicenseText && /\bcaces\b/i.test(optLicenseText) && !/\bcaces\b/i.test(cleanedLicenseBody)) {
+    certLicenseStr = certLicenseStr.replace(/\bcaces\b(?:\s*[a-z0-9,+/\- ]{1,12})?/gi, " ");
   }
   const licenseText = `${certLicenseStr} ${cleanedLicenseBody}`;
   const licenseMatches: { key: string; shortKey: string; label: string }[] = [];
