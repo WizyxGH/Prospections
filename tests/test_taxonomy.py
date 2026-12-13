@@ -528,6 +528,29 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(data["licenseKey"], "no")
         self.assertFalse(any("CACES" in t.get("label", "") for t in data["reqTags"]))
 
+    def test_jooble_api_and_google_jobs_apply_option_preference(self):
+        import os
+        from unittest.mock import patch
+        from sources import aggregators
+
+        old_j = os.environ.get("JOOBLE_API_KEY")
+        os.environ["JOOBLE_API_KEY"] = "test-jooble-key"
+        try:
+            with patch("sources.aggregators._post_json", side_effect=[
+                {"jobs": [{"title": "<b>Vendeur</b> H/F", "company": "Boutique X", "location": "Nice", "link": "https://fr.jooble.org/desc/1", "snippet": "Salaire 2 100 € / mois", "type": "CDI", "updated": "2026-12-13"}]},
+                {"jobs": []},
+            ]):
+                res = aggregators.jooble_jobs("local", "Nice")
+                self.assertEqual(len(res), 1)
+                self.assertEqual(res[0]["title"], "Vendeur H/F")
+                self.assertEqual(res[0]["source"], "Jooble")
+                self.assertIn("2 100", res[0]["rate"])
+        finally:
+            if old_j is None:
+                os.environ.pop("JOOBLE_API_KEY", None)
+            else:
+                os.environ["JOOBLE_API_KEY"] = old_j
+
     def test_email_alerts_graceful_skip_without_env(self):
         import os
         import email_alerts

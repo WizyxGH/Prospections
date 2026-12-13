@@ -623,6 +623,18 @@ def store_offers(offers: list) -> int:
                 o.get("contract") or o.get("offer_type") or ""
             )
             score = int(o.get("score") or 0)
+            if score <= 0:
+                try:
+                    sc_in = {
+                        "applicants": None,
+                        "required_years": None,
+                        "published": None,
+                        "details": str(o.get("details") or o.get("details_snippet") or "")[:2000].lower(),
+                        **o,
+                    }
+                    score = int(missions.score_mission(sc_in, city or location) or 0)
+                except Exception:
+                    score = 0
             raw_metier = str(o.get("metier") or "")
             if not re.search(r"\([A-Z]\d{4}\)\s*$", raw_metier):
                 try:

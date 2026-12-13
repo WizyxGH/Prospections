@@ -1,8 +1,9 @@
-"""Connecteurs API officiels d'agrégation (Adzuna France, SerpApi Google Jobs)."""
+"""Connecteurs API officiels d'agrégation (Adzuna France, Jooble France, SerpApi Google Jobs)."""
 import os
+import re
 from typing import List
 
-from sources.http import _get, _mission, _post_json, detect_contract
+from sources.http import _get, _mission, _post_json, detect_contract, extract_rate_from_text
 
 
 def _normalize_city(city: str) -> str:
@@ -161,10 +162,18 @@ def google_jobs_serpapi(kind: str, city: str) -> List[dict]:
         apply_opts = item.get("apply_options") or []
         url = ""
         if isinstance(apply_opts, list):
+            _common_boards = ("francetravail.fr", "hellowork.com", "indeed.", "meteojob.com", "linkedin.com", "talent.com")
             for opt in apply_opts:
                 if isinstance(opt, dict) and opt.get("link"):
-                    url = str(opt["link"]).strip()
-                    break
+                    cand_u = str(opt["link"]).strip()
+                    if not any(b in cand_u.lower() for b in _common_boards):
+                        url = cand_u
+                        break
+            if not url:
+                for opt in apply_opts:
+                    if isinstance(opt, dict) and opt.get("link"):
+                        url = str(opt["link"]).strip()
+                        break
         if not url:
             url = (item.get("share_link") or "").strip()
         if not url:
@@ -175,7 +184,7 @@ def google_jobs_serpapi(kind: str, city: str) -> List[dict]:
         via = (item.get("via") or "Google Jobs").replace("via ", "").strip()
         ext = item.get("detected_extensions") or {}
         sched = str(ext.get("schedule_type") or "")
-        salary = str(ext.get("salary") or "")
+        salary = str(ext.get("salary") or "").strip() or extract_rate_from_text(desc)
         remote = "full" if ext.get("work_from_home") else ""
         detected = detect_contract(title, f"{sched} {desc}".lower(), "cdi" if kind == "local" else kind)
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
@@ -196,11 +205,64 @@ def google_jobs_serpapi(kind: str, city: str) -> List[dict]:
     return results
 
 
+def jooble_jobs(kind: str, city: str, max_pages: int = 2) -> List[dict]:
+    """Récupère les offres Jooble France via son API officielle si JOOBLE_API_KEY est défini."""
+    api_key = os.getenv("JOOBLE_API_KEY", "").strip()
+    if not api_key:
+        return []
+
+    where = _normalize_city(city)
+    radius = "35" if "saintes" in where.lower() else "20"
+    kw = "freelance" if kind == "freelance" else ("cdd" if kind == "cdd" else "")
+    results: List[dict] = []
+    seen = set()
+    for page in range(1, max_pages + 1):
+        payload = _post_json(
+            f"https://fr.jooble.org/api/{api_key}",
+            {"keywords": kw, "location": where, "radius": radius, "page": str(page)},
+        )
+        if not isinstance(payload, dict):
+            break
+        jobs = payload.get("jobs")
+        if not isinstance(jobs, list) or not jobs:
+            break
+        for item in jobs:
+            if not isinstance(item, dict):
+                continue
+            title = re.sub(r"<[^>]+>", " ", str(item.get("title") or "")).strip()
+            link = str(item.get("link") or "").strip()
+            if not title or not link or link in seen:
+                continue
+            seen.add(link)
+            snippet = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", str(item.get("snippet") or ""))).strip()
+            comp = str(item.get("company") or "").strip()
+            loc = str(item.get("location") or where).strip()
+            sal = str(item.get("salary") or "").strip() or extract_rate_from_text(snippet)
+            jtype = str(item.get("type") or "").strip()
+            detected = detect_contract(title, f"{jtype} {snippet}".lower(), "cdi" if kind == "local" else kind)
+            if kind in ("cdi", "cdd", "freelance") and detected != kind:
+                continue
+            m = _mission(
+                title,
+                link,
+                "Jooble",
+                company=comp,
+                location=loc,
+                rate=sal,
+                published=str(item.get("updated") or "")[:10] or None,
+                contract=detected,
+            )
+            m["details"] = snippet[:2000].lower()
+            m["details_snippet"] = snippet[:6000]
+            results.append(m)
+    return results
+
+
 def aggregator_jobs(kind: str, city: str) -> List[dict]:
     """Point d'entrée unique pour les APIs officielles d'agrégation configurées."""
     out: List[dict] = []
     seen = set()
-    for fetcher in (adzuna_jobs, google_jobs_serpapi):
+    for fetcher in (adzuna_jobs, jooble_jobs, google_jobs_serpapi):
         for m in fetcher(kind, city):
             u = m.get("url")
             if u and u not in seen:
