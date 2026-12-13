@@ -1450,6 +1450,8 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         return _fetch_nice_cotedazur(base, name, default_loc, kind)
     if "cityone.fr" in host_low:
         return _fetch_cityone(base, name, default_loc, kind)
+    if "shiva.fr" in host_low:
+        return _fetch_shiva(base, name, default_loc, kind)
     if host_low.endswith(".recruitee.com"):
         return _fetch_recruitee(host_low.split(".")[0], name, default_loc, kind)
     if "corporate.ciffreobona.fr" in host_low:
@@ -1580,6 +1582,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Citya", "https://recrutement.citya.com/fr/sitemap.xml", ""),
     ("Actual", "https://www.actualgroup.com/__sitemap__/offres.xml", ""),
     ("CityOne", "https://cityone.fr/sitemap.xml", ""),
+    ("Shiva", "https://www.shiva.fr/wp-content/uploads/sitemaps/sitemap-agences-offres-emploi.xml", ""),
     ("Provalliance (Franck Provost / JLD)", "https://jobs.smartrecruiters.com/Provalliance", ""),
     ("Sisley", "https://jobs.smartrecruiters.com/Sisley", ""),
     ("Pierre & Vacances / Center Parcs", "https://careers.groupepvcp.com/fr/sitemap.xml", ""),
@@ -1838,6 +1841,48 @@ def _fetch_cityone(base_url: str, name: str, default_loc: str, kind: str) -> Lis
             "contract": contract,
             "url": u,
             "source": "Carrière · CityOne",
+            "summary": "",
+        })
+    return items
+
+
+def _fetch_shiva(base_url: str, name: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape les offres locales Shiva via sitemap-agences-offres-emploi.xml."""
+    sm_url = base_url if base_url.lower().endswith(".xml") else "https://www.shiva.fr/wp-content/uploads/sitemaps/sitemap-agences-offres-emploi.xml"
+    resp = _get(sm_url)
+    if not resp:
+        return []
+    urls = [u.strip() for u in re.findall(r"<loc>\s*([^<]+?)\s*</loc>", resp.text) if "/emploi-" in u]
+    target_locs = ("nice", "toulon", "saintes", "pons", "cannes", "antibes", "cagnes", "hyeres", "la-seyne")
+    selected = [u for u in urls if any(t in u.lower() for t in target_locs)][:20]
+    if not selected:
+        return []
+    pages = fetch_many_sync(selected, concurrency=6, timeout=10.0)
+    items: List[dict] = []
+    for u in selected:
+        _st, _fu, html_txt = pages.get(u, (0, "", ""))
+        if not html_txt or not isinstance(html_txt, str):
+            continue
+        soup = BeautifulSoup(html_txt, "html.parser")
+        h1 = soup.select_one("h1")
+        raw_h1 = _text(h1) if h1 else ""
+        if not raw_h1:
+            continue
+        title = re.sub(r"^Offre\s+d['’]Emploi\s*:\s*", "", raw_h1, flags=re.I).strip()
+        loc = default_loc or "France"
+        loc_m = re.search(r"\b[àa]\s+([A-ZÀ-Ÿa-zà-ÿ'’\- ]+?)(?:\s*\((\d{5})\))?$", title)
+        if loc_m:
+            city_part = loc_m.group(1).strip()
+            cp_part = loc_m.group(2) or ""
+            loc = f"{cp_part} {city_part}".strip() if cp_part else city_part
+        items.append({
+            "title": title,
+            "company": name or "Shiva",
+            "location": loc,
+            "remote": "no",
+            "contract": "cdi",
+            "url": u,
+            "source": "Carrière · Shiva",
             "summary": "",
         })
     return items
@@ -2452,6 +2497,48 @@ def _fetch_cityone(base_url: str, name: str, default_loc: str, kind: str) -> Lis
             "contract": contract,
             "url": u,
             "source": "Carrière · CityOne",
+            "summary": "",
+        })
+    return items
+
+
+def _fetch_shiva(base_url: str, name: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape les offres locales Shiva via sitemap-agences-offres-emploi.xml."""
+    sm_url = base_url if base_url.lower().endswith(".xml") else "https://www.shiva.fr/wp-content/uploads/sitemaps/sitemap-agences-offres-emploi.xml"
+    resp = _get(sm_url)
+    if not resp:
+        return []
+    urls = [u.strip() for u in re.findall(r"<loc>\s*([^<]+?)\s*</loc>", resp.text) if "/emploi-" in u]
+    target_locs = ("nice", "toulon", "saintes", "pons", "cannes", "antibes", "cagnes", "hyeres", "la-seyne")
+    selected = [u for u in urls if any(t in u.lower() for t in target_locs)][:20]
+    if not selected:
+        return []
+    pages = fetch_many_sync(selected, concurrency=6, timeout=10.0)
+    items: List[dict] = []
+    for u in selected:
+        _st, _fu, html_txt = pages.get(u, (0, "", ""))
+        if not html_txt or not isinstance(html_txt, str):
+            continue
+        soup = BeautifulSoup(html_txt, "html.parser")
+        h1 = soup.select_one("h1")
+        raw_h1 = _text(h1) if h1 else ""
+        if not raw_h1:
+            continue
+        title = re.sub(r"^Offre\s+d['’]Emploi\s*:\s*", "", raw_h1, flags=re.I).strip()
+        loc = default_loc or "France"
+        loc_m = re.search(r"\b[àa]\s+([A-ZÀ-Ÿa-zà-ÿ'’\- ]+?)(?:\s*\((\d{5})\))?$", title)
+        if loc_m:
+            city_part = loc_m.group(1).strip()
+            cp_part = loc_m.group(2) or ""
+            loc = f"{cp_part} {city_part}".strip() if cp_part else city_part
+        items.append({
+            "title": title,
+            "company": name or "Shiva",
+            "location": loc,
+            "remote": "no",
+            "contract": "cdi",
+            "url": u,
+            "source": "Carrière · Shiva",
             "summary": "",
         })
     return items
