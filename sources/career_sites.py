@@ -1372,7 +1372,7 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
     host_low = parsed_base.netloc.lower()
     if "jobs.ef.com" in host_low:
         return _fetch_ef_oracle(base, name, default_loc, kind)
-    if "groupecentaurus.com" in host_low or "recrutement.monoprix.fr" in host_low or "recrutement.aubureau.fr" in host_low or "careers.am-vintage.com" in host_low:
+    if "groupecentaurus.com" in host_low or "recrutement.monoprix.fr" in host_low or "recrutement.aubureau.fr" in host_low or "careers.am-vintage.com" in host_low or "recrutement.citya.com" in host_low:
         return _fetch_digitalrecruiters_sitemap(base, name, default_loc, kind)
     if "careers.marriott.com" in host_low or "jobs.marriott.com" in host_low:
         return _fetch_marriott_sitemap(base, name, default_loc, kind)
@@ -1400,6 +1400,7 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         or "careers.groupepvcp.com" in host_low
         or "barriere-recrute.com" in host_low
         or "emplois.lidl.fr" in host_low
+        or "actualgroup.com" in host_low
     ):
         sm_url = base if parsed_base.path.lower().endswith(".xml") else f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml"
         return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind, max_jobs=0)
@@ -1447,6 +1448,8 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         return _fetch_rougier_ple(base, name, default_loc, kind)
     if "recrutement.nicecotedazur.org" in host_low:
         return _fetch_nice_cotedazur(base, name, default_loc, kind)
+    if "cityone.fr" in host_low:
+        return _fetch_cityone(base, name, default_loc, kind)
     if host_low.endswith(".recruitee.com"):
         return _fetch_recruitee(host_low.split(".")[0], name, default_loc, kind)
     if "corporate.ciffreobona.fr" in host_low:
@@ -1574,6 +1577,9 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("PVH (Tommy Hilfiger / Calvin Klein)", "https://pvh.wd1.myworkdayjobs.com/PVH_Careers", ""),
     ("Michael Kors", "https://capri.wd1.myworkdayjobs.com/Michael_Kors", ""),
     ("JD Sports", "https://jdsports.teamtailor.com", ""),
+    ("Citya", "https://recrutement.citya.com/fr/sitemap.xml", ""),
+    ("Actual", "https://www.actualgroup.com/__sitemap__/offres.xml", ""),
+    ("CityOne", "https://cityone.fr/sitemap.xml", ""),
     ("Provalliance (Franck Provost / JLD)", "https://jobs.smartrecruiters.com/Provalliance", ""),
     ("Sisley", "https://jobs.smartrecruiters.com/Sisley", ""),
     ("Pierre & Vacances / Center Parcs", "https://careers.groupepvcp.com/fr/sitemap.xml", ""),
@@ -1791,6 +1797,48 @@ def _fetch_nice_cotedazur(base_url: str, name: str, default_loc: str, kind: str)
             "url": href,
             "source": "Carrière · Nice Côte d'Azur",
             "summary": summary,
+        })
+    return items
+
+
+def _fetch_cityone(base_url: str, name: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape les offres CityOne (/rejoignez-nous/) via cityone.fr/sitemap.xml."""
+    sm_url = base_url if base_url.lower().endswith(".xml") else "https://cityone.fr/sitemap.xml"
+    resp = _get(sm_url)
+    if not resp:
+        return []
+    urls = [u.strip() for u in re.findall(r"<loc>\s*([^<]+?)\s*</loc>", resp.text) if "/rejoignez-nous/" in u]
+    if not urls:
+        return []
+    target_locs = ("nice", "toulon", "saintes", "pons", "cannes", "antibes", "monaco", "hyeres", "var", "alpes-maritimes")
+    prioritized = [u for u in urls if any(t in u.lower() for t in target_locs)] + [u for u in urls if not any(t in u.lower() for t in target_locs)]
+    selected = prioritized[:25]
+    pages = fetch_many_sync(selected, concurrency=6, timeout=10.0)
+    items: List[dict] = []
+    for u in selected:
+        _st, _fu, html_txt = pages.get(u, (0, "", ""))
+        if not html_txt or not isinstance(html_txt, str):
+            continue
+        soup = BeautifulSoup(html_txt, "html.parser")
+        h1 = soup.select_one("h1")
+        title = _text(h1) if h1 else ""
+        if not title:
+            continue
+        loc = default_loc or "France"
+        loc_m = re.search(r"[–\-]\s*([A-ZÀ-Ÿa-zà-ÿ'’\- ()]{2,40})$", title)
+        if loc_m:
+            loc = re.sub(r"\s*\([^)]*\)", "", loc_m.group(1)).strip()
+        c_low = title.lower()
+        contract = "stage" if "stage" in c_low else ("alternance" if "alternan" in c_low else ("cdd" if "cdd" in c_low else "cdi"))
+        items.append({
+            "title": title,
+            "company": name or "CityOne",
+            "location": loc,
+            "remote": "no",
+            "contract": contract,
+            "url": u,
+            "source": "Carrière · CityOne",
+            "summary": "",
         })
     return items
 
@@ -2363,6 +2411,48 @@ def _fetch_nice_cotedazur(base_url: str, name: str, default_loc: str, kind: str)
             "url": href,
             "source": "Carrière · Nice Côte d'Azur",
             "summary": summary,
+        })
+    return items
+
+
+def _fetch_cityone(base_url: str, name: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape les offres CityOne (/rejoignez-nous/) via cityone.fr/sitemap.xml."""
+    sm_url = base_url if base_url.lower().endswith(".xml") else "https://cityone.fr/sitemap.xml"
+    resp = _get(sm_url)
+    if not resp:
+        return []
+    urls = [u.strip() for u in re.findall(r"<loc>\s*([^<]+?)\s*</loc>", resp.text) if "/rejoignez-nous/" in u]
+    if not urls:
+        return []
+    target_locs = ("nice", "toulon", "saintes", "pons", "cannes", "antibes", "monaco", "hyeres", "var", "alpes-maritimes")
+    prioritized = [u for u in urls if any(t in u.lower() for t in target_locs)] + [u for u in urls if not any(t in u.lower() for t in target_locs)]
+    selected = prioritized[:25]
+    pages = fetch_many_sync(selected, concurrency=6, timeout=10.0)
+    items: List[dict] = []
+    for u in selected:
+        _st, _fu, html_txt = pages.get(u, (0, "", ""))
+        if not html_txt or not isinstance(html_txt, str):
+            continue
+        soup = BeautifulSoup(html_txt, "html.parser")
+        h1 = soup.select_one("h1")
+        title = _text(h1) if h1 else ""
+        if not title:
+            continue
+        loc = default_loc or "France"
+        loc_m = re.search(r"[–\-]\s*([A-ZÀ-Ÿa-zà-ÿ'’\- ()]{2,40})$", title)
+        if loc_m:
+            loc = re.sub(r"\s*\([^)]*\)", "", loc_m.group(1)).strip()
+        c_low = title.lower()
+        contract = "stage" if "stage" in c_low else ("alternance" if "alternan" in c_low else ("cdd" if "cdd" in c_low else "cdi"))
+        items.append({
+            "title": title,
+            "company": name or "CityOne",
+            "location": loc,
+            "remote": "no",
+            "contract": contract,
+            "url": u,
+            "source": "Carrière · CityOne",
+            "summary": "",
         })
     return items
 
