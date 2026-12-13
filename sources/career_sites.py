@@ -1452,6 +1452,8 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         return _fetch_cityone(base, name, default_loc, kind)
     if "shiva.fr" in host_low:
         return _fetch_shiva(base, name, default_loc, kind)
+    if "mercato-emploi.com" in host_low:
+        return _fetch_mercato_wp(base, name, default_loc, kind)
     if host_low.endswith(".recruitee.com"):
         return _fetch_recruitee(host_low.split(".")[0], name, default_loc, kind)
     if "corporate.ciffreobona.fr" in host_low:
@@ -1583,6 +1585,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Actual", "https://www.actualgroup.com/__sitemap__/offres.xml", ""),
     ("CityOne", "https://cityone.fr/sitemap.xml", ""),
     ("Shiva", "https://www.shiva.fr/wp-content/uploads/sitemaps/sitemap-agences-offres-emploi.xml", ""),
+    ("Le Mercato de l'Emploi", "https://mercato-emploi.com/", ""),
     ("Provalliance (Franck Provost / JLD)", "https://jobs.smartrecruiters.com/Provalliance", ""),
     ("Sisley", "https://jobs.smartrecruiters.com/Sisley", ""),
     ("Pierre & Vacances / Center Parcs", "https://careers.groupepvcp.com/fr/sitemap.xml", ""),
@@ -1885,6 +1888,47 @@ def _fetch_shiva(base_url: str, name: str, default_loc: str, kind: str) -> List[
             "source": "Carrière · Shiva",
             "summary": "",
         })
+    return items
+
+
+def _fetch_mercato_wp(base_url: str, name: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape les offres locales Le Mercato de l'Emploi via l'API REST WordPress /wp-json/wp/v2/annonce."""
+    cities = [default_loc] if default_loc else ["Nice", "Toulon", "Saintes"]
+    items: List[dict] = []
+    seen = set()
+    for city in cities:
+        try:
+            r = _get(f"https://mercato-emploi.com/wp-json/wp/v2/annonce?search={quote(city)}&per_page=20")
+            if not r:
+                continue
+            data = r.json()
+            if not isinstance(data, list):
+                continue
+            for post in data:
+                link = (post.get("link") or "").strip()
+                if not link or link in seen:
+                    continue
+                seen.add(link)
+                title = html.unescape(re.sub(r"<[^>]+>", " ", (post.get("title") or {}).get("rendered") or "")).strip()
+                if not title:
+                    continue
+                content_html = (post.get("content") or {}).get("rendered") or ""
+                content_txt = html.unescape(re.sub(r"<[^>]+>", " ", content_html))
+                content_txt = re.sub(r"\s+", " ", content_txt).strip()
+                items.append({
+                    "title": title,
+                    "company": name or "Le Mercato de l'Emploi",
+                    "location": city,
+                    "remote": "no",
+                    "contract": "cdi",
+                    "url": link,
+                    "source": "Mercato de l'Emploi",
+                    "published": str(post.get("date") or "")[:10],
+                    "summary": content_txt[:220],
+                    "details_snippet": content_txt[:5000],
+                })
+        except Exception:
+            continue
     return items
 
 
@@ -2541,6 +2585,47 @@ def _fetch_shiva(base_url: str, name: str, default_loc: str, kind: str) -> List[
             "source": "Carrière · Shiva",
             "summary": "",
         })
+    return items
+
+
+def _fetch_mercato_wp(base_url: str, name: str, default_loc: str, kind: str) -> List[dict]:
+    """Scrape les offres locales Le Mercato de l'Emploi via l'API REST WordPress /wp-json/wp/v2/annonce."""
+    cities = [default_loc] if default_loc else ["Nice", "Toulon", "Saintes"]
+    items: List[dict] = []
+    seen = set()
+    for city in cities:
+        try:
+            r = _get(f"https://mercato-emploi.com/wp-json/wp/v2/annonce?search={quote(city)}&per_page=20")
+            if not r:
+                continue
+            data = r.json()
+            if not isinstance(data, list):
+                continue
+            for post in data:
+                link = (post.get("link") or "").strip()
+                if not link or link in seen:
+                    continue
+                seen.add(link)
+                title = html.unescape(re.sub(r"<[^>]+>", " ", (post.get("title") or {}).get("rendered") or "")).strip()
+                if not title:
+                    continue
+                content_html = (post.get("content") or {}).get("rendered") or ""
+                content_txt = html.unescape(re.sub(r"<[^>]+>", " ", content_html))
+                content_txt = re.sub(r"\s+", " ", content_txt).strip()
+                items.append({
+                    "title": title,
+                    "company": name or "Le Mercato de l'Emploi",
+                    "location": city,
+                    "remote": "no",
+                    "contract": "cdi",
+                    "url": link,
+                    "source": "Mercato de l'Emploi",
+                    "published": str(post.get("date") or "")[:10],
+                    "summary": content_txt[:220],
+                    "details_snippet": content_txt[:5000],
+                })
+        except Exception:
+            continue
     return items
 
 
