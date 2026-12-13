@@ -1037,7 +1037,7 @@ def get_stored_offers(
             f"SELECT {', '.join(select_exprs)} FROM offers {where_sql} "
             "ORDER BY CASE WHEN status IN ('sauvegardé', 'postulé') THEN 0 ELSE 1 END, score DESC, last_seen_at DESC LIMIT ? OFFSET ?"
         )
-        params.append(limit if limit > 0 else 50000)
+        params.append(min(limit, 5000) if limit > 0 else 5000)
         params.append(max(0, offset))
         rows = conn.execute(sql, params).fetchall()
 
@@ -1589,7 +1589,7 @@ def update_network(linkedin_url: str, status: str = None, notes: str = None) -> 
 
 _COMPANY_DOMAIN_CACHE: dict[str, str] = {}
 _COMPANY_DOMAIN_LOCK = threading.Lock()
-_RESPONSE_CACHE: dict[str, tuple[int, bytes, bytes]] = {}
+_RESPONSE_CACHE: dict[str, tuple[int, bytes, bool, int]] = {}
 _RESPONSE_CACHE_LOCK = threading.Lock()
 _DB_VERSION = 1
 
@@ -1927,7 +1927,7 @@ class Handler(BaseHTTPRequestHandler):
                         pass
                 return {"offers": stored, "total": len(stored), "counts": counts}
             self._cached_json(
-                f"offers:{q}:{contract}:{remote}:{status}:{metier}:{min_score}:{limit}",
+                f"offers:{q}:{contract}:{remote}:{status}:{metier}:{min_score}:{limit}:{offset}",
                 _build_offers,
             )
         elif url.path == "/api/company-aliases":
@@ -2559,6 +2559,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"ok": True, "synced": synced})
 
     def _cached_json(self, cache_key: str, builder_fn):
+        import gc
         with _RESPONSE_CACHE_LOCK:
             ver = _DB_VERSION
             entry = _RESPONSE_CACHE.get(cache_key)
@@ -2572,18 +2573,23 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not entry or entry[0] != ver:
             raw = json.dumps(builder_fn(), ensure_ascii=False).encode("utf-8")
-            gz = gzip.compress(raw, compresslevel=1) if len(raw) > 1024 else raw
+            is_large = len(raw) > 1024
+            gz = gzip.compress(raw, compresslevel=4) if is_large else raw
+            raw_len = len(raw)
+            if is_large:
+                del raw
             with _RESPONSE_CACHE_LOCK:
                 if _DB_VERSION == ver:
-                    if len(_RESPONSE_CACHE) >= 64:
+                    if len(_RESPONSE_CACHE) >= 8:
                         _RESPONSE_CACHE.clear()
-                    _RESPONSE_CACHE[cache_key] = (ver, raw, gz)
+                        gc.collect()
+                    _RESPONSE_CACHE[cache_key] = (ver, gz, is_large, raw_len)
         else:
-            _, raw, gz = entry
+            _, gz, is_large, raw_len = entry
 
         accept_enc = (self.headers.get("Accept-Encoding") or "").lower()
-        use_gzip = "gzip" in accept_enc and len(raw) > 1024
-        payload = gz if use_gzip else raw
+        use_gzip = "gzip" in accept_enc and is_large
+        payload = gz if use_gzip else (gzip.decompress(gz) if is_large else gz)
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         if use_gzip:
