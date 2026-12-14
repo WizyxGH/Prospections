@@ -8,7 +8,7 @@ import re
 import threading
 import time
 from typing import Dict, List, Optional, Tuple
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import parse_qs, quote, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -1050,6 +1050,102 @@ def _fetch_digitalrecruiters_sitemap(base_url: str, company: str, default_loc: s
     return out
 
 
+def _fetch_csod(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 50) -> List[dict]:
+    """Récupère les offres d'un portail Cornerstone OnDemand (*.csod.com) via son API JSON."""
+    resp = _get(base_url)
+    if not resp or not resp.ok:
+        return []
+    tok_m = (
+        re.search(r'"token"\s*:\s*"(eyJ[^"]+)"', resp.text)
+        or re.search(r'(eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})', resp.text)
+    )
+    if not tok_m:
+        return []
+    tok = tok_m.group(1)
+    api_m = re.search(r'https://[a-z0-9.-]+\.api\.csod\.com', resp.text, re.I)
+    api_base = api_m.group(0).rstrip("/") if api_m else "https://eu-cdg.api.csod.com"
+    parsed = urlparse(base_url)
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    qs = parse_qs(parsed.query)
+    corp = (qs.get("c") or [parsed.netloc.split(".")[0]])[0]
+    site_m = re.search(r'/careersite/(\d+)/', parsed.path)
+    site_id = int(site_m.group(1)) if site_m else 1
+    payload: dict = {
+        "careerSiteId": site_id,
+        "careerSitePageId": site_id,
+        "pageNumber": 1,
+        "pageSize": min(100, max(20, max_jobs)),
+        "cultureId": 13,
+        "searchText": "",
+    }
+    if qs.get("cfdd[0][id]") and qs.get("cfdd[0][options][0]"):
+        try:
+            payload["customFieldDropdowns"] = [
+                {"id": int(qs["cfdd[0][id]"][0]), "options": [int(qs["cfdd[0][options][0]"][0])]}
+            ]
+        except ValueError:
+            pass
+    api_resp = _post_json(
+        f"{api_base}/rec-job-search/external/jobs",
+        payload,
+        headers={
+            "Authorization": f"Bearer {tok}",
+            "Origin": origin,
+            "Referer": f"{origin}/",
+        },
+    )
+    if not api_resp or not api_resp.ok:
+        return []
+    try:
+        reqs = ((api_resp.json().get("data") or {}).get("requisitions") or [])
+    except ValueError:
+        return []
+    out: List[dict] = []
+    for req in reqs:
+        rid = req.get("requisitionId")
+        title = str(req.get("displayJobTitle") or "").strip()
+        if not rid or not title:
+            continue
+        locs = req.get("locations") or []
+        loc_parts = []
+        countries = set()
+        for l in locs:
+            if isinstance(l, dict):
+                c = str(l.get("city") or "").strip()
+                co = str(l.get("country") or "").strip().upper()
+                if co:
+                    countries.add(co)
+                if c:
+                    loc_parts.append(c.title() if c.isupper() else c)
+        if countries and "FR" not in countries:
+            continue
+        loc = ", ".join(dict.fromkeys(loc_parts)) or default_loc or "France"
+        desc = _strip_html(str(req.get("externalDescription") or ""))
+        detected = detect_contract(title, f"{title} {desc}".lower(), "cdi" if kind == "local" else kind)
+        if kind in ("cdi", "cdd", "freelance") and detected != kind:
+            continue
+        pub_raw = str(req.get("postingEffectiveDate") or "").strip()
+        pub_iso = None
+        pm = re.match(r"(\d{2})/(\d{2})/(\d{4})", pub_raw)
+        if pm:
+            pub_iso = f"{pm.group(3)}-{pm.group(2)}-{pm.group(1)}"
+        job_url = f"{origin}/ux/ats/careersite/{site_id}/home/requisition/{rid}?c={quote(corp)}&lang=fr-FR"
+        m = _mission(
+            title,
+            job_url,
+            "Site Carrière",
+            company=company,
+            location=loc,
+            published=pub_iso,
+            contract=detected,
+        )
+        m["details"] = f"{title} {loc} {desc}".lower()[:2000]
+        if desc:
+            m["details_snippet"] = desc[:6000]
+        out.append(m)
+    return out
+
+
 def _fetch_workday(board_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 0) -> List[dict]:
     """Récupère les offres d'un portail Workday (*.myworkdayjobs.com) via son API JSON CXS."""
     parsed = urlparse(board_url)
@@ -1367,6 +1463,8 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         return _fetch_wp_posts(base, name, default_loc, kind)
     if "mcdonalds-recrute.fr" in host_low:
         return _fetch_mcdonalds(base, name, default_loc, kind)
+    if "csod.com" in host_low:
+        return _fetch_csod(base, name, default_loc, kind)
     if "talentdetection.com" in host_low:
         return _fetch_talentdetection(base, name, default_loc, kind)
     if "devenir-aviateur.gouv.fr" in host_low:
@@ -1564,7 +1662,7 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Primark", "https://jobs.smartrecruiters.com/Primark", ""),
     ("Salomon", "https://jobs.smartrecruiters.com/Salomon", ""),
     ("Eric Bompard", "https://jobs.smartrecruiters.com/EricBompard", ""),
-    ("Petit Bateau", "https://jobs.smartrecruiters.com/PetitBateau", ""),
+    ("Petit Bateau", "https://petit-bateau.csod.com/ux/ats/careersite/1/home?c=petit-bateau&cfdd[0][id]=138&cfdd[0][options][0]=100&country=fr&lang=fr-FR", ""),
     ("Zadig & Voltaire", "https://jobs.smartrecruiters.com/ZadigEtVoltaire", ""),
     ("Faguo", "https://faguo.teamtailor.com", ""),
     ("Intersport (Teamtailor)", "https://intersport.teamtailor.com", ""),
