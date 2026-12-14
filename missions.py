@@ -2092,10 +2092,23 @@ LOCAL_SOURCES = [
 ]
 
 
+def _compact_local_queries(fast: bool) -> List[str]:
+    """Réduit les requêtes redondantes par métier pour limiter la charge HTTP/throttling."""
+    per_metier = 2 if fast else 4
+    picked: List[str] = [""]
+    seen = {""}
+    for metier in recherche.metiers("locale"):
+        for q in list(metier.requetes)[:per_metier]:
+            if q and q not in seen:
+                seen.add(q)
+                picked.append(q)
+    return picked
+
+
 def search_local_jobs(city: str = "Nice", limit: Optional[int] = None, fast_mode: Optional[bool] = None) -> List[Offer]:
     """Toutes offres autour de la ville (tous domaines pro + métiers « locale » de config/recherche.yaml)."""
     fast = is_fast_mode(fast_mode)
-    local_queries = [""] + list(recherche.queries("locale"))
+    local_queries = _compact_local_queries(fast)
     active_specs = [spec for spec in _LOCAL_SOURCE_SPECS if (not fast or spec[2] == 1)]
     tasks = [
         (name, fn, query)

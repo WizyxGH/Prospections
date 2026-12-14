@@ -98,6 +98,20 @@ class ConfigTest(unittest.TestCase):
         names = [m.nom for m in recherche.METIERS]
         self.assertNotIn("Product Owner", names)
 
+    def test_compact_local_queries(self):
+        fast_qs = missions._compact_local_queries(True)
+        full_qs = missions._compact_local_queries(False)
+        self.assertEqual(fast_qs[0], "")
+        self.assertEqual(full_qs[0], "")
+        self.assertEqual(len(fast_qs), len(set(fast_qs)))
+        self.assertEqual(len(full_qs), len(set(full_qs)))
+        self.assertLessEqual(len(fast_qs), 15)
+        self.assertLess(len(fast_qs), len(full_qs))
+        for metier in recherche.metiers("locale"):
+            if metier.requetes:
+                self.assertIn(metier.requetes[0], fast_qs)
+                self.assertIn(metier.requetes[0], full_qs)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
