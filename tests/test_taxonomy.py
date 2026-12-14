@@ -538,13 +538,13 @@ class TaxonomyTest(unittest.TestCase):
         os.environ["JOOBLE_API_KEY"] = "test-jooble-key"
         try:
             with patch("sources.aggregators._post_json", side_effect=[
-                SimpleNamespace(json=lambda: {"jobs": [{"title": "<b>Vendeur</b> H/F", "company": "Boutique X", "location": "Nice", "link": "https://fr.jooble.org/desc/1", "snippet": "Salaire 2 100 € / mois", "type": "CDI", "updated": "2026-12-13"}]}),
+                SimpleNamespace(json=lambda: {"jobs": [{"title": "<b>Vendeur</b> H/F", "company": "Boutique X", "location": "Nice", "source": "hellowork.com", "link": "https://fr.jooble.org/desc/1", "snippet": "Salaire&nbsp;2 100 € / mois", "type": "CDI", "updated": "2026-12-13"}]}),
                 SimpleNamespace(json=lambda: {"jobs": []}),
             ]):
                 res = aggregators.jooble_jobs("local", "Nice")
                 self.assertEqual(len(res), 1)
                 self.assertEqual(res[0]["title"], "Vendeur H/F")
-                self.assertEqual(res[0]["source"], "Jooble")
+                self.assertEqual(res[0]["source"], "Jooble (hellowork.com)")
                 self.assertIn("2 100", res[0]["rate"])
         finally:
             if old_j is None:

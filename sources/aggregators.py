@@ -235,23 +235,26 @@ def jooble_jobs(kind: str, city: str, max_pages: int = 3) -> List[dict]:
         for item in jobs:
             if not isinstance(item, dict):
                 continue
-            title = re.sub(r"<[^>]+>", " ", str(item.get("title") or "")).strip()
+            import html as _html
+            title = re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", str(item.get("title") or "")))).strip()
             link = str(item.get("link") or "").strip()
             if not title or not link or link in seen:
                 continue
             seen.add(link)
-            snippet = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", str(item.get("snippet") or ""))).strip()
+            snippet = re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", str(item.get("snippet") or "")))).strip()
             comp = str(item.get("company") or "").strip()
             loc = str(item.get("location") or where).strip()
             sal = str(item.get("salary") or "").strip() or extract_rate_from_text(snippet)
             jtype = str(item.get("type") or "").strip()
+            orig_src = str(item.get("source") or "").strip()
+            src_label = f"Jooble ({orig_src})" if orig_src and "jooble" not in orig_src.lower() else "Jooble"
             detected = detect_contract(title, f"{jtype} {snippet}".lower(), "cdi" if kind == "local" else kind)
             if kind in ("cdi", "cdd", "freelance") and detected != kind:
                 continue
             m = _mission(
                 title,
                 link,
-                "Jooble",
+                src_label,
                 company=comp,
                 location=loc,
                 rate=sal,
