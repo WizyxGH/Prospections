@@ -164,8 +164,8 @@ class TursoCursor:
 
     def executemany(self, sql: str, seq_of_params) -> "TursoCursor":
         batch = [{"sql": sql, "args": [_encode_arg(p) for p in params]} for params in seq_of_params]
-        if batch:
-            self._conn._execute_batch(batch)
+        for i in range(0, len(batch), 50):
+            self._conn._execute_batch(batch[i:i + 50])
         return self
 
     def fetchone(self) -> Any:
