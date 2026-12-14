@@ -1629,6 +1629,7 @@ _KNOWN_COMPANY_DOMAINS = {
     "aroma zone": "aroma-zone.com",
     "aroma zone | hyteck": "aroma-zone.com",
     "hyteck": "aroma-zone.com",
+    "new balance": "newbalance.com",
 }
 
 

@@ -306,7 +306,7 @@ export function getEntityDomain(item: { website?: string; company?: string; name
     ["primark", "primark.com"], ["kiabi", "kiabi.com"], ["unicil", "unicil.fr"], ["action logement", "actionlogement.fr"], ["action", "action.com"],
     ["brico depot", "bricodepot.fr"], ["brico dépôt", "bricodepot.fr"], ["weldom", "weldom.fr"],
     ["darty", "darty.com"], ["flunch", "flunch.fr"], ["courir", "courir.com"], ["intersport", "intersport.fr"],
-    ["nike", "nike.com"], ["salomon", "salomon.com"], ["sandro", "sandro-paris.com"], ["maje", "maje.com"],
+    ["nike", "nike.com"], ["new balance", "newbalance.com"], ["salomon", "salomon.com"], ["sandro", "sandro-paris.com"], ["maje", "maje.com"],
     ["smcp", "smcp.com"], ["franck provost", "franckprovost.com"], ["jean louis david", "jeanlouisdavid.com"],
     ["provalliance", "provalliance.com"], ["mcdonald", "mcdonalds.fr"], ["burger king", "burgerking.fr"],
     ["kfc", "kfc.fr"], ["starbucks", "starbucks.fr"], ["au bureau", "aubureau.fr"], ["pokawa", "pokawa.com"],
