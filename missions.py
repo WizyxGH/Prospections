@@ -2050,6 +2050,7 @@ _LOCAL_SOURCE_SPECS = [
     ("hellowork", lambda q, city, _f: _local_hellowork(q, city), 1, True),
     ("meteojob", lambda q, city, _f: _local_meteojob(q, city), 1, True),
     ("wttj", lambda q, city, _f: _local_wttj(q, city), 1, True),
+    ("linkedin", lambda q, city, _f: _local_linkedin(q, city), 1, True),
     ("indeed", lambda q, city, _f: _local_indeed(q, city), 1, True),
     ("glassdoor", lambda q, city, _f: _local_glassdoor(q, city), 1, True),
     ("symbiose", lambda q, city, _f: _local_symbiose(q, city), 1, True),
@@ -2075,7 +2076,6 @@ _LOCAL_SOURCE_SPECS = [
     ("interim_direct_jobs", lambda q, city, _f: interim_direct_jobs("local", city), 1, False),
     ("career_sites_jobs", lambda q, city, fast: career_sites_jobs("local", city, max_sites=20 if fast else 0), 1, False),
     # Tier 2 : portails lents / navigateurs headless / niches / crédits externes
-    ("linkedin", lambda q, city, _f: _local_linkedin(q, city), 2, True),
     ("browser_portals", lambda q, city, _f: browser_portals("local", city), 2, False),
     ("sportyjob", lambda q, city, _f: sportyjob("local", city), 2, False),
     ("profilculture", lambda q, city, _f: profilculture("local", city), 2, False),
