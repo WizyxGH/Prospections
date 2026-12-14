@@ -268,7 +268,7 @@ def aggregator_jobs(kind: str, city: str) -> List[dict]:
     """Point d'entrée unique pour les APIs officielles d'agrégation configurées."""
     out: List[dict] = []
     seen = set()
-    for fetcher in (adzuna_jobs, jooble_jobs, google_jobs_serpapi):
+    for fetcher in (adzuna_jobs, google_jobs_serpapi):
         for m in fetcher(kind, city):
             u = m.get("url")
             if u and u not in seen:
