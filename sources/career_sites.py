@@ -548,7 +548,7 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
     urls = []
     for u in re.findall(r"https?://[^\s<\"']+", xml_text):
         low_u = u.lower()
-        if not any(seg in low_u for seg in ("/job/", "/jobs/", "/offre", "/nos-offres/", "/annonce/", "/emploi/")):
+        if not any(seg in low_u for seg in ("/job/", "/jobs/", "/offre", "/nos-offres/", "/annonce/", "/emploi/", "/offerta/", "/nuova-apertura/", "/job-opening/")):
             continue
         if "jobs.ikea.com" in low_u and "/fr/emploi/" not in low_u:
             continue
@@ -1004,31 +1004,49 @@ def _fetch_nous_recrutons(base_url: str, company: str, default_loc: str, kind: s
     return out
 
 
-def _fetch_digitalrecruiters_sitemap(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 0) -> List[dict]:
+def _fetch_digitalrecruiters_sitemap(base_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 30) -> List[dict]:
     """Récupère les offres d'un portail DigitalRecruiters via sitemap.xml + JobPosting JSON-LD."""
     parsed = urlparse(base_url)
     if not parsed.scheme or not parsed.netloc:
         return []
-    sitemap_url = f"{parsed.scheme}://{parsed.netloc}/sitemap.xml"
+    path_low = parsed.path.rstrip("/").lower()
+    sitemap_url = (
+        base_url
+        if path_low.endswith(".xml")
+        else (f"{parsed.scheme}://{parsed.netloc}/fr/sitemap.xml" if path_low == "/fr" else f"{parsed.scheme}://{parsed.netloc}/sitemap.xml")
+    )
     resp = _get(sitemap_url)
+    if (not resp or not resp.ok) and sitemap_url.endswith("/fr/sitemap.xml"):
+        resp = _get(f"{parsed.scheme}://{parsed.netloc}/sitemap.xml")
     if not resp or not resp.ok:
         return []
     urls = re.findall(r"<loc>\s*([^<\s]+/annonce/[^<\s]+)\s*</loc>", resp.text, flags=re.IGNORECASE)
     if not urls:
         return []
-    loc_hint = (default_loc or "nice").strip().lower()
-    urls.sort(key=lambda u: (0 if (loc_hint and loc_hint in u.lower()) or "-06" in u.lower() else 1, u))
-    out: List[dict] = []
-    seen = set()
-    for job_url in (urls[:max_jobs] if max_jobs and max_jobs > 0 else urls):
-        if job_url in seen:
-            continue
-        seen.add(job_url)
+    loc_hint = (default_loc or "").strip().lower()
+    dept_hints = {
+        "nice": ("-06", "nice", "cagnes", "antibes", "cannes", "saint-laurent", "menton", "grasse", "villeneuve-loubet"),
+        "toulon": ("-83", "toulon", "hyeres", "la-seyne", "frejus", "draguignan"),
+        "saintes": ("-17", "saintes", "pons", "royan", "rochefort", "la-rochelle"),
+    }
+    hints = dept_hints.get(loc_hint, (loc_hint,)) if loc_hint else ()
+    if hints:
+        matched = [u for u in urls if any(h in u.lower() for h in hints)]
+        urls = matched if matched else urls[:min(15, max_jobs or 15)]
+    unique_urls = list(dict.fromkeys(urls))[: (max_jobs if max_jobs and max_jobs > 0 else 30)]
+
+    def _fetch_one(job_url: str) -> List[dict]:
         j_resp = _get(job_url)
         if not j_resp or not j_resp.ok:
-            continue
+            return []
         soup = BeautifulSoup(j_resp.text, "html.parser")
-        out.extend(_extract_jsonld_jobs(soup, j_resp.url, company, default_loc, kind))
+        return _extract_jsonld_jobs(soup, j_resp.url, company, default_loc, kind)
+
+    out: List[dict] = []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for res in pool.map(_fetch_one, unique_urls):
+            if res:
+                out.extend(res)
     return out
 
 
@@ -1401,6 +1419,8 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
         or "barriere-recrute.com" in host_low
         or "emplois.lidl.fr" in host_low
         or "actualgroup.com" in host_low
+        or "careers.fedex.com" in host_low
+        or "careers.subdued.com" in host_low
     ):
         sm_url = base if parsed_base.path.lower().endswith(".xml") else f"{parsed_base.scheme}://{parsed_base.netloc}/sitemap.xml"
         return _fetch_sitemap_jsonld(sm_url, name, default_loc, kind, max_jobs=0)
@@ -1586,12 +1606,12 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("CityOne", "https://cityone.fr/sitemap.xml", ""),
     ("Shiva", "https://www.shiva.fr/wp-content/uploads/sitemaps/sitemap-agences-offres-emploi.xml", ""),
     ("Le Mercato de l'Emploi", "https://mercato-emploi.com/", ""),
+    ("Minor Hotels (Anantara / NH)", "https://jobs.smartrecruiters.com/MinorInternational", ""),
     ("Provalliance (Franck Provost / JLD)", "https://jobs.smartrecruiters.com/Provalliance", ""),
     ("Sisley", "https://jobs.smartrecruiters.com/Sisley", ""),
     ("Pierre & Vacances / Center Parcs", "https://careers.groupepvcp.com/fr/sitemap.xml", ""),
     ("Groupe Barrière", "https://www.barriere-recrute.com/offres-emploi-sitemap1.xml", ""),
     ("KFC", "https://kfcrecrute.talentview.io/", ""),
-    ("Picard", "https://www.recrutement.picard.fr/", ""),
     ("Nocibé", "https://recrutement-nocibe.fr/front-jobs.html", ""),
     ("BUT", "https://recrute.but.fr/", ""),
     ("Conforama", "https://jobs.smartrecruiters.com/Conforama", ""),
@@ -1636,7 +1656,9 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Cerba HealthCare", "https://fr.jobs.cerbahealthcare.com/", ""),
     ("American Vintage", "https://careers.am-vintage.com/", ""),
     ("Marriott International", "https://careers.marriott.com/sitemap.xml", ""),
-    ("EF Education First", "https://jobs.ef.com/en/sites/ef/jobs", ""),
+    ("MS Mode", "https://msmode.recruitee.com/", ""),
+    ("FedEx", "https://careers.fedex.com/sitemap-c84076ce-fr-fr.xml", ""),
+    ("Subdued", "https://careers.subdued.com/sitemap.xml", ""),
 ]
 
 
