@@ -1263,6 +1263,92 @@ export default {
           return jsonResp({ offer: row, expired: row.status === "expiré" }, env, req);
         }
 
+        if (path === "/api/company") {
+          const cname = (url.searchParams.get("name") || "").trim();
+          const csiren = (url.searchParams.get("siren") || "").trim();
+          let prospect: Record<string, SqlValue> | null = null;
+          try {
+            if (csiren) {
+              const rows = await db.execute("SELECT * FROM prospects WHERE siren = ? LIMIT 1", [csiren]);
+              if (rows.length > 0) prospect = rows[0];
+            }
+            if (!prospect && cname) {
+              const rows = await db.execute("SELECT * FROM prospects WHERE LOWER(name) = LOWER(?) LIMIT 1", [cname]);
+              if (rows.length > 0) {
+                prospect = rows[0];
+              } else {
+                const probe = normGroupToken(cname) || cname.toLowerCase();
+                if (probe.length >= 3) {
+                  const likeRows = await db.execute(
+                    "SELECT * FROM prospects WHERE LOWER(name) LIKE ? ORDER BY score DESC LIMIT 1",
+                    [`%${probe}%`]
+                  );
+                  if (likeRows.length > 0) prospect = likeRows[0];
+                }
+              }
+            }
+          } catch {
+            prospect = null;
+          }
+
+          let matchObj: Record<string, SqlValue> | null = null;
+          if (prospect) {
+            const rawLocs = prospect.locations;
+            let parsedLocs: unknown = [];
+            if (typeof rawLocs === "string" && rawLocs.trim().startsWith("[")) {
+              try {
+                parsedLocs = JSON.parse(rawLocs);
+              } catch {
+                parsedLocs = [];
+              }
+            } else if (Array.isArray(rawLocs)) {
+              parsedLocs = rawLocs;
+            }
+            (prospect as Record<string, unknown>).locations = parsedLocs;
+            matchObj = {
+              siren: prospect.siren || "",
+              name: prospect.name || "",
+              status: prospect.status || "",
+              website: prospect.website || "",
+              score: prospect.score || 0,
+              address: prospect.address || "",
+              city: prospect.city || "",
+            };
+            if (prospect.hq_address) matchObj.hq_address = prospect.hq_address;
+            if (Array.isArray(parsedLocs) && parsedLocs.length) matchObj.locations = parsedLocs as unknown as SqlValue;
+            if (prospect.sector) matchObj.sector = prospect.sector;
+            if (prospect.size) matchObj.size = prospect.size;
+            if (prospect.decision_makers) matchObj.decision_makers = prospect.decision_makers;
+          }
+
+          const terms: string[] = [];
+          for (const rawT of [cname, String(prospect?.name || "")]) {
+            const t = rawT.trim();
+            if (t && !terms.some((x) => x.toLowerCase() === t.toLowerCase())) terms.push(t);
+            const norm = normGroupToken(t);
+            if (norm.length >= 4 && !terms.some((x) => x.toLowerCase() === norm)) terms.push(norm);
+          }
+
+          let offers: Record<string, SqlValue>[] = [];
+          if (terms.length > 0) {
+            const colsWithGeo =
+              "id, url, title, company, location, remote, contract, source, rate, score, summary, metier, city, published, first_seen_at, last_seen_at, status, notes, education, certifications, experience_req, skills_req, details_fetched, offer_flags, latitude, longitude, '' AS details_snippet";
+            const likeClauses = terms.map(() => "LOWER(COALESCE(company, '')) LIKE ?").join(" OR ");
+            const params = terms.map((t) => `%${t.toLowerCase()}%`);
+            try {
+              const rows = await db.execute(
+                `SELECT ${colsWithGeo} FROM offers WHERE COALESCE(status, 'nouveau') NOT IN ('expiré', 'rejeté') AND (${likeClauses}) ORDER BY score DESC, last_seen_at DESC LIMIT 250`,
+                params
+              );
+              offers = rows.map((o) => (matchObj ? { ...o, prospect_match: matchObj as unknown as SqlValue } : o));
+            } catch {
+              offers = [];
+            }
+          }
+
+          return jsonResp({ prospect, offers }, env, req);
+        }
+
         if (path === "/api/prospects") {
           const q = (url.searchParams.get("q") || "").trim().toLowerCase();
           const loc = (url.searchParams.get("loc") || "").trim().toLowerCase();
