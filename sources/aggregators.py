@@ -219,7 +219,7 @@ def jooble_jobs(kind: str, city: str, max_pages: int = 3) -> List[dict]:
     for page in range(1, max_pages + 1):
         resp = _post_json(
             f"https://fr.jooble.org/api/{api_key}",
-            {"keywords": kw, "location": where, "radius": radius, "page": str(page)},
+            {"keywords": kw, "location": where, "radius": radius, "page": str(page), "ResultOnPage": "100"},
         )
         if not resp:
             break
