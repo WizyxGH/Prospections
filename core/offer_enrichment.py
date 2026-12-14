@@ -242,7 +242,7 @@ def extract_requirements(mission: dict) -> dict:
             certifications.append(label)
 
     exp_clean = re.sub(
-        r"(?:depuis(?:\s+plus\s+de)?|fond[eé]e?\s+(?:il\s+y\s+a|depuis)|il\s+y\s+a)\s+\d{1,3}\s*ans?\b|\b\d{1,3}\s*ans?\s+d['’](?:existence|histoire|savoir[- ]faire)\b|[^\n.,;]{0,90}\(\s*(?:optionnel(?:le)?|facultatif)\s*\)",
+        r"(?:depuis(?:\s+plus\s+de)?|fond[eé]e?\s+(?:il\s+y\s+a|depuis)|il\s+y\s+a)\s+\d{1,3}\s*ans?\b|\b\d{1,3}\s*ans?\s+d['’](?:existence|histoire|savoir[- ]faire)\b|(?:avec\s+(?:plus\s+de\s+)?|fort\s+de\s+)\d{1,3}\s*ans?\s+d['’]exp[eé]rience|\b[aâ]g[eé](?:e|s|es)?\s+de\s+\d{1,2}(?:\s*(?:[àa]|–|-)\s*\d{1,2})?\s*ans\b|[^\n.,;]{0,90}\(\s*(?:optionnel(?:le)?|facultatif)\s*\)",
         " ",
         text,
         flags=re.I,
@@ -283,20 +283,22 @@ def extract_requirements(mission: dict) -> dict:
         if range_m:
             y1 = int(range_m.group(1) or range_m.group(3))
             y2 = int(range_m.group(2) or range_m.group(4))
-            if y1 == 0 and y2 <= 1:
-                experience_req = "Débutant accepté"
-            elif y1 == 0 and y2 <= 2:
-                experience_req = "Junior (0-2 ans)"
-            else:
-                experience_req = f"{y1}–{y2} ans d'exp."
+            if y1 <= 15 and y2 <= 20:
+                if y1 == 0 and y2 <= 1:
+                    experience_req = "Débutant accepté"
+                elif y1 == 0 and y2 <= 2:
+                    experience_req = "Junior (0-2 ans)"
+                else:
+                    experience_req = f"{y1}–{y2} ans d'exp."
         elif single_m:
             yrs = int(single_m.group(1) or single_m.group(2))
-            if yrs == 0:
-                experience_req = "Débutant accepté"
-            elif yrs == 1:
-                experience_req = "1+ an d'exp."
-            else:
-                experience_req = f"{yrs}+ ans d'exp."
+            if yrs <= 15:
+                if yrs == 0:
+                    experience_req = "Débutant accepté"
+                elif yrs == 1:
+                    experience_req = "1+ an d'exp."
+                else:
+                    experience_req = f"{yrs}+ ans d'exp."
         elif months_m:
             mos = int(months_m.group(1) or months_m.group(2))
             if 1 <= mos < 12:

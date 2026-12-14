@@ -37,9 +37,9 @@ _EXP_BEFORE_YEARS_RE = re.compile(
 
 STAGE_LYCEE_RE = re.compile(r"\b(?:stage\s+(?:de\s+)?lyc[eé]e|stage\s+d['’]observation|lyc[eé]en(?:ne)?)\b", re.I)
 STAGE_RE = re.compile(r"\b(?:stages?|stagiaires?|internship|intern)\b", re.I)
-ALTERNANCE_RE = re.compile(r"\b(?:alternance|alternant|alternante|apprentissage|apprenti|apprentie|contrat\s*pro|professionnalisation)\b", re.I)
+ALTERNANCE_RE = re.compile(r"\b(?:alternance|alternant|alternante|apprentissage(?!\s+(?:des?\s+langues?|d['’]une\s+langue|linguistique|rapide|continu))|apprenti|apprentie|contrat\s*pro|professionnalisation)\b", re.I)
 INTERIM_RE = re.compile(r"\b(?:int[ée]rim(?:aire)?|mission\s*temporaire|travail\s*temporaire)\b", re.I)
-CDD_RE = re.compile(r"\b(?:cdd|durée\s*déterminée|duree\s*determinee)\b", re.I)
+CDD_RE = re.compile(r"\b(?:cdd|durée\s*déterminée|duree\s*determinee|contrat\s+saisonnier|emploi\s+saisonnier|saisonnier(?:e)?)\b", re.I)
 FRANCHISE_RE = re.compile(r"\b(?:franchis[eé]s?|franchise|devenir\s+franchis[eé]|ouvrir\s+(?:votre|son)\s+agence)\b", re.I)
 ASSOCIE_RE = re.compile(r"\bassoci[eé](?:e|\(e\))?\b(?!\s*(?:au|à\s+la|aux)\s+)", re.I)
 FONCTIONNAIRE_RE = re.compile(r"\bfonctionnaire\b|(?:titulaire|agent|attach[eé]|concours)\s+(?:de\s+la\s+)?fonction\s+publique\b", re.I)

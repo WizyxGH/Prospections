@@ -1905,7 +1905,7 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
   const normExpText = (raw: string) =>
     raw
       .toLowerCase()
-      .replace(/(?:depuis(?:\s+plus\s+de)?|fond[eé]e?\s+(?:il\s+y\s+a|depuis)|il\s+y\s+a)\s+\d{1,3}\s*ans?\b|\b\d{1,3}\s*ans?\s+d['’](?:existence|histoire|savoir[- ]faire|anciennet[eé])\b|\b(?:avoir(?:\s+au\s+moins)?|[aâ]g[eé](?:e)?\s+de|minimum)\s*(?:1[6-9]|2[01])\s*ans\b/gi, " ")
+      .replace(/(?:depuis(?:\s+plus\s+de)?|fond[eé]e?\s+(?:il\s+y\s+a|depuis)|il\s+y\s+a)\s+\d{1,3}\s*ans?\b|\b\d{1,3}\s*ans?\s+d['’](?:existence|histoire|savoir[- ]faire|anciennet[eé])\b|(?:avec\s+(?:plus\s+de\s+)?|fort\s+de\s+)\d{1,3}\s*ans?\s+d['’]exp[eé]rience|\b[aâ]g[eé](?:e|s|es)?\s+de\s+\d{1,2}(?:\s*(?:[àa]|–|-)\s*\d{1,2})?\s*ans?\b|\bavoir(?:\s+au\s+moins)?\s*(?:1[6-9]|2[01])\s*ans\b/gi, " ")
       .replace(/\b(?:d['’]\s*)?(un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+(?=ans?\b|ann[eé]es?\b)/gi, (_, w: string) => `${wordNums[w.toLowerCase()] || w} `);
 
   const bodyText = normExpText(`${o.title || ""} ${o.summary || ""} ${o.details_snippet || ""}`);
@@ -1917,23 +1917,27 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
   );
   if (reqDirectM) {
     const val = parseInt(reqDirectM[2], 10);
-    reqVal = reqDirectM[1] && /^(?:>|plus\s+de|sup[eé]rieur)/i.test(reqDirectM[1]) ? val + 1 : val;
+    if (val <= 15) {
+      reqVal = reqDirectM[1] && /^(?:>|plus\s+de|sup[eé]rieur)/i.test(reqDirectM[1]) ? val + 1 : val;
+    }
   }
 
   let bodyVal: number | null = null;
   const rangeM = bodyText.match(/(\d{1,2})\s*(?:à|a|–|-|\/)\s*(\d{1,2})\s*an(?:\(s\)|s)?(?=\s|$|[.,;:/-])/i);
   if (rangeM) {
-    bodyVal = parseInt(rangeM[1], 10);
+    const v1 = parseInt(rangeM[1], 10);
+    const v2 = parseInt(rangeM[2], 10);
+    if (v1 <= 15 && v2 <= 20) bodyVal = v1;
   }
   const gtM = bodyText.match(/(?:>|plus\s+de|sup[eé]rieur(?:e)?\s+[àa])\s*(\d{1,2})\s*an(?:\(s\)|s)?\s*(?:d['’]exp)?/i);
   if (gtM) {
     const v = parseInt(gtM[1], 10) + 1;
-    bodyVal = bodyVal === null ? v : Math.max(bodyVal, v);
+    if (v <= 15) bodyVal = bodyVal === null ? v : Math.max(bodyVal, v);
   }
   const singleM = bodyText.match(/(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+|>=|≥\s*)(\d{1,2})\s*\+?\s*an(?:\(s\)|s)?|\b(\d{1,2})\s*\+?\s*an(?:\(s\)|s)?\s*(?:et\s+plus|minimum|mini|d['’]exp|\(?\s*(?:requis[e]?|exig[eé]e?|souhait[eé]e?|obligatoire|indispensable|appr[eé]ci[eé]e?)\s*\)?)/i);
   if (singleM) {
     const v = parseInt(singleM[1] || singleM[2], 10);
-    bodyVal = bodyVal === null ? v : Math.max(bodyVal, v);
+    if (v <= 15) bodyVal = bodyVal === null ? v : Math.max(bodyVal, v);
   }
   if (reqVal !== null || bodyVal !== null) {
     return reqVal !== null && bodyVal !== null ? Math.max(reqVal, bodyVal) : (reqVal ?? bodyVal);
@@ -1965,12 +1969,14 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
   if (/\b(?:confirm[eé]e?|interm[eé]diaire)\b/i.test(text)) return 2;
   if (/justifiez\s+d['’]une\s+exp[eé]rience|exp[eé]rience\s+(?:r[eé]ussie|significative|solide|confirm[eé]e|exig[eé]e|demand[eé]e|requise|similaire)/i.test(text)) return 1;
   const flagExp = parseOfferFlags(o).exp;
-  return typeof flagExp === "number" ? flagExp : null;
+  return typeof flagExp === "number" && flagExp <= 15 ? flagExp : null;
 }
 
 export function formatOfferExperience(o: Offer): string {
   const raw = typeof o.experience_req === "string" ? o.experience_req.trim() : "";
-  if (raw && raw !== "[object Object]") return raw;
+  const rawNumM = raw.match(/(\d+)/);
+  const rawTooHigh = rawNumM ? parseInt(rawNumM[1], 10) > 15 : false;
+  if (raw && raw !== "[object Object]" && !rawTooHigh) return raw;
   const exp = getOfferMinExperienceYears(o);
   if (exp === null) return "";
   if (exp === 0) return "Débutant accepté";

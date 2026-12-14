@@ -1379,10 +1379,21 @@ export default {
           }
           let prospects: Record<string, SqlValue>[] = [];
           try {
-            prospects = await db.execute(
+            const rows = await db.execute(
               `SELECT * FROM prospects WHERE ${clauses.join(" AND ")} ORDER BY score DESC LIMIT 5000`,
               params
             );
+            prospects = rows.map((p) => {
+              const rawLocs = p.locations;
+              if (typeof rawLocs === "string" && rawLocs.trim().startsWith("[")) {
+                try {
+                  return { ...p, locations: JSON.parse(rawLocs) };
+                } catch {
+                  return { ...p, locations: [] as unknown as SqlValue };
+                }
+              }
+              return p;
+            });
           } catch {
             prospects = [];
           }

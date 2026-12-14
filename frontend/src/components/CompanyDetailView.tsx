@@ -161,6 +161,20 @@ export function CompanyDetailView({
     });
   }, [companyOffers, companyQuery]);
 
+  const matchedLocations: string[] = useMemo(() => {
+    const raw = matchedProspect?.locations as unknown;
+    if (Array.isArray(raw)) return raw.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+    if (typeof raw === "string" && raw.trim().startsWith("[")) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  }, [matchedProspect?.locations]);
+
   const crmItem: CrmItem | null = matchedProspect ? { ...matchedProspect, _kind: "client" } : null;
   const linkedInSearchUrl = `https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(displayCompany)}`;
 
@@ -198,7 +212,7 @@ export function CompanyDetailView({
             onMarkSent={onCrmMarkSent}
             showScore={true}
           />
-          {(matchedProspect?.hq_address || (matchedProspect?.locations && matchedProspect.locations.length > 0)) && (
+          {(matchedProspect?.hq_address || matchedLocations.length > 0) && (
             <Card className="p-4 space-y-2 text-xs">
               {matchedProspect?.hq_address && (
                 <div>
@@ -206,10 +220,10 @@ export function CompanyDetailView({
                   <span className="text-muted-foreground">{matchedProspect.hq_address}</span>
                 </div>
               )}
-              {matchedProspect?.locations && matchedProspect.locations.length > 0 && (
+              {matchedLocations.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-semibold text-foreground">Établissements / Sites :</span>
-                  {matchedProspect.locations.map((loc) => (
+                  {matchedLocations.map((loc) => (
                     <Badge key={loc} variant="outline" className="text-[11px]">
                       {loc}
                     </Badge>

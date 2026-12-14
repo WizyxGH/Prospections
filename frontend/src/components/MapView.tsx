@@ -53,18 +53,26 @@ function escapeHtml(raw: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function buildMarkerIcon<T>(cluster: MapCluster<MapMarkerItem<T>>): L.DivIcon {
+function buildMarkerIcon<T>(cluster: MapCluster<MapMarkerItem<T>>, isActive = false): L.DivIcon {
   const count = cluster.items.length;
   const topScore = Math.max(...cluster.items.map((i) => i.score || 0));
-  const bg =
-    topScore >= 75 ? "#0f172a" : topScore >= 55 ? "#1d4ed8" : "#475569";
+  const bg = isActive
+    ? "#2563eb"
+    : topScore >= 75
+      ? "#0f172a"
+      : topScore >= 55
+        ? "#475569"
+        : "#64748b";
+  const ringShadow = isActive
+    ? "0 0 0 4px rgba(37,99,235,0.35),0 4px 12px rgba(0,0,0,0.35)"
+    : "0 3px 10px rgba(0,0,0,.28)";
 
   if (count > 1) {
     return L.divIcon({
       className: "",
       iconSize: [38, 38],
       iconAnchor: [19, 19],
-      html: `<div style="width:38px;height:38px;border-radius:9999px;background:${bg};color:#fff;border:2.5px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;cursor:pointer;">${count}</div>`,
+      html: `<div style="width:38px;height:38px;border-radius:9999px;background:${bg};color:#fff;border:2.5px solid #fff;box-shadow:${ringShadow};transform:${isActive ? "scale(1.14)" : "scale(1)"};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;cursor:pointer;transition:transform .12s ease;">${count}</div>`,
     });
   }
 
@@ -74,7 +82,7 @@ function buildMarkerIcon<T>(cluster: MapCluster<MapMarkerItem<T>>): L.DivIcon {
     className: "",
     iconSize: [24, 24],
     iconAnchor: [12, 22],
-    html: `<div title="${escapeHtml(single.title + scoreTitle)}" style="width:22px;height:22px;border-radius:9999px 9999px 9999px 2px;transform:rotate(-45deg);background:${bg};border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;cursor:pointer;"><span style="width:6px;height:6px;border-radius:9999px;background:#fff;transform:rotate(45deg);"></span></div>`,
+    html: `<div title="${escapeHtml(single.title + scoreTitle)}" style="width:22px;height:22px;border-radius:9999px 9999px 9999px 2px;transform:rotate(-45deg)${isActive ? " scale(1.2)" : ""};background:${bg};border:2.5px solid #fff;box-shadow:${ringShadow};display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .12s ease;"><span style="width:6px;height:6px;border-radius:9999px;background:#fff;transform:rotate(45deg);"></span></div>`,
   });
 }
 
@@ -89,6 +97,13 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
   const [visibleItems, setVisibleItems] = useState<MapMarkerItem<T>[]>(items);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [selectedCluster, setSelectedCluster] = useState<MapMarkerItem<T>[] | null>(null);
+  const selectedIdsKey = useMemo(
+    () => (selectedCluster ? selectedCluster.map((i) => i.id).sort().join("|") : ""),
+    [selectedCluster]
+  );
+  const selectedIdsRef = useRef<string>("");
+  selectedIdsRef.current = selectedIdsKey;
+  const renderClustersRef = useRef<(() => void) | null>(null);
 
   const itemsSignature = useMemo(
     () => items.slice(0, 50).map((i) => i.id).join("|") + `::${items.length}`,
@@ -205,7 +220,12 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
       );
 
       for (const c of clusters) {
-        const marker = L.marker([c.latitude, c.longitude], { icon: buildMarkerIcon(c) });
+        const cKey = c.items.map((i) => i.id).sort().join("|");
+        const isActive = Boolean(selectedIdsRef.current && cKey === selectedIdsRef.current);
+        const marker = L.marker([c.latitude, c.longitude], {
+          icon: buildMarkerIcon(c, isActive),
+          zIndexOffset: isActive ? 1000 : 0,
+        });
         if (c.items.length === 1) {
           marker.bindTooltip(
             `<strong>${escapeHtml(c.items[0].title)}</strong><br/><span style="opacity:.8">${escapeHtml(c.items[0].subtitle)}</span>`,
@@ -231,13 +251,19 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
       }
     };
 
+    renderClustersRef.current = renderClusters;
     renderClusters();
     setSelectedCluster(null);
     map.on("moveend zoomend", renderClusters);
     return () => {
+      renderClustersRef.current = null;
       map.off("moveend zoomend", renderClusters);
     };
   }, [items]);
+
+  useEffect(() => {
+    renderClustersRef.current?.();
+  }, [selectedIdsKey]);
 
   return (
     <div
