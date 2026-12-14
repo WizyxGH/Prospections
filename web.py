@@ -1619,18 +1619,18 @@ _IGNORED_LOGO_HOSTS = {
 }
 
 
-_KNOWN_COMPANY_DOMAINS = {
-    "ef": "ef.fr",
-    "ef education": "ef.fr",
-    "ef education first": "ef.fr",
-    "ikea": "ikea.com",
-    "lacoste": "lacoste.com",
-    "aroma-zone": "aroma-zone.com",
-    "aroma zone": "aroma-zone.com",
-    "aroma zone | hyteck": "aroma-zone.com",
-    "hyteck": "aroma-zone.com",
-    "new balance": "newbalance.com",
-}
+def _load_known_company_domains() -> dict[str, str]:
+    cfg = Path(__file__).resolve().parent / "config" / "company_domains.json"
+    try:
+        data = json.loads(cfg.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return {str(k).strip().lower(): str(v).strip().lower() for k, v in data.items() if k and v}
+    except Exception:
+        pass
+    return {}
+
+
+_KNOWN_COMPANY_DOMAINS = _load_known_company_domains()
 
 
 def _resolve_company_domain(company_name: str) -> str:

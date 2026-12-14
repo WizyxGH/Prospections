@@ -1050,67 +1050,6 @@ def _fetch_digitalrecruiters_sitemap(base_url: str, company: str, default_loc: s
     return out
 
 
-def _fetch_oracle_recruiting(
-    api_host: str,
-    site_number: str,
-    portal_base: str,
-    company: str,
-    default_loc: str,
-    kind: str,
-    max_pages: int = 4,
-) -> List[dict]:
-    """Récupère les offres d'un portail Oracle Recruiting Cloud (ex: jobs.ef.com)."""
-    out: List[dict] = []
-    limit = 100
-    for page in range(max_pages):
-        offset = page * limit
-        api_url = (
-            f"https://{api_host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions"
-            f"?onlyData=true&finder=findReqs;siteNumber={site_number},limit={limit},offset={offset}"
-        )
-        r = _get(api_url)
-        if not r or not r.ok:
-            break
-        try:
-            data = r.json()
-        except ValueError:
-            break
-        blocks = data.get("items") or []
-        reqs = (blocks[0].get("requisitionList") or []) if blocks else []
-        if not reqs:
-            break
-        for req in reqs:
-            title = (req.get("Title") or "").strip()
-            req_id = str(req.get("Id") or "").strip()
-            if not title or not req_id:
-                continue
-            job_url = f"{portal_base.rstrip('/')}/job/{req_id}"
-            loc = (req.get("PrimaryLocation") or default_loc or "").strip()
-            desc = _strip_html(req.get("ShortDescriptionStr") or "")
-            low = f"{title} {loc} {desc}".lower()
-            detected = detect_contract(title, low, "cdi")
-            if kind in ("cdi", "cdd", "freelance") and detected != kind:
-                continue
-            workplace = str(req.get("WorkPlaceType") or "").lower()
-            remote = "full" if "remote" in workplace else ("hybrid" if "hybrid" in workplace else "")
-            m = _mission(
-                title,
-                job_url,
-                "Site Carrière",
-                company=company,
-                location=loc,
-                remote=remote,
-                published=str(req.get("PostedDate") or "")[:10],
-                contract=detected,
-            )
-            m["details"] = low[:2000]
-            m["details_snippet"] = desc[:6000]
-            out.append(m)
-        if len(reqs) < limit:
-            break
-    return out
-
-
 def _fetch_workday(board_url: str, company: str, default_loc: str, kind: str, max_jobs: int = 0) -> List[dict]:
     """Récupère les offres d'un portail Workday (*.myworkdayjobs.com) via son API JSON CXS."""
     parsed = urlparse(board_url)
@@ -1546,7 +1485,6 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("EF Education First", "https://jobs.ef.com/en/sites/ef/jobs", ""),
     ("C&A", "https://jobs.canda.com/sitemap.xml", ""),
     ("Sephora", "https://jobs.sephora.com/sitemap.xml", ""),
-    ("Courir", "https://courir.recruitee.com/", ""),
     ("Kinepolis", "https://jobs.kinepolis.com/sitemap.xml", ""),
     ("Ponant", "https://ponant.nous-recrutons.fr/offres-emploi/", ""),
     ("Ponant UMS", "https://ums.nous-recrutons.fr/offres-emploi/", ""),
@@ -1579,14 +1517,12 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Lapeyre", "https://jobs.smartrecruiters.com/Lapeyre", ""),
     ("Naturalia", "https://nousrejoindre.naturalia.fr/sitemap.xml", ""),
     ("Pandora", "https://careers.pandoragroup.com/sitemap-d59320e0-fr-fr.xml", ""),
-    ("Intersport", "https://recrutement.intersport.fr/", ""),
     ("SNCF", "https://emploi.sncf.com/sitemap-jobs.xml", ""),
     ("Leroy Merlin", "https://recrute.leroymerlin.fr/sitemap-jobs.xml", ""),
     ("B-HIVE Group", "https://b-hive.group/__sitemap__/fr-FR.xml", ""),
     ("JOTT", "https://carrieres.jott.com", ""),
     ("Jules", "https://jules.talentview.io/", ""),
     ("Lacoste", "https://careers.lacoste.com/fr/sitemap.xml", ""),
-    ("Galeries Lafayette", "https://jobs.smartrecruiters.com/GaleriesLafayette", ""),
     ("Kiabi", "https://jobs.smartrecruiters.com/Kiabi", ""),
     ("Boulanger", "https://jobs.smartrecruiters.com/Boulanger", ""),
     ("Sodexo", "https://jobs.smartrecruiters.com/Sodexo", ""),

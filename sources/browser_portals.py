@@ -44,32 +44,7 @@ def browser_portals(kind: str, city: str) -> List[dict]:
             page = context.new_page()
             page.set_default_timeout(15000)
 
-            # 1. Sephora (jobs.sephora.com - rendu client)
-            try:
-                page.goto(f"https://jobs.sephora.com/search/?q=&locationsearch={city}", wait_until="networkidle")
-                soup = BeautifulSoup(page.content(), "html.parser")
-                for a in soup.select("a.jobTitle-link, a[href*='/job/']"):
-                    href = urljoin("https://jobs.sephora.com", a.get("href") or "")
-                    title = " ".join(a.stripped_strings)
-                    if not title or not href or href in seen:
-                        continue
-                    seen.add(href)
-                    tr = a.find_parent("tr") or a.find_parent("li") or a.parent
-                    loc_el = tr.select_one(".jobLocation") if tr else None
-                    loc = " ".join(loc_el.stripped_strings) if loc_el else city
-                    m = _mission(
-                        title,
-                        href,
-                        "Sephora",
-                        company="Sephora",
-                        location=loc or city,
-                        contract=detect_contract(title, "", "cdi" if kind == "local" else kind),
-                    )
-                    results.append(m)
-            except Exception:
-                pass
-
-            # 2. Corsica Ferries (Nice / Toulon uniquement)
+            # 1. Corsica Ferries (Nice / Toulon uniquement)
             if city_l in ("nice", "toulon"):
                 try:
                     page.goto("https://www.corsica-ferries.fr/la-compagnie/recrutement.html", wait_until="domcontentloaded")

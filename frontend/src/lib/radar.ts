@@ -1,6 +1,7 @@
 import type { NetworkContact, Offer, Prospect, SearchAlert, UserProfile } from "@/types";
 import reqRules from "../../../config/requirements_rules.json" with { type: "json" };
 import companyGroups from "../../../config/company_groups.json" with { type: "json" };
+import companyDomains from "../../../config/company_domains.json" with { type: "json" };
 import {
   ALL_COMPANY_TYPES,
   ALL_CONTRACTS,
@@ -272,57 +273,7 @@ export function getEntityDomain(item: { website?: string; company?: string; name
   }
   const comp = ((item.company || "") + " " + (item.name || "")).toLowerCase();
   const li = (item.linkedin || item.linkedin_url || "").toLowerCase();
-  const known: [string, string][] = [
-    ["inetum", "inetum.com"], ["nyou", "nyou.tech"], ["symbiose", "symbiose-emploi.com"],
-    ["castorama", "castorama.fr"], ["leroy", "leroymerlin.fr"], ["lacoste", "lacoste.com"],
-    ["cabaia", "cabaia.com"], ["manpower", "manpower.fr"], ["adecco", "adecco.fr"],
-    ["randstad", "randstad.fr"], ["decathlon", "decathlon.fr"], ["monoprix", "monoprix.fr"],
-    ["shakebiz", "shakebiz.fr"], ["tendances", "tendances.group"], ["nice-matin", "nicematin.com"],
-    ["nice matin", "nicematin.com"], ["amadeus", "amadeus.com"], ["alten", "alten.com"],
-    ["capgemini", "capgemini.com"], ["sopra", "soprasteria.com"], ["davidson", "davidson.fr"],
-    ["extia", "extia.fr"], ["avisto", "avisto.com"], ["exalt", "exalt-company.com"],
-    ["smile", "smile.eu"], ["klanik", "klanik.com"], ["squad", "squad.fr"],
-    ["softeam", "softeam.fr"], ["youstock", "youstock.fr"], ["bodyguard", "bodyguard.ai"],
-    ["trainsweateat", "trainsweateat.com"], ["epicnpoc", "epicnpoc.com"], ["harissa", "harissastudio.com"],
-    ["artich", "artich.io"], ["basta", "app-basta.com"], ["onpush", "onpush.fr"],
-    ["barrière", "groupebarriere.com"], ["barriere", "groupebarriere.com"], ["joa", "joa.fr"],
-    ["metro", "metro.fr"], ["carrefour", "carrefour.fr"], ["auchan", "auchan.fr"],
-    ["leclerc", "e.leclerc"], ["fnac", "fnac.com"], ["cultura", "cultura.com"],
-    ["sephora", "sephora.fr"], ["boulanger", "boulanger.com"], ["lidl", "lidl.fr"],
-    ["picard", "picard.fr"], ["accor", "accor.com"], ["sodexo", "sodexo.com"],
-    ["elior", "elior.fr"], ["thales", "thalesgroup.com"], ["orange", "orange.com"],
-    ["bouygues", "bouygues.com"], ["vinci", "vinci.com"], ["sncf", "sncf.com"],
-    ["edf", "edf.fr"], ["engie", "engie.com"], ["veolia", "veolia.com"],
-    ["air france", "airfrance.fr"], ["michelin", "michelin.com"], ["l'oréal", "loreal.com"],
-    ["loreal", "loreal.com"], ["lvmh", "lvmh.com"], ["hermes", "hermes.com"],
-    ["chanel", "chanel.com"], ["extracadabra", "extracadabra.com"],
-    ["bluewater", "bluewateryachting.com"], ["aéroports de la côte d'azur", "nice.aeroport.fr"],
-    ["mahola", "mahola-hotesses.fr"], ["charlestown", "charlestown.fr"], ["armonia", "armonia.fr"],
-    ["galeries lafayette", "galerieslafayette.com"], ["intermarche", "intermarche.com"], ["intermarché", "intermarche.com"],
-    ["mousquetaires", "mousquetaires.com"], ["netto", "netto.fr"], ["bricomarche", "bricomarche.com"],
-    ["bricomarché", "bricomarche.com"], ["super u", "magasins-u.com"], ["systeme u", "magasins-u.com"],
-    ["système u", "magasins-u.com"], ["cooperative u", "magasins-u.com"], ["grand frais", "grandfrais.com"],
-    ["ikea", "ikea.com"], ["c&a", "c-and-a.com"], ["zara", "zara.com"], ["h&m", "hm.com"],
-    ["primark", "primark.com"], ["kiabi", "kiabi.com"], ["unicil", "unicil.fr"], ["action logement", "actionlogement.fr"], ["action", "action.com"],
-    ["brico depot", "bricodepot.fr"], ["brico dépôt", "bricodepot.fr"], ["weldom", "weldom.fr"],
-    ["darty", "darty.com"], ["flunch", "flunch.fr"], ["courir", "courir.com"], ["intersport", "intersport.fr"],
-    ["nike", "nike.com"], ["new balance", "newbalance.com"], ["salomon", "salomon.com"], ["sandro", "sandro-paris.com"], ["maje", "maje.com"],
-    ["smcp", "smcp.com"], ["franck provost", "franckprovost.com"], ["jean louis david", "jeanlouisdavid.com"],
-    ["provalliance", "provalliance.com"], ["mcdonald", "mcdonalds.fr"], ["burger king", "burgerking.fr"],
-    ["kfc", "kfc.fr"], ["starbucks", "starbucks.fr"], ["au bureau", "aubureau.fr"], ["pokawa", "pokawa.com"],
-    ["campanile", "campanile.com"], ["kyriad", "kyriad.com"], ["maison albar", "maisonalbar.com"],
-    ["centaurus", "groupecentaurus.com"], ["ciffreo", "ciffreobona.fr"], ["balitrand", "balitrand.fr"],
-    ["panorama", "panorama.group"], ["bocca", "boccamar.com"], ["multari", "multari.fr"],
-    ["fitness park", "fitnesspark.fr"], ["aroma-zone", "aroma-zone.com"], ["bleu libellule", "bleulibellule.com"],
-    ["naturalia", "naturalia.fr"], ["o2", "o2.fr"], ["aladom", "aladom.fr"], ["lagardere", "lagardere.com"],
-    ["lagardère", "lagardere.com"], ["expleo", "expleo.com"], ["scalian", "scalian.com"], ["viveris", "viveris.fr"],
-    ["astek", "astekgroup.fr"], ["spie", "spie.com"], ["naval group", "naval-group.com"], ["renault", "renault.fr"],
-    ["ponant", "ponant.com"], ["kinepolis", "kinepolis.fr"], ["jott", "jott.com"], ["jules", "jules.com"],
-    ["sunglass hut", "sunglasshut.com"], ["essilorluxottica", "essilorluxottica.com"], ["calzedonia", "calzedonia.com"],
-    ["intimissimi", "intimissimi.com"], ["pandora", "pandora.net"], ["lapeyre", "lapeyre.fr"],
-    ["sergent major", "sergent-major.com"], ["dpam", "dpam.com"], ["eram", "eram.fr"], ["éram", "eram.fr"],
-    ["gemo", "gemo.fr"], ["gémo", "gemo.fr"], ["matsuri", "matsuri.fr"], ["socca du cours", "soccaducours.com"],
-  ];
+  const known = Object.entries(companyDomains as Record<string, string>);
   for (const [k, dom] of known) {
     const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const wordRe = new RegExp(`(?<![a-zàâäéèêëïîôöùûüç0-9])${escaped}(?![a-zàâäéèêëïîôöùûüç0-9])`, "i");
