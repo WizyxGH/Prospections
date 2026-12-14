@@ -530,6 +530,7 @@ class TaxonomyTest(unittest.TestCase):
 
     def test_jooble_api_and_google_jobs_apply_option_preference(self):
         import os
+        from types import SimpleNamespace
         from unittest.mock import patch
         from sources import aggregators
 
@@ -537,8 +538,8 @@ class TaxonomyTest(unittest.TestCase):
         os.environ["JOOBLE_API_KEY"] = "test-jooble-key"
         try:
             with patch("sources.aggregators._post_json", side_effect=[
-                {"jobs": [{"title": "<b>Vendeur</b> H/F", "company": "Boutique X", "location": "Nice", "link": "https://fr.jooble.org/desc/1", "snippet": "Salaire 2 100 € / mois", "type": "CDI", "updated": "2026-12-13"}]},
-                {"jobs": []},
+                SimpleNamespace(json=lambda: {"jobs": [{"title": "<b>Vendeur</b> H/F", "company": "Boutique X", "location": "Nice", "link": "https://fr.jooble.org/desc/1", "snippet": "Salaire 2 100 € / mois", "type": "CDI", "updated": "2026-12-13"}]}),
+                SimpleNamespace(json=lambda: {"jobs": []}),
             ]):
                 res = aggregators.jooble_jobs("local", "Nice")
                 self.assertEqual(len(res), 1)

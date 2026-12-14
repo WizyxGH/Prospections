@@ -205,7 +205,7 @@ def google_jobs_serpapi(kind: str, city: str) -> List[dict]:
     return results
 
 
-def jooble_jobs(kind: str, city: str, max_pages: int = 2) -> List[dict]:
+def jooble_jobs(kind: str, city: str, max_pages: int = 3) -> List[dict]:
     """Récupère les offres Jooble France via son API officielle si JOOBLE_API_KEY est défini."""
     api_key = os.getenv("JOOBLE_API_KEY", "").strip()
     if not api_key:
@@ -217,10 +217,16 @@ def jooble_jobs(kind: str, city: str, max_pages: int = 2) -> List[dict]:
     results: List[dict] = []
     seen = set()
     for page in range(1, max_pages + 1):
-        payload = _post_json(
+        resp = _post_json(
             f"https://fr.jooble.org/api/{api_key}",
             {"keywords": kw, "location": where, "radius": radius, "page": str(page)},
         )
+        if not resp:
+            break
+        try:
+            payload = resp.json()
+        except ValueError:
+            break
         if not isinstance(payload, dict):
             break
         jobs = payload.get("jobs")

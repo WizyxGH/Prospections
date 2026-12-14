@@ -599,7 +599,7 @@ class WebLogicTest(unittest.TestCase):
             def json(self):
                 return self._payload
 
-        with patch.dict(os.environ, {"ADZUNA_APP_ID": "id1", "ADZUNA_APP_KEY": "key1", "SERPAPI_API_KEY": "serp1"}):
+        with patch.dict(os.environ, {"ADZUNA_APP_ID": "id1", "ADZUNA_APP_KEY": "key1", "SERPAPI_API_KEY": "serp1", "JOOBLE_API_KEY": ""}):
             with patch.object(
                 aggregators,
                 "_get",
