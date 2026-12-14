@@ -206,6 +206,7 @@ export interface UserProfile {
   diplomas: string[];
   licenses: string[];
   languages: string[];
+  language_levels?: Record<string, string>;
   skills: string[];
   certifications: string[];
   has_portfolio: boolean;

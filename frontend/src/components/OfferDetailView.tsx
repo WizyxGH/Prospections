@@ -665,8 +665,8 @@ export function OfferDetailView({ offer: initialOffer, allOffers = [], prospects
                           onOfferMerged?.(offer.url, cand.url, offer.company, cand.company);
                           setMergeFeedback(
                             res.learned_alias
-                              ? `Fusionné ! Alias appris : ${res.learned_alias.alias} -> ${res.learned_alias.canonical}`
-                              : "Doublon fusionné et masqué."
+                              ? `Offres dédupliquées et fusionnées (variante ${res.learned_alias.alias} -> ${res.learned_alias.canonical}).`
+                              : "Offres dédupliquées et fusionnées."
                           );
                         } catch {
                           setMergeFeedback("Erreur lors de la fusion.");

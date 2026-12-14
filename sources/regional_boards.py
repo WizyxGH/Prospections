@@ -5,7 +5,7 @@ import re
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from typing import List
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 from bs4 import BeautifulSoup
 
@@ -735,7 +735,7 @@ def armonia_evenementiel(kind: str, city: str) -> List[dict]:
 
 def _boulangerie_loc_matches_city(loc_text: str, city: str) -> bool:
     c = (city or "").strip().lower()
-    if not c:
+    if not c or c in ("france", "toute la france", "all"):
         return True
     low = (loc_text or "").strip().lower()
     if not low:
@@ -821,6 +821,14 @@ def emploi_boulangerie(kind: str, city: str) -> List[dict]:
             if item["url"] not in seen_urls:
                 seen_urls.add(item["url"])
                 results.append(item)
+    if not results and city:
+        fallback_resp = _get("https://emploiboulangerie.fr/annonces")
+        if fallback_resp:
+            fallback_resp.encoding = "utf-8"
+            for item in _parse_emploiboulangerie_ssr(fallback_resp.text, kind, city):
+                if item["url"] not in seen_urls:
+                    seen_urls.add(item["url"])
+                    results.append(item)
     if results:
         return results
     resp = _get("https://www.emploiboulangerie.fr/")

@@ -297,6 +297,7 @@ DEFAULT_PROFILE: Dict[str, Any] = {
     "diplomas": [],
     "licenses": [],
     "languages": ["Français"],
+    "language_levels": {"Français": "Natif"},
     "skills": [],
     "certifications": [],
     "has_portfolio": False,
@@ -372,7 +373,17 @@ def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
     exclude_completely = bool(profile.get("exclude_companies_completely"))
     has_portfolio = bool(profile.get("has_portfolio", True))
     has_permis_b = any("permis b" in l or "véhicul" in l or "vehicul" in l for l in licenses)
-    speaks_english = any("anglais" in lg or "english" in lg for lg in languages)
+    lang_level_rank = {"a1": 1, "a2": 2, "b1": 3, "b2": 4, "c1": 5, "c2": 6, "natif": 7, "native": 7, "maternelle": 7}
+    raw_lang_levels = profile.get("language_levels") or {}
+    user_lang_ranks: Dict[str, int] = {}
+    for lg in languages:
+        base_lg = lg.split("(")[0].strip()
+        lvl_str = str(raw_lang_levels.get(base_lg) or raw_lang_levels.get(base_lg.capitalize()) or "").strip().lower()
+        if not lvl_str and "(" in lg:
+            lvl_str = lg.split("(", 1)[1].rstrip(")").strip().lower()
+        user_lang_ranks[base_lg] = lang_level_rank.get(lvl_str, 7 if "français" in base_lg or "francais" in base_lg else 4)
+    speaks_english = "anglais" in user_lang_ranks or "english" in user_lang_ranks
+    english_rank = user_lang_ranks.get("anglais", user_lang_ranks.get("english", 0))
     profile_domain_text = " ".join([*diplomas, *skills, *certs, str(profile.get("pitch") or "").lower()])
     has_profile_domain_info = bool(diplomas or skills)
 
@@ -458,9 +469,38 @@ def rescore_offers_from_profile(profile: Dict[str, Any]) -> int:
             elif re.search(r"permis\s*(?:de\s+conduire\s*)?(?:obligatoire|exig[eé]|requis)|v[eé]hicul[eé]|v[eé]hicule\s+(?:de\s+(?:fonction|service|soci[eé]t[eé])|fourni)|\bitin[eé]rant(?:e|s)?\b", text):
                 delta += 5 if has_permis_b else -25
 
-            # Langue anglaise
+            # Langues & niveaux (Anglais, Espagnol, Italien, Allemand)
             if re.search(r"anglais|english|fluent|bilingue|toeic|toefl", text):
-                delta += 6 if speaks_english else -20
+                req_en_rank = 3
+                if re.search(r"bilingue|c2|natif|native", text):
+                    req_en_rank = 6
+                elif re.search(r"courant|fluent|c1|professionnel|ma[îi]trise|toeic\s*(?:8\d\d|9\d\d)|toefl", text):
+                    req_en_rank = 5
+                elif re.search(r"\bb2\b|interm[eé]diaire\s+avanc[eé]|bon\s+niveau", text):
+                    req_en_rank = 4
+                elif re.search(r"\b(?:a1|a2)\b|notions|scolaire|d[eé]butant", text):
+                    req_en_rank = 2
+                if not speaks_english:
+                    delta -= 20
+                elif english_rank >= req_en_rank:
+                    delta += 8 if req_en_rank >= 5 else 6
+                elif english_rank + 1 == req_en_rank:
+                    delta -= 6
+                else:
+                    delta -= 16
+
+            for lg_name, lg_pat in (
+                ("espagnol", r"\bespagnol\b|\bspanish\b"),
+                ("italien", r"\bitalien\b|\bitalian\b"),
+                ("allemand", r"\ballemand\b|\bgerman\b"),
+            ):
+                if re.search(lg_pat, text):
+                    u_rank = user_lang_ranks.get(lg_name, 0)
+                    req_lg_rank = 5 if re.search(rf"{lg_pat}[^.\n]{{0,35}}(?:courant|bilingue|c1|c2|fluent)", text) else 3
+                    if u_rank >= req_lg_rank:
+                        delta += 6
+                    elif u_rank == 0 and re.search(rf"{lg_pat}[^.\n]{{0,35}}(?:exig[eé]|obligatoire|requis|imp[eé]ratif)", text):
+                        delta -= 15
 
             # Niveau d'études (gère les fourchettes ex: "Bac+2 à Bac+5" -> niveau min requis = Bac+2)
             req_edu = 0

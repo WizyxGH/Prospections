@@ -18,6 +18,7 @@ export const DEFAULT_PROFILE: UserProfile = {
   diplomas: [],
   licenses: [],
   languages: ["Français"],
+  language_levels: { Français: "Natif" },
   skills: [],
   certifications: [],
   has_portfolio: false,
@@ -38,6 +39,15 @@ const LICENSE_OPTIONS = [
 ];
 
 const LANGUAGE_OPTIONS = ["Français", "Anglais", "Espagnol", "Italien", "Allemand"];
+const LANGUAGE_LEVEL_OPTIONS = [
+  { value: "A1", label: "A1 · Débutant" },
+  { value: "A2", label: "A2 · Élémentaire" },
+  { value: "B1", label: "B1 · Intermédiaire" },
+  { value: "B2", label: "B2 · Avancé" },
+  { value: "C1", label: "C1 · Courant" },
+  { value: "C2", label: "C2 · Maîtrise" },
+  { value: "Natif", label: "Natif" },
+];
 
 interface ProfileSettingsPageProps {
   initialProfile: UserProfile;
@@ -380,17 +390,51 @@ export function ProfileSettingsPage({
               </div>
             </div>
             <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
-              <div className="text-xs font-semibold">Langues parlées</div>
-              <div className="flex flex-wrap gap-3">
-                {LANGUAGE_OPTIONS.map((lg) => (
-                  <label key={lg} className="flex cursor-pointer items-center gap-1.5 text-xs">
-                    <Checkbox
-                      checked={(profile.languages || []).includes(lg)}
-                      onCheckedChange={() => toggleList("languages", lg)}
-                    />
-                    <span>{lg}</span>
-                  </label>
-                ))}
+              <div className="text-xs font-semibold">Langues parlées &amp; niveau</div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {LANGUAGE_OPTIONS.map((lg) => {
+                  const active = (profile.languages || []).includes(lg);
+                  const level = profile.language_levels?.[lg] || (lg === "Français" ? "Natif" : "B2");
+                  return (
+                    <div key={lg} className="flex items-center justify-between gap-2 rounded border bg-background/60 px-2 py-1.5">
+                      <label className="flex cursor-pointer items-center gap-1.5 text-xs">
+                        <Checkbox
+                          checked={active}
+                          onCheckedChange={() => {
+                            toggleList("languages", lg);
+                            setProfile((prev) => {
+                              const nextLevels = { ...(prev.language_levels || {}) };
+                              if (!active && !nextLevels[lg]) {
+                                nextLevels[lg] = lg === "Français" ? "Natif" : "B2";
+                              }
+                              return { ...prev, language_levels: nextLevels };
+                            });
+                          }}
+                        />
+                        <span>{lg}</span>
+                      </label>
+                      {active && (
+                        <select
+                          aria-label={`Niveau en ${lg}`}
+                          value={level}
+                          onChange={(e) =>
+                            setProfile((prev) => ({
+                              ...prev,
+                              language_levels: { ...(prev.language_levels || {}), [lg]: e.target.value },
+                            }))
+                          }
+                          className="h-7 rounded border bg-background px-1.5 text-[11px]"
+                        >
+                          {LANGUAGE_LEVEL_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>

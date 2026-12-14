@@ -87,6 +87,29 @@ def _enrich_linkedin_detail(mission: dict, job_id: str, default_contract: str = 
     }
     employment = criteria.get("Type d’emploi") or criteria.get("Type d'emploi") or criteria.get("Employment type") or ""
     seniority = criteria.get("Niveau hiérarchique") or criteria.get("Seniority level") or ""
+    job_function = criteria.get("Fonction") or criteria.get("Job function") or ""
+    industries = criteria.get("Secteurs") or criteria.get("Industries") or ""
+    if seniority:
+        mission["seniority"] = seniority
+    if job_function:
+        mission["job_function"] = job_function
+    if industries:
+        mission["industries"] = industries
+    comp_link_el = detail.select_one("a.topcard__org-name-link[href], .topcard__flavor--black-link a[href]")
+    if comp_link_el and comp_link_el.get("href"):
+        mission["company_linkedin_url"] = comp_link_el["href"].split("?")[0]
+    salary_el = detail.select_one(".salary, .compensation__salary")
+    if salary_el:
+        sal_txt = _text(salary_el)
+        if sal_txt and not mission.get("rate"):
+            mission["rate"] = sal_txt[:80]
+    apply_el = detail.select_one("a.apply-button[href], .top-card-layout__cta-container a[href]")
+    if apply_el and apply_el.get("href"):
+        apply_href = apply_el["href"].strip()
+        if apply_href.startswith("http") and "linkedin.com" not in apply_href.lower():
+            mission["apply_link"] = apply_href
+    elif detail.select_one(".apply-button, .jobs-apply-button"):
+        mission["is_easy_apply"] = True
     if seniority and not mission.get("experience_req"):
         sen_low = seniority.lower()
         if any(k in sen_low for k in ("premier", "entry", "stagiaire", "internship")):
@@ -101,8 +124,10 @@ def _enrich_linkedin_detail(mission: dict, job_id: str, default_contract: str = 
     raw_desc = "\n".join(desc_el.stripped_strings) if desc_el else ""
     description = raw_desc.lower()
     if raw_desc:
-        mission["details"] = description[:6000]
-        mission["details_snippet"] = raw_desc[:6000]
+        meta_extras = [x for x in (f"Secteur : {industries}" if industries else "", f"Fonction : {job_function}" if job_function else "") if x]
+        enriched_snippet = f"{raw_desc}\n\n" + " · ".join(meta_extras) if meta_extras else raw_desc
+        mission["details"] = f"{description} {' '.join(meta_extras).lower()}"[:6000]
+        mission["details_snippet"] = enriched_snippet[:6000]
         mission["required_years"] = _required_years(description)
         reqs = extract_requirements({"title": mission["title"], "details": raw_desc[:6000]})
         for field in ("education", "certifications", "experience_req", "skills_req", "rate"):
