@@ -29,7 +29,7 @@ def browser_portals(kind: str, city: str) -> List[dict]:
     try:
         with sync_playwright() as p:
             browser = None
-            for ch in (None, "chrome", "msedge"):
+            for ch in ("chrome", "msedge", None):
                 try:
                     browser = p.chromium.launch(headless=True) if ch is None else p.chromium.launch(headless=True, channel=ch)
                     break

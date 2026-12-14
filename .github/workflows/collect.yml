@@ -63,7 +63,9 @@ jobs:
           UTC_HOUR=$(date -u +%H)
           if [ "${{ inputs.full_scrape }}" = "true" ] || { [ "${{ github.event_name }}" = "schedule" ] && { [ "$UTC_HOUR" = "00" ] || [ "$UTC_HOUR" = "12" ]; }; }; then
             FAST_FLAG=""
-            pip install playwright && playwright install chromium
+            if ! command -v google-chrome >/dev/null 2>&1; then
+              playwright install chromium
+            fi
           fi
           python web.py --auto-scrape-once --city "${{ matrix.city }}" --skip-post $FAST_FLAG
         env:
