@@ -383,7 +383,7 @@ def _compute_offer_flags_json(o: dict) -> str:
         flags["night"] = 1
     elif re.search(r"\b(?:travail\s+de\s+jour|horaires?\s+de\s+journ[eé]e|en\s+journ[eé]e)\b", raw, re.I):
         flags["shift"] = "jour"
-    elif re.search(r"travail de nuit|\bnuit\b|nocturne|nocturnes|horaires d[eé]cal[eé]s|soir[eé]e|astreinte|2x8|3x8|garde", raw, re.I):
+    elif re.search(r"travail de nuit|\bnuit\b|nocturne|nocturnes|horaires d[eé]cal[eé]s|soir[eé]e|astreinte|2x8|3x8|\b(?:de\s+garde|garde\s+de\s+nuit)\b", raw, re.I):
         flags["night"] = 1
     if re.search(r"\b(?:du\s+lundi\s+au\s+samedi|lundi\s+(?:au|[-–])\s*samedi)\b", raw, re.I):
         flags["days"] = "lun_sam"

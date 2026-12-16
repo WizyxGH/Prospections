@@ -419,7 +419,7 @@ function computeOfferFlags(row: Record<string, SqlValue>): string {
   } else if (/mi-temps|mi temps/i.test(hrsText)) {
     flags.hrs = 18;
   }
-  if (/travail de nuit|\bnuit\b|nocturne|nocturnes|horaires d[ée]cal[ée]s|soir[ée]e|astreinte|2x8|3x8|garde/i.test(raw)) {
+  if (/travail de nuit|\bnuit\b|nocturne|nocturnes|horaires d[ée]cal[ée]s|soir[ée]e|astreinte|2x8|3x8|\b(?:de\s+garde|garde\s+de\s+nuit)\b/i.test(raw)) {
     flags.night = 1;
   }
   const wkndCleaned = raw

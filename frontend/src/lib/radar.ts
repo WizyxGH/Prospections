@@ -1923,18 +1923,18 @@ export function getOfferMinExperienceYears(o: Offer): number | null {
   }
 
   let bodyVal: number | null = null;
-  const rangeM = bodyText.match(/(\d{1,2})\s*(?:à|a|–|-|\/)\s*(\d{1,2})\s*an(?:\(s\)|s)?(?=\s|$|[.,;:/-])/i);
+  const rangeM = bodyText.match(/(\d{1,2})\s*(?:à|a|–|-|\/|to)\s*(\d{1,2})\s*(?:an(?:\(s\)|s)?|years?|yrs?)(?=\s|$|[.,;:/-])/i);
   if (rangeM) {
     const v1 = parseInt(rangeM[1], 10);
     const v2 = parseInt(rangeM[2], 10);
     if (v1 <= 15 && v2 <= 20) bodyVal = v1;
   }
-  const gtM = bodyText.match(/(?:>|plus\s+de|sup[eé]rieur(?:e)?\s+[àa])\s*(\d{1,2})\s*an(?:\(s\)|s)?\s*(?:d['’]exp)?/i);
+  const gtM = bodyText.match(/(?:>|plus\s+de|sup[eé]rieur(?:e)?\s+[àa]|more\s+than|over)\s*(\d{1,2})\s*(?:an(?:\(s\)|s)?|years?|yrs?)\s*(?:d['’]exp|[^.\n]{0,25}?\bexperience)?/i);
   if (gtM) {
     const v = parseInt(gtM[1], 10) + 1;
     if (v <= 15) bodyVal = bodyVal === null ? v : Math.max(bodyVal, v);
   }
-  const singleM = bodyText.match(/(?:exp[eé]rience[^.\n]{0,30}?|minimum\s+|au\s+moins\s+|>=|≥\s*)(\d{1,2})\s*\+?\s*an(?:\(s\)|s)?|\b(\d{1,2})\s*\+?\s*an(?:\(s\)|s)?\s*(?:et\s+plus|minimum|mini|d['’]exp|\(?\s*(?:requis[e]?|exig[eé]e?|souhait[eé]e?|obligatoire|indispensable|appr[eé]ci[eé]e?)\s*\)?)/i);
+  const singleM = bodyText.match(/(?:(?:exp[eé]rience|minimum\s+(?:of\s+)?|at\s+least\s+)[^.\n]{0,30}?|minimum\s+|au\s+moins\s+|>=|≥\s*)(\d{1,2})\s*\+?\s*(?:an(?:\(s\)|s)?|years?|yrs?)\b|\b(\d{1,2})\s*\+?\s*(?:an(?:\(s\)|s)?|years?|yrs?)\s*(?:et\s+plus|minimum|mini|d['’]exp|[^.\n]{0,35}?\bexperience\b|\(?\s*(?:requis[e]?|exig[eé]e?|souhait[eé]e?|obligatoire|indispensable|appr[eé]ci[eé]e?|required)\s*\)?)/i);
   if (singleM) {
     const v = parseInt(singleM[1] || singleM[2], 10);
     if (v <= 15) bodyVal = bodyVal === null ? v : Math.max(bodyVal, v);
@@ -2009,6 +2009,26 @@ export function isRqthReserved(o: Offer): boolean {
     /(?:poste|offre|emploi)\s+(?:reserve|dedie)[e]?\s+[^.\n]{0,40}(?:rqth|handicap)/.test(text) ||
     /\b(?:rqth|boeth)\s*(?:obligatoire|exigee?|requise?|indispensable)\b/.test(text)
   );
+}
+
+export function getOfferApplicationDeadline(o: Offer): string | null {
+  const raw = decodeAndStripHtml(`${o.summary || ""}\n${(o.details_snippet || "").slice(0, 6000)}`);
+  const rx =
+    /(?:au\s+plus\s+tard\s+le|date\s+limite(?:\s+de\s+candidature)?|cl[oô]ture(?:\s+des\s+candidatures)?|postul(?:er|ez)\s+avant\s+le|candidatures?\s+avant\s+le|apply\s+by|closing\s+date|application\s+deadline)\s*[:\-]?\s*(\d{1,2}[./\-]\d{1,2}[./\-]\d{2,4}|\d{1,2}\s+(?:janvier|f[eé]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[eé]cembre|jan\.?|feb\.?|mar\.?|apr\.?|may|jun\.?|jul\.?|aug\.?|sep\.?|oct\.?|nov\.?|dec\.?)(?:\s+\d{4})?)/i;
+  const m = raw.match(rx);
+  if (!m) return null;
+  const token = m[1].trim();
+  const numM = token.match(/^(\d{1,2})[./\-](\d{1,2})[./\-](\d{2,4})$/);
+  if (numM) {
+    const d = parseInt(numM[1], 10);
+    const mo = parseInt(numM[2], 10);
+    const y = numM[3].length === 2 ? 2000 + parseInt(numM[3], 10) : parseInt(numM[3], 10);
+    const months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+      return `${d} ${months[mo - 1]} ${y}`;
+    }
+  }
+  return token;
 }
 
 export function getOfferStartDate(o: Offer): string | null {

@@ -266,12 +266,12 @@ def extract_requirements(mission: dict) -> dict:
         experience_req = f"{req_years}+ ans d'exp."
     else:
         range_m = re.search(
-            r"(?:exp[eé]rience[^.\n]{0,40}?)(\d{1,2})\s*(?:à|a|-|/|–)\s*(\d{1,2})\s*ans?|\b(\d{1,2})\s*(?:à|a|-|/|–)\s*(\d{1,2})\s*ans?\s*(?:d['’]exp|minimum|requis|exig[eé]|souhait[eé])",
+            r"(?:exp[eé]rience[^.\n]{0,40}?)(\d{1,2})\s*(?:à|a|-|/|–|to)\s*(\d{1,2})\s*(?:ans?|years?|yrs?)\b|\b(\d{1,2})\s*(?:à|a|-|/|–|to)\s*(\d{1,2})\s*(?:ans?|years?|yrs?)\s*(?:[^.\n]{0,30}?\bexp[eé]rience|d['’]exp|minimum|requis|exig[eé]|souhait[eé]|required)",
             exp_clean,
             re.I,
         )
         single_m = re.search(
-            r"(?:exp[eé]rience(?:\s+(?:exig[eé]e?|souhait[eé]e?|requise?|minimum|d['’]au\s+moins))?\s*[:\-]?\s*(?:de\s+|d['’])?(?:au\s+moins\s+|minimum\s+|plus\s+de\s+)?)(\d{1,2})\s*\+?\s*an(?:s|\(s\))?|(\d{1,2})\s*\+?\s*an(?:s|\(s\))?\s*(?:d['’]exp[eé]rience|minimum|d['’]exp|\(?\s*(?:requis[e]?|exig[eé]e?|souhait[eé]e?|obligatoire|indispensable|appr[eé]ci[eé]e?)\s*\)?)",
+            r"(?:(?:exp[eé]rience|minimum(?:\s+of)?)(?:\s+(?:exig[eé]e?|souhait[eé]e?|requise?|minimum|d['’]au\s+moins))?\s*[:\-]?\s*(?:de\s+|d['’])?(?:au\s+moins\s+|minimum\s+|plus\s+de\s+)?)(\d{1,2})\s*\+?\s*(?:an(?:s|\(s\))?|years?|yrs?)\b|(\d{1,2})\s*\+?\s*(?:an(?:s|\(s\))?|years?|yrs?)\s*(?:[^.\n]{0,35}?\bexperience\b|d['’]exp[eé]rience|minimum|d['’]exp|\(?\s*(?:requis[e]?|exig[eé]e?|souhait[eé]e?|obligatoire|indispensable|appr[eé]ci[eé]e?|required)\s*\)?)",
             exp_clean,
             re.I,
         )
