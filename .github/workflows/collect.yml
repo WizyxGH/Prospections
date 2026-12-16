@@ -5,7 +5,7 @@ name: Collecte
 
 on:
   schedule:
-    - cron: '17 6,9,12,15,18,21,0 * * *'
+    - cron: '17 6,10,14,18,22 * * *'
   workflow_dispatch:
     inputs:
       finalize_only:
@@ -59,10 +59,10 @@ jobs:
       - name: Collecter ${{ matrix.city }} vers Turso
         if: ${{ inputs.city == '' || inputs.city == matrix.city }}
         run: |
-          FAST_FLAG="--fast"
-          UTC_HOUR=$(date -u +%H)
-          if [ "${{ inputs.full_scrape }}" = "true" ] || { [ "${{ github.event_name }}" = "schedule" ] && { [ "$UTC_HOUR" = "00" ] || [ "$UTC_HOUR" = "12" ]; }; }; then
-            FAST_FLAG=""
+          FAST_FLAG=""
+          if [ "${{ inputs.fast_only }}" = "true" ]; then
+            FAST_FLAG="--fast"
+          else
             if ! command -v google-chrome >/dev/null 2>&1; then
               playwright install chromium
             fi

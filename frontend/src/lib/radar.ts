@@ -2707,7 +2707,7 @@ export function filterOffersByAlert(
     if (filterModes && !modesList.includes(getOfferMode(o))) continue;
 
     if (queryTerms.length > 0) {
-      const hay = `${o.title || ""} ${o.company || ""} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""} ${o.details_snippet || ""} ${o.skills_req || ""} ${o.education || ""} ${o.experience_req || ""} ${o.certifications || ""} ${o.notes || ""}`;
+      const hay = `${o.title || ""} ${o.company || ""} ${cleanCompanyName(o.company)} ${inferCompanyFromOffer(o)} ${o.prospect_match?.name || ""} ${o.summary || ""} ${o.metier || ""} ${o.details_snippet || ""} ${o.skills_req || ""} ${o.education || ""} ${o.experience_req || ""} ${o.certifications || ""} ${o.notes || ""}`;
       if (!matchesSmartSearch(hay, alert.query || "")) continue;
     }
 

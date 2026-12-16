@@ -3178,7 +3178,7 @@ def career_sites_jobs(kind: str, city: str, max_sites: int = 0) -> List[dict]:
     def _run_batch(batch: List[Tuple[str, str, str]], timeout_s: float) -> None:
         if not batch or timeout_s <= 0:
             return
-        pool = ThreadPoolExecutor(max_workers=32)
+        pool = ThreadPoolExecutor(max_workers=40)
         futs = [
             pool.submit(
                 _scrape_company_career,
@@ -3203,7 +3203,7 @@ def career_sites_jobs(kind: str, city: str, max_sites: int = 0) -> List[dict]:
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
 
-    deadline = time.monotonic() + 95.0
-    _run_batch(curated_targets, timeout_s=65.0)
+    deadline = time.monotonic() + 130.0
+    _run_batch(curated_targets, timeout_s=95.0)
     _run_batch(prospect_targets, timeout_s=max(0.0, deadline - time.monotonic()))
     return results

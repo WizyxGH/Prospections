@@ -556,6 +556,9 @@ def ensure_indexes():
             conn.execute("CREATE INDEX IF NOT EXISTS idx_prospects_siren ON prospects(siren)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_prospects_name ON prospects(name)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_prospects_name_lower ON prospects(LOWER(name))")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_status_score_seen ON offers(status, score DESC, last_seen_at DESC)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_city_lower ON offers(LOWER(city))")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_offers_details_fetched ON offers(details_fetched, status)")
         except Exception:
             pass
         finally:

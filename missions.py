@@ -2126,7 +2126,7 @@ def search_local_jobs(city: str = "Nice", limit: Optional[int] = None, fast_mode
         ): f"local:{task[0]}"
         for task in tasks
     }
-    pool_timeout = 110.0 if fast else 140.0
+    pool_timeout = 150.0 if fast else 180.0
     jobs = _collect_pool_bounded(pool, futs, timeout_s=pool_timeout)
 
     unique = {}
