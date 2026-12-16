@@ -103,6 +103,7 @@ export function FavsView({
                   >
                     <OfferCard
                       offer={o}
+                      prospects={prospects}
                       isViewed={isOfferViewed(o)}
                       onSelectOffer={onSelectOffer}
                       onDismiss={onDismissOffer}

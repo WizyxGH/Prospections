@@ -2017,6 +2017,7 @@ export function SearchView(props: SearchViewProps) {
               <OfferCard
                 key={offer.url}
                 offer={offer}
+                prospects={props.prospects}
                 isViewed={props.isOfferViewed?.(offer)}
                 onSelectOffer={props.onSelectOffer}
                 onDismiss={props.onDismissOffer}

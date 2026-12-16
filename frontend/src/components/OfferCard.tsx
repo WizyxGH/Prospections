@@ -13,7 +13,6 @@ import {
   formatTimeAgo,
   getApplicationStatusInfo,
   getContractBadgeInfo,
-  getOfferAddress,
   getOfferDisplayRate,
   getOfferDisplaySource,
   getOfferDurationLabel,
@@ -22,19 +21,21 @@ import {
   getOfferStartDate,
   getOfferTags,
   inferCompanyFromOffer,
+  refineOfferAddress,
 } from "@/lib/radar";
 import { cn } from "@/lib/utils";
-import type { Offer } from "@/types";
+import type { Offer, Prospect } from "@/types";
 
 interface OfferCardProps {
   offer: Offer;
+  prospects?: Prospect[];
   isViewed?: boolean;
   onSelectOffer?: (offer: Offer) => void;
   onDismiss: (offer: Offer) => void;
   onToggleStatus: (offer: Offer, targetStatus: "sauvegardé" | "postulé" | string) => void;
 }
 
-export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSelectOffer, onDismiss, onToggleStatus }: OfferCardProps) {
+export const OfferCard = memo(function OfferCard({ offer, prospects, isViewed = false, onSelectOffer, onDismiss, onToggleStatus }: OfferCardProps) {
   const tagsInfo = getOfferTags(offer);
   const cleanCompany = cleanCompanyName(offer.company || "");
   const cleanPmName = cleanCompanyName(offer.prospect_match?.name || "") || offer.prospect_match?.name || "";
@@ -65,7 +66,10 @@ export const OfferCard = memo(function OfferCard({ offer, isViewed = false, onSe
   const startDate = getOfferStartDate(offer);
   const durationLabel = getOfferDurationLabel(offer);
   const displayRate = getOfferDisplayRate(offer);
-  const address = getOfferAddress(offer);
+  const { address } = refineOfferAddress(
+    offer,
+    prospects ?? (offer.prospect_match ? [offer.prospect_match] : [])
+  );
   const cleanedSummary = cleanOfferSummary(offer.summary || "", {
     company: displayCompany,
     location: offer.location,
