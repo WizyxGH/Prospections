@@ -422,7 +422,9 @@ _COOKIE_LINE_RE = re.compile(
     r"(?:nous\s+utilisons\s+des\s+cookies|gestion\s+des\s+cookies|politique\s+(?:de\s+|relative\s+aux\s+)?cookies|"
     r"g[eé]rer\s+(?:mes\s+)?pr[eé]f[eé]rences|accepter\s+(?:et\s+continuer|tous\s+les\s+cookies)|"
     r"refuser\s+tous\s+les\s+cookies|param[eè]tres\s+des\s+cookies|cookies?\s+n[eé]cessaires|"
-    r"partenaires?\s+utilisent\s+des\s+cookies|consentement\s+aux\s+cookies|didomi|axeptio|onetrust|cookiebot|tarteaucitron)",
+    r"activation\s+des\s+cookies(?:\s+fonctionnels)?|"
+    r"partenaires?\s+utilisent\s+des\s+cookies|consentement\s+aux\s+cookies|didomi|axeptio|onetrust|cookiebot|tarteaucitron|"
+    r"^\s*(?:je\s+suis\s+int[eé]ress[eé]\(?e?\)?|i['’]m\s+interested|avis\s+de\s+confidentialit[eé]|lieu\s+du\s+poste|privacy\s+policy|cookie\s+policy)\s*$)",
     re.I,
 )
 
@@ -927,7 +929,8 @@ def fetch_offer_details(
             postal = str(addr.get("postalCode") or "").strip()
             locality = str(addr.get("addressLocality") or "").strip()
             if street and re.search(r"\d", street):
-                reqs["location"] = " ".join(p for p in (street, postal, locality) if p).strip()[:140]
+                from core.geo import normalize_french_address
+                reqs["location"] = normalize_french_address(" ".join(p for p in (street, postal, locality) if p).strip())[:140]
             elif postal or locality:
                 reqs["location"] = " ".join(p for p in (postal, locality) if p).strip()[:140]
 

@@ -421,12 +421,13 @@ def _mission(title, url, source, company="", location="", remote="", rate="", pu
     clean_comp = re.sub(r"\s+", " ", company or "").strip()
     if re.match(r"^(?:temps\s+(?:plein|partiel)(?:\s+(?:h\s*/\s*f|f\s*/\s*h))?\s*[-–]*|tp)$", clean_comp, re.I):
         clean_comp = ""
+    from core.geo import normalize_french_address
     return {
         "title": t,
         "url": url,
         "source": source,
         "company": clean_comp,
-        "location": re.sub(r"\s+", " ", location or "").strip(),
+        "location": normalize_french_address(re.sub(r"\s+", " ", location or "").strip()),
         "remote": remote,
         "rate": clean_rate,
         "published": published,

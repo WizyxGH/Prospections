@@ -153,6 +153,13 @@ class CertainAddressTests(unittest.TestCase):
         self.assertIsNone(geo.deduce_certain_address("Non précisé", "Nice"))
         self.assertIsNone(geo.deduce_certain_address("Randstad", "Nice"))
 
+    def test_normalize_french_address_reorders_trailing_number(self):
+        from core import geo
+        self.assertEqual(geo.normalize_french_address("Avenue Félix Faure 8, 06000 Nice"), "8 Avenue Félix Faure, 06000 Nice")
+        self.assertEqual(geo.normalize_french_address("Rue Deudon 2, Nice"), "2 Rue Deudon, Nice")
+        self.assertEqual(geo.normalize_french_address("Place du 8 Mai 1945, Nice"), "Place du 8 Mai 1945, Nice")
+        self.assertEqual(geo.normalize_french_address("12 Avenue Jean Médecin, 06000 Nice"), "12 Avenue Jean Médecin, 06000 Nice")
+
 
 if __name__ == "__main__":
     unittest.main()

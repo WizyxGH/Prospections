@@ -399,6 +399,27 @@ def has_street_address(location: str) -> bool:
     return bool(loc and _STREET_TYPE_RE.search(loc))
 
 
+_INVERTED_FR_NUM_RE = re.compile(
+    r"^(Rue|Avenue|Av\.?|Boulevard|Bd\.?|Place|Impasse|All[eé]e|Chemin|Cours|Promenade|Quai|Route|Voie|Passage|Square)"
+    r"\s+([^,0-9][^,]*?)\s+(\d{1,4}(?:\s?(?:bis|ter|quater|[a-z]))?)(?=\s*(?:,|$))",
+    re.I,
+)
+
+
+def normalize_french_address(address: str) -> str:
+    """Replace un numéro de rue placé en fin de voie (« Avenue Félix Faure 8 » -> « 8 Avenue Félix Faure »)."""
+    addr = re.sub(r"\s+", " ", (address or "").strip())
+    if not addr:
+        return ""
+    m = _INVERTED_FR_NUM_RE.match(addr)
+    if not m:
+        return addr
+    num_part = m.group(3).strip()
+    if re.fullmatch(r"(?:19|20)\d{2}", num_part):
+        return addr
+    return f"{num_part} {m.group(1)} {m.group(2).strip()}{addr[m.end():]}"
+
+
 def _parse_city_dept(location: str) -> Tuple[str, str]:
     loc = re.sub(r"\s+", " ", (location or "").strip())
     if not loc:
