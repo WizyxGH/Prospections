@@ -1579,6 +1579,7 @@ def _scrape_company_career_uncached(name: str, base: str, default_loc: str, kind
 
 _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Lagardère", "https://careers.lagardere.com/jobs", ""),
+    ("Petit Bateau", "https://petit-bateau.csod.com/ux/ats/careersite/1/home?c=petit-bateau&cfdd[0][id]=138&cfdd[0][options][0]=100&country=fr&lang=fr-FR", ""),
     ("Groupe Centaurus", "https://careers.groupecentaurus.com/fr/annonces", ""),
     ("EF Education First", "https://jobs.ef.com/en/sites/ef/jobs", ""),
     ("C&A", "https://jobs.canda.com/sitemap.xml", ""),
@@ -1662,7 +1663,6 @@ _CURATED_CAREER_SITES: List[Tuple[str, str, str]] = [
     ("Primark", "https://jobs.smartrecruiters.com/Primark", ""),
     ("Salomon", "https://jobs.smartrecruiters.com/Salomon", ""),
     ("Eric Bompard", "https://jobs.smartrecruiters.com/EricBompard", ""),
-    ("Petit Bateau", "https://petit-bateau.csod.com/ux/ats/careersite/1/home?c=petit-bateau&cfdd[0][id]=138&cfdd[0][options][0]=100&country=fr&lang=fr-FR", ""),
     ("Zadig & Voltaire", "https://jobs.smartrecruiters.com/ZadigEtVoltaire", ""),
     ("Faguo", "https://faguo.teamtailor.com", ""),
     ("Intersport (Teamtailor)", "https://intersport.teamtailor.com", ""),
@@ -3203,7 +3203,7 @@ def career_sites_jobs(kind: str, city: str, max_sites: int = 0) -> List[dict]:
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
 
-    deadline = time.monotonic() + 85.0
-    _run_batch(curated_targets, timeout_s=50.0)
+    deadline = time.monotonic() + 95.0
+    _run_batch(curated_targets, timeout_s=65.0)
     _run_batch(prospect_targets, timeout_s=max(0.0, deadline - time.monotonic()))
     return results
