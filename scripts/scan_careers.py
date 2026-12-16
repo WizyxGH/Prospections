@@ -2,7 +2,7 @@ import sqlite3
 import requests
 from bs4 import BeautifulSoup
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin
 
 CAREER_KEYWORDS = (
     "carriere", "carrieres", "career", "careers", "recrutement",

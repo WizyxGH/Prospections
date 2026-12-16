@@ -17,13 +17,11 @@ if _CORE_DIR not in sys.path:
     sys.path.insert(0, _CORE_DIR)
 import gzip
 import hmac
-import io
 import json
 import os
 import re
 import shutil
 import sqlite3
-import subprocess
 import tarfile
 import tempfile
 import threading
@@ -43,7 +41,6 @@ import urllib.request
 import app
 import company_sync
 import company_profiles
-import followup
 import missions
 import push_alerts
 import recherche

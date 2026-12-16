@@ -23,11 +23,10 @@ import csv
 import io
 import os
 import re
-import sqlite3
 import unicodedata
-from collections import Counter, defaultdict
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 

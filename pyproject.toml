@@ -4,4 +4,4 @@ line-length = 120
 exclude = [".git", ".venv", "venv", "node_modules", "frontend", "worker", "__pycache__"]
 
 [tool.ruff.lint]
-select = ["F811", "F821", "F823"]
+select = ["F401", "F811", "F821", "F823"]

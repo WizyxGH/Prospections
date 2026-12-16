@@ -9,7 +9,6 @@ from datetime import date, timedelta
 from typing import Dict, List, Optional
 
 import requests
-import sqlite3
 
 import storage
 

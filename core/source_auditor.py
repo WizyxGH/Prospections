@@ -23,7 +23,7 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor, wait as _futures_wait
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import requests

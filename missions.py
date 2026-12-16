@@ -26,7 +26,7 @@ try:
 except ImportError:
     cffi_requests = None
 
-from app import USER_AGENT, Offer
+from app import Offer
 import recherche
 from scraper_guard import source_health_guard
 import storage
@@ -61,13 +61,7 @@ from sources.regional_boards import (
     talent_com,
 )
 from sources.http import (
-    ALTERNANCE_RE,
-    CDD_RE,
-    FREELANCE_RE,
     HEADERS,
-    INTERIM_RE,
-    STAGE_RE,
-    YEARS_RE,
     _get,
     _http_session,
     _mission,
@@ -75,20 +69,12 @@ from sources.http import (
     _required_years,
     _text,
     detect_contract,
-    extract_rate_from_text,
     fetch_many_sync,
-    normalize_rate,
     parse_html_fast,
 )
-from sources.france_travail import _FT_CITY_CODES, _france_travail, france_travail
+from sources.france_travail import _france_travail, france_travail
 from sources.wttj import (
-    WTTJ_APP_ID,
-    WTTJ_CONTRACT_MAP,
-    WTTJ_EDU_MAP,
-    WTTJ_PUBLIC_KEY,
     _local_wttj,
-    _wttj_hits,
-    _wttj_mission,
     welcome_to_the_jungle,
 )
 
@@ -1542,13 +1528,7 @@ def _format_french_date(iso_str: str) -> str:
 
 
 from offer_enrichment import (
-    EXPIRED_OFFER_RE,
-    _CERT_PATTERNS,
-    _EDU_PATTERNS,
-    _SKILL_PATTERNS,
-    _clean_html_description,
     _extract_client_company_from_text,
-    _extract_jsonld_job,
     extract_requirements,
     fetch_offer_details as _fetch_offer_details_impl,
 )

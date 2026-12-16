@@ -3,7 +3,6 @@ import base64
 import json
 import os
 import threading
-from pathlib import Path
 from urllib.parse import urlparse
 
 import storage
