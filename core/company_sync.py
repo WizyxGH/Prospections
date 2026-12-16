@@ -665,6 +665,7 @@ def refresh_incomplete_prospects(
             return 0
 
         updates: List[Tuple] = []
+        updated = 0
         now = datetime.now().isoformat(timespec="seconds")
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             futs = {
@@ -724,7 +725,7 @@ def refresh_incomplete_prospects(
             )
             conn.commit()
         removed = _deduplicate_ext_prospects(conn)
-        return len(updates) + removed
+        return len(updates) + updated + removed
     finally:
         conn.close()
 

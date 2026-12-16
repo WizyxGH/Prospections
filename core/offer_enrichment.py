@@ -756,6 +756,9 @@ def fetch_offer_details(
     li_m = re.search(r"linkedin\.com/jobs/view/(?:[^/?#]*-)?(\d{6,})", url, re.I) or re.search(r"currentJobId=(\d{6,})", url, re.I)
     if li_m:
         url = f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{li_m.group(1)}"
+    td_m = re.search(r"talentdetection\.com/fr-fr/emplois/(\d+\.html)", url, re.I)
+    if td_m:
+        url = f"https://www.hellowork.com/fr-fr/emplois/{td_m.group(1)}"
     try:
         resp = http.get(url, headers=headers, timeout=15, allow_redirects=True)
     except requests.RequestException:

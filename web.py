@@ -1654,7 +1654,7 @@ def _resolve_company_domain(company_name: str) -> str:
 
     domain = ""
     try:
-        conn = _db_connect()
+        conn = get_db(PROSPECTS_DB)
         try:
             row = conn.execute(
                 "SELECT website FROM prospects WHERE lower(name) = ? AND website IS NOT NULL AND website != '' LIMIT 1",
@@ -1792,6 +1792,7 @@ class Handler(BaseHTTPRequestHandler):
                 lambda: get_company_detail(cname, csiren),
             )
         elif url.path == "/api/offers/detail":
+            import offer_enrichment
             offer_id = int(params.get("id") or 0) if str(params.get("id") or "").isdigit() else 0
             offer_url = params.get("url", "").strip()
             if (not offer_id and not offer_url) or not storage.db_exists(PROSPECTS_DB):
@@ -1907,6 +1908,28 @@ class Handler(BaseHTTPRequestHandler):
                         )
                         conn.commit()
                         _bump_db_version()
+                if not expired:
+                    import geo as _geo_mod
+                    cur_loc_str = str(o.get("location") or "").strip()
+                    if not _geo_mod.has_street_address(cur_loc_str) or o.get("latitude") is None or o.get("longitude") is None:
+                        deduced = _geo_mod.deduce_certain_address(
+                            o.get("company") or "",
+                            cur_loc_str or (o.get("city") or ""),
+                        )
+                        if deduced and deduced.get("address"):
+                            upd_loc = deduced["address"] if not _geo_mod.has_street_address(cur_loc_str) else cur_loc_str
+                            upd_lat = o.get("latitude") if o.get("latitude") is not None else deduced.get("latitude")
+                            upd_lon = o.get("longitude") if o.get("longitude") is not None else deduced.get("longitude")
+                            if upd_loc != cur_loc_str or upd_lat != o.get("latitude") or upd_lon != o.get("longitude"):
+                                o["location"] = upd_loc
+                                o["latitude"] = upd_lat
+                                o["longitude"] = upd_lon
+                                conn.execute(
+                                    "UPDATE offers SET location = ?, latitude = ?, longitude = ? WHERE url = ?",
+                                    (upd_loc, upd_lat, upd_lon, offer_url),
+                                )
+                                conn.commit()
+                                _bump_db_version()
                 self._json({"offer": o, "expired": expired})
             finally:
                 conn.close()

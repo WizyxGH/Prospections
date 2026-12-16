@@ -369,3 +369,180 @@ def detect_hub(loc_clean: str) -> str:
     if "06" in clean or "paca" in clean:
         return "nice"
     return ""
+
+
+_CERTAIN_ADDR_CACHE: dict[tuple[str, str], Optional[dict]] = {}
+_CERTAIN_ADDR_LOCK = None
+
+
+def _get_addr_lock():
+    global _CERTAIN_ADDR_LOCK
+    if _CERTAIN_ADDR_LOCK is None:
+        import threading
+        _CERTAIN_ADDR_LOCK = threading.Lock()
+    return _CERTAIN_ADDR_LOCK
+
+
+_STREET_TYPE_RE = re.compile(
+    r"\b(?:rue|avenue|av\.?|boulevard|bd\.?|place|impasse|all[eé]e|chemin|cours|promenade|quai|route|voie|passage|square)\b",
+    re.I,
+)
+_GENERIC_COMPANY_RE = re.compile(
+    r"^(?:entreprise|confidentiel|anonyme|non\s*pr[eé]cis[eé]|client\s*final|recrutement|drh|rh|—|-)$",
+    re.I,
+)
+
+
+def has_street_address(location: str) -> bool:
+    """Retourne True si la localisation contient déjà une adresse de rue exploitable."""
+    loc = (location or "").strip()
+    return bool(loc and _STREET_TYPE_RE.search(loc))
+
+
+def _parse_city_dept(location: str) -> Tuple[str, str]:
+    loc = re.sub(r"\s+", " ", (location or "").strip())
+    if not loc:
+        return "", ""
+    dept = ""
+    m_cp = re.search(r"\b(\d{5})\b", loc)
+    if m_cp:
+        dept = m_cp.group(1)[:2]
+    else:
+        m_dept = re.search(r"(?:^|\s|-)(\d{2})(?:\s|$)", loc)
+        if m_dept:
+            dept = m_dept.group(1)
+    cleaned = re.sub(r"\b\d{5}\b|\b\d{2}\b", " ", loc)
+    cleaned = re.sub(r"[-/,()]+", " ", cleaned)
+    city = re.sub(r"\s+", " ", cleaned).strip()
+    if city.lower() in ("france", "teletravail", "télétravail", "remote", "paca", "emploi local"):
+        return "", dept
+    return city, dept
+
+
+def _insee_single_city_address(company: str, city: str, dept: str) -> Optional[dict]:
+    from core.company_sync import _clean_insee_query, _fetch_insee_results, _same_city, normalize_company_key
+
+    query = _clean_insee_query(company)
+    if not query:
+        return None
+    results = _fetch_insee_results(query, dept) or ([] if not dept else _fetch_insee_results(query, ""))
+    if not results:
+        return None
+    target_key = normalize_company_key(company)
+    chosen = None
+    for item in results:
+        cand_name = item.get("nom_complet") or item.get("nom_raison_sociale") or ""
+        cand_key = normalize_company_key(cand_name)
+        if target_key and (target_key in cand_key or cand_key in target_key):
+            chosen = item
+            break
+    if not chosen:
+        return None
+
+    candidates: dict[str, dict] = {}
+    all_ests = list(chosen.get("matching_etablissements") or [])
+    if isinstance(chosen.get("siege"), dict):
+        all_ests.append(chosen["siege"])
+    for est in all_ests:
+        if not isinstance(est, dict):
+            continue
+        if (est.get("etat_administratif") or "A").upper() != "A":
+            continue
+        est_city = (est.get("libelle_commune") or "").strip()
+        if not est_city or not _same_city(city, est_city):
+            continue
+        addr = re.sub(r"\s+", " ", (est.get("adresse") or "").strip())
+        if not addr or not has_street_address(addr):
+            continue
+        try:
+            lat = float(est["latitude"]) if est.get("latitude") not in (None, "") else None
+            lon = float(est["longitude"]) if est.get("longitude") not in (None, "") else None
+        except (TypeError, ValueError):
+            lat, lon = None, None
+        candidates.setdefault(addr.lower(), {"address": addr, "latitude": lat, "longitude": lon, "source": "insee"})
+    if len(candidates) == 1:
+        return next(iter(candidates.values()))
+    return None
+
+
+def _osm_single_city_address(company: str, city: str) -> Optional[dict]:
+    from core.company_sync import _same_city, normalize_company_key
+
+    target_key = normalize_company_key(company)
+    if not target_key:
+        return None
+    params = urlencode({
+        "q": f"{company}, {city}, France",
+        "format": "jsonv2",
+        "addressdetails": 1,
+        "limit": 5,
+    })
+    req = Request(
+        f"https://nominatim.openstreetmap.org/search?{params}",
+        headers={"User-Agent": BAN_USER_AGENT},
+    )
+    try:
+        with urlopen(req, timeout=8) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, ValueError, OSError):
+        return None
+    if not isinstance(payload, list):
+        return None
+
+    candidates: dict[str, dict] = {}
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        if item.get("category") in ("highway", "boundary", "place"):
+            continue
+        addr_obj = item.get("address") or {}
+        osm_city = addr_obj.get("city") or addr_obj.get("town") or addr_obj.get("village") or addr_obj.get("municipality") or ""
+        if not osm_city or not _same_city(city, osm_city):
+            continue
+        road = (addr_obj.get("road") or "").strip()
+        if not road:
+            continue
+        item_name = item.get("name") or (item.get("display_name") or "").split(",")[0]
+        item_key = normalize_company_key(item_name)
+        if not item_key or (target_key not in item_key and item_key not in target_key):
+            continue
+        num = (addr_obj.get("house_number") or "").strip()
+        pc = (addr_obj.get("postcode") or "").strip()
+        street = f"{num} {road}".strip() if num else road
+        formatted = f"{street}, {pc} {osm_city}".strip(", ")
+        try:
+            lat = float(item["lat"])
+            lon = float(item["lon"])
+        except (KeyError, TypeError, ValueError):
+            lat, lon = None, None
+        candidates.setdefault(street.lower(), {"address": formatted, "latitude": lat, "longitude": lon, "source": "osm"})
+    if len(candidates) == 1:
+        return next(iter(candidates.values()))
+    return None
+
+
+def deduce_certain_address(company: str, location: str, *, dept_hint: str = "") -> Optional[dict]:
+    """Déduit l'adresse et les coordonnées GPS d'une entreprise uniquement s'il existe un établissement unique dans la ville."""
+    comp = re.sub(r"\s+", " ", (company or "").strip())
+    if not comp or _GENERIC_COMPANY_RE.match(comp):
+        return None
+    try:
+        from core.company_sync import is_intermediary_company
+        if is_intermediary_company(comp):
+            return None
+    except Exception:
+        pass
+    city, parsed_dept = _parse_city_dept(location)
+    dept = dept_hint or parsed_dept
+    if not city:
+        return None
+    cache_key = (comp.lower(), _normalize_city(city))
+    lock = _get_addr_lock()
+    with lock:
+        if cache_key in _CERTAIN_ADDR_CACHE:
+            return _CERTAIN_ADDR_CACHE[cache_key]
+
+    result = _insee_single_city_address(comp, city, dept) or _osm_single_city_address(comp, city)
+    with lock:
+        _CERTAIN_ADDR_CACHE[cache_key] = result
+    return result

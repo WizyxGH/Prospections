@@ -110,5 +110,49 @@ class TestGeo(unittest.TestCase):
             build_geo_condition("Nice", "999", conn=self.conn)
 
 
+class CertainAddressTests(unittest.TestCase):
+    def setUp(self):
+        from core import geo
+        geo._CERTAIN_ADDR_CACHE.clear()
+
+    def test_insee_unique_establishment_returns_address(self):
+        from core import geo
+        fake_insee = [{
+            "nom_complet": "BANANA MOON",
+            "matching_etablissements": [{
+                "etat_administratif": "A",
+                "libelle_commune": "NICE",
+                "adresse": "12 RUE MASSENA 06000 NICE",
+                "latitude": "43.6975",
+                "longitude": "7.2692",
+            }],
+        }]
+        with patch("core.company_sync._fetch_insee_results", return_value=fake_insee):
+            res = geo.deduce_certain_address("Banana Moon", "06000 Nice")
+        self.assertIsNotNone(res)
+        self.assertEqual(res["address"], "12 RUE MASSENA 06000 NICE")
+        self.assertEqual(res["source"], "insee")
+        self.assertAlmostEqual(res["latitude"], 43.6975)
+
+    def test_insee_multiple_establishments_returns_none(self):
+        from core import geo
+        fake_insee = [{
+            "nom_complet": "BOULANGERIE TEST",
+            "matching_etablissements": [
+                {"etat_administratif": "A", "libelle_commune": "NICE", "adresse": "10 AVENUE JEAN MEDECIN 06000 NICE"},
+                {"etat_administratif": "A", "libelle_commune": "NICE", "adresse": "45 RUE DE FRANCE 06000 NICE"},
+            ],
+        }]
+        with patch("core.company_sync._fetch_insee_results", return_value=fake_insee), \
+             patch("core.geo._osm_single_city_address", return_value=None):
+            res = geo.deduce_certain_address("Boulangerie Test", "Nice")
+        self.assertIsNone(res)
+
+    def test_generic_or_intermediary_company_skipped(self):
+        from core import geo
+        self.assertIsNone(geo.deduce_certain_address("Non précisé", "Nice"))
+        self.assertIsNone(geo.deduce_certain_address("Randstad", "Nice"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -489,7 +489,6 @@ class WebLogicTest(unittest.TestCase):
                 missions.source_health_guard = old_guard
 
     def test_hellowork_jsonld_and_indeed_taxonomy_enrichment(self):
-        import json
         import missions
         import offer_enrichment
 
