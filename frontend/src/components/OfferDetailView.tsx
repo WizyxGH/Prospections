@@ -514,13 +514,34 @@ export function OfferDetailView({ offer: initialOffer, allOffers = [], prospects
                   <ExternalLink className="h-3 w-3" />
                 </a>
               )}
-              <span
-                className="inline-flex items-center gap-1"
-                title={isSireneAddress ? "Adresse exacte de l'établissement (Sirene)" : undefined}
-              >
-                <MapPin className="h-3.5 w-3.5 shrink-0" />
-                {mode !== "remote" ? address : offer.location || "Full Remote"}
-              </span>
+              {mode !== "remote" && address ? (
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                    address.includes(",") || /\d/.test(address)
+                      ? address
+                      : offer.latitude != null && offer.longitude != null
+                        ? `${offer.latitude},${offer.longitude}`
+                        : address
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 hover:text-primary hover:underline"
+                  title={
+                    isSireneAddress
+                      ? "Adresse exacte de l'établissement (Sirene) — Ouvrir dans Google Maps"
+                      : "Ouvrir l'adresse dans Google Maps"
+                  }
+                >
+                  <MapPin className="h-3.5 w-3.5 shrink-0" />
+                  {address}
+                  <ExternalLink className="h-3 w-3 opacity-60" />
+                </a>
+              ) : (
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5 shrink-0" />
+                  {offer.location || "Full Remote"}
+                </span>
+              )}
               {offer.published && (
                 <span className="inline-flex items-center gap-1 text-xs">
                   <Calendar className="h-3.5 w-3.5 shrink-0" />
