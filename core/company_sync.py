@@ -13,7 +13,10 @@ from typing import Dict, List, Optional, Tuple
 
 import requests
 
-import geo
+try:
+    from core import geo
+except ImportError:
+    import geo
 import storage
 
 PROSPECTS_DB = storage.PROSPECTS_DB

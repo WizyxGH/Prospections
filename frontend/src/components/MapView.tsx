@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Expand, Layers, MapPin, Minimize2, X } from "lucide-react";
+import { Expand, Home, Layers, MapPin, Minimize2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { clusterByPixelGrid, type MapCluster } from "@/lib/map-clusters";
@@ -18,11 +18,18 @@ export interface MapMarkerItem<T> {
   data: T;
 }
 
+export interface HomeLocation {
+  lat: number;
+  lng: number;
+  address?: string;
+}
+
 interface MapViewProps<T> {
   items: MapMarkerItem<T>[];
   unlocatedCount: number;
   entityLabel: string;
   onOpenItem: (item: T) => void;
+  homeLocation?: HomeLocation | null;
 }
 
 type MapStyle = "plan" | "satellite";
@@ -86,10 +93,11 @@ function buildMarkerIcon<T>(cluster: MapCluster<MapMarkerItem<T>>, isActive = fa
   });
 }
 
-export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: MapViewProps<T>) {
+export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem, homeLocation }: MapViewProps<T>) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
+  const homeLayerRef = useRef<L.LayerGroup | null>(null);
   const tilesRef = useRef<L.TileLayer | null>(null);
   const [mapStyle, setMapStyle] = useState<MapStyle>("plan");
   const [fullscreen, setFullscreen] = useState(false);
@@ -119,6 +127,7 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
     );
     mapRef.current = map;
     layerRef.current = L.layerGroup().addTo(map);
+    homeLayerRef.current = L.layerGroup().addTo(map);
     const t0 = setTimeout(() => map.invalidateSize(), 60);
     const t1 = setTimeout(() => map.invalidateSize(), 260);
     let ro: ResizeObserver | null = null;
@@ -134,6 +143,7 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
       map.remove();
       mapRef.current = null;
       layerRef.current = null;
+      homeLayerRef.current = null;
       tilesRef.current = null;
     };
   }, []);
@@ -159,6 +169,26 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
     }
     tilesRef.current = layer.addTo(map);
   }, [mapStyle]);
+
+  useEffect(() => {
+    const homeLayer = homeLayerRef.current;
+    if (!homeLayer) return;
+    homeLayer.clearLayers();
+    if (!homeLocation || !Number.isFinite(homeLocation.lat) || !Number.isFinite(homeLocation.lng)) return;
+    const homeIcon = L.divIcon({
+      className: "",
+      iconSize: [30, 30],
+      iconAnchor: [15, 15],
+      html: `<div title="Mon domicile" style="width:30px;height:30px;border-radius:9999px;background:#059669;color:#fff;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;cursor:pointer;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>`,
+    });
+    const marker = L.marker([homeLocation.lat, homeLocation.lng], {
+      icon: homeIcon,
+      zIndexOffset: 900,
+    });
+    const addrText = homeLocation.address ? `<br/><span style="opacity:.85">${escapeHtml(homeLocation.address)}</span>` : "";
+    marker.bindTooltip(`<strong>Mon domicile</strong>${addrText}`, { direction: "top", offset: [0, -14] });
+    marker.addTo(homeLayer);
+  }, [homeLocation?.lat, homeLocation?.lng, homeLocation?.address]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -283,6 +313,19 @@ export function MapView<T>({ items, unlocatedCount, entityLabel, onOpenItem }: M
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {homeLocation && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+              onClick={() => mapRef.current?.setView([homeLocation.lat, homeLocation.lng], 14, { animate: true })}
+              title={homeLocation.address ? `Centrer sur mon domicile (${homeLocation.address})` : "Centrer sur mon domicile"}
+            >
+              <Home className="mr-1 h-3 w-3" />
+              Domicile
+            </Button>
+          )}
           <Button
             type="button"
             variant={mapStyle === "plan" ? "secondary" : "ghost"}

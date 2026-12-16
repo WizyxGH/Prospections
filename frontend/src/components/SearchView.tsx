@@ -1942,6 +1942,11 @@ export function SearchView(props: SearchViewProps) {
                 items={crmMapData.items}
                 unlocatedCount={crmMapData.unlocatedCount}
                 entityLabel="entreprise(s)"
+                homeLocation={
+                  props.userProfile?.home_lat != null && props.userProfile?.home_lng != null
+                    ? { lat: props.userProfile.home_lat, lng: props.userProfile.home_lng, address: props.userProfile.home_address }
+                    : null
+                }
                 onOpenItem={(item) => {
                   props.onSearchQChange((item as CrmItem).name);
                   setViewMode("list");
@@ -1954,6 +1959,11 @@ export function SearchView(props: SearchViewProps) {
                 items={offerMapData.items}
                 unlocatedCount={offerMapData.unlocatedCount}
                 entityLabel="annonce(s)"
+                homeLocation={
+                  props.userProfile?.home_lat != null && props.userProfile?.home_lng != null
+                    ? { lat: props.userProfile.home_lat, lng: props.userProfile.home_lng, address: props.userProfile.home_address }
+                    : null
+                }
                 onOpenItem={(offer) => props.onSelectOffer?.(offer as Offer)}
               />
             </Suspense>

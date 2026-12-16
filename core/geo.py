@@ -486,14 +486,15 @@ def _insee_single_city_address(company: str, city: str, dept: str) -> Optional[d
     return None
 
 
-def _osm_single_city_address(company: str, city: str) -> Optional[dict]:
-    from core.company_sync import _same_city, normalize_company_key
+_VENUE_PREFIX_RE = re.compile(
+    r"^(?:h[oô]tel(?:\s*[-–]\s*restaurant)?|restaurant|boutique|magasin|clinique|centre|r[eé]sidence|camping)\s+",
+    re.I,
+)
 
-    target_key = normalize_company_key(company)
-    if not target_key:
-        return None
+
+def _query_nominatim(query: str) -> list:
     params = urlencode({
-        "q": f"{company}, {city}, France",
+        "q": query,
         "format": "jsonv2",
         "addressdetails": 1,
         "limit": 5,
@@ -506,15 +507,29 @@ def _osm_single_city_address(company: str, city: str) -> Optional[dict]:
         with urlopen(req, timeout=8) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except (HTTPError, URLError, TimeoutError, ValueError, OSError):
+        return []
+    return payload if isinstance(payload, list) else []
+
+
+def _osm_single_city_address(company: str, city: str) -> Optional[dict]:
+    from core.company_sync import _same_city, normalize_company_key
+
+    stripped = _VENUE_PREFIX_RE.sub("", company).strip()
+    target_keys = [k for k in (normalize_company_key(company), normalize_company_key(stripped)) if k]
+    if not target_keys:
         return None
-    if not isinstance(payload, list):
+    payload = _query_nominatim(f"{company}, {city}, France")
+    if not payload and stripped and stripped.lower() != company.lower():
+        payload = _query_nominatim(f"{stripped}, {city}, France")
+    if not payload:
         return None
 
     candidates: dict[str, dict] = {}
     for item in payload:
         if not isinstance(item, dict):
             continue
-        if item.get("category") in ("highway", "boundary", "place"):
+        cat = item.get("category") or ""
+        if cat in ("highway", "boundary", "place"):
             continue
         addr_obj = item.get("address") or {}
         osm_city = addr_obj.get("city") or addr_obj.get("town") or addr_obj.get("village") or addr_obj.get("municipality") or ""
@@ -525,7 +540,7 @@ def _osm_single_city_address(company: str, city: str) -> Optional[dict]:
             continue
         item_name = item.get("name") or (item.get("display_name") or "").split(",")[0]
         item_key = normalize_company_key(item_name)
-        if not item_key or (target_key not in item_key and item_key not in target_key):
+        if not item_key or not any(tk in item_key or item_key in tk for tk in target_keys):
             continue
         num = (addr_obj.get("house_number") or "").strip()
         pc = (addr_obj.get("postcode") or "").strip()
@@ -536,10 +551,30 @@ def _osm_single_city_address(company: str, city: str) -> Optional[dict]:
             lon = float(item["lon"])
         except (KeyError, TypeError, ValueError):
             lat, lon = None, None
-        candidates.setdefault(street.lower(), {"address": formatted, "latitude": lat, "longitude": lon, "source": "osm"})
-    if len(candidates) == 1:
-        return next(iter(candidates.values()))
-    return None
+        prio = (1 if num else 0, 1 if cat in ("tourism", "amenity", "shop") else 0)
+        prev = candidates.get(street.lower())
+        if prev is None or prio > prev["_prio"]:
+            candidates[street.lower()] = {
+                "address": formatted,
+                "latitude": lat,
+                "longitude": lon,
+                "source": "osm",
+                "_prio": prio,
+            }
+    vals = list(candidates.values())
+    if not vals:
+        return None
+    if len(vals) > 1:
+        # Si tous les points OSM sont dans un rayon de 200 m (ex. même immeuble sur 2 rues d'angle), on garde le meilleur.
+        pts = [(v["latitude"], v["longitude"]) for v in vals if v["latitude"] is not None and v["longitude"] is not None]
+        if len(pts) != len(vals):
+            return None
+        lat0, lon0 = pts[0]
+        if any(_haversine_km(lat0, lon0, la, lo) > 0.2 for la, lo in pts[1:]):
+            return None
+    best = max(vals, key=lambda v: v["_prio"])
+    best.pop("_prio", None)
+    return best
 
 
 def deduce_certain_address(company: str, location: str, *, dept_hint: str = "") -> Optional[dict]:
