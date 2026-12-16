@@ -2970,8 +2970,10 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
     const hasWinnerCoords = typeof winner.latitude === "number" && typeof winner.longitude === "number";
     const hasLoserCoords = typeof loser.latitude === "number" && typeof loser.longitude === "number";
     const useLoserCoords = hasLoserCoords && (!hasWinnerCoords || preferLoserLoc);
+    const mergedFlags = { ...parseOfferFlags(loser), ...parseOfferFlags(winner) };
     return {
       ...winner,
+      offer_flags: Object.keys(mergedFlags).length ? JSON.stringify(mergedFlags) : winner.offer_flags,
       alt_sources: collectAltSources(winner, loser),
       company:
         !isOpaqueDedupeCompany(winner.company) || isOpaqueDedupeCompany(loser.company)
@@ -3012,6 +3014,7 @@ export function deduplicateOffers(offers: Offer[]): Offer[] {
   const isSameCompanyOrText = (a: Offer, compA: string, b: Offer, compB: string, titleKeyLen = 0): boolean => {
     if (compA && compB && compA.length >= 4 && compB.length >= 4) {
       if (compA.startsWith(compB) || compB.startsWith(compA)) return true;
+      if (compA.length >= 6 && compB.length >= 6 && (compA.includes(compB) || compB.includes(compA))) return true;
     }
     if (titleKeyLen >= 42) return true;
     const wa = significantWords(a);
