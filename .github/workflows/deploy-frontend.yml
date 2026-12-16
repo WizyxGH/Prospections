@@ -10,7 +10,7 @@ name: Déploiement du frontend
 
 on:
   push:
-    branches: [master]
+    branches: [main]
     paths:
       - 'frontend/**'
       - 'config/**'

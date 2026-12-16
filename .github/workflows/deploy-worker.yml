@@ -8,7 +8,7 @@ name: Déploiement du Worker API
 
 on:
   push:
-    branches: [master]
+    branches: [main]
     paths:
       - 'worker/**'
       - '.github/workflows/deploy-worker.yml'
