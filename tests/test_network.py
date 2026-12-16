@@ -100,13 +100,15 @@ class MessageTest(unittest.TestCase):
 
 class ImportTest(unittest.TestCase):
     def test_interactions_ignore_mes_propres_lignes(self):
+        from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp:
             archive = Path(tmp)
             (archive / "Messages.csv").write_text(
                 "Sender Name,Recipient,Date,Message\nFlorian,Bruno Petit,2024-04-05 10:12,Bonjour\n",
                 encoding="utf-8",
             )
-            stats_index = network.interaction_index(archive)
+            with patch.object(network, "my_names", return_value={"florian"}):
+                stats_index = network.interaction_index(archive)
             self.assertEqual(network.normalize("Bruno Petit"), list(stats_index)[0])
             self.assertEqual(stats_index["bruno petit"]["messages"], 1)
 
