@@ -830,7 +830,7 @@ def fetch_offer_details(
         nuxt_el = soup.select_one("#__NUXT_DATA__")
         if nuxt_el and nuxt_el.string:
             try:
-                from sources.regional_boards import _decode_nuxt_data, _format_jobleads_rate
+                from sources.regional_boards import _decode_nuxt_data
                 root = _decode_nuxt_data(json.loads(nuxt_el.string), 0)
                 j = ((root.get("pinia") or {}).get("job-store") or {}).get("job") or {}
                 jl_desc = _clean_html_description(j.get("description") or "")
@@ -839,9 +839,6 @@ def fetch_offer_details(
                     reqs["details_snippet"] = jl_desc[:12000]
                     if j.get("company"):
                         reqs["company"] = _clean_real_company(str(j["company"]))
-                    jl_rate = _format_jobleads_rate(j)
-                    if jl_rate and not reqs.get("rate"):
-                        reqs["rate"] = jl_rate
                     pc = str(j.get("postalCode") or "").strip()
                     loc_name = str(j.get("location") or "").strip()
                     if pc or loc_name:

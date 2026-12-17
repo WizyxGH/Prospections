@@ -1993,20 +1993,6 @@ def _decode_nuxt_data(arr: list, idx, seen: set | None = None):
     return idx
 
 
-def _format_jobleads_rate(j: dict) -> str:
-    smin = j.get("salaryMin")
-    smax = j.get("salaryMax")
-    cur = (j.get("currency") or "EUR").upper()
-    sym = "€" if cur == "EUR" else cur
-    if isinstance(smin, (int, float)) and smin > 0:
-        lo = f"{int(smin):,}".replace(",", " ")
-        if isinstance(smax, (int, float)) and smax > smin:
-            hi = f"{int(smax):,}".replace(",", " ")
-            return f"{lo}–{hi} {sym}/an"
-        return f"{lo} {sym}/an"
-    return (j.get("salary") or "").strip()
-
-
 def jobleads(kind: str, city: str, max_pages: int = 4) -> List[dict]:
     """Récupère les offres locales depuis JobLeads (SSR Nuxt __NUXT_DATA__)."""
     if kind not in ("cdi", "cdd", "stage", "alternance", "freelance", "interim", "local"):
@@ -2095,7 +2081,7 @@ def jobleads(kind: str, city: str, max_pages: int = 4) -> List[dict]:
                 except Exception:
                     published = None
 
-            rate = _format_jobleads_rate(j)
+            rate = ""
             desc = first_desc if str(j.get("id") or "") == first_id and first_desc else ""
             m = _mission(
                 title,
