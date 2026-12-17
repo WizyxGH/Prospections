@@ -826,6 +826,30 @@ def fetch_offer_details(
     for gal in soup.select("[data-gallery-target]"):
         gal.decompose()
 
+    if "jobleads.com" in url.lower():
+        nuxt_el = soup.select_one("#__NUXT_DATA__")
+        if nuxt_el and nuxt_el.string:
+            try:
+                from sources.regional_boards import _decode_nuxt_data, _format_jobleads_rate
+                root = _decode_nuxt_data(json.loads(nuxt_el.string), 0)
+                j = ((root.get("pinia") or {}).get("job-store") or {}).get("job") or {}
+                jl_desc = _clean_html_description(j.get("description") or "")
+                if jl_desc and len(jl_desc) >= 40:
+                    reqs = extract_requirements({"title": title or (j.get("title") or ""), "details": jl_desc[:12000]})
+                    reqs["details_snippet"] = jl_desc[:12000]
+                    if j.get("company"):
+                        reqs["company"] = _clean_real_company(str(j["company"]))
+                    jl_rate = _format_jobleads_rate(j)
+                    if jl_rate and not reqs.get("rate"):
+                        reqs["rate"] = jl_rate
+                    pc = str(j.get("postalCode") or "").strip()
+                    loc_name = str(j.get("location") or "").strip()
+                    if pc or loc_name:
+                        reqs["location"] = " ".join(p for p in (pc, loc_name) if p).strip()
+                    return reqs
+            except Exception:
+                pass
+
     ld_parts = []
     if job_ld.get("description"):
         ld_parts.append(_clean_html_description(job_ld.get("description") or ""))

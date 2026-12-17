@@ -1972,3 +1972,146 @@ def lhotellerie_restauration(kind: str, city: str) -> List[dict]:
         m["details_snippet"] = desc[:6000]
         results.append(m)
     return results
+
+
+def _decode_nuxt_data(arr: list, idx, seen: set | None = None):
+    """Décode récursivement le payload compact #__NUXT_DATA__."""
+    if seen is None:
+        seen = set()
+    if isinstance(idx, int):
+        if idx in seen or idx < 0 or idx >= len(arr):
+            return None
+        seen = seen | {idx}
+        val = arr[idx]
+        if isinstance(val, list) and len(val) == 2 and isinstance(val[0], str) and val[0] in ("ShallowReactive", "Reactive", "Set", "Ref"):
+            return _decode_nuxt_data(arr, val[1], seen)
+        if isinstance(val, list):
+            return [_decode_nuxt_data(arr, x, seen) for x in val]
+        if isinstance(val, dict):
+            return {k: _decode_nuxt_data(arr, v, seen) for k, v in val.items()}
+        return val
+    return idx
+
+
+def _format_jobleads_rate(j: dict) -> str:
+    smin = j.get("salaryMin")
+    smax = j.get("salaryMax")
+    cur = (j.get("currency") or "EUR").upper()
+    sym = "€" if cur == "EUR" else cur
+    if isinstance(smin, (int, float)) and smin > 0:
+        lo = f"{int(smin):,}".replace(",", " ")
+        if isinstance(smax, (int, float)) and smax > smin:
+            hi = f"{int(smax):,}".replace(",", " ")
+            return f"{lo}–{hi} {sym}/an"
+        return f"{lo} {sym}/an"
+    return (j.get("salary") or "").strip()
+
+
+def jobleads(kind: str, city: str, max_pages: int = 4) -> List[dict]:
+    """Récupère les offres locales depuis JobLeads (SSR Nuxt __NUXT_DATA__)."""
+    if kind not in ("cdi", "cdd", "stage", "alternance", "freelance", "interim", "local"):
+        return []
+    from datetime import timezone
+    try:
+        from curl_cffi import requests as c_req
+    except Exception:
+        c_req = None
+
+    results: List[dict] = []
+    seen_urls: set = set()
+    for page in range(1, max(1, max_pages) + 1):
+        url = f"https://www.jobleads.com/fr/jobs?location={quote(city)}&page={page}"
+        html_text = ""
+        if c_req is not None:
+            try:
+                resp = c_req.get(url, impersonate="chrome", timeout=15)
+                if resp.ok:
+                    html_text = resp.text
+            except Exception:
+                html_text = ""
+        if not html_text:
+            resp = _get(url)
+            if not resp:
+                break
+            html_text = resp.text
+
+        m_nuxt = re.search(r'<script[^>]*id=["\']__NUXT_DATA__["\'][^>]*>(.*?)</script>', html_text, re.S)
+        if not m_nuxt:
+            break
+        try:
+            root = _decode_nuxt_data(json.loads(html.unescape(m_nuxt.group(1))), 0)
+        except Exception:
+            break
+        pinia = (root.get("pinia") or {}) if isinstance(root, dict) else {}
+        jobs = (pinia.get("vdb-search-store") or {}).get("allJobs") or []
+        if not jobs:
+            break
+
+        # Optionnel : le 1er job de la page a parfois sa description complète dans job-store
+        first_job = (pinia.get("job-store") or {}).get("job") or {}
+        first_id = str(first_job.get("id") or "")
+        first_desc = ""
+        if first_id and first_job.get("description"):
+            first_desc = BeautifulSoup(str(first_job["description"]), "html.parser").get_text(" ", strip=True)
+
+        added_on_page = 0
+        for j in jobs:
+            if not isinstance(j, dict):
+                continue
+            title = (j.get("title") or "").strip()
+            job_link = (j.get("jobLink") or "").strip()
+            if not title or not job_link:
+                continue
+            full_url = urljoin("https://www.jobleads.com", job_link)
+            if full_url in seen_urls:
+                continue
+            seen_urls.add(full_url)
+            added_on_page += 1
+
+            loc = (j.get("location") or city or "").strip()
+            company = (j.get("company") or "").strip()
+            ct_list = [str(c).lower() for c in (j.get("contractType") or [])]
+            ct_hint = " ".join(ct_list)
+            if "internship" in ct_list:
+                contract = "stage"
+            elif "temporary" in ct_list:
+                contract = "cdd"
+            elif "freelance" in ct_list or "contractor" in ct_list:
+                contract = "freelance"
+            else:
+                contract = detect_contract(title, ct_hint, "cdi")
+            if kind in ("cdi", "cdd", "stage", "alternance", "freelance", "interim") and contract != kind:
+                continue
+
+            rem_raw = str(j.get("isRemote") or "").lower()
+            loc_types = [str(x).lower() for x in (j.get("jobLocationType") or [])]
+            remote = "full" if ("remote" in rem_raw or "remote" in loc_types) else ("partial" if ("hybrid" in rem_raw or "hybrid" in loc_types) else "")
+
+            published = None
+            vf = j.get("validFrom")
+            if isinstance(vf, (int, float)) and vf > 1_000_000_000:
+                try:
+                    published = datetime.fromtimestamp(vf, tz=timezone.utc).strftime("%Y-%m-%d")
+                except Exception:
+                    published = None
+
+            rate = _format_jobleads_rate(j)
+            desc = first_desc if str(j.get("id") or "") == first_id and first_desc else ""
+            m = _mission(
+                title,
+                full_url,
+                "JobLeads",
+                company=company,
+                location=loc,
+                remote=remote,
+                rate=rate,
+                published=published,
+                contract=contract,
+            )
+            if desc:
+                m["details"] = f"{title} {loc} {desc}".lower()[:3000]
+                m["details_snippet"] = desc[:6000]
+            results.append(m)
+        if added_on_page == 0 or len(jobs) < 10:
+            break
+    return results

@@ -1024,6 +1024,7 @@ const URL_SOURCE_MAP: readonly [RegExp, string][] = [
   [/linkedin\.com/i, "LinkedIn"],
   [/welcometothejungle\.com/i, "Welcome to the Jungle"],
   [/talent\.com/i, "Talent.com"],
+  [/jobleads\./i, "JobLeads"],
   [/glassdoor\./i, "Glassdoor"],
   [/instagram\.com/i, "Instagram"],
   [/tiktok\.com/i, "TikTok"],
