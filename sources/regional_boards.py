@@ -11,7 +11,17 @@ from bs4 import BeautifulSoup
 
 import recherche
 from core.text import fold_ascii
-from sources.http import HEADERS, _get, _mission, _required_years, _text, detect_contract, fetch_many_sync, parse_html_fast
+from sources.http import (
+    HEADERS,
+    _get,
+    _mission,
+    _required_years,
+    _set_offer_text,
+    _text,
+    detect_contract,
+    fetch_many_sync,
+    parse_html_fast,
+)
 
 
 def talent_com(kind: str, city: str) -> List[dict]:
@@ -84,8 +94,7 @@ def talent_com(kind: str, city: str) -> List[dict]:
                     remote=remote,
                     contract=detect_contract(title, low, "cdi" if kind == "local" else kind),
                 )
-                m["details"] = low[:2000]
-                m["details_snippet"] = card_txt[:6000]
+                _set_offer_text(m, low, card_txt)
                 results.append(m)
             if added == 0:
                 break
@@ -277,8 +286,7 @@ def edrh_sud(kind: str, city: str) -> List[dict]:
                     m["skills_req"] = ", ".join(skills[:8])
                 if item.get("candidacies_count") is not None:
                     m["applicants"] = item["candidacies_count"]
-                m["details"] = low[:6000]
-                m["details_snippet"] = clean_desc[:6000] or title
+                _set_offer_text(m, low, clean_desc or title, details_max_chars=6000)
                 results.append(m)
             page += 1
     return results
@@ -322,8 +330,7 @@ def hosco(kind: str, city: str) -> List[dict]:
             location=loc,
             contract=detect_contract(title, low, "cdi" if kind == "local" else kind),
         )
-        m["details"] = low[:2000]
-        m["details_snippet"] = full_txt[:6000]
+        _set_offer_text(m, low, full_txt)
         results.append(m)
     return results
 
@@ -445,8 +452,7 @@ def _enrich_nice_metropole_offer(m: dict) -> dict:
         sections.append(desc_text)
     full_text = "\n\n".join(sections).strip() or m["title"]
 
-    m["details"] = full_text.lower()[:6000]
-    m["details_snippet"] = full_text[:6000]
+    _set_offer_text(m, full_text.lower(), full_text, details_max_chars=6000)
     m["required_years"] = _required_years(full_text)
     return m
 
@@ -565,8 +571,7 @@ def crit_job(kind: str, city: str) -> List[dict]:
                 rate=rate,
                 contract=detect_contract(title, low, "interim"),
             )
-            m["details"] = low[:2000]
-            m["details_snippet"] = card_txt[:6000]
+            _set_offer_text(m, low, card_txt)
             results.append(m)
         if added == 0:
             break
@@ -620,8 +625,7 @@ def aeroport_nice(kind: str, city: str) -> List[dict]:
             location=loc,
             contract=detected_c,
         )
-        m["details"] = low[:2000]
-        m["details_snippet"] = card_txt[:6000]
+        _set_offer_text(m, low, card_txt)
         results.append(m)
     return results
 
@@ -717,9 +721,7 @@ def armonia_evenementiel(kind: str, city: str) -> List[dict]:
                 published=str(item.get("date") or "")[:10],
                 contract=detected_c,
             )
-            m["details"] = low[:2000]
-            if desc_txt:
-                m["details_snippet"] = desc_txt[:6000]
+            _set_offer_text(m, low, desc_txt or None)
             try:
                 lat = meta.get("job_location_latitude")
                 lng = meta.get("job_location_longitude")
@@ -802,8 +804,7 @@ def _parse_emploiboulangerie_ssr(html_txt: str, kind: str, city: str) -> List[di
             location=loc,
             contract=detected,
         )
-        item["details"] = low[:2000]
-        item["details_snippet"] = (desc or f"{title} · {loc}")[:6000]
+        _set_offer_text(item, low, desc or f"{title} · {loc}")
         results.append(item)
     return results
 
@@ -925,8 +926,7 @@ def sportyjob(kind: str, city: str) -> List[dict]:
                 remote=remote,
                 contract=detect_contract(title, low, "cdi" if kind == "local" else kind),
             )
-            m["details"] = low[:2000]
-            m["details_snippet"] = card_txt[:6000]
+            _set_offer_text(m, low, card_txt)
             results.append(m)
     return results
 
@@ -977,8 +977,7 @@ def profilculture(kind: str, city: str) -> List[dict]:
                 remote=remote,
                 contract=detect_contract(title, about_txt.lower(), "cdi" if kind == "local" else kind),
             )
-            m["details"] = low[:2000]
-            m["details_snippet"] = f"{title} — {company} — {loc} — {about_txt}"[:6000]
+            _set_offer_text(m, low, f"{title} — {company} — {loc} — {about_txt}")
             results.append(m)
     return results
 
@@ -1074,8 +1073,7 @@ def elan_hugodecrypte(kind: str, city: str) -> List[dict]:
                 remote=remote,
                 contract=detected_c,
             )
-            m["details"] = low[:2000]
-            m["details_snippet"] = full_txt[:6000]
+            _set_offer_text(m, low, full_txt)
             if edu:
                 m["education"] = edu
             if exp:
@@ -1178,9 +1176,7 @@ def extracadabra(kind: str, city: str) -> List[dict]:
                 published=str(item.get("publication_date") or "")[:10],
                 contract=detected_c,
             )
-            m["details"] = f"{title} {company} {desc_txt}".lower()[:2000]
-            if desc_txt:
-                m["details_snippet"] = desc_txt[:6000]
+            _set_offer_text(m, f"{title} {company} {desc_txt}".lower(), desc_txt or None)
             coords = item.get("location")
             if isinstance(coords, list) and len(coords) == 2:
                 try:
@@ -1432,9 +1428,7 @@ def plany_jobs(kind: str, city: str) -> List[dict]:
                 logo_el = dsoup.select_one("img[src*='api.plany.jobs/agencies/']")
                 if logo_el and logo_el.get("src"):
                     m["logo_url"] = str(logo_el.get("src") or "").strip()
-                m["details"] = f"{title} {loc} {desc}".lower()[:2000]
-                if desc:
-                    m["details_snippet"] = desc[:6000]
+                _set_offer_text(m, f"{title} {loc} {desc}".lower(), desc or None)
                 return m
         return None
 
@@ -1528,9 +1522,7 @@ def cultura(kind: str, city: str) -> List[dict]:
             published=published or None,
             contract=detected,
         )
-        m["details"] = combined[:4000]
-        if desc_text:
-            m["details_snippet"] = desc_text[:6000]
+        _set_offer_text(m, combined, desc_text or None, details_max_chars=4000)
         results.append(m)
     return results
 
@@ -1621,9 +1613,7 @@ def major_brand_portals(kind: str, city: str) -> List[dict]:
                 published=published or None,
                 contract=detected,
             )
-            m["details"] = combined[:4000]
-            if desc_text:
-                m["details_snippet"] = desc_text[:6000]
+            _set_offer_text(m, combined, desc_text or None, details_max_chars=4000)
             found.append(m)
         return found
 
@@ -1715,8 +1705,13 @@ def aladom_jobs(kind: str, city: str) -> List[dict]:
             snippet = " · ".join(parts[:8])
             contract = detect_contract(title, f"{contract_hint} {snippet}", "cdi")
             m = _mission(title, full_url, "Aladom", company=company, location=loc, contract=contract, rate=rate, published=published)
-            m["details"] = f"{title} {company} {snippet}".lower()[:4000]
-            m["details_snippet"] = snippet[:1500]
+            _set_offer_text(
+                m,
+                f"{title} {company} {snippet}".lower(),
+                snippet,
+                details_max_chars=4000,
+                snippet_max_chars=1500,
+            )
             results.append(m)
     return results
 
@@ -1773,9 +1768,13 @@ def fashionjobs_jobs(kind: str, city: str) -> List[dict]:
                 break
         contract = detect_contract(title, desc[:1500], "cdi")
         m = _mission(title, href, "FashionJobs", company=company, location=loc, contract=contract)
-        m["details"] = f"{title} {company} {desc}".lower()[:4000]
-        if desc:
-            m["details_snippet"] = desc[:2000]
+        _set_offer_text(
+            m,
+            f"{title} {company} {desc}".lower(),
+            desc or None,
+            details_max_chars=4000,
+            snippet_max_chars=2000,
+        )
         results.append(m)
     return results
 
@@ -1843,8 +1842,7 @@ def planetanim_jobs(kind: str, city: str) -> List[dict]:
                 continue
             contract = detect_contract(title, full_txt[:1500], "cdd")
             m = _mission(title, full_url, "PlanetAnim", company=company, location=loc, contract=contract)
-            m["details"] = full_txt.lower()[:4000]
-            m["details_snippet"] = full_txt[:1500]
+            _set_offer_text(m, full_txt.lower(), full_txt, details_max_chars=4000, snippet_max_chars=1500)
             results.append(m)
         if cards_found == 0:
             break
@@ -1968,8 +1966,7 @@ def lhotellerie_restauration(kind: str, city: str) -> List[dict]:
             published=published,
             contract=detected_c,
         )
-        m["details"] = f"{title} {loc} {desc}".lower()[:3000]
-        m["details_snippet"] = desc[:6000]
+        _set_offer_text(m, f"{title} {loc} {desc}".lower(), desc, details_max_chars=3000)
         results.append(m)
     return results
 
@@ -2095,8 +2092,7 @@ def jobleads(kind: str, city: str, max_pages: int = 4) -> List[dict]:
                 contract=contract,
             )
             if desc:
-                m["details"] = f"{title} {loc} {desc}".lower()[:3000]
-                m["details_snippet"] = desc[:6000]
+                _set_offer_text(m, f"{title} {loc} {desc}".lower(), desc, details_max_chars=3000)
             results.append(m)
         if added_on_page == 0 or len(jobs) < 10:
             break

@@ -23,6 +23,8 @@ except ImportError:  # pragma: no cover
     _SelectolaxHTMLParser = None
 
 HEADERS = {"User-Agent": USER_AGENT, "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8"}
+OFFER_DETAILS_MAX_CHARS = 2000
+OFFER_SNIPPET_MAX_CHARS = 6000
 _TRACKING_QUERY_KEYS = {
     "fbclid",
     "gclid",
@@ -462,3 +464,16 @@ def _mission(title, url, source, company="", location="", remote="", rate="", pu
         "required_years": None,
         "details": "",
     }
+
+
+def _set_offer_text(
+    offer: dict,
+    details: str,
+    snippet: Optional[str] = None,
+    *,
+    details_max_chars: int = OFFER_DETAILS_MAX_CHARS,
+    snippet_max_chars: int = OFFER_SNIPPET_MAX_CHARS,
+) -> None:
+    offer["details"] = details[:details_max_chars]
+    if snippet is not None:
+        offer["details_snippet"] = snippet[:snippet_max_chars]

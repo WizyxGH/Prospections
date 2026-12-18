@@ -8,9 +8,21 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from sources.career_sites import _enrich_career_site_offers
+from sources.http import _set_offer_text
 
 
 class CareerSiteEnrichmentTests(unittest.TestCase):
+    def test_set_offer_text_applies_default_and_custom_limits(self):
+        offer = {"details_snippet": "existing"}
+
+        _set_offer_text(offer, "d" * 2100)
+        self.assertEqual(len(offer["details"]), 2000)
+        self.assertEqual(offer["details_snippet"], "existing")
+
+        _set_offer_text(offer, "e" * 5, "s" * 8, details_max_chars=3, snippet_max_chars=4)
+        self.assertEqual(offer["details"], "eee")
+        self.assertEqual(offer["details_snippet"], "ssss")
+
     @patch("core.offer_enrichment.fetch_offer_details")
     def test_enrichment_preserves_existing_fields_and_adds_details(self, fetch_details):
         fetch_details.return_value = {

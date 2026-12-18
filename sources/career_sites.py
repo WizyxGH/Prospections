@@ -14,14 +14,25 @@ from bs4 import BeautifulSoup
 
 import storage
 from storage import PROSPECTS_DB
-from sources.http import _get, _http_session, _mission, _post_json, _text, detect_contract, fetch_many_sync, parse_html_fast
+from sources.http import (
+    OFFER_DETAILS_MAX_CHARS,
+    OFFER_SNIPPET_MAX_CHARS,
+    _get,
+    _http_session,
+    _mission,
+    _post_json,
+    _text,
+    detect_contract,
+    fetch_many_sync,
+    parse_html_fast,
+)
 
 _CAREER_SITE_MAX_WORKERS = 6
 _CAREER_SITE_TIMEOUT_SECONDS = 15
 _CAREER_SITE_SHORT_TIMEOUT_SECONDS = 12
 _CAREER_SITE_FAST_TIMEOUT_SECONDS = 10.0
-_SHORT_TEXT_LIMIT = 2000
-_LONG_TEXT_LIMIT = 6000
+_SHORT_TEXT_LIMIT = OFFER_DETAILS_MAX_CHARS
+_LONG_TEXT_LIMIT = OFFER_SNIPPET_MAX_CHARS
 
 _ATS_PATTERNS = {
     "lever": re.compile(r"https?://jobs\.lever\.co/([a-zA-Z0-9._-]+)", re.I),
