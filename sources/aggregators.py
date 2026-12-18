@@ -3,7 +3,7 @@ import os
 import re
 from typing import List
 
-from sources.http import _get, _mission, _post_json, detect_contract, extract_rate_from_text
+from sources.http import _get, _mission, _post_json, _set_offer_text, detect_contract, extract_rate_from_text
 
 
 def _normalize_city(city: str) -> str:
@@ -78,8 +78,7 @@ def adzuna_jobs(kind: str, city: str, max_pages: int = 2) -> List[dict]:
                 published=published,
                 contract=detected,
             )
-            m["details"] = desc[:2000].lower()
-            m["details_snippet"] = desc[:6000]
+            _set_offer_text(m, desc[:2000].lower(), desc)
             results.append(m)
     return results
 
@@ -199,8 +198,7 @@ def google_jobs_serpapi(kind: str, city: str) -> List[dict]:
             rate=salary,
             contract=detected,
         )
-        m["details"] = desc[:2000].lower()
-        m["details_snippet"] = desc[:6000]
+        _set_offer_text(m, desc[:2000].lower(), desc)
         results.append(m)
     return results
 
@@ -261,8 +259,7 @@ def jooble_jobs(kind: str, city: str, max_pages: int = 3) -> List[dict]:
                 published=str(item.get("updated") or "")[:10] or None,
                 contract=detected,
             )
-            m["details"] = snippet[:2000].lower()
-            m["details_snippet"] = snippet[:6000]
+            _set_offer_text(m, snippet[:2000].lower(), snippet)
             results.append(m)
     return results
 

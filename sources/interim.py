@@ -6,7 +6,7 @@ from urllib.parse import quote_plus, urljoin
 
 from bs4 import BeautifulSoup
 
-from sources.http import _get, _mission, _text, detect_contract
+from sources.http import _get, _mission, _set_offer_text, _text, detect_contract
 
 _CITY_COORDS = {
     "nice": ("43.7102", "7.2620", "06"),
@@ -140,8 +140,7 @@ def manpower_jobs(kind: str, city: str) -> List[dict]:
             if kind in ("cdi", "cdd", "interim") and detected != kind:
                 continue
             m = _mission(title, href, "Manpower", company="Manpower", location=loc, rate=rate, published=pub, contract=detected)
-            m["details"] = low[:2000]
-            m["details_snippet"] = card_txt[:2000]
+            _set_offer_text(m, low, card_txt, snippet_max_chars=2000)
             out.append(m)
         if added == 0:
             break
@@ -183,8 +182,7 @@ def expectra_jobs(kind: str, city: str) -> List[dict]:
         if kind in ("cdi", "cdd", "interim") and detected != kind:
             continue
         m = _mission(title, href, "Expectra", company="Expectra", location=loc, rate=rate, contract=detected)
-        m["details"] = low[:2000]
-        m["details_snippet"] = card_txt[:2000]
+        _set_offer_text(m, low, card_txt, snippet_max_chars=2000)
         out.append(m)
     return out
 
@@ -217,8 +215,7 @@ def actual_jobs(kind: str, city: str) -> List[dict]:
         if kind in ("cdi", "cdd", "interim", "alternance") and detected != kind:
             continue
         m = _mission(title[:140], href, "Actual", company="Actual", location=city, contract=detected)
-        m["details"] = low[:2000]
-        m["details_snippet"] = txt[:2000]
+        _set_offer_text(m, low, txt, snippet_max_chars=2000)
         out.append(m)
     return out
 

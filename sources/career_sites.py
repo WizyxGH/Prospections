@@ -21,6 +21,7 @@ from sources.http import (
     _http_session,
     _mission,
     _post_json,
+    _set_offer_text,
     _text,
     detect_contract,
     fetch_many_sync,
@@ -93,8 +94,7 @@ def _fetch_lever(slug: str, company: str, default_loc: str, kind: str) -> List[d
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Carrière (Lever)", company=company, location=loc, remote=remote, contract=detected)
-        m["details"] = low[:_SHORT_TEXT_LIMIT]
-        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
+        _set_offer_text(m, low, desc)
         out.append(m)
     return out
 
@@ -126,8 +126,7 @@ def _fetch_greenhouse(slug: str, company: str, default_loc: str, kind: str) -> L
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Carrière (Greenhouse)", company=company, location=loc, remote=remote, contract=detected)
-        m["details"] = low[:_SHORT_TEXT_LIMIT]
-        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
+        _set_offer_text(m, low, desc)
         out.append(m)
     return out
 
@@ -240,8 +239,7 @@ def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str)
                     parts.append(txt)
         if parts:
             full_desc = "\n\n".join(parts)
-            m["details_snippet"] = full_desc[:_LONG_TEXT_LIMIT]
-            m["details"] = f"{m.get('title', '')} {full_desc}".lower()[:_SHORT_TEXT_LIMIT]
+            _set_offer_text(m, f"{m.get('title', '')} {full_desc}".lower(), full_desc)
             m["contract"] = detect_contract(m.get("title", ""), f"{m.get('details', '')[:1500]}", m.get("contract") or "cdi")
         dloc = dd.get("location") if isinstance(dd, dict) and isinstance(dd.get("location"), dict) else {}
         if dloc.get("latitude") is not None and dloc.get("longitude") is not None and "lat" not in m:
@@ -325,8 +323,7 @@ def _fetch_ashby(slug: str, company: str, default_loc: str, kind: str) -> List[d
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Carrière (Ashby)", company=company, location=loc, remote=remote, published=published, contract=detected)
-        m["details"] = low[:_SHORT_TEXT_LIMIT]
-        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
+        _set_offer_text(m, low, desc)
         out.append(m)
     return out
 
@@ -360,8 +357,7 @@ def _fetch_recruitee(slug: str, company: str, default_loc: str, kind: str) -> Li
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Carrière (Recruitee)", company=company, location=loc, remote=remote, published=published, contract=detected)
-        m["details"] = low[:_SHORT_TEXT_LIMIT]
-        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
+        _set_offer_text(m, low, desc)
         out.append(m)
     return out
 
@@ -417,8 +413,7 @@ def _fetch_teamtailor(base_url: str, company: str, default_loc: str, kind: str, 
                 published=(it.get("date_published") or "")[:10],
                 contract=detected,
             )
-            m["details"] = low[:_SHORT_TEXT_LIMIT]
-            m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
+            _set_offer_text(m, low, desc)
             out.append(m)
         next_url = data.get("next_url")
     return out
@@ -521,8 +516,7 @@ def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, defau
             if jl_lat is not None and jl_lon is not None:
                 m["lat"] = jl_lat
                 m["lon"] = jl_lon
-            m["details"] = low[:_SHORT_TEXT_LIMIT]
-            m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
+            _set_offer_text(m, low, desc)
             out.append(m)
     return out
 
@@ -626,8 +620,7 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             return []
         m = _mission(title, final_url or job_url, "Site Carrière", company=company, location=loc, contract=detected)
-        m["details"] = low[:_SHORT_TEXT_LIMIT]
-        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
+        _set_offer_text(m, low, desc)
         return [m]
 
     out: List[dict] = []
@@ -729,8 +722,7 @@ def _fetch_talentview(base_url: str, company: str, default_loc: str, kind: str, 
             published=str(d.get("last_activation_at") or "")[:10] or None,
             contract=detected,
         )
-        m["details"] = low[:_SHORT_TEXT_LIMIT]
-        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
+        _set_offer_text(m, low, desc)
         if addr.get("lat") is not None and addr.get("lon") is not None:
             try:
                 m["lat"] = float(addr["lat"])
@@ -946,8 +938,7 @@ def _fetch_bricodepot(base_url: str, company: str, default_loc: str, kind: str, 
                 m["lon"] = float(d["longitude"])
             except (TypeError, ValueError):
                 pass
-        m["details"] = low[:_SHORT_TEXT_LIMIT]
-        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
+        _set_offer_text(m, low, desc)
         out.append(m)
     return out
 
@@ -1157,9 +1148,7 @@ def _fetch_csod(base_url: str, company: str, default_loc: str, kind: str, max_jo
             published=pub_iso,
             contract=detected,
         )
-        m["details"] = f"{title} {loc} {desc}".lower()[:_SHORT_TEXT_LIMIT]
-        if desc:
-            m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
+        _set_offer_text(m, f"{title} {loc} {desc}".lower(), desc or None)
         out.append(m)
     return out
 
@@ -1254,8 +1243,7 @@ def _fetch_workday(board_url: str, company: str, default_loc: str, kind: str, ma
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             return None
         m = _mission(title, job_url, "Site Carrière", company=company, location=loc_txt, published=pub or None, contract=detected)
-        m["details"] = low[:_LONG_TEXT_LIMIT]
-        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT] or title
+        _set_offer_text(m, low, desc or title, details_max_chars=_LONG_TEXT_LIMIT)
         return m
 
     out: List[dict] = []
@@ -1317,9 +1305,7 @@ def _fetch_canda_rss(name: str, default_loc: str, kind: str) -> List[dict]:
             rate=rate,
             contract=detected,
         )
-        m["details"] = f"{title} {loc} {desc}".lower()[:2500]
-        if desc:
-            m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
+        _set_offer_text(m, f"{title} {loc} {desc}".lower(), desc or None, details_max_chars=2500)
         out.append(m)
     return out
 
@@ -1402,8 +1388,7 @@ def _fetch_wp_posts(base_url: str, company: str, default_loc: str, kind: str, ma
                 continue
             loc = loc_hint if (loc_hint and loc_hint.lower() in low) else default_loc
             m = _mission(title, link, "Site Carrière", company=company, location=loc, contract=detected)
-            m["details"] = low[:_SHORT_TEXT_LIMIT]
-            m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
+            _set_offer_text(m, low, desc)
             if post.get("date"):
                 m["published"] = str(post["date"])[:10]
             out.append(m)
@@ -2161,8 +2146,7 @@ def _fetch_mcdonalds(base_url: str, company: str, default_loc: str, kind: str) -
         if kind in ("cdi", "cdd") and detected != kind:
             continue
         item = _mission(title, u, f"Carrière · {company}", company=company, location=loc, contract=detected)
-        item["details"] = body_txt.lower()[:_SHORT_TEXT_LIMIT]
-        item["details_snippet"] = body_txt[:_LONG_TEXT_LIMIT]
+        _set_offer_text(item, body_txt.lower(), body_txt)
         items.append(item)
     return items
 
@@ -2193,8 +2177,7 @@ def _fetch_talentdetection(base_url: str, company: str, default_loc: str, kind: 
             loc = m_loc.group(1).strip()
         detected = detect_contract(title, card_txt, "cdi")
         item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected)
-        item["details"] = card_txt.lower()[:_SHORT_TEXT_LIMIT]
-        item["details_snippet"] = card_txt[:_SHORT_TEXT_LIMIT]
+        _set_offer_text(item, card_txt.lower(), card_txt, snippet_max_chars=_SHORT_TEXT_LIMIT)
         items.append(item)
 
     return _enrich_career_site_offers(items, kind)
@@ -2265,8 +2248,7 @@ def _fetch_picard_wp(base_url: str, company: str, default_loc: str, kind: str) -
         if kind in ("cdi", "cdd") and detected != kind:
             continue
         item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected, published=(p.get("date") or "")[:10] or None)
-        item["details"] = body_txt.lower()[:_SHORT_TEXT_LIMIT]
-        item["details_snippet"] = body_txt[:4000]
+        _set_offer_text(item, body_txt.lower(), body_txt, snippet_max_chars=4000)
         items.append(item)
     return items
 
@@ -2300,8 +2282,7 @@ def _fetch_nocibe(base_url: str, company: str, default_loc: str, kind: str) -> L
             loc = m_loc.group(1).strip()
         detected = detect_contract(title, card_txt, "cdi")
         item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected)
-        item["details"] = card_txt.lower()[:_SHORT_TEXT_LIMIT]
-        item["details_snippet"] = card_txt[:_SHORT_TEXT_LIMIT]
+        _set_offer_text(item, card_txt.lower(), card_txt, snippet_max_chars=_SHORT_TEXT_LIMIT)
         items.append(item)
 
     return _enrich_career_site_offers(items, kind)
@@ -2376,8 +2357,7 @@ def _fetch_but(base_url: str, company: str, default_loc: str, kind: str) -> List
         if kind in ("cdi", "cdd") and detected != kind:
             continue
         item = _mission(title, u, f"Carrière · {company}", company=company, location=loc, contract=detected)
-        item["details"] = txt.lower()[:_SHORT_TEXT_LIMIT]
-        item["details_snippet"] = txt[:_LONG_TEXT_LIMIT]
+        _set_offer_text(item, txt.lower(), txt)
         items.append(item)
     return items
 
@@ -2408,8 +2388,7 @@ def _fetch_vacances_bleues(base_url: str, company: str, default_loc: str, kind: 
         if kind in ("cdi", "cdd") and detected != kind:
             continue
         item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected)
-        item["details"] = " ".join(parts).lower()[:_SHORT_TEXT_LIMIT]
-        item["details_snippet"] = " · ".join(parts)[:_SHORT_TEXT_LIMIT]
+        _set_offer_text(item, " ".join(parts).lower(), " · ".join(parts), snippet_max_chars=_SHORT_TEXT_LIMIT)
         items.append(item)
     return items
 
@@ -2434,8 +2413,7 @@ def _fetch_devenir_aviateur(base_url: str, company: str, default_loc: str, kind:
             continue
         seen.add(href)
         item = _mission(title, href, f"Carrière · {company}", company=company, location=default_loc or "France", contract="cdi")
-        item["details"] = raw_txt.lower()[:_SHORT_TEXT_LIMIT]
-        item["details_snippet"] = raw_txt[:_SHORT_TEXT_LIMIT]
+        _set_offer_text(item, raw_txt.lower(), raw_txt, snippet_max_chars=_SHORT_TEXT_LIMIT)
         items.append(item)
     return items
 
@@ -2588,9 +2566,7 @@ def _fetch_ef_oracle(base_url: str, company: str, default_loc: str, kind: str, m
             published=pub or None,
             contract=detected,
         )
-        m["details"] = f"{title} {loc} {desc}".lower()[:_SHORT_TEXT_LIMIT]
-        if desc:
-            m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
+        _set_offer_text(m, f"{title} {loc} {desc}".lower(), desc or None)
         out.append(m)
     return out
 
