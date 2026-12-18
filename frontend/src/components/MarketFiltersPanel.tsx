@@ -17,6 +17,7 @@ import {
   serializeDurationRange,
   serializeWeeklyHoursRange,
 } from "@/lib/radar";
+import { normalizeForDedupe } from "@/lib/radar/text";
 import { cn } from "@/lib/utils";
 import type { UserProfile } from "@/types";
 
@@ -324,11 +325,7 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
   const [excludeJobInput, setExcludeJobInput] = useState("");
   const [excludeSuggestOpen, setExcludeSuggestOpen] = useState(false);
   const [excludeActiveIdx, setExcludeActiveIdx] = useState(0);
-  const excludeInputNorm = excludeJobInput
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
+  const excludeInputNorm = normalizeForDedupe(excludeJobInput).trim();
   const baseExcludePool = [
     "plonge", "caissier", "hôte de caisse", "ménage", "agent d'entretien",
     "téléconseiller", "téléprospection", "manutentionnaire", "préparateur de commandes",
@@ -342,10 +339,7 @@ export function MarketFiltersPanel(p: MarketFiltersPanelProps) {
         .map((s) => s.trim())
         .filter(Boolean)
         .filter((s) => !p.marketExcludedJobs.includes(s.toLowerCase()))
-        .map((s) => [
-          s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
-          s,
-        ])
+        .map((s) => [normalizeForDedupe(s), s])
     ).entries()
   )
     .filter(([norm]) => !excludeInputNorm || norm.includes(excludeInputNorm))

@@ -746,6 +746,14 @@ _BRAND_DEDUPE_RE = re.compile(
 )
 
 
+_COMPANY_GROUP_SUFFIX_RE = re.compile(r"\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|group|groupe|france)\b")
+
+
+def _company_group_alias_key(folded_name: str) -> str:
+    without_suffix = _COMPANY_GROUP_SUFFIX_RE.sub(" ", folded_name)
+    return re.sub(r"[^a-z0-9]", "", without_suffix)
+
+
 def _load_company_group_aliases() -> dict:
     """Charge config/company_groups.json -> {token_normalisé: group_id}."""
     import json
@@ -764,7 +772,7 @@ def _load_company_group_aliases() -> dict:
             continue
         for alias in info.get("aliases") or []:
             raw = fold_ascii(str(alias or ""))
-            tk = re.sub(r"[^a-z0-9]", "", re.sub(r"\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|group|groupe|france)\b", " ", raw))
+            tk = _company_group_alias_key(raw)
             if len(tk) >= 3 and tk not in out:
                 out[tk] = str(gid)
     return out
@@ -775,7 +783,7 @@ _GROUP_ALIAS_MAP = _load_company_group_aliases()
 
 def _brand_dedupe_key(name: str) -> str:
     raw = fold_ascii(name or "").strip()
-    tk = re.sub(r"[^a-z0-9]", "", re.sub(r"\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|group|groupe|france)\b", " ", raw))
+    tk = _company_group_alias_key(raw)
     if tk in _GROUP_ALIAS_MAP:
         return _GROUP_ALIAS_MAP[tk]
     for alias_tk, gid in _GROUP_ALIAS_MAP.items():

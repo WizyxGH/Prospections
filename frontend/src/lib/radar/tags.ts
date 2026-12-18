@@ -2,7 +2,7 @@ import type { Offer } from "@/types";
 import reqRules from "../../../../config/requirements_rules.json" with { type: "json" };
 import { JOB_TAXONOMY } from "../taxonomy.ts";
 import { cleanCompanyName } from "./company.ts";
-import { decodeAndStripHtml } from "./text.ts";
+import { decodeAndStripHtml, normalizeForDedupe } from "./text.ts";
 import { getOfferScheduleInfo, isNightOrShiftWork, isWeekendOrHolidayWork, parseOfferFlags } from "./flags.ts";
 
 export interface OfferTagsInfo {
@@ -320,8 +320,7 @@ export function getOfferTags(o: Offer): OfferTagsInfo {
   const skills = o.skills_req || "";
   const source = (o.source || "").toLowerCase();
   const contract = (o.contract || o.offer_type || "").toLowerCase();
-  const stripAccents = (s: string) =>
-    s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const stripAccents = normalizeForDedupe;
   const cleanInclusive = (s: string) =>
     stripAccents(s)
       .replace(/[\u2018\u2019\u201B\u02BC]/g, "'")
@@ -760,10 +759,7 @@ export function getOfferWorkTime(o: Offer): "parttime" | "fulltime" {
 
 export function isRqthReserved(o: Offer): boolean {
   if (parseOfferFlags(o).rqth) return true;
-  const text = `${o.title || ""} ${o.company || ""} ${o.summary || ""} ${(o.details_snippet || "").slice(0, 3500)}`
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+  const text = normalizeForDedupe(`${o.title || ""} ${o.company || ""} ${o.summary || ""} ${(o.details_snippet || "").slice(0, 3500)}`);
   return (
     /\bentreprises?\s+adaptees?\b|\besat\b|\bafpjr\b/.test(text) ||
     /reconnues?\s+travailleurs?\s+handicapes?/.test(text) ||
@@ -1152,16 +1148,11 @@ export function getContractBadgeInfo(o: Offer): { key: string; label: string; cl
 }
 
 export function getOfferFingerprint(o: Offer): string {
-  const norm = (s: string) =>
-    (s || "")
-      .normalize("NFKD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase();
-  const title = norm(o.title || "")
+  const title = normalizeForDedupe(o.title || "")
     .replace(/\b[hfmf]\s*\/\s*[hfmf]\b/g, " ")
     .replace(/[^a-z0-9]/g, "");
   const compRaw = cleanCompanyName(o.company || "") || o.prospect_match?.name || o.company || "";
-  const comp = norm(compRaw)
+  const comp = normalizeForDedupe(compRaw)
     .replace(/\b(sas|sasu|sarl|sa|eurl|sci|groupe?|france)\b/g, " ")
     .replace(/[^a-z0-9]/g, "");
   return title && comp ? `${title}|${comp}` : "";
