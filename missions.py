@@ -35,6 +35,8 @@ from sources.browser_portals import browser_portals
 from sources.career_sites import career_sites_jobs
 from sources.interim import interim_direct_jobs
 from sources.jobspy_source import jobspy_local
+from sources.jobintree import jobintree, jobintree_local
+from sources.offres_travail import offres_travail
 from sources.regional_boards import (
     aeroport_nice,
     aladom_jobs,
@@ -1280,7 +1282,7 @@ def product_jobs_anywhere(kind: str, city: str) -> List[dict]:
 
 # Marché français uniquement : moins de concurrence que les plateformes de remote international
 SOURCES: List[Callable[[str, str], List[dict]]] = [
-    free_work, collective, welcome_to_the_jungle, lehibou, works_404, codeur, meteojob, apec,
+    free_work, collective, welcome_to_the_jungle, jobintree, offres_travail, lehibou, works_404, codeur, meteojob, apec,
     hellowork, france_travail, linkedin, linkedin_posts, product_jobs_anywhere, indeed, glassdoor, shakebiz,
     talent_com, edrh_sud, hosco, nice_metropole, nice_etoile, cap3000, avenue_83, centre_mayol, cultura, major_brand_portals,
     crit_job, emploi_boulangerie, plany_jobs, sportyjob, profilculture, elan_hugodecrypte, career_sites_jobs, aggregator_jobs, interim_direct_jobs,
@@ -2038,6 +2040,8 @@ _LOCAL_SOURCE_SPECS = [
     ("nice_emplois", lambda q, city, _f: _local_nice_emplois(q, city), 1, False),
     ("linkedin_posts", lambda q, city, _f: linkedin_posts("local", city), 1, False),
     ("talent_com", lambda q, city, _f: talent_com("local", city), 1, False),
+    ("jobintree", lambda q, city, _f: jobintree_local(q, city), 1, True),
+    ("offres_travail", lambda q, city, _f: offres_travail("local", city), 1, False),
     ("jobleads", lambda q, city, fast: jobleads("local", city, max_pages=2 if fast else 4), 1, False),
     ("edrh_sud", lambda q, city, _f: edrh_sud("local", city), 1, False),
     ("hosco", lambda q, city, _f: hosco("local", city), 1, False),

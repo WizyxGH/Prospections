@@ -5,6 +5,7 @@ import html
 import re
 import threading
 from typing import Dict, Iterable, Optional, Tuple
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import requests
 from urllib3.util.retry import Retry
@@ -22,6 +23,17 @@ except ImportError:  # pragma: no cover
     _SelectolaxHTMLParser = None
 
 HEADERS = {"User-Agent": USER_AGENT, "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8"}
+_TRACKING_QUERY_KEYS = {
+    "fbclid",
+    "gclid",
+    "dclid",
+    "gbraid",
+    "wbraid",
+    "msclkid",
+    "mc_cid",
+    "mc_eid",
+    "yclid",
+}
 
 _THREAD_LOCAL = threading.local()
 
@@ -119,6 +131,20 @@ def _text(element) -> str:
     if hasattr(element, "text") and not hasattr(element, "stripped_strings"):
         return re.sub(r"\s+", " ", element.text(separator=" ", strip=False) or "").strip()
     return " ".join(element.stripped_strings)
+
+
+def clean_offer_url(url: str) -> str:
+    """Supprime les paramètres de suivi courants sans toucher aux paramètres fonctionnels."""
+    raw_url = (url or "").strip()
+    if not raw_url:
+        return ""
+    parsed = urlsplit(raw_url)
+    query = [
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if not key.lower().startswith("utm_") and key.lower() not in _TRACKING_QUERY_KEYS
+    ]
+    return urlunsplit(parsed._replace(query=urlencode(query, doseq=True)))
 
 
 def parse_html_fast(html_text: str):
@@ -424,7 +450,7 @@ def _mission(title, url, source, company="", location="", remote="", rate="", pu
     from core.geo import normalize_french_address
     return {
         "title": t,
-        "url": url,
+        "url": clean_offer_url(url),
         "source": source,
         "company": clean_comp,
         "location": normalize_french_address(re.sub(r"\s+", " ", location or "").strip()),

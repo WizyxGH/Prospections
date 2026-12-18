@@ -1177,6 +1177,54 @@ def _new_offers_before_storage(offers: list) -> list:
         conn.close()
 
 
+def _offers_first_seen_since(offers: list, since_ts: float) -> list:
+    """Récupère les offres du scrape ajoutées en base depuis la dernière collecte automatique."""
+    if not offers or since_ts <= 0 or not storage.db_exists(PROSPECTS_DB):
+        return []
+
+    by_url = {}
+    for offer in offers:
+        url = offer.get("url")
+        if url and url not in by_url:
+            by_url[url] = offer
+    if not by_url:
+        return []
+
+    cutoff_pub = (datetime.now() - timedelta(days=14)).strftime("%Y-%m-%d")
+    conn = get_db(PROSPECTS_DB)
+    try:
+        ensure_offers_table(conn)
+        urls = list(by_url)
+        first_seen_by_url = {}
+        for start in range(0, len(urls), 500):
+            batch = urls[start : start + 500]
+            placeholders = ",".join("?" for _ in batch)
+            rows = conn.execute(
+                f"SELECT url, first_seen_at FROM offers WHERE url IN ({placeholders})",
+                batch,
+            ).fetchall()
+            first_seen_by_url.update({row["url"]: row["first_seen_at"] for row in rows})
+
+        fresh = []
+        for url, offer in by_url.items():
+            first_seen = first_seen_by_url.get(url)
+            if not first_seen:
+                continue
+            try:
+                first_seen_ts = datetime.fromisoformat(str(first_seen)).timestamp()
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if first_seen_ts <= since_ts:
+                continue
+            published = str(offer.get("published") or "")[:10]
+            if len(published) == 10 and published < cutoff_pub:
+                continue
+            fresh.append(offer)
+        return fresh
+    finally:
+        conn.close()
+
+
 _filter_new_offers_by_active_alerts_python = push_alerts.filter_offers_python
 _filter_new_offers_by_active_alerts = push_alerts.filter_new_offers_by_active_alerts
 
@@ -3219,16 +3267,19 @@ def _run_auto_scrape(force: bool = False, cities_override: Optional[List[str]] =
     state_file = storage.DATA_DIR / "last_auto_scrape.json"
     cities = [c.strip() for c in (cities_override or ["Nice", "Toulon", "Saintes"]) if c.strip()]
     now = time.time()
-    if not force and state_file.exists():
+    previous_run_ts = 0.0
+    if state_file.exists():
         try:
             data = json.loads(state_file.read_text(encoding="utf-8"))
-            if not _auto_scrape_due(float(data.get("last_run_ts", 0)), now):
+            previous_run_ts = float(data.get("last_run_ts", 0))
+            if not force and not _auto_scrape_due(previous_run_ts, now):
                 return {"skipped": True, "offers_processed": 0}
         except (OSError, ValueError, TypeError) as exc:
             print(f"Impossible de lire l'état de la collecte automatique : {exc}")
 
     total_offers = 0
     new_offers_by_url = {}
+    scraped_offers_by_url = {}
     for city in cities:
         quota_key = f"daily_scrape_{city.lower()}"
         if not quota_guard.can_scrape(quota_key, monthly_limit=AUTO_SCRAPE_MONTHLY_LIMIT):
@@ -3245,6 +3296,9 @@ def _run_auto_scrape(force: bool = False, cities_override: Optional[List[str]] =
             )
             quota_guard.record_request(quota_key)
             total_offers += len(result.get("offers") or [])
+            for offer in result.get("offers") or []:
+                if offer.get("url"):
+                    scraped_offers_by_url.setdefault(offer["url"], offer)
             for offer in result.get("new_offers") or []:
                 if offer.get("url"):
                     new_offers_by_url[offer["url"]] = offer
@@ -3252,6 +3306,9 @@ def _run_auto_scrape(force: bool = False, cities_override: Optional[List[str]] =
                 print(f"Erreurs de recherche pour {city} : {'; '.join(result['errors'])}")
         except Exception as exc:
             print(f"Erreur de récupération des annonces pour {city} : {exc}")
+
+    for offer in _offers_first_seen_since(list(scraped_offers_by_url.values()), previous_run_ts):
+        new_offers_by_url.setdefault(offer["url"], offer)
 
     if run_post:
         _run_post_collect()

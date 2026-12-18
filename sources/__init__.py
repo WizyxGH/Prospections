@@ -3,7 +3,9 @@ from sources.browser_portals import browser_portals
 from sources.france_travail import france_travail
 from sources.france_travail_apis import enrich_offers_romeo, fetch_bonne_boite, predict_rome_batch, sync_bonne_boite_prospects
 from sources.jobspy_source import jobspy_local, jobspy_search
+from sources.jobintree import jobintree, jobintree_local, jobintree_search
 from sources.linkedin import linkedin_local, linkedin_search
+from sources.offres_travail import offres_travail
 from sources.regional_boards import (
     aeroport_nice,
     aladom_jobs,
@@ -44,9 +46,13 @@ __all__ = [
     "hosco",
     "jobspy_local",
     "jobspy_search",
+    "jobintree",
+    "jobintree_local",
+    "jobintree_search",
     "linkedin_local",
     "linkedin_search",
     "nice_metropole",
+    "offres_travail",
     "plany_jobs",
     "predict_rome_batch",
     "profilculture",

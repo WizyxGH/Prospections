@@ -116,6 +116,30 @@ class WebLogicTest(unittest.TestCase):
             web.store_offers(sample_offers)
             self.assertEqual(web._new_offers_before_storage(sample_offers), [])
 
+    def test_auto_alert_candidates_include_offers_first_seen_since_last_run(self):
+        recent = {"url": "https://example.com/job/recent", "title": "Recent role"}
+        old = {"url": "https://example.com/job/old", "title": "Old role"}
+        since_ts = (web.datetime.now() - web.timedelta(hours=1)).timestamp()
+        with patch.object(web, "PROSPECTS_DB", self.db_path):
+            web.store_offers([recent, old])
+            conn = web.get_db(self.db_path)
+            try:
+                conn.execute(
+                    "UPDATE offers SET first_seen_at = ? WHERE url = ?",
+                    ((web.datetime.now() - web.timedelta(minutes=30)).isoformat(timespec="seconds"), recent["url"]),
+                )
+                conn.execute(
+                    "UPDATE offers SET first_seen_at = ? WHERE url = ?",
+                    ((web.datetime.now() - web.timedelta(hours=2)).isoformat(timespec="seconds"), old["url"]),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+            candidates = web._offers_first_seen_since([recent, old], since_ts)
+
+        self.assertEqual(candidates, [recent])
+
     def test_push_alert_filter_reuses_enabled_alert_criteria(self):
         matching = {
             "url": "https://example.com/job/designer",
