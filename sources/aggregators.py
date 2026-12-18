@@ -3,12 +3,13 @@ import os
 import re
 from typing import List
 
+from core.recherche import DEFAULT_CITY
 from sources.http import _get, _mission, _post_json, _set_offer_text, detect_contract, extract_rate_from_text
 
 
 def _normalize_city(city: str) -> str:
     raw = (city or "").strip()
-    return raw if raw and raw.lower() != "france" else "Nice"
+    return raw if raw and raw.lower() != "france" else DEFAULT_CITY
 
 
 def adzuna_jobs(kind: str, city: str, max_pages: int = 2) -> List[dict]:
@@ -84,13 +85,13 @@ def adzuna_jobs(kind: str, city: str, max_pages: int = 2) -> List[dict]:
 
 
 def google_jobs_serpapi(kind: str, city: str) -> List[dict]:
-    """Récupère les offres Google Jobs via SerpApi (focus Nice uniquement, quota mensuel strict <= 220 req/mois)."""
+    """Récupère Google Jobs via SerpApi pour la ville par défaut configurée."""
     api_key = os.getenv("SERPAPI_API_KEY", "").strip()
     if not api_key:
         return []
 
     where = _normalize_city(city)
-    if "nice" not in where.lower():
+    if DEFAULT_CITY.lower() not in where.lower():
         return []
 
     from datetime import datetime, timezone

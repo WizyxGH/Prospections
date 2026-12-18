@@ -6,22 +6,28 @@ from urllib.parse import quote_plus, urljoin
 
 from bs4 import BeautifulSoup
 
+from core.cities import CITY_DATA
 from sources.http import _get, _mission, _set_offer_text, _text, detect_contract
 
-_CITY_COORDS = {
-    "nice": ("43.7102", "7.2620", "06"),
-    "toulon": ("43.1242", "5.9280", "83"),
-    "saintes": ("45.7460", "-0.6317", "17"),
-    "pons": ("45.5786", "-0.5481", "17"),
-}
+
+def _interim_city_data(city: str) -> tuple[str, str, str] | None:
+    profile = CITY_DATA.get((city or "").strip().lower())
+    if not profile:
+        return None
+    coordinates = profile.get("interim_coordinates")
+    commune_code = profile.get("france_travail_code")
+    if not coordinates or not commune_code:
+        return None
+    return coordinates[0], coordinates[1], commune_code[:2]
 
 
 def iziwork_jobs(kind: str, city: str) -> List[dict]:
     """Récupère les missions Iziwork depuis les données SSR (__NEXT_DATA__) filtrées sur la zone."""
     city_key = (city or "").strip().lower()
-    if city_key not in _CITY_COORDS:
+    city_data = _interim_city_data(city_key)
+    if not city_data:
         return []
-    lat, lon, dept = _CITY_COORDS[city_key]
+    lat, lon, dept = city_data
     resp = _get(f"https://jobs.iziwork.com/fr/distance/30km/ville/{city.strip()}@{lat},{lon}")
     if not resp:
         return []
@@ -67,9 +73,10 @@ def iziwork_jobs(kind: str, city: str) -> List[dict]:
 def synergie_jobs(kind: str, city: str) -> List[dict]:
     """Récupère les offres récentes publiées sur synergie.fr correspondant à la ville/département."""
     city_key = (city or "").strip().lower()
-    if city_key not in _CITY_COORDS:
+    city_data = _interim_city_data(city_key)
+    if not city_data:
         return []
-    _, _, dept = _CITY_COORDS[city_key]
+    _, _, dept = city_data
     resp = _get("https://www.synergie.fr/")
     if not resp:
         return []

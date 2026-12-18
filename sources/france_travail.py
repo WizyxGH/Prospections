@@ -9,22 +9,8 @@ from typing import List, Optional
 
 from bs4 import BeautifulSoup
 
+from core.cities import FRANCE_TRAVAIL_CITY_CODES
 from sources.http import _get, _http_session, _mission, _text, detect_contract, extract_rate_from_text, normalize_rate
-
-_FT_CITY_CODES = {
-    "nice": "06088",
-    "toulon": "83137",
-    "pons": "17283",
-    "saintes": "17415",
-    "cognac": "16102",
-    "paris": "75056",
-    "lyon": "69123",
-    "marseille": "13055",
-    "bordeaux": "33063",
-    "toulouse": "31555",
-    "nantes": "44109",
-}
-
 
 _FT_TOKEN_LOCK = threading.Lock()
 _FT_TOKEN_CACHE = {"token": "", "expires_at": 0.0}
@@ -70,7 +56,7 @@ def _ft_api_search(query: str, kind: str, city: str, radius: int = 30) -> Option
     if not token:
         return None
     city_key = (city or "").strip().lower()
-    code = _FT_CITY_CODES.get(city_key)
+    code = FRANCE_TRAVAIL_CITY_CODES.get(city_key)
     base_params: dict = {"sort": 1}
     if query:
         base_params["motsCles"] = query
@@ -233,7 +219,7 @@ def _france_travail(query: str, kind: str, city: str, radius: int = 30) -> List[
         base_params["motsCles"] = query
     city_key = (city or "").strip().lower()
     if city_key and city_key != "france":
-        code = _FT_CITY_CODES.get(city_key)
+        code = FRANCE_TRAVAIL_CITY_CODES.get(city_key)
         if code:
             base_params["lieux"] = code
             base_params["rayon"] = radius

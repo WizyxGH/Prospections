@@ -40,6 +40,7 @@ class JobintreeSourceTests(unittest.TestCase):
         offers = jobintree_search("cdd", "Nice", ["designer"], max_pages=1)
 
         self.assertEqual(len(offers), 1)
+        self.assertEqual(mock_get.call_args.kwargs["params"]["l"], "06000")
         offer = offers[0]
         self.assertEqual(offer["source"], "Jobintree")
         self.assertEqual(offer["title"], "Designer Produit H/F")

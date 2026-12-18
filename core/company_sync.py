@@ -13,6 +13,7 @@ from typing import Dict, List, Optional, Tuple
 
 import requests
 
+from core.cities import CITY_DEPARTMENT_TERMS, FRANCE_TRAVAIL_CITY_CODES
 from core.text import fold_ascii
 
 try:
@@ -75,25 +76,6 @@ _SIZE_LABELS = {
     "53": "10 000+ sal.",
 }
 
-_DEPT_HINTS = {
-    "nice": "06",
-    "sophia": "06",
-    "valbonne": "06",
-    "cannes": "06",
-    "antibes": "06",
-    "cagnes": "06",
-    "grasse": "06",
-    "menton": "06",
-    "toulon": "83",
-    "hyeres": "83",
-    "seyne": "83",
-    "frejus": "83",
-    "pons": "17",
-    "saintes": "17",
-    "rochelle": "17",
-}
-
-
 def normalize_company_key(name: str) -> str:
     """Clé normalisée pour rapprocher un nom d'entreprise sans casse ni accents."""
     raw = fold_ascii(name or "")
@@ -117,9 +99,10 @@ def _infer_departement(location: str, city: str) -> str:
     cp = re.search(r"\b(\d{2})\d{3}\b", text)
     if cp:
         return cp.group(1)
-    for token, dept in _DEPT_HINTS.items():
-        if token in text:
-            return dept
+    for city, terms in CITY_DEPARTMENT_TERMS.items():
+        if any(term in text for term in terms):
+            commune_code = FRANCE_TRAVAIL_CITY_CODES.get(city)
+            return commune_code[:2] if commune_code else ""
     return ""
 
 

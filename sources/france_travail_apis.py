@@ -7,18 +7,12 @@ import threading
 import time
 from typing import Dict, Iterable, List, Optional, Sequence
 
+from core.cities import FRANCE_TRAVAIL_CITY_CODES
 from sources.http import _http_session
 import storage
 
 _TOKEN_LOCK = threading.Lock() 
 _TOKENS: Dict[str, tuple[str, float]] = {}
-
-_CITY_COMMUNE_CODES = {
-    "nice": "06088",
-    "toulon": "83137",
-    "saintes": "17415",
-    "pons": "17283",
-}
 
 
 def _ft_oauth_token(scope: str) -> Optional[str]:
@@ -211,7 +205,7 @@ def fetch_bonne_boite(
     if not token:
         return []
     city_l = (city or "").strip().lower()
-    commune = _CITY_COMMUNE_CODES.get(city_l)
+    commune = FRANCE_TRAVAIL_CITY_CODES.get(city_l)
     headers = {"Authorization": f"Bearer {token}"}
     seen_sirens = set()
     companies: List[dict] = []

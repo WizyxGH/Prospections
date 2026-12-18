@@ -5,6 +5,7 @@ from typing import List, Sequence
 from bs4 import BeautifulSoup
 
 import recherche
+from core.cities import JOBINTREE_POSTAL_CODES
 from sources.http import _get, _mission, _text, detect_contract
 
 
@@ -12,24 +13,7 @@ def _jobintree_location(city: str) -> str:
     city = (city or "").strip()
     if not city:
         return ""
-    city_locations = {
-        "nice": "06000",
-        "cannes": "06400",
-        "antibes": "06600",
-        "grasse": "06130",
-        "menton": "06500",
-        "cagnes-sur-mer": "06800",
-        "valbonne": "06560",
-        "biot": "06410",
-        "mougins": "06250",
-        "mandelieu-la-napoule": "06210",
-        "vence": "06140",
-        "toulon": "83000",
-        "hyeres": "83400",
-        "frejus": "83600",
-        "saintes": "17100",
-    }
-    return city_locations.get(city.lower(), city)
+    return JOBINTREE_POSTAL_CODES.get(city.lower(), city)
 
 
 def jobintree_search(
