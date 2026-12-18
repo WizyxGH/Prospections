@@ -46,6 +46,15 @@ class OffresTravailSourceTests(unittest.TestCase):
         self.assertEqual(offers[0]["published"], "2026-12-18")
         mock_get.assert_called_once_with("https://offres-travail.com/sitemap-offres-recentes.xml")
 
+    def test_fetches_sitemap_when_monotonic_clock_is_below_cache_ttl(self):
+        response = SimpleNamespace(content=SITEMAP)
+        with patch.object(offres_travail_module.time, "monotonic", return_value=30):
+            with patch.object(offres_travail_module, "_get", return_value=response) as mock_get:
+                offers = offres_travail_module.offres_travail("cdd", "Nice")
+
+        self.assertEqual(len(offers), 1)
+        mock_get.assert_called_once_with("https://offres-travail.com/sitemap-offres-recentes.xml")
+
     @patch("sources.offres_travail._get")
     def test_uses_cached_sitemap_for_following_contract_search(self, mock_get):
         mock_get.return_value = SimpleNamespace(content=SITEMAP)

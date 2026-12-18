@@ -20,7 +20,7 @@ def _read_recent_offers() -> List[dict]:
     global _cache_fetched_at, _cache_offers
     with _cache_lock:
         now = time.monotonic()
-        if now - _cache_fetched_at < _CACHE_TTL_SECONDS:
+        if _cache_fetched_at and now - _cache_fetched_at < _CACHE_TTL_SECONDS:
             return list(_cache_offers)
 
         response = _get(_SITEMAP_URL)
