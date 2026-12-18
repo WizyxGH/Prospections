@@ -106,9 +106,17 @@ export function cleanOfferSummary(
 }
 
 
-export function normalizeForDedupe(s: string): string {
+function normalizeUnicodeText(s: string, form: "NFD" | "NFKD"): string {
   return (s || "")
-    .normalize("NFKD")
+    .normalize(form)
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
+}
+
+export function normalizeFold(s: string): string {
+  return normalizeUnicodeText(s, "NFD").trim();
+}
+
+export function normalizeForDedupe(s: string): string {
+  return normalizeUnicodeText(s, "NFKD");
 }

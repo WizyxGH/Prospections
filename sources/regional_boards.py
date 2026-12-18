@@ -2,7 +2,6 @@
 import html
 import json
 import re
-import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import List
@@ -11,6 +10,7 @@ from urllib.parse import quote, urljoin
 from bs4 import BeautifulSoup
 
 import recherche
+from core.text import fold_ascii
 from sources.http import HEADERS, _get, _mission, _required_years, _text, detect_contract, fetch_many_sync, parse_html_fast
 
 
@@ -984,7 +984,7 @@ def profilculture(kind: str, city: str) -> List[dict]:
 
 
 def _slugify_city(city: str) -> str:
-    raw = unicodedata.normalize("NFKD", city or "").encode("ascii", "ignore").decode().lower().strip()
+    raw = fold_ascii(city or "").strip()
     return re.sub(r"[^a-z0-9]+", "-", raw).strip("-")
 
 

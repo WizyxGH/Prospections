@@ -784,6 +784,21 @@ class TaxonomyTest(unittest.TestCase):
         self.assertTrue(data["m36"])
         self.assertTrue(data["m612"])
 
+    def test_french_date_range_is_shared_by_duration_and_label(self):
+        script = (
+            f'import {{ getOfferDurationMonths, getOfferDurationLabel }} from "{RADAR_TS.as_uri()}";\n'
+            'const o = { title: "CDD", details_snippet: "Du 19 NOVEMBRE au 24 DECEMBRE" };\n'
+            'process.stdout.write(JSON.stringify({ duration: getOfferDurationMonths(o), label: getOfferDurationLabel(o) }));\n'
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "--experimental-strip-types", "-e", script],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, check=True,
+        )
+        data = json.loads(res.stdout)
+        self.assertAlmostEqual(data["duration"]["minMonths"], 36 / 30)
+        self.assertEqual(data["duration"]["minMonths"], data["duration"]["maxMonths"])
+        self.assertEqual(data["label"], "Du 19 novembre au 24 décembre (36 j)")
+
     def test_new_metiers_screen_hw_and_transit(self):
         script = (
             f'import {{ getOfferTags, cleanOfferSummary, offerMatchesTransit }} from "{RADAR_TS.as_uri()}";\n'

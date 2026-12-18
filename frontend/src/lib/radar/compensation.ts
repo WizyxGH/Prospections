@@ -229,6 +229,33 @@ export function getOfferWeeklyHours(o: Offer): number | null {
   return typeof flagHrs === "number" ? flagHrs : null;
 }
 
+const FRENCH_MONTHS: Record<string, number> = {
+  janvier: 0, janv: 0, fevrier: 1, fev: 1, mars: 2, avril: 3, avr: 3, mai: 4, juin: 5,
+  juillet: 6, juil: 6, aout: 7, septembre: 8, sept: 8, octobre: 9, oct: 9, novembre: 10, nov: 10, decembre: 11, dec: 11,
+};
+const FRENCH_MONTH_NAMES = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+
+function normalizeDateText(text: string): string {
+  return text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function parseFrenchDateRange(text: string) {
+  const match = normalizeDateText(text).match(
+    /\bdu\s+(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?\s+au\s+(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?\b/
+  );
+  if (!match || !(match[2] in FRENCH_MONTHS) || !(match[5] in FRENCH_MONTHS)) return null;
+
+  const startYear = match[3] ? parseInt(match[3], 10) : new Date().getFullYear();
+  const startMonth = FRENCH_MONTHS[match[2]];
+  const startDay = parseInt(match[1], 10);
+  const endMonth = FRENCH_MONTHS[match[5]];
+  const endYear = match[6] ? parseInt(match[6], 10) : (endMonth < startMonth ? startYear + 1 : startYear);
+  const endDay = parseInt(match[4], 10);
+  const days = Math.round((Date.UTC(endYear, endMonth, endDay) - Date.UTC(startYear, startMonth, startDay)) / 86400000) + 1;
+  if (days < 1 || days > 1825) return null;
+  return { startDay, startMonth, endDay, endMonth, days };
+}
+
 export function getOfferDurationMonths(o: Offer): { minMonths: number; maxMonths: number } | null {
   const rawText = `${o.title || ""} ${o.contract || ""} ${o.summary || ""} ${o.details_snippet || ""}`;
   if (!rawText.trim()) return null;
@@ -287,25 +314,8 @@ export function getOfferDurationMonths(o: Offer): { minMonths: number; maxMonths
   }
 
   // 3b. Plages de dates en français (ex: "DU 19 NOVEMBRE AU 24 DECEMBRE", "du 01/12 au 15/12")
-  const frMonths: Record<string, number> = {
-    janvier: 0, janv: 0, fevrier: 1, fev: 1, mars: 2, avril: 3, avr: 3, mai: 4, juin: 5,
-    juillet: 6, juil: 6, aout: 7, septembre: 8, sept: 8, octobre: 9, oct: 9, novembre: 10, nov: 10, decembre: 11, dec: 11,
-  };
-  const normDateTxt = text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const drWordM = normDateTxt.match(/\bdu\s+(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?\s+au\s+(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?\b/);
-  if (drWordM && drWordM[2] in frMonths && drWordM[5] in frMonths) {
-    const nowY = new Date().getFullYear();
-    const y1 = drWordM[3] ? parseInt(drWordM[3], 10) : nowY;
-    const m1 = frMonths[drWordM[2]];
-    const d1 = parseInt(drWordM[1], 10);
-    const m2 = frMonths[drWordM[5]];
-    const y2 = drWordM[6] ? parseInt(drWordM[6], 10) : (m2 < m1 ? y1 + 1 : y1);
-    const d2 = parseInt(drWordM[4], 10);
-    const t1 = Date.UTC(y1, m1, d1);
-    const t2 = Date.UTC(y2, m2, d2);
-    const days = Math.round((t2 - t1) / 86400000) + 1;
-    if (days >= 1 && days <= 1825) return { minMonths: days / 30, maxMonths: days / 30 };
-  }
+  const dateRange = parseFrenchDateRange(text);
+  if (dateRange) return { minMonths: dateRange.days / 30, maxMonths: dateRange.days / 30 };
 
   // 4. Années en contexte de contrat/durée
   const ySingle = text.match(/(?:dur[eé]e|contrat|cdd|alternance|apprentissage|mission|pendant|pour)\s*(?:de\s*|d['’]\s*|:\s*)?(\d+(?:[.,]\d+)?)\s*ans?\b|\b(\d+(?:[.,]\d+)?)\s*ans?\s*(?:d['’]alternance|d['’]apprentissage|de\s*cdd|de\s*contrat)/i);
@@ -321,27 +331,12 @@ export function getOfferDurationLabel(o: Offer): string | null {
   const text = `${o.title || ""} ${o.summary || ""} ${o.details_snippet || ""}`;
   if (!text.trim()) return null;
 
-  const frMonths: Record<string, number> = {
-    janvier: 0, janv: 0, fevrier: 1, fev: 1, mars: 2, avril: 3, avr: 3, mai: 4, juin: 5,
-    juillet: 6, juil: 6, aout: 7, septembre: 8, sept: 8, octobre: 9, oct: 9, novembre: 10, nov: 10, decembre: 11, dec: 11,
-  };
-  const monthNames = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-  const normDateTxt = text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const drWordM = normDateTxt.match(/\bdu\s+(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?\s+au\s+(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?\b/);
-  if (drWordM && drWordM[2] in frMonths && drWordM[5] in frMonths) {
-    const nowY = new Date().getFullYear();
-    const y1 = drWordM[3] ? parseInt(drWordM[3], 10) : nowY;
-    const m1 = frMonths[drWordM[2]];
-    const d1 = parseInt(drWordM[1], 10);
-    const m2 = frMonths[drWordM[5]];
-    const y2 = drWordM[6] ? parseInt(drWordM[6], 10) : (m2 < m1 ? y1 + 1 : y1);
-    const d2 = parseInt(drWordM[4], 10);
-    const days = Math.round((Date.UTC(y2, m2, d2) - Date.UTC(y1, m1, d1)) / 86400000) + 1;
-    if (days >= 1 && days <= 1825) {
-      return `Du ${d1} ${monthNames[m1]} au ${d2} ${monthNames[m2]} (${days} j)`;
-    }
+  const dateRange = parseFrenchDateRange(text);
+  if (dateRange) {
+    return `Du ${dateRange.startDay} ${FRENCH_MONTH_NAMES[dateRange.startMonth]} au ${dateRange.endDay} ${FRENCH_MONTH_NAMES[dateRange.endMonth]} (${dateRange.days} j)`;
   }
 
+  const normDateTxt = normalizeDateText(text);
   const dateListM = normDateTxt.match(
     /(?:\bdates?\s*:\s*|\bles?\s+)((?:\d{1,2}\s*(?:,|et|&)\s*){1,30}\d{1,2})\s+(janvier|janv|fevrier|mars|avril|avr|mai|juin|juillet|juil|aout|septembre|sept|octobre|oct|novembre|nov|decembre)\b/
   );

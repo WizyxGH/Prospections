@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Briefcase, Building2, Layers, Search, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cleanCompanyName, isOfferHiddenFromActive, JOB_TAXONOMY } from "@/lib/radar";
+import { normalizeFold } from "@/lib/radar/text";
 import { cn } from "@/lib/utils";
 import type { Offer, Prospect } from "@/types";
 
@@ -20,14 +21,6 @@ const KIND_META: Record<SearchSuggestionKind, { badge: string; icon: typeof Buil
   skill: { badge: "Compétence", icon: Sparkles },
   sector: { badge: "Secteur", icon: Layers },
 };
-
-function normalizeFold(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-}
 
 export function extractSearchSuggestions(offers: Offer[], prospects: Prospect[]): SearchSuggestion[] {
   const byKey = new Map<string, SearchSuggestion>();

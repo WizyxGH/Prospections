@@ -13,7 +13,6 @@ import json
 import os
 import re
 import threading
-import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, List, Optional
@@ -21,6 +20,7 @@ from urllib.parse import quote
 
 import requests
 
+from core.text import fold_ascii
 from sources.http import _mission, detect_contract
 
 DEFAULT_ACTORS: dict[str, str] = {
@@ -477,7 +477,7 @@ _COOLDOWN_HOURS = 24
 
 
 def _city_slug(city: str) -> str:
-    norm = unicodedata.normalize("NFKD", city or "nice").encode("ascii", "ignore").decode("ascii").lower()
+    norm = fold_ascii(city or "nice")
     return re.sub(r"[^a-z0-9]+", "", norm) or "nice"
 
 

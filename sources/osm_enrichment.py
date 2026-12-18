@@ -9,7 +9,6 @@ from __future__ import annotations
 import argparse
 import math
 import re
-import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -17,6 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import requests
 
 import storage
+from core.text import fold_ascii
 from storage import PROSPECTS_DB
 
 OVERPASS_ENDPOINTS = (
@@ -37,7 +37,7 @@ _LEGAL_NOISE = {
 
 def _norm_tokens(raw: str) -> List[str]:
     clean = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", raw or "")
-    ascii_txt = unicodedata.normalize("NFKD", clean).encode("ascii", "ignore").decode("ascii").lower()
+    ascii_txt = fold_ascii(clean)
     return [w for w in re.findall(r"[a-z0-9]+", ascii_txt) if w and w not in _LEGAL_NOISE]
 
 

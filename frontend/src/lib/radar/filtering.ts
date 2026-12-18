@@ -47,10 +47,7 @@ export const SEARCH_SYNONYMS: Record<string, string[]> = {
 };
 
 function normalizeSearchStr(s: string): string {
-  return (s || "")
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+  return normalizeForDedupe(s || "");
 }
 
 function compactSearchStr(s: string): string {

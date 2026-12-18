@@ -9,6 +9,7 @@ import { EntityAvatar } from "@/components/EntityAvatar";
 import { OfferCard } from "@/components/OfferCard";
 import { fetchCompanyDetail } from "@/lib/api";
 import { cleanCompanyName, getCompanyGroupInfo, isOfferHiddenFromActive } from "@/lib/radar";
+import { normalizeForDedupe } from "@/lib/radar/text";
 import type { Offer, Prospect } from "@/types";
 
 interface CompanyDetailViewProps {
@@ -30,10 +31,7 @@ interface CompanyDetailViewProps {
 }
 
 function companyWords(raw: string): string[] {
-  return (raw || "")
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
+  return normalizeForDedupe(raw || "")
     .replace(/\([^)]*\)/g, " ")
     .replace(/\b(sas|sasu|sarl|sa|eurl|sci|groupe?|france)\b/g, " ")
     .replace(/\s*-\s*(?:\d{2,3}|2[ab])\s*$/i, " ")

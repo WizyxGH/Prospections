@@ -17,7 +17,6 @@ import re
 import socket
 import sqlite3
 import time
-import unicodedata
 from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
 from datetime import date, datetime
 from pathlib import Path
@@ -31,6 +30,7 @@ import followup
 from app import USER_AGENT
 from icp import POINTS, SCORE_CEILING, SCORING, SECTORS, SIZES
 import storage
+from core.text import fold_ascii
 from missions import company_group
 
 load_dotenv()
@@ -63,8 +63,7 @@ YEAR_RE = re.compile(r"(?:©|&copy;|copyright)\s*(?:\d{4}\s*[-–]\s*)?(\d{4})",
 
 
 def normalize(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
-    return re.sub(r"[^a-z0-9 ]+", " ", text.lower()).strip()
+    return re.sub(r"[^a-z0-9 ]+", " ", fold_ascii(text)).strip()
 
 
 def name_variants(company: dict) -> List[str]:

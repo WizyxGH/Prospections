@@ -4,7 +4,6 @@ import base64
 import logging
 import re
 import sqlite3
-import unicodedata
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -14,6 +13,7 @@ import requests
 from bs4 import BeautifulSoup
 
 import storage
+from core.text import fold_ascii
 
 PROSPECTS_DB = storage.PROSPECTS_DB
 SEARCH_URL = "https://html.duckduckgo.com/html/"
@@ -54,8 +54,7 @@ def _clean_search_name(name: str) -> str:
 
 
 def _normalized(value: str) -> str:
-    value = unicodedata.normalize("NFKD", value or "").encode("ascii", "ignore").decode().lower()
-    return re.sub(r"[^a-z0-9]+", " ", value).strip()
+    return re.sub(r"[^a-z0-9]+", " ", fold_ascii(value or "")).strip()
 
 
 def _company_tokens(name: str) -> list[str]:

@@ -1,5 +1,6 @@
 import type { NetworkContact, Offer, Prospect } from "@/types";
 import { parseOfferFlags } from "./flags.ts";
+import { normalizeForDedupe } from "./text.ts";
 import companyGroups from "../../../../config/company_groups.json" with { type: "json" };
 import companyDomains from "../../../../config/company_domains.json" with { type: "json" };
 
@@ -149,10 +150,7 @@ export interface CompanyGroupInfo {
 }
 
 const _normGroupToken = (raw: string): string =>
-  (raw || "")
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
+  normalizeForDedupe(raw || "")
     .replace(/(?:\s*[-–]\s*|\s+)(?:h\s*\/\s*f(?:\s*\/\s*x)?|f\s*\/\s*h(?:\s*\/\s*x)?|h\s*\/\s*f\s*\/\s*nb)\s*[-–]?\s*$/i, "")
     .replace(/\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|inc|ltd|corp|group|groupe|france)\b/g, " ")
     .replace(/[^a-z0-9]/g, "");
@@ -173,10 +171,7 @@ const _GROUP_INFO_CACHE = new Map<string, CompanyGroupInfo | null>();
 export const _LEARNED_COMPANY_ALIASES = new Map<string, string>();
 
 export const _normLearnedAliasKey = (raw?: string): string =>
-  (raw || "")
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
+  normalizeForDedupe(raw || "")
     .replace(/\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|inc|ltd|corp|group|groupe|france|recrutement)\b/g, " ")
     .replace(/[^a-z0-9]+/g, "");
 

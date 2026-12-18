@@ -13,6 +13,8 @@ from typing import Dict, List, Optional, Tuple
 
 import requests
 
+from core.text import fold_ascii
+
 try:
     from core import geo
 except ImportError:
@@ -94,7 +96,7 @@ _DEPT_HINTS = {
 
 def normalize_company_key(name: str) -> str:
     """Clé normalisée pour rapprocher un nom d'entreprise sans casse ni accents."""
-    raw = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode().lower()
+    raw = fold_ascii(name or "")
     raw = re.sub(r"(?:\s*[-–]\s*|\s+)(?:h\s*/\s*f(?:\s*/\s*x)?|f\s*/\s*h(?:\s*/\s*x)?|h\s*/\s*f\s*/\s*nb)\s*[-–]?\s*$", "", raw)
     cleaned = re.sub(r"\b(sas|sasu|sarl|sa|eurl|sci|group|groupe|france)\b", " ", raw)
     return re.sub(r"[^a-z0-9]", "", cleaned)
@@ -761,7 +763,7 @@ def _load_company_group_aliases() -> dict:
         if not isinstance(info, dict):
             continue
         for alias in info.get("aliases") or []:
-            raw = unicodedata.normalize("NFKD", str(alias or "")).encode("ascii", "ignore").decode().lower()
+            raw = fold_ascii(str(alias or ""))
             tk = re.sub(r"[^a-z0-9]", "", re.sub(r"\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|group|groupe|france)\b", " ", raw))
             if len(tk) >= 3 and tk not in out:
                 out[tk] = str(gid)
@@ -772,7 +774,7 @@ _GROUP_ALIAS_MAP = _load_company_group_aliases()
 
 
 def _brand_dedupe_key(name: str) -> str:
-    raw = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode().lower().strip()
+    raw = fold_ascii(name or "").strip()
     tk = re.sub(r"[^a-z0-9]", "", re.sub(r"\b(?:sasu?|sarl|eurl|sa|sci|snc|gie|group|groupe|france)\b", " ", raw))
     if tk in _GROUP_ALIAS_MAP:
         return _GROUP_ALIAS_MAP[tk]

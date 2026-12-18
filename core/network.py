@@ -23,7 +23,6 @@ import csv
 import io
 import os
 import re
-import unicodedata
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
@@ -34,6 +33,7 @@ import requests
 from dotenv import load_dotenv
 
 import storage
+from core.text import fold_ascii
 import followup
 import recherche
 from icp import FOLLOWUP_COLUMNS
@@ -86,8 +86,7 @@ NETWORK_STATUSES = [
 
 
 def normalize(text: str) -> str:
-    text = unicodedata.normalize("NFKD", (text or "")).encode("ascii", "ignore").decode()
-    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+    return re.sub(r"[^a-z0-9]+", " ", fold_ascii(text or "")).strip()
 
 
 def title_key(row: Dict[str, str]) -> str:
