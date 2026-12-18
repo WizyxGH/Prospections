@@ -16,6 +16,13 @@ import storage
 from storage import PROSPECTS_DB
 from sources.http import _get, _http_session, _mission, _post_json, _text, detect_contract, fetch_many_sync, parse_html_fast
 
+_CAREER_SITE_MAX_WORKERS = 6
+_CAREER_SITE_TIMEOUT_SECONDS = 15
+_CAREER_SITE_SHORT_TIMEOUT_SECONDS = 12
+_CAREER_SITE_FAST_TIMEOUT_SECONDS = 10.0
+_SHORT_TEXT_LIMIT = 2000
+_LONG_TEXT_LIMIT = 6000
+
 _ATS_PATTERNS = {
     "lever": re.compile(r"https?://jobs\.lever\.co/([a-zA-Z0-9._-]+)", re.I),
     "greenhouse": re.compile(r"https?://(?:boards|job-boards)(?:\.eu)?\.greenhouse\.io/([a-zA-Z0-9._-]+)", re.I),
@@ -75,8 +82,8 @@ def _fetch_lever(slug: str, company: str, default_loc: str, kind: str) -> List[d
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Carrière (Lever)", company=company, location=loc, remote=remote, contract=detected)
-        m["details"] = low[:2000]
-        m["details_snippet"] = desc[:6000]
+        m["details"] = low[:_SHORT_TEXT_LIMIT]
+        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
         out.append(m)
     return out
 
@@ -108,8 +115,8 @@ def _fetch_greenhouse(slug: str, company: str, default_loc: str, kind: str) -> L
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Carrière (Greenhouse)", company=company, location=loc, remote=remote, contract=detected)
-        m["details"] = low[:2000]
-        m["details_snippet"] = desc[:6000]
+        m["details"] = low[:_SHORT_TEXT_LIMIT]
+        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
         out.append(m)
     return out
 
@@ -222,8 +229,8 @@ def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str)
                     parts.append(txt)
         if parts:
             full_desc = "\n\n".join(parts)
-            m["details_snippet"] = full_desc[:6000]
-            m["details"] = f"{m.get('title', '')} {full_desc}".lower()[:2000]
+            m["details_snippet"] = full_desc[:_LONG_TEXT_LIMIT]
+            m["details"] = f"{m.get('title', '')} {full_desc}".lower()[:_SHORT_TEXT_LIMIT]
             m["contract"] = detect_contract(m.get("title", ""), f"{m.get('details', '')[:1500]}", m.get("contract") or "cdi")
         dloc = dd.get("location") if isinstance(dd, dict) and isinstance(dd.get("location"), dict) else {}
         if dloc.get("latitude") is not None and dloc.get("longitude") is not None and "lat" not in m:
@@ -234,7 +241,7 @@ def _fetch_smartrecruiters(slug: str, company: str, default_loc: str, kind: str)
                 pass
         return m
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=_CAREER_SITE_MAX_WORKERS) as pool:
         enriched = list(pool.map(_enrich_sr, out[:25]))
     for rem in out[25:]:
         rem.pop("_sr_id", None)
@@ -307,8 +314,8 @@ def _fetch_ashby(slug: str, company: str, default_loc: str, kind: str) -> List[d
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Carrière (Ashby)", company=company, location=loc, remote=remote, published=published, contract=detected)
-        m["details"] = low[:2000]
-        m["details_snippet"] = desc[:6000]
+        m["details"] = low[:_SHORT_TEXT_LIMIT]
+        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
         out.append(m)
     return out
 
@@ -342,8 +349,8 @@ def _fetch_recruitee(slug: str, company: str, default_loc: str, kind: str) -> Li
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Carrière (Recruitee)", company=company, location=loc, remote=remote, published=published, contract=detected)
-        m["details"] = low[:2000]
-        m["details_snippet"] = desc[:6000]
+        m["details"] = low[:_SHORT_TEXT_LIMIT]
+        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
         out.append(m)
     return out
 
@@ -399,8 +406,8 @@ def _fetch_teamtailor(base_url: str, company: str, default_loc: str, kind: str, 
                 published=(it.get("date_published") or "")[:10],
                 contract=detected,
             )
-            m["details"] = low[:2000]
-            m["details_snippet"] = desc[:6000]
+            m["details"] = low[:_SHORT_TEXT_LIMIT]
+            m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
             out.append(m)
         next_url = data.get("next_url")
     return out
@@ -503,8 +510,8 @@ def _extract_jsonld_jobs(soup: BeautifulSoup, page_url: str, company: str, defau
             if jl_lat is not None and jl_lon is not None:
                 m["lat"] = jl_lat
                 m["lon"] = jl_lon
-            m["details"] = low[:2000]
-            m["details_snippet"] = desc[:6000]
+            m["details"] = low[:_SHORT_TEXT_LIMIT]
+            m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
             out.append(m)
     return out
 
@@ -608,8 +615,8 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             return []
         m = _mission(title, final_url or job_url, "Site Carrière", company=company, location=loc, contract=detected)
-        m["details"] = low[:2000]
-        m["details_snippet"] = desc[:6000]
+        m["details"] = low[:_SHORT_TEXT_LIMIT]
+        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
         return [m]
 
     out: List[dict] = []
@@ -621,7 +628,7 @@ def _fetch_sitemap_jsonld(sitemap_url: str, company: str, default_loc: str, kind
         else:
             uncached_urls.append(u)
     if uncached_urls:
-        fetched = fetch_many_sync(uncached_urls, concurrency=24, timeout=15.0)
+        fetched = fetch_many_sync(uncached_urls, concurrency=24, timeout=_CAREER_SITE_TIMEOUT_SECONDS)
         for u in uncached_urls:
             item = fetched.get(u)
             if not item:
@@ -669,7 +676,7 @@ def _fetch_talentview(base_url: str, company: str, default_loc: str, kind: str, 
             r = _http_session().get(
                 f"https://api.talentview.io/funnel/v2/companies/{company_slug}/campaigns/{slug}",
                 headers=headers,
-                timeout=12,
+                timeout=_CAREER_SITE_SHORT_TIMEOUT_SECONDS,
             )
             if not r.ok:
                 return None
@@ -686,7 +693,7 @@ def _fetch_talentview(base_url: str, company: str, default_loc: str, kind: str, 
         jtype = str(d.get("job_type") or "").strip()
         desc = _strip_html((d.get("description") or "") + "\n" + (d.get("profile") or ""))
         low = f"{title} {jtype} {loc} {desc}".lower()
-        detected = detect_contract(title, f"{jtype} {low[:2000]}", "cdi")
+        detected = detect_contract(title, f"{jtype} {low[:_SHORT_TEXT_LIMIT]}", "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             return None
         rl = str(d.get("remote_level") or "").lower()
@@ -711,8 +718,8 @@ def _fetch_talentview(base_url: str, company: str, default_loc: str, kind: str, 
             published=str(d.get("last_activation_at") or "")[:10] or None,
             contract=detected,
         )
-        m["details"] = low[:2000]
-        m["details_snippet"] = desc[:6000]
+        m["details"] = low[:_SHORT_TEXT_LIMIT]
+        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
         if addr.get("lat") is not None and addr.get("lon") is not None:
             try:
                 m["lat"] = float(addr["lat"])
@@ -722,7 +729,7 @@ def _fetch_talentview(base_url: str, company: str, default_loc: str, kind: str, 
         return m
 
     out: List[dict] = []
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=_CAREER_SITE_MAX_WORKERS) as pool:
         for res in pool.map(_fetch_campaign, job_urls):
             if res:
                 out.append(res)
@@ -757,7 +764,7 @@ def _fetch_metro_jobs(base_url: str, company: str, default_loc: str, kind: str, 
         return _extract_jsonld_jobs(BeautifulSoup(jr.text, "html.parser"), jr.url, company, default_loc, kind)
 
     out: List[dict] = []
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=_CAREER_SITE_MAX_WORKERS) as pool:
         for res in pool.map(_fetch_one, urls[:max_jobs] if max_jobs and max_jobs > 0 else urls):
             if res:
                 out.extend(res)
@@ -797,7 +804,7 @@ def _fetch_hw_recruteur_sitemap(sitemap_url: str, company: str, default_loc: str
 
     out: List[dict] = []
     deadline = time.monotonic() + 35.0
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=_CAREER_SITE_MAX_WORKERS) as pool:
         futs = [pool.submit(_fetch_one, u) for u in target_urls]
         try:
             for f in as_completed(futs, timeout=max(1.0, deadline - time.monotonic())):
@@ -841,7 +848,7 @@ def _fetch_leclerc(base_url: str, company: str, default_loc: str, kind: str, max
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, href, "Site Carrière", company=company, location=loc, contract=detected)
-        m["details"] = low[:2000]
+        m["details"] = low[:_SHORT_TEXT_LIMIT]
         m["details_snippet"] = " · ".join(parts[:5])
         out.append(m)
         if max_jobs and max_jobs > 0 and len(out) >= max_jobs:
@@ -882,7 +889,7 @@ def _fetch_o2(base_url: str, company: str, default_loc: str, kind: str, max_jobs
         return _extract_jsonld_jobs(BeautifulSoup(jr.text, "html.parser"), jr.url, company, default_loc, kind)
 
     out: List[dict] = []
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=_CAREER_SITE_MAX_WORKERS) as pool:
         for res in pool.map(_fetch_one, urls):
             if res:
                 out.extend(res)
@@ -894,7 +901,7 @@ def _fetch_bricodepot(base_url: str, company: str, default_loc: str, kind: str, 
     city_q = (default_loc or "").strip()
     params = {"limit": max_jobs if max_jobs and max_jobs > 0 else 500, **({"location": city_q} if city_q else {})}
     try:
-        r = _http_session().get("https://recrute.bricodepot.fr/api/jobs", params=params, headers={"Accept": "application/json"}, timeout=15)
+        r = _http_session().get("https://recrute.bricodepot.fr/api/jobs", params=params, headers={"Accept": "application/json"}, timeout=_CAREER_SITE_TIMEOUT_SECONDS)
         if not r.ok:
             return []
         jobs = (r.json() or {}).get("jobs") or []
@@ -918,7 +925,7 @@ def _fetch_bricodepot(base_url: str, company: str, default_loc: str, kind: str, 
         desc = _strip_html(d.get("description") or "")
         emp = str(d.get("employment_type") or "").strip()
         low = f"{title} {emp} {loc} {desc}".lower()
-        detected = detect_contract(title, f"{emp} {low[:2000]}", "cdi")
+        detected = detect_contract(title, f"{emp} {low[:_SHORT_TEXT_LIMIT]}", "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, url, "Site Carrière", company=company, location=loc, published=str(d.get("create_date") or "")[:10] or None, contract=detected)
@@ -928,8 +935,8 @@ def _fetch_bricodepot(base_url: str, company: str, default_loc: str, kind: str, 
                 m["lon"] = float(d["longitude"])
             except (TypeError, ValueError):
                 pass
-        m["details"] = low[:2000]
-        m["details_snippet"] = desc[:6000]
+        m["details"] = low[:_SHORT_TEXT_LIMIT]
+        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
         out.append(m)
     return out
 
@@ -963,7 +970,7 @@ def _fetch_grandfrais(base_url: str, company: str, default_loc: str, kind: str, 
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             continue
         m = _mission(title, urljoin("https://recrutement.grandfrais.com", href), "Site Carrière", company=company, location=loc, contract=detected)
-        m["details"] = low[:2000]
+        m["details"] = low[:_SHORT_TEXT_LIMIT]
         m["details_snippet"] = card_txt
         out.append(m)
         if max_jobs and max_jobs > 0 and len(out) >= max_jobs:
@@ -978,7 +985,7 @@ def _fetch_nous_recrutons(base_url: str, company: str, default_loc: str, kind: s
     except Exception:
         return []
     try:
-        resp = cffi_requests.get(base_url, impersonate="chrome", timeout=15, verify=False)
+        resp = cffi_requests.get(base_url, impersonate="chrome", timeout=_CAREER_SITE_TIMEOUT_SECONDS, verify=False)
         if not resp.ok:
             return []
     except Exception:
@@ -994,7 +1001,7 @@ def _fetch_nous_recrutons(base_url: str, company: str, default_loc: str, kind: s
     out: List[dict] = []
     for job_url in (postes[:max_jobs] if max_jobs and max_jobs > 0 else postes):
         try:
-            jr = cffi_requests.get(job_url, impersonate="chrome", timeout=12, verify=False)
+            jr = cffi_requests.get(job_url, impersonate="chrome", timeout=_CAREER_SITE_SHORT_TIMEOUT_SECONDS, verify=False)
             if not jr.ok:
                 continue
         except Exception:
@@ -1139,9 +1146,9 @@ def _fetch_csod(base_url: str, company: str, default_loc: str, kind: str, max_jo
             published=pub_iso,
             contract=detected,
         )
-        m["details"] = f"{title} {loc} {desc}".lower()[:2000]
+        m["details"] = f"{title} {loc} {desc}".lower()[:_SHORT_TEXT_LIMIT]
         if desc:
-            m["details_snippet"] = desc[:6000]
+            m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
         out.append(m)
     return out
 
@@ -1170,7 +1177,7 @@ def _fetch_workday(board_url: str, company: str, default_loc: str, kind: str, ma
                     f"{api_base}/jobs",
                     json={"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": term},
                     headers=headers,
-                    timeout=15,
+                    timeout=_CAREER_SITE_TIMEOUT_SECONDS,
                 )
                 if not r.ok:
                     break
@@ -1218,7 +1225,7 @@ def _fetch_workday(board_url: str, company: str, default_loc: str, kind: str, ma
         pub = ""
         time_type = ""
         try:
-            dr = _http_session().get(f"{api_base}{ext_path}", headers={"Accept": "application/json"}, timeout=15)
+            dr = _http_session().get(f"{api_base}{ext_path}", headers={"Accept": "application/json"}, timeout=_CAREER_SITE_TIMEOUT_SECONDS)
             if dr.ok:
                 info = (dr.json() or {}).get("jobPostingInfo") or {}
                 job_url = (info.get("externalUrl") or job_url).strip()
@@ -1232,16 +1239,16 @@ def _fetch_workday(board_url: str, company: str, default_loc: str, kind: str, ma
         if time_type and time_type.lower() not in desc.lower():
             desc = f"Horaires : {time_type}\n\n{desc}" if desc else f"Horaires : {time_type}"
         low = f"{title} {time_type} {desc}".lower()
-        detected = detect_contract(title, low[:2000], "cdi")
+        detected = detect_contract(title, low[:_SHORT_TEXT_LIMIT], "cdi")
         if kind in ("cdi", "cdd", "freelance") and detected != kind:
             return None
         m = _mission(title, job_url, "Site Carrière", company=company, location=loc_txt, published=pub or None, contract=detected)
-        m["details"] = low[:6000]
-        m["details_snippet"] = desc[:6000] or title
+        m["details"] = low[:_LONG_TEXT_LIMIT]
+        m["details_snippet"] = desc[:_LONG_TEXT_LIMIT] or title
         return m
 
     out: List[dict] = []
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=_CAREER_SITE_MAX_WORKERS) as pool:
         for res in pool.map(_fetch_one, filtered):
             if res:
                 out.append(res)
@@ -1301,7 +1308,7 @@ def _fetch_canda_rss(name: str, default_loc: str, kind: str) -> List[dict]:
         )
         m["details"] = f"{title} {loc} {desc}".lower()[:2500]
         if desc:
-            m["details_snippet"] = desc[:6000]
+            m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
         out.append(m)
     return out
 
@@ -1384,8 +1391,8 @@ def _fetch_wp_posts(base_url: str, company: str, default_loc: str, kind: str, ma
                 continue
             loc = loc_hint if (loc_hint and loc_hint.lower() in low) else default_loc
             m = _mission(title, link, "Site Carrière", company=company, location=loc, contract=detected)
-            m["details"] = low[:2000]
-            m["details_snippet"] = desc[:6000]
+            m["details"] = low[:_SHORT_TEXT_LIMIT]
+            m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
             if post.get("date"):
                 m["published"] = str(post["date"])[:10]
             out.append(m)
@@ -1983,7 +1990,7 @@ def _fetch_cityone(base_url: str, name: str, default_loc: str, kind: str) -> Lis
     target_locs = ("nice", "toulon", "saintes", "pons", "cannes", "antibes", "monaco", "hyeres", "var", "alpes-maritimes")
     prioritized = [u for u in urls if any(t in u.lower() for t in target_locs)] + [u for u in urls if not any(t in u.lower() for t in target_locs)]
     selected = prioritized[:25]
-    pages = fetch_many_sync(selected, concurrency=6, timeout=10.0)
+    pages = fetch_many_sync(selected, concurrency=_CAREER_SITE_MAX_WORKERS, timeout=_CAREER_SITE_FAST_TIMEOUT_SECONDS)
     items: List[dict] = []
     for u in selected:
         _st, _fu, html_txt = pages.get(u, (0, "", ""))
@@ -2024,7 +2031,7 @@ def _fetch_shiva(base_url: str, name: str, default_loc: str, kind: str) -> List[
     selected = [u for u in urls if any(t in u.lower() for t in target_locs)][:20]
     if not selected:
         return []
-    pages = fetch_many_sync(selected, concurrency=6, timeout=10.0)
+    pages = fetch_many_sync(selected, concurrency=_CAREER_SITE_MAX_WORKERS, timeout=_CAREER_SITE_FAST_TIMEOUT_SECONDS)
     items: List[dict] = []
     for u in selected:
         _st, _fu, html_txt = pages.get(u, (0, "", ""))
@@ -2123,7 +2130,7 @@ def _fetch_mcdonalds(base_url: str, company: str, default_loc: str, kind: str) -
             job_urls.append(href)
     if not job_urls:
         return []
-    pages = fetch_many_sync(job_urls[:20], concurrency=6, timeout=10.0)
+    pages = fetch_many_sync(job_urls[:20], concurrency=_CAREER_SITE_MAX_WORKERS, timeout=_CAREER_SITE_FAST_TIMEOUT_SECONDS)
     items: List[dict] = []
     for u in job_urls[:20]:
         _st, _final_u, html_txt = pages.get(u, (0, "", ""))
@@ -2143,8 +2150,8 @@ def _fetch_mcdonalds(base_url: str, company: str, default_loc: str, kind: str) -
         if kind in ("cdi", "cdd") and detected != kind:
             continue
         item = _mission(title, u, f"Carrière · {company}", company=company, location=loc, contract=detected)
-        item["details"] = body_txt.lower()[:2000]
-        item["details_snippet"] = body_txt[:6000]
+        item["details"] = body_txt.lower()[:_SHORT_TEXT_LIMIT]
+        item["details_snippet"] = body_txt[:_LONG_TEXT_LIMIT]
         items.append(item)
     return items
 
@@ -2175,40 +2182,45 @@ def _fetch_talentdetection(base_url: str, company: str, default_loc: str, kind: 
             loc = m_loc.group(1).strip()
         detected = detect_contract(title, card_txt, "cdi")
         item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected)
-        item["details"] = card_txt.lower()[:2000]
-        item["details_snippet"] = card_txt[:2000]
+        item["details"] = card_txt.lower()[:_SHORT_TEXT_LIMIT]
+        item["details_snippet"] = card_txt[:_SHORT_TEXT_LIMIT]
         items.append(item)
 
-    if items:
-        from core.offer_enrichment import fetch_offer_details
+    return _enrich_career_site_offers(items, kind)
 
-        def _enrich_one(it: dict) -> dict:
-            try:
-                extra = fetch_offer_details(it["url"], it["title"], contract_detector=detect_contract)
-            except Exception:
-                return it
-            if extra.get("expired"):
-                return {}
-            if extra.get("details_snippet"):
-                it["details_snippet"] = extra["details_snippet"]
-                it["details"] = extra["details_snippet"].lower()[:2000]
-                it["details_fetched"] = 1
-            for k in ("rate", "experience_req", "education", "certifications", "skills_req", "published", "remote"):
-                if extra.get(k) and not it.get(k):
-                    it[k] = extra[k]
-            if extra.get("contract"):
-                it["contract"] = extra["contract"]
-            if extra.get("location"):
-                it["location"] = extra["location"]
+
+def _enrich_career_site_offers(items: List[dict], kind: str) -> List[dict]:
+    if not items:
+        return []
+
+    from core.offer_enrichment import fetch_offer_details
+
+    def _enrich_one(it: dict) -> dict:
+        try:
+            extra = fetch_offer_details(it["url"], it["title"], contract_detector=detect_contract)
+        except Exception:
             return it
+        if extra.get("expired"):
+            return {}
+        if extra.get("details_snippet"):
+            it["details_snippet"] = extra["details_snippet"]
+            it["details"] = extra["details_snippet"].lower()[:_SHORT_TEXT_LIMIT]
+            it["details_fetched"] = 1
+        for key in ("rate", "experience_req", "education", "certifications", "skills_req", "published", "remote"):
+            if extra.get(key) and not it.get(key):
+                it[key] = extra[key]
+        if extra.get("contract"):
+            it["contract"] = extra["contract"]
+        if extra.get("location"):
+            it["location"] = extra["location"]
+        return it
 
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            enriched = list(pool.map(_enrich_one, items))
-        items = [
-            it for it in enriched
-            if it and not (kind in ("cdi", "cdd") and it.get("contract") != kind)
-        ]
-    return items
+    with ThreadPoolExecutor(max_workers=_CAREER_SITE_MAX_WORKERS) as pool:
+        enriched = list(pool.map(_enrich_one, items))
+    return [
+        it for it in enriched
+        if it and not (kind in ("cdi", "cdd") and it.get("contract") != kind)
+    ]
 
 
 def _fetch_picard_wp(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
@@ -2242,7 +2254,7 @@ def _fetch_picard_wp(base_url: str, company: str, default_loc: str, kind: str) -
         if kind in ("cdi", "cdd") and detected != kind:
             continue
         item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected, published=(p.get("date") or "")[:10] or None)
-        item["details"] = body_txt.lower()[:2000]
+        item["details"] = body_txt.lower()[:_SHORT_TEXT_LIMIT]
         item["details_snippet"] = body_txt[:4000]
         items.append(item)
     return items
@@ -2277,40 +2289,11 @@ def _fetch_nocibe(base_url: str, company: str, default_loc: str, kind: str) -> L
             loc = m_loc.group(1).strip()
         detected = detect_contract(title, card_txt, "cdi")
         item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected)
-        item["details"] = card_txt.lower()[:2000]
-        item["details_snippet"] = card_txt[:2000]
+        item["details"] = card_txt.lower()[:_SHORT_TEXT_LIMIT]
+        item["details_snippet"] = card_txt[:_SHORT_TEXT_LIMIT]
         items.append(item)
 
-    if items:
-        from core.offer_enrichment import fetch_offer_details
-
-        def _enrich_one(it: dict) -> dict:
-            try:
-                extra = fetch_offer_details(it["url"], it["title"], contract_detector=detect_contract)
-            except Exception:
-                return it
-            if extra.get("expired"):
-                return {}
-            if extra.get("details_snippet"):
-                it["details_snippet"] = extra["details_snippet"]
-                it["details"] = extra["details_snippet"].lower()[:2000]
-                it["details_fetched"] = 1
-            for k in ("rate", "experience_req", "education", "certifications", "skills_req", "published", "remote"):
-                if extra.get(k) and not it.get(k):
-                    it[k] = extra[k]
-            if extra.get("contract"):
-                it["contract"] = extra["contract"]
-            if extra.get("location"):
-                it["location"] = extra["location"]
-            return it
-
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            enriched = list(pool.map(_enrich_one, items))
-        items = [
-            it for it in enriched
-            if it and not (kind in ("cdi", "cdd") and it.get("contract") != kind)
-        ]
-    return items
+    return _enrich_career_site_offers(items, kind)
 
 
 def _fetch_but(base_url: str, company: str, default_loc: str, kind: str) -> List[dict]:
@@ -2324,7 +2307,7 @@ def _fetch_but(base_url: str, company: str, default_loc: str, kind: str) -> List
 
     def _cffi_get(u: str) -> str:
         try:
-            r = cffi_req.get(u, impersonate="chrome", timeout=12)
+            r = cffi_req.get(u, impersonate="chrome", timeout=_CAREER_SITE_SHORT_TIMEOUT_SECONDS)
             return r.text if r.status_code == 200 else ""
         except Exception:
             return ""
@@ -2354,7 +2337,7 @@ def _fetch_but(base_url: str, company: str, default_loc: str, kind: str) -> List
 
     pages: Dict[str, str] = {}
     if offer_links:
-        with ThreadPoolExecutor(max_workers=6) as pool:
+        with ThreadPoolExecutor(max_workers=_CAREER_SITE_MAX_WORKERS) as pool:
             futs = {pool.submit(_cffi_get, u): u for u in offer_links[:15]}
             for fut in as_completed(futs):
                 u = futs[fut]
@@ -2382,8 +2365,8 @@ def _fetch_but(base_url: str, company: str, default_loc: str, kind: str) -> List
         if kind in ("cdi", "cdd") and detected != kind:
             continue
         item = _mission(title, u, f"Carrière · {company}", company=company, location=loc, contract=detected)
-        item["details"] = txt.lower()[:2000]
-        item["details_snippet"] = txt[:6000]
+        item["details"] = txt.lower()[:_SHORT_TEXT_LIMIT]
+        item["details_snippet"] = txt[:_LONG_TEXT_LIMIT]
         items.append(item)
     return items
 
@@ -2414,8 +2397,8 @@ def _fetch_vacances_bleues(base_url: str, company: str, default_loc: str, kind: 
         if kind in ("cdi", "cdd") and detected != kind:
             continue
         item = _mission(title, href, f"Carrière · {company}", company=company, location=loc, contract=detected)
-        item["details"] = " ".join(parts).lower()[:2000]
-        item["details_snippet"] = " · ".join(parts)[:2000]
+        item["details"] = " ".join(parts).lower()[:_SHORT_TEXT_LIMIT]
+        item["details_snippet"] = " · ".join(parts)[:_SHORT_TEXT_LIMIT]
         items.append(item)
     return items
 
@@ -2440,8 +2423,8 @@ def _fetch_devenir_aviateur(base_url: str, company: str, default_loc: str, kind:
             continue
         seen.add(href)
         item = _mission(title, href, f"Carrière · {company}", company=company, location=default_loc or "France", contract="cdi")
-        item["details"] = raw_txt.lower()[:2000]
-        item["details_snippet"] = raw_txt[:2000]
+        item["details"] = raw_txt.lower()[:_SHORT_TEXT_LIMIT]
+        item["details_snippet"] = raw_txt[:_SHORT_TEXT_LIMIT]
         items.append(item)
     return items
 
@@ -2461,7 +2444,7 @@ def _fetch_wp_job_manager(base_url: str, company: str, default_loc: str, kind: s
                 ajax_url,
                 data={"per_page": 50, "page": page, "show_pagination": "false"},
                 headers={"User-Agent": "Mozilla/5.0", "X-Requested-With": "XMLHttpRequest"},
-                timeout=12,
+                timeout=_CAREER_SITE_SHORT_TIMEOUT_SECONDS,
             )
             if not r.ok:
                 break
@@ -2523,7 +2506,7 @@ def _fetch_marriott_sitemap(base_url: str, company: str, default_loc: str, kind:
     ]
     if not sub_urls:
         return []
-    sub_fetched = fetch_many_sync(sub_urls, concurrency=6, timeout=15.0)
+    sub_fetched = fetch_many_sync(sub_urls, concurrency=_CAREER_SITE_MAX_WORKERS, timeout=_CAREER_SITE_TIMEOUT_SECONDS)
     loc_hint = (default_loc or "").strip().lower()
     job_urls: List[str] = []
     seen_u: set = set()
@@ -2541,7 +2524,7 @@ def _fetch_marriott_sitemap(base_url: str, company: str, default_loc: str, kind:
                 job_urls.append(ju)
     if not job_urls:
         return []
-    fetched = fetch_many_sync(job_urls[:max_jobs], concurrency=10, timeout=15.0)
+    fetched = fetch_many_sync(job_urls[:max_jobs], concurrency=10, timeout=_CAREER_SITE_TIMEOUT_SECONDS)
     out: List[dict] = []
     seen_out: set = set()
     for ju, (st, fu, body) in fetched.items():
@@ -2594,9 +2577,9 @@ def _fetch_ef_oracle(base_url: str, company: str, default_loc: str, kind: str, m
             published=pub or None,
             contract=detected,
         )
-        m["details"] = f"{title} {loc} {desc}".lower()[:2000]
+        m["details"] = f"{title} {loc} {desc}".lower()[:_SHORT_TEXT_LIMIT]
         if desc:
-            m["details_snippet"] = desc[:6000]
+            m["details_snippet"] = desc[:_LONG_TEXT_LIMIT]
         out.append(m)
     return out
 
